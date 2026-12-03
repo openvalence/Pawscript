@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pawscript: Free Funscript Generator And Editor</title>
+<meta name="description" content="Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
+<link rel="canonical" href="https://pawscript.app/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pawscript.app/">
+<meta name="theme-color" content="#2E4BFF" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#2E4BFF" media="(prefers-color-scheme: light)">
+<!-- The look (style.css, fonts) and site.js are openvalence.org's, shared on purpose: one home for the sibling sites' look. icons/ui.svg stays local: an SVG <use> never crosses origins. -->
+<script>
+// The theme before first paint; site.js follows "themechange". Constraints: stays inline and above
+// the stylesheet; the theme-color metas stay first, dark then light. localStorage.theme is the ONLY
+// storage the site touches, written only by the theme button and only while it differs from the
+// default (the system, or Dark Reader's scheme on this page); privacy.html promises that, so add no
+// other storage without a consent story. darkreader-lock stands Dark Reader's dynamic mode down.
+(() => {
+  const d = document.documentElement, sys = matchMedia('(prefers-color-scheme: light)');
+  const get = (s, k) => { try { return window[s].getItem(k); } catch (e) {} };
+  const put = (s, k, v) => { try { v ? window[s].setItem(k, v) : window[s].removeItem(k); } catch (e) {} };
+  let dr;
+  const auto = () => dr || (sys.matches ? 'light' : 'dark');
+  const lock = () => document.querySelector('meta[name=darkreader-lock]') || document.head.append(Object.assign(document.createElement('meta'), { name: 'darkreader-lock' }));
+  const label = () => {
+    const b = document.querySelector('.theme'), to = d.dataset.theme === 'light' ? 'dark' : 'light';
+    if (b) { b.title = `Switch to ${to} theme`; b.setAttribute('aria-label', b.title); }
+  };
+  const apply = () => {
+    const t = get('localStorage', 'theme') || auto(), [dk, lt] = document.querySelectorAll('meta[name=theme-color]');
+    d.dataset.theme = t;
+    dk.media = t === 'dark' ? 'all' : 'not all';
+    lt.media = t === 'light' ? 'all' : 'not all';
+    label();
+    dispatchEvent(new Event('themechange'));
+  };
+  addEventListener('click', (e) => {
+    if (!e.target.closest || !e.target.closest('.theme')) return;
+    const t = d.dataset.theme === 'light' ? 'dark' : 'light';
+    put('localStorage', 'theme', t === auto() ? '' : t);
+    // a crossfade where the browser has view transitions (style.css .vt-theme); reduced motion: instant
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+    d.classList.add('vt-theme');
+    document.startViewTransition(apply).finished.finally(() => d.classList.remove('vt-theme'));
+  });
+  new MutationObserver(() => {
+    if (d.getAttribute('data-darkreader-mode') !== 'dynamic') return;
+    dr = d.getAttribute('data-darkreader-scheme') === 'dimmed' ? 'light' : 'dark';
+    lock();
+    apply();
+  }).observe(d, { attributeFilter: ['data-darkreader-mode'] });
+  sys.addEventListener('change', apply);
+  document.addEventListener('DOMContentLoaded', label);
+  d.classList.add('js');
+  apply();
+})();
+</script>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="https://openvalence.org/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="https://openvalence.org/style.css">
+<script src="https://openvalence.org/site.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Pawscript: Free Funscript Generator And Editor">
+<meta property="og:description" content="Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pawscript: Free Funscript Generator And Editor. Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pawscript: Free Funscript Generator And Editor">
+<meta name="twitter:description" content="Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
+<meta name="twitter:image" content="https://pawscript.app/og.png">
+</head>
+<body>
+<header class="strip">
+  <a class="brand" href="/">
+    <span class="ov-mark" style="background: url(/icons/icon-256.png) center / contain no-repeat" aria-hidden="true"></span>
+    <span>Pawscript</span>
+  </a>
+  <nav class="chips" aria-label="Site">
+    <a class="chip" href="#s-features">Features</a>
+    <a class="chip" href="#s-req">Requirements</a>
+    <a class="chip" href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">Guide</a>
+    <a class="chip" href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a class="chip" href="https://openvalence.org/">OpenValence</a>
+  </nav>
+  <a class="get" href="#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  <button class="theme" type="button" aria-label="Switch theme"><svg class="ico sun" aria-hidden="true"><use href="/icons/ui.svg#sun"/></svg><svg class="ico moon" aria-hidden="true"><use href="/icons/ui.svg#moon"/></svg></button>
+</header>
+
+<main>
+  <section class="opening">
+    <h1>Pawscript, the free funscript generator</h1>
+    <!-- Pawscript README.md "Pawscript", "State of the project", "Privacy", "Licensing"; docs/guide/README.md -->
+    <p class="lede">A free funscript generator for Windows. It tracks the moving parts in your video, fuses them into one stroke and writes the funscript, with multi-axis lanes, a problem finder and playback on Buttplug toys and Valence hubs.</p>
+    <p>One Svelte 5 and Tauri 2 app with a small Rust backend and a Python tracker. Machine learning tracking models run on your graphics card, follow the motion in the video and write the script. Free software under <span class="nb">GPL-3.0-or-later</span>. No telemetry: the app goes online only when you download models or check for an update.</p>
+    <p class="fine">Early access, Windows only. Made for explicit content, for adults only (18+).</p>
+    <div class="btns">
+      <a class="btn go" href="#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Get Pawscript</a>
+      <a class="btn" href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">Guide</a>
+      <a class="btn" href="https://github.com/openvalence/Pawscript">Repo</a>
+    </div>
+  </section>
+
+  <div class="stage">
+  <figure class="feature-hero">
+    <div class="frame"><picture><source srcset="/images/pawscript/track-light.webp" data-hi="/images/pawscript/hi/track-light.webp" media="(prefers-color-scheme: light)"><img src="/images/pawscript/track-dark.webp" data-hi="/images/pawscript/hi/track-dark.webp" width="1280" height="498" alt="The editor area of the Pawscript Track tab with the sample project: the speed overview, the timeline with three shots and a modifier, the lane toolbar, and the stroke lane with the tracked script in speed colors over the tracker run." fetchpriority="high" decoding="async"></picture></div>
+    <figcaption>The Track tab's timeline and stroke lane, with the sample project that ships with the app.</figcaption>
+  </figure>
+  </div>
+
+  <section aria-labelledby="s-features">
+    <h2 class="xl" id="s-features">Features<a class="hl" href="#s-features" aria-label="Copy link to this section"></a></h2>
+
+    <div class="split">
+      <figure><picture><source srcset="/images/pawscript/fusion-light.webp" data-hi="/images/pawscript/hi/fusion-light.webp" media="(prefers-color-scheme: light)"><img src="/images/pawscript/fusion-dark.webp" data-hi="/images/pawscript/hi/fusion-dark.webp" width="968" height="408" alt="The Pawscript Tracker view over the generated sample clip with the fusion view on. The tracker dock lists Bottom hips, Top hips and Top penis; a ring on each part shows its share of the stroke, 49, 30 and 21 percent, and a gauge between them reads fused 0.32." loading="lazy" decoding="async"></picture>
+        <figcaption>The fusion view on shot 2 of the sample project: one ring per part, sized by its weight at that moment.</figcaption></figure>
+      <div>
+        <h3 id="fusion">Fusion<a class="hl" href="#fusion" aria-label="Copy link to this section"></a></h3>
+        <!-- src/lib/fusion.js header steps 4-5 and FUSE (WIN_MS 2000, HOP_MS 500: weights per 2 s window, 0.5 s hop, cross-faded; a hidden part hands over smoothly); docs/guide/tracking.md "The fused signal: every tracked part at once", "Smart stroke and Strokes" (on for every new run that can fuse), "Fusion view". Figure: sample/Pawscript sample.pawproj, shot 2 at 0:15.2, Pawscript ffdae7d mock shell -->
+        <p>Several tracked parts feed one stroke. Every half second, over a 2 s window, Pawscript weighs each part by how well its motion agrees with the stroke the others describe, then mixes them by those weights. A part that leaves the frame or stalls loses its weight and hands the stroke to the others, so the script keeps going.</p>
+        <p>Smart stroke turns the fused signal into points and is on for every new run that can fuse.</p>
+        <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md#the-fused-signal-every-tracked-part-at-once">Fusion in the tracking guide</a></p>
+      </div>
+    </div>
+
+    <ul class="facts">
+      <li><b>Automatic tracking</b>
+        <!-- docs/guide/tracking.md "Trackers", "GPU notes" (RTX 4090, 1080p: TAPNext++ 256 chunk 8 about 25 fps), "Groups (Tab)" step 7 (seeder: 5 painted examples from 2 videos), "From run to script: live and Bake" -->
+        <p>Paint the parts on one frame and TAPNext++ or SAM 2.1 follows them through the shot. The run is your script as soon as it lands. On an RTX 4090 at 1080p, TAPNext++ tracks about 25 frames a second. The seeder learns the parts from what you paint and suggests them on new frames once it has at least 5 painted examples of a part from 2 videos.</p>
+        <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md">Tracking guide</a></p></li>
+      <li><b>Lanes and axes</b>
+        <!-- docs/guide/editing.md "Transform tools reference" (50 tools; src/lib/edit/index.js OPS); getting-started.md "Open a video" (axes); keys.md "Keymaps" -->
+        <p>Stroke plus roll, pitch, twist, surge, sway, vib and more, each on its own lane and written as its own funscript. About 50 transform tools shape amplitude, time, density, speed, rhythm and variation, each with a preview before it applies. Blender and OpenFunscripter keymaps.</p>
+        <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/editing.md">Editing guide</a></p></li>
+      <li><b>Review</b>
+        <!-- docs/guide/review.md "Problems" (reruns about 140 ms after an edit), "What it finds" (16 kinds, 13 with a fix), "Machine preview" -->
+        <p>The problem finder checks the script against a device profile for 16 kinds of problem, such as overspeed, points too close and long gaps, and fixes 13 of them in one step. It reruns about 140 ms after each edit. The machine preview moves the way the device will.</p>
+        <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/review.md">Review guide</a></p>
+        <figure class="docshot"><picture><source srcset="/images/pawscript/review-light.webp" data-hi="/images/pawscript/hi/review-light.webp" media="(prefers-color-scheme: light)"><img src="/images/pawscript/review-dark.webp" data-hi="/images/pawscript/hi/review-dark.webp" width="498" height="466" alt="The Pawscript Review tab's machine preview, showing the stroke position on a vertical rail with the speed readout, beside the Problems panel listing one speed-limit warning for the Generic stroker profile." loading="lazy" decoding="async"></picture>
+          <figcaption>The machine preview and the Problems panel.</figcaption></figure></li>
+      <li><b>Devices</b>
+        <!-- docs/guide/playback.md (Buttplug: BLE, serial, HID; Valence: segments stamped 100 ms ahead plus the hub's latency; panic stop from anywhere) -->
+        <p>A Buttplug server inside the app drives toys over Bluetooth LE, serial and HID, in sync with the video. On a Valence hub such as <a href="https://openvalence.org/nucleus/">Nucleus</a> or <a href="https://openvalence.org/neutrino/">Neutrino</a>, Pawscript sends timed segments at least 100 ms ahead and the hub plans the motion within its own limits. The panic stop works from anywhere in the app.</p>
+        <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/playback.md">Device playback guide</a></p></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s-more">
+    <h2 class="xl" id="s-more">More features<a class="hl" href="#s-more" aria-label="Copy link to this section"></a></h2>
+    <!-- docs/guide/tracking.md "Scenes, describe, loop"; getting-started.md "Open a video", "Save, commit, publish", "Themes and density"; graph.md; review.md "Statistics", "Compare"; docs/formats/pawpack.md -->
+    <ul class="facts three">
+      <li><b>Scenes and cuts</b><p>Finds hard cuts, fades, dissolves and still frames. You add, merge and move cuts.</p></li>
+      <li><b>Scene tags</b><p>A shot tagger tags each scene.</p></li>
+      <li><b>Loops</b><p>The loop finder marks exact loops in a scene.</p></li>
+      <li><b>Continuous projects</b><p>The project writes itself about a second after each change.</p></li>
+      <li><b>Commit and publish</b><p>Commits with notes. Publish writes numbered funscripts beside the video.</p></li>
+      <li><b>Export</b><p>All axes, one axis or a device-safe copy.</p></li>
+      <li><b>Packs</b><p>One <code>.pawpack</code> file holds the video, the scripts and the project.</p></li>
+      <li><b>Tabs</b><p>Several projects at once. A track keeps running in a hidden tab.</p></li>
+      <li><b>Node graph</b><p>Wire axes and tracker runs through nodes. The document changes when you bake.</p></li>
+      <li><b>Statistics and compare</b><p>Speeds and strokes per minute by chapter, and a diff against a reference funscript.</p></li>
+      <li><b>Video formats</b><p>mp4, m4v, mkv, webm, mov and avi.</p></li>
+      <li><b>Themes</b><p>Dark, light and high contrast.</p></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s-req">
+    <h2 class="xl" id="s-req">System requirements<a class="hl" href="#s-req" aria-label="Copy link to this section"></a></h2>
+    <!-- docs/guide/requirements.md "What you need", "Graphics memory per tracker setting"; AMD: docs/BUILDING.md (runtime-rocm), dev/share/runtime/runtime-rocm-2026-11-19.txt, src/features/models/logic.js RUNTIME_WORDS -->
+    <ul class="facts">
+      <li><b>Windows</b><p>Windows 10 or 11, 64-bit, about 15 GB free. A portable folder on a local drive, outside OneDrive and other synced folders.</p></li>
+      <li><b>NVIDIA</b><p>GTX 16xx or RTX 20xx and newer, driver 580 or newer, PyTorch on CUDA 13.0. The default settings use about 4 GB of video memory.</p></li>
+      <li><b>AMD</b><p>Radeon RX 9000 and RX 7000, and the Radeon 780M and 760M, on a PyTorch ROCm runtime. Adrenalin 26.11.2 or newer.</p></li>
+      <li><b>Without a supported card</b><p>The editor, playback and the CPU trackers work. TAPNext++, SAM 2.1 and the shot tagger need the card.</p></li>
+    </ul>
+  </section>
+
+  <section class="aside" aria-labelledby="s-download">
+    <h2 id="s-download">Download<a class="hl" href="#s-download" aria-label="Copy link to this section"></a></h2>
+    <!-- dev/share/README.txt "GETTING IT", "UPDATING"; docs/guide/requirements.md "Windows protected your PC"; README.md "Privacy" items 6 and 7 -->
+    <div>
+      <p>Get <code>Pawscript.zip</code> from the <a href="https://github.com/openvalence/Pawscript/releases/latest">latest release on GitHub</a>. This site never hosts binaries. Extract it into a folder of its own and start <code>Pawscript.exe</code>; the first start downloads the runtime (2.3 GB) and the models you pick.</p>
+      <p>The exe is not code-signed. If SmartScreen stops it, click More info, then Run anyway.</p>
+      <p><b>Verify:</b> the runtime and the tracking models come from <code>dl.openvalence.org</code>, and the app checks each file against the SHA-256 in the manifest built into it.</p>
+    </div>
+  </section>
+
+  <section class="aside" aria-labelledby="s-source">
+    <h2 id="s-source">Source and license<a class="hl" href="#s-source" aria-label="Copy link to this section"></a></h2>
+    <!-- README.md "Licensing"; LICENSE; docs/guide/cotracker.md -->
+    <div>
+      <p>Source on <a href="https://github.com/openvalence/Pawscript">GitHub</a>, <span class="nb">GPL-3.0-or-later</span>. The file format specifications are <span class="nb">CC BY 4.0</span>. CoTracker3 is not included: its license is non-commercial only.</p>
+      <p class="links"><a href="https://github.com/openvalence/Pawscript">Repo</a> · <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">Guide</a> · <a href="https://github.com/openvalence/Pawscript/releases/latest">Releases</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>© 2026 AtlanticTM</span>
+  <span class="lic">Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+  <a href="https://openvalence.org/">OpenValence</a>
+  <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+  <a href="https://openvalence.org/privacy.html">Privacy</a>
+</footer>
+</body>
+</html>

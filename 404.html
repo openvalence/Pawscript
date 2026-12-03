@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found: Pawscript</title>
+<meta name="description" content="Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
+<link rel="canonical" href="https://pawscript.app/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pawscript.app/">
+<meta name="theme-color" content="#2E4BFF" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#2E4BFF" media="(prefers-color-scheme: light)">
+<!-- The look (style.css, fonts) and site.js are openvalence.org's, shared on purpose: one home for the sibling sites' look. icons/ui.svg stays local: an SVG <use> never crosses origins. -->
+<script>
+// The theme before first paint; site.js follows "themechange". Constraints: stays inline and above
+// the stylesheet; the theme-color metas stay first, dark then light. localStorage.theme is the ONLY
+// storage the site touches, written only by the theme button and only while it differs from the
+// default (the system, or Dark Reader's scheme on this page); privacy.html promises that, so add no
+// other storage without a consent story. darkreader-lock stands Dark Reader's dynamic mode down.
+(() => {
+  const d = document.documentElement, sys = matchMedia('(prefers-color-scheme: light)');
+  const get = (s, k) => { try { return window[s].getItem(k); } catch (e) {} };
+  const put = (s, k, v) => { try { v ? window[s].setItem(k, v) : window[s].removeItem(k); } catch (e) {} };
+  let dr;
+  const auto = () => dr || (sys.matches ? 'light' : 'dark');
+  const lock = () => document.querySelector('meta[name=darkreader-lock]') || document.head.append(Object.assign(document.createElement('meta'), { name: 'darkreader-lock' }));
+  const label = () => {
+    const b = document.querySelector('.theme'), to = d.dataset.theme === 'light' ? 'dark' : 'light';
+    if (b) { b.title = `Switch to ${to} theme`; b.setAttribute('aria-label', b.title); }
+  };
+  const apply = () => {
+    const t = get('localStorage', 'theme') || auto(), [dk, lt] = document.querySelectorAll('meta[name=theme-color]');
+    d.dataset.theme = t;
+    dk.media = t === 'dark' ? 'all' : 'not all';
+    lt.media = t === 'light' ? 'all' : 'not all';
+    label();
+    dispatchEvent(new Event('themechange'));
+  };
+  addEventListener('click', (e) => {
+    if (!e.target.closest || !e.target.closest('.theme')) return;
+    const t = d.dataset.theme === 'light' ? 'dark' : 'light';
+    put('localStorage', 'theme', t === auto() ? '' : t);
+    // a crossfade where the browser has view transitions (style.css .vt-theme); reduced motion: instant
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+    d.classList.add('vt-theme');
+    document.startViewTransition(apply).finished.finally(() => d.classList.remove('vt-theme'));
+  });
+  new MutationObserver(() => {
+    if (d.getAttribute('data-darkreader-mode') !== 'dynamic') return;
+    dr = d.getAttribute('data-darkreader-scheme') === 'dimmed' ? 'light' : 'dark';
+    lock();
+    apply();
+  }).observe(d, { attributeFilter: ['data-darkreader-mode'] });
+  sys.addEventListener('change', apply);
+  document.addEventListener('DOMContentLoaded', label);
+  d.classList.add('js');
+  apply();
+})();
+</script>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="https://openvalence.org/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="https://openvalence.org/style.css">
+<script src="https://openvalence.org/site.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Page not found: Pawscript">
+<meta property="og:description" content="Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pawscript: Free Funscript Generator And Editor. Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pawscript: Free Funscript Generator And Editor">
+<meta name="twitter:description" content="Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
+<meta name="twitter:image" content="https://pawscript.app/og.png">
+</head>
+<body>
+<header class="strip">
+  <a class="brand" href="/">
+    <span class="ov-mark" style="background: url(/icons/icon-256.png) center / contain no-repeat" aria-hidden="true"></span>
+    <span>Pawscript</span>
+  </a>
+  <nav class="chips" aria-label="Site">
+    <a class="chip" href="#s-features">Features</a>
+    <a class="chip" href="#s-req">Requirements</a>
+    <a class="chip" href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">Guide</a>
+    <a class="chip" href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a class="chip" href="https://openvalence.org/">OpenValence</a>
+  </nav>
+  <a class="get" href="#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  <button class="theme" type="button" aria-label="Switch theme"><svg class="ico sun" aria-hidden="true"><use href="/icons/ui.svg#sun"/></svg><svg class="ico moon" aria-hidden="true"><use href="/icons/ui.svg#moon"/></svg></button>
+</header>
+
+<main>
+  <section class="opening">
+    <h1>Page not found</h1>
+    <p class="lede">This address has no page.</p>
+    <div class="btns"><a class="btn go" href="/">Pawscript home</a></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>© 2026 AtlanticTM</span>
+  <span class="lic">Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+  <a href="https://openvalence.org/">OpenValence</a>
+  <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+  <a href="https://openvalence.org/privacy.html">Privacy</a>
+</footer>
+</body>
+</html>
