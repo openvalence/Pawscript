@@ -40,6 +40,15 @@
         px = dx; py = dy; S.X.push(x); S.Y.push(y); S.C.push(c);
       }
       S.px = S.py = S.cls = null;
+      // the process: rows' values back from thousandths, each lane's own p2..p98, the fused stroke's
+      const P2 = (a) => { const v = a.filter(fin).sort((x, y) => x - y); return v.length ? [v[Math.floor(0.02 * (v.length - 1))], v[Math.ceil(0.98 * (v.length - 1))]] : [0, 1]; };
+      S.proc.rows.forEach((row, k) => {
+        for (const n of ['x', 'y', 'f', 'w']) row[n] = row[n].map((v) => (v === null ? NaN : v / 1000));
+        const [lo, hi] = P2(row.f); row.mid = (lo + hi) / 2; row.span = hi - lo; row.k = k; row.col = ROWC[k % ROWC.length];
+        row.rmax = P2(row.x.map((x, i) => Math.hypot(x, row.y[i])))[1];
+      });
+      { const [lo, hi] = P2(S.frames.map((F) => F.f)); S.fmid = (lo + hi) / 2; S.fspan = hi - lo; }
+      S.camMax = Math.max(0, ...S.proc.cam.map(([x, y]) => Math.hypot(x * (d.w / d.h), y)));
       // the stage shows the part of the frame the scene's bodies use: their centers' 5th to 95th percentile over the scene
       // (a part that strays for a few frames would otherwise zoom the whole scene out)
       const xs = [], ys = [];
@@ -49,8 +58,13 @@
     }
   };
   const SKIP = 49, visible = (c) => c >= 50 && c - 50 !== SKIP, slotOf = (c) => (c >= 50 ? c - 50 : c);
-  const cycle = () => D.scenes.reduce((a, S) => a + S.dur, 0);
-  const sceneAt = (t) => { let T = ((t % cycle()) + cycle()) % cycle(); for (const [k, S] of D.scenes.entries()) { if (T < S.dur) return { k, S, t: T }; T -= S.dur; } return { k: 0, S: D.scenes[0], t: 0 }; };
+  // each scene plays, then its process (p = ms into it, -1 while the scene plays)
+  const cycle = () => D.scenes.reduce((a, S) => a + S.dur + PROC, 0);
+  const sceneAt = (t) => {
+    let T = ((t % cycle()) + cycle()) % cycle();
+    for (const [k, S] of D.scenes.entries()) { if (T < S.dur) return { k, S, t: T, p: -1 }; T -= S.dur; if (T < PROC) return { k, S, t: S.dur - 1, p: T }; T -= PROC; }
+    return { k: 0, S: D.scenes[0], t: 0, p: -1 };
+  };
   const frameAt = (S, ms) => Math.max(0, Math.min(S.N - 1, Math.floor((ms * D.fps) / 1000 + 1e-3)));
 
   // ---- fusion-view.js ----
@@ -433,6 +447,227 @@
     });
   }
 
+  // ---- the process: what fusion did with the scene, step by step, played after each scene ----
+  // (src/lib/fusion.js analyze / weigh, src/lib/strokes.js strokes; the numbers are the bake's, from the app's own run)
+  const STEPS = [
+    { key: 'cam', ms: 2800, title: '1 · The camera comes out', text: (S) => `Every part's center is stored in the background's frame, which is its place in the picture minus the camera's own motion. Here the camera moved ${Math.round(S.camMax * 100)}% of the frame height, and taking it out leaves only the bodies' own motion, so a pan cannot read as a stroke.` },
+    { key: 'axis', ms: 3200, title: '2 · Each signal on its own axis', text: () => 'Each signal is one body or part against another, or against the camera. Its motion is read along one direction, the one where it repeats most clearly, and a pair is read as the difference between its two sides.' },
+    { key: 'lag', ms: 3000, title: '3 · Measured against a reference', text: () => 'Fusion builds a reference stroke from the best signals and measures how far behind it each one runs. It does not shift a late signal into place; it cuts its say instead, by half at 80 ms. A signal moving against the stroke is flipped, because it is the other side of the same motion.' },
+    { key: 'weigh', ms: 3600, title: '4 · Weighed every 0.5 s', text: () => "Every 0.5 s, over a 2 s window, each signal's say is its prior times how rhythmic and clean it is, how much of the window it is seen, its lag, and how well it agrees with the reference there, squared. Neighboring windows cross-fade, so when a part is hidden its say hands over smoothly." },
+    { key: 'mix', ms: 2800, title: '5 · Mixed into one stroke', text: (S) => `The stroke's shape comes from one signal, the carrier, picked by its say times how clean it is: here ${S.proc.rows.find((r) => r.carrier)?.label || 'the strongest signal'}. The weighted mean of the others only fills in where the carrier is not seen, so the strokes do not change shape from one to the next.` },
+    { key: 'script', ms: 3800, title: '6 · Turned into a script', text: (S) => `Last, the stroke becomes points. It is smoothed over 150 ms, a turn is a peak that stands out by at least 4% of the range around it, and each turn takes its time from the signals that agree best. These ${Math.round(S.dur / 1000)} s came out at ${S.proc.script.length} points.` },
+  ];
+  const PROC = STEPS.reduce((a, s) => a + s.ms, 0);
+  const ROWC = ['#F5A733', '#1FC3FA', '#3CEBC0', '#CC5CBC', '#ECEFF4'];
+  const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  let PA = 1;   // the step's fade; every alpha below is under it
+  const ga = (c, a) => { c.globalAlpha = PA * a; };
+  /** A label on a dark plate, its left edge (or center / right) at x, centered on y; -> its width. */
+  function plate(c, str, x, y, col, font = FONT, align = 'left') {
+    c.font = font;
+    const w = c.measureText(str).width + 2 * LPAD, x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x, a = c.globalAlpha;
+    c.fillStyle = PLATE; c.beginPath(); if (c.roundRect) c.roundRect(x0, y - LH / 2, w, LH, 3); else c.rect(x0, y - LH / 2, w, LH); c.fill();
+    c.strokeStyle = col; c.lineWidth = 1; c.globalAlpha = a * 0.55; c.stroke(); c.globalAlpha = a;
+    c.fillStyle = col; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(str, x0 + LPAD, y + 0.5);
+    return w;
+  }
+  // lanes: one per signal, the scene's time across, a gutter for the labels on a wide stage (above the line on a phone)
+  const laneBox = (n) => { const wide = cw >= 700, L = wide ? 210 : 12, R = wide ? 24 : 12, top = 12, H = (ch - 2 * top) / n; return { wide, L, W: cw - L - R, top, H, yc: (r) => top + r * H + H / 2 + (wide ? 0 : 7) }; };
+  const tx = (S, B, t) => B.L + (t / S.dur) * B.W;
+  const norm = (row, v) => (fin(v) ? (v - row.mid) / (row.span || 1) : NaN);
+  const fnorm = (S, i) => (fin(S.frames[i].f) ? (S.frames[i].f - S.fmid) / (S.fspan || 1) : NaN);
+  /** A lane's line: val(i) about -0.5..0.5 around yc, h its half height; up to x = cut; alphaAt(i) per segment. */
+  function trace(c, S, B, val, yc, h, { col, lw = 1.6, cut = Infinity, alphaAt = null } = {}) {
+    c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = c.lineCap = 'round';
+    const Y = (v) => yc - v * h * 1.6;
+    if (!alphaAt) {
+      c.beginPath();
+      let on = false;
+      for (let i = 0; i < S.N; i++) { const x = tx(S, B, S.t[i]), v = val(i); if (x > cut) break; if (!fin(v)) { on = false; continue; } on ? c.lineTo(x, Y(v)) : c.moveTo(x, Y(v)); on = true; }
+      c.stroke();
+      return;
+    }
+    const a0 = c.globalAlpha;
+    for (let i = 1; i < S.N; i++) {
+      const x0 = tx(S, B, S.t[i - 1]), x1 = tx(S, B, S.t[i]), v0 = val(i - 1), v1 = val(i);
+      if (x1 > cut) break;
+      if (!fin(v0) || !fin(v1)) continue;
+      c.globalAlpha = a0 * alphaAt(i); c.beginPath(); c.moveTo(x0, Y(v0)); c.lineTo(x1, Y(v1)); c.stroke();
+    }
+    c.globalAlpha = a0;
+  }
+  function laneLabel(c, B, row, yc, sub) {
+    if (B.wide) {
+      plate(c, row.label, 12, sub ? yc - 9 : yc, row.col);
+      if (sub) { c.font = FONT_S; c.fillStyle = INK.text; const a = c.globalAlpha; c.globalAlpha = a * 0.75; c.textAlign = 'left'; c.fillText(sub, 12 + LPAD, yc + 12); c.globalAlpha = a; }
+    } else {
+      const y = yc - B.H / 2 + 4, w = plate(c, row.label, B.L, y, row.col, FONT_S);
+      if (sub) { c.font = FONT_S; c.fillStyle = INK.text; const a = c.globalAlpha; c.globalAlpha = a * 0.75; c.textAlign = 'right'; c.fillText(sub, cw - 12, y + 0.5); c.textAlign = 'left'; c.globalAlpha = a; }
+      void w;
+    }
+  }
+  function laneRules(c, B, n) {
+    c.strokeStyle = 'rgba(236, 239, 244, .1)'; c.lineWidth = 1;
+    for (let r = 0; r < n; r++) { const y = Math.round(B.top + r * B.H + B.H / 2) + 0.5; c.beginPath(); c.moveTo(B.L, y); c.lineTo(B.L + B.W, y); c.stroke(); }
+  }
+  const pathOf = (c, env, S, at) => {
+    c.beginPath();
+    let on = false, last = null;
+    for (let i = 0; i < S.N; i++) {
+      const p = at(i);
+      if (!p) { on = false; continue; }
+      if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) > JUMP) on = false;
+      const [x, y] = env.map(p[0], p[1]);
+      on ? c.lineTo(x, y) : c.moveTo(x, y);
+      on = true; last = p;
+    }
+    return last;
+  };
+
+  // 1: every part's center over the scene, in the picture (dashed) and then with the camera's motion taken out (solid)
+  function stepCam(c, S, env, u, aspect) {
+    const cam = S.proc.cam, e = ease((u - 500) / 1500);
+    drawBlobsView(c, env, S, S.N - 1, { aspect, weight: null, alpha: 0.2 * PA });   // the last frame, faint (its labels are not drawn)
+    const off = (i, p, m) => (p ? [p[0] - m * cam[i][0], p[1] - m * cam[i][1]] : null);
+    S.parts.forEach((pt, k) => {
+      c.strokeStyle = pt.color;
+      pathOf(c, env, S, (i) => off(i, S.frames[i].p[k]?.c, 0)); ga(c, 0.35); c.lineWidth = 1; c.setLineDash([3, 4]); c.stroke(); c.setLineDash([]);
+      pathOf(c, env, S, (i) => off(i, S.frames[i].p[k]?.c, e)); ga(c, 0.9); c.lineWidth = 1.6; c.stroke();
+    });
+    D.who.forEach((w, k) => { c.strokeStyle = w.color; pathOf(c, env, S, (i) => off(i, S.frames[i].w[k], e)); ga(c, 0.95); c.lineWidth = 3; c.stroke(); });
+    // the camera's own motion as the background moved in the picture, from the picture's middle
+    const end = pathOf(c, env, S, (i) => [0.5 + cam[i][0], 0.5 + cam[i][1]]);
+    c.strokeStyle = c.fillStyle = STATIC; ga(c, 0.95 - 0.4 * e); c.lineWidth = 2.5; c.stroke();
+    if (end) { const [x, y] = env.map(end[0], end[1]), [x0, y0] = env.map(0.5, 0.5); c.beginPath(); c.arc(x0, y0, 3, 0, 2 * Math.PI); c.fill(); plate(c, 'camera motion', x + 8, y, STATIC); }
+    // legend
+    ga(c, 1);
+    const ly0 = ch - 22;
+    c.strokeStyle = INK.text; c.lineWidth = 1; c.setLineDash([3, 4]); c.beginPath(); c.moveTo(14, ly0); c.lineTo(38, ly0); c.stroke(); c.setLineDash([]);
+    const w1 = plate(c, 'in the picture', 42, ly0, INK.text, FONT_S);
+    c.lineWidth = 2; c.beginPath(); c.moveTo(56 + w1, ly0); c.lineTo(80 + w1, ly0); c.stroke();
+    plate(c, 'camera removed', 84 + w1, ly0, INK.text, FONT_S);
+  }
+
+  // 2: each signal's 2-D motion over the scene, its axis, then the motion folded onto the axis
+  function stepAxis(c, S, u) {
+    const R = S.proc.rows, n = R.length, cols = cw >= 700 ? n : 2, nr = Math.ceil(n / cols), tw = (cw - 24) / cols, th = Math.min((ch - 24) / nr, tw * 1.15), y0 = (ch - th * nr) / 2;
+    const reveal = ease(u / 1700), fold = ease((u - 2000) / 800), font = cw >= 700 ? FONT : FONT_S;
+    R.forEach((row, r) => {
+      const gx = 12 + (r % cols) * tw, gy = y0 + Math.floor(r / cols) * th, cx = gx + tw / 2, cy = gy + th / 2 + 12, rad = Math.max(10, Math.min(tw, th - 44) / 2 - 16);
+      ga(c, 0.5); c.strokeStyle = 'rgba(236, 239, 244, .18)'; c.lineWidth = 1; c.strokeRect(Math.round(gx) + 4.5, Math.round(gy) + 4.5, Math.round(tw) - 9, Math.round(th) - 9);
+      const [ax, ay] = row.axis, s = (0.85 * rad) / (row.rmax || 1), m = Math.floor(reveal * (S.N - 1));
+      c.save(); c.beginPath(); c.rect(gx + 5, gy + 5, tw - 10, th - 10); c.clip();
+      // the axis it is read along
+      ga(c, 0.85); c.strokeStyle = c.fillStyle = INK.text; c.lineWidth = 1.25; c.setLineDash([5, 4]);
+      c.beginPath(); c.moveTo(cx - ax * rad, cy - ay * rad); c.lineTo(cx + ax * rad, cy + ay * rad); c.stroke(); c.setLineDash([]);
+      arrowF(c, cx, cy, cx + ax * rad * 1.05, cy + ay * rad * 1.05, 7); arrowF(c, cx, cy, cx - ax * rad * 1.05, cy - ay * rad * 1.05, 7);
+      // its motion, folded onto the axis at the end
+      c.strokeStyle = c.fillStyle = row.col; c.lineWidth = 1.4; ga(c, 0.9); c.beginPath();
+      let on = false, ex = cx, ey = cy;
+      for (let i = 0; i <= m; i++) {
+        const X = row.x[i], Y = row.y[i];
+        if (!fin(X) || !fin(Y)) { on = false; continue; }
+        const p = X * ax + Y * ay, px = X + (p * ax - X) * fold, py = Y + (p * ay - Y) * fold;
+        ex = cx + px * s; ey = cy + py * s;
+        on ? c.lineTo(ex, ey) : c.moveTo(ex, ey); on = true;
+      }
+      c.stroke(); ga(c, 1); c.beginPath(); c.arc(ex, ey, 3, 0, 2 * Math.PI); c.fill();
+      c.restore();
+      plate(c, row.label, cx, gy + 20, row.col, font, 'center');
+    });
+  }
+
+  // 3: the signals as lanes, flipped where they run against the stroke, with their lag and what it costs
+  function stepLag(c, S, u) {
+    const R = S.proc.rows, B = laneBox(R.length), cut = B.L + ease(u / 1200) * B.W, fl = ease((u - 1400) / 700);
+    ga(c, 1); laneRules(c, B, R.length);
+    R.forEach((row) => {
+      const yc = B.yc(row.k), h = B.H / 2 - 10, s = row.sign < 0 ? 1 - 2 * fl : 1, say = 1 / (1 + (row.lag / 80) ** 2);
+      ga(c, 0.25); trace(c, S, B, (i) => fnorm(S, i), yc, h, { col: INK.text, lw: 1.1, cut });
+      ga(c, 0.95); trace(c, S, B, (i) => s * norm(row, row.f[i]), yc, h, { col: row.col, lw: 1.8, cut });
+      const when = row.lag > 0 ? `${row.lag} ms late` : row.lag < 0 ? `${-row.lag} ms early` : 'on time';
+      ga(c, 1); laneLabel(c, B, row, yc, `${when} · say ×${say.toFixed(2)}${row.sign < 0 && fl > 0.5 ? ' · flipped' : ''}`);
+    });
+    if (B.wide) { ga(c, 0.6); c.font = FONT_S; c.fillStyle = INK.text; c.textAlign = 'right'; c.fillText('faint line: the fused stroke', B.L + B.W, ch - 6); c.textAlign = 'left'; }
+  }
+
+  // 4: each signal's share per frame behind its lane, a sweep reading the shares as it passes
+  function stepWeigh(c, S, u, ms) {
+    const R = S.proc.rows, B = laneBox(R.length), sw = clamp01((u - 300) / (ms - 800)), xs = B.L + sw * B.W, iS = frameAt(S, sw * S.dur);
+    ga(c, 1); laneRules(c, B, R.length);
+    // the 2 s window around the sweep
+    ga(c, 0.07); c.fillStyle = INK.text; { const a = tx(S, B, Math.max(0, S.t[iS] - 1000)), b = tx(S, B, Math.min(S.dur, S.t[iS] + 1000)); c.fillRect(a, B.top, b - a, ch - 2 * B.top); }
+    R.forEach((row) => {
+      const yc = B.yc(row.k), h = B.H / 2 - 10, y0 = yc - B.H / 2 + 4;
+      c.fillStyle = row.col;
+      for (let i = 1; i < S.N; i++) { const x0 = tx(S, B, S.t[i - 1]), x1 = tx(S, B, S.t[i]); ga(c, row.w[i] * (x1 <= xs ? 0.45 : 0.06)); c.fillRect(x0, y0, x1 - x0 + 0.6, B.H - 8); }
+      ga(c, 0.2); trace(c, S, B, (i) => fnorm(S, i), yc, h, { col: INK.text, lw: 1.1 });
+      ga(c, 1); trace(c, S, B, (i) => row.sign * norm(row, row.f[i]), yc, h, { col: row.col, lw: 1.8, alphaAt: (i) => 0.15 + 0.85 * Math.min(1, row.w[i] * 1.5) });
+      ga(c, 1); laneLabel(c, B, row, yc, `${Math.round(row.w[iS] * 100)}% of the say at ${(S.t[iS] / 1000).toFixed(1)} s`);
+    });
+    ga(c, 0.8); c.strokeStyle = INK.text; c.lineWidth = 1.5; c.beginPath(); c.moveTo(Math.round(xs) + 0.5, B.top); c.lineTo(Math.round(xs) + 0.5, ch - B.top); c.stroke();
+  }
+
+  // 5: the lanes fold into one, and the fused stroke comes out of them
+  const bigLane = () => ({ yc: ch / 2, h: ch / 2 - 40 });
+  function stepMix(c, S, u) {
+    const R = S.proc.rows, B = laneBox(R.length), e = ease((u - 200) / 1200), G = bigLane(), fA = ease((u - 1100) / 800);
+    R.forEach((row) => {
+      const y0 = B.yc(row.k), yc = y0 + (G.yc - y0) * e, h = (B.H / 2 - 10) + (G.h - (B.H / 2 - 10)) * e;
+      ga(c, (1 - 0.7 * fA) * (0.35 + 0.65 * Math.min(1, row.share * 2)));
+      trace(c, S, B, (i) => row.sign * norm(row, row.f[i]), yc, h, { col: row.col, lw: 1.5 });
+      if (e < 0.5) { ga(c, 1 - 2 * e); laneLabel(c, B, row, y0); }
+    });
+    ga(c, fA); trace(c, S, B, (i) => fnorm(S, i), G.yc, G.h, { col: INK.text, lw: 2.6 });
+    const cr = R.find((r) => r.carrier);
+    if (cr) { ga(c, fA); plate(c, `carrier: ${cr.label}`, B.L, 22, cr.col, cw >= 700 ? FONT : FONT_S); }
+    ga(c, fA); plate(c, 'fused', B.L + B.W, 22, INK.text, cw >= 700 ? FONT_BIG : FONT_S, 'right');
+  }
+
+  // 6: the script: its points drawn in over the fused stroke, colored by speed
+  function stepScript(c, S, u, ms) {
+    const B = laneBox(S.proc.rows.length), G = bigLane(), tc = clamp01((u - 300) / (ms - 900)) * S.dur, sc = S.proc.script, Y = (p) => G.yc + (0.5 - p / 100) * G.h * 1.6;
+    ga(c, 0.22); trace(c, S, B, (i) => fnorm(S, i), G.yc, G.h, { col: INK.text, lw: 2 });
+    ga(c, 0.5); c.strokeStyle = 'rgba(236, 239, 244, .3)'; c.lineWidth = 1; c.setLineDash([2, 4]);
+    for (const p of [0, 100]) { const y = Math.round(Y(p)) + 0.5; c.beginPath(); c.moveTo(B.L, y); c.lineTo(B.L + B.W, y); c.stroke(); }
+    c.setLineDash([]);
+    if (B.wide) { ga(c, 0.8); c.font = FONT_S; c.fillStyle = INK.text; c.textAlign = 'right'; c.fillText('100 (out)', B.L - 8, Y(100)); c.fillText('0 (in)', B.L - 8, Y(0)); c.textAlign = 'left'; }
+    let shown = 0;
+    c.lineCap = c.lineJoin = 'round';
+    for (let k = 1; k < sc.length; k++) {
+      const [t0, p0] = sc[k - 1], [t1, p1] = sc[k];
+      if (t0 > tc) break;
+      const f = t1 > tc ? (tc - t0) / (t1 - t0 || 1) : 1, x0 = tx(S, B, t0), y0 = Y(p0), x1 = tx(S, B, t0 + (t1 - t0) * f), y1 = Y(p0 + (p1 - p0) * f);
+      const col = P8 ? P8.ramp((Math.abs(p1 - p0) / ((t1 - t0) / 1000 || 1)) | 0) : INK.axis;
+      c.strokeStyle = col; ga(c, 0.18); c.lineWidth = 8; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      ga(c, 1); c.lineWidth = 2.25; c.stroke();
+    }
+    for (const [t, p, turn] of sc) {
+      if (t > tc) break;
+      shown++;
+      ga(c, 1); c.fillStyle = turn ? INK.text : STATIC; c.beginPath(); c.arc(tx(S, B, t), Y(p), turn ? 3.5 : 2.5, 0, 2 * Math.PI); c.fill();
+    }
+    ga(c, 1); plate(c, `${shown} points`, B.L + B.W, 22, INK.text, cw >= 700 ? FONT_BIG : FONT_S, 'right');
+  }
+
+  function drawProc(c, S, pms, env, aspect) {
+    let k = 0, u = pms;
+    while (k < STEPS.length - 1 && u >= STEPS[k].ms) { u -= STEPS[k].ms; k++; }
+    const st = STEPS[k];
+    PA = Math.min(ease(u / 300), ease((st.ms - u) / 300));
+    c.save();
+    if (st.key === 'cam') stepCam(c, S, env, u, aspect);
+    else if (st.key === 'axis') stepAxis(c, S, u);
+    else if (st.key === 'lag') stepLag(c, S, u);
+    else if (st.key === 'weigh') stepWeigh(c, S, u, st.ms);
+    else if (st.key === 'mix') stepMix(c, S, u);
+    else stepScript(c, S, u, st.ms);
+    c.restore();
+    PA = 1;
+    return k;
+  }
+
   // ---- the stage (TrackingOverlay.svelte's draw for a stored run: the blobs view, then the fusion view) ----
   const g = over.getContext('2d');
   let cw = 0, ch = 0;
@@ -440,11 +675,13 @@
   function drawOverlay(ms) {
     g.clearRect(0, 0, cw, ch);
     if (!D || !cw) return;
-    const { k: sk, S, t: st } = sceneAt(ms), i = frameAt(S, st), t = S.t[i], fr = S.frames[i], info = S.info, aspect = D.w / D.h;
+    const { k: sk, S, t: st, p: pms } = sceneAt(ms), i = frameAt(S, st), t = S.t[i], fr = S.frames[i], info = S.info, aspect = D.w / D.h;
     // the frame zoomed onto the scene's bodies: their centers' box with room around it, fitted to the stage
     const [bx0, by0, bx1, by1] = S.box, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
     const k = Math.min(cw / ((bx1 - bx0) * aspect * 1.9), ch / ((by1 - by0) * 1.9));   // px per frame height
     const env = { map: (nx, ny) => [cw / 2 + (nx - cx) * aspect * k, ch / 2 + (ny - cy) * k], k: k / ch };
+    const copy = (key, a, b) => { if (titleEl && titleEl.dataset.k !== key) { titleEl.dataset.k = key; titleEl.textContent = a; if (textEl) textEl.textContent = b; if (stepEl) stepEl.textContent = `${sk + 1} / ${D.scenes.length}`; } };
+    if (pms >= 0) { const sp = drawProc(g, S, pms, env, aspect); copy(`${sk}:${sp}`, STEPS[sp].title, STEPS[sp].text(S)); return; }
     const P = partWeights(info, t);
     let mx = 0;
     for (const p in P) mx = Math.max(mx, P[p].w);
@@ -458,11 +695,7 @@
     drawFusion(g, env, parts, P, { info, t, fr, fv: fr.f, aspect, color: (q) => S.parts[q].color, ink: INK.axis, text: INK.text, labels, marks, alpha });
     g.restore();
     g.save(); drawLabels(g, env, labels, marks); g.restore();
-    if (titleEl && titleEl.dataset.k !== String(sk)) {
-      titleEl.dataset.k = String(sk);
-      const [a, b] = COPY[S.key] || ['', ''];
-      titleEl.textContent = a; if (textEl) textEl.textContent = b; if (stepEl) stepEl.textContent = `${sk + 1} / ${D.scenes.length}`;
-    }
+    copy(String(sk), ...(COPY[S.key] || ['', '']));
   }
 
   // ---- the lanes: the fused stroke (colored by speed) and each part's share ----
