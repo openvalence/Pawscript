@@ -75,7 +75,7 @@
 
     <!-- Facts from the session brief (2026-12-03): flow tracker turn F1, dense flow cost, test count; TAPNext++ fps: docs/guide/tracking.md "GPU notes" -->
     <div class="wrap stats">
-      <div class="card"><span class="big ramp">0.70</span><p>Turn F1 of the Flow field tracker on videos it was not tuned on, scored against hand-made scripts with a 150 ms window for each direction change.</p></div>
+      <div class="card"><span class="big ramp">0.70</span><p>How well the turns the Flow field tracker finds match the turns in hand-made scripts, on videos it was not tuned on. A turn is a change of direction, and it matches if it is within 150 ms. The score is F1, so missed turns and extra turns both pull it down, and 1.0 is a perfect match.</p></div>
       <div class="card"><span class="big ramp">0.145<small>ms</small></span><p>GPU time per frame pair for the Flow field tracker's dense optical flow.</p></div>
       <div class="card"><span class="big ramp">25<small>fps</small></span><p>TAPNext++ point tracking at 1080p on an RTX 4090.</p></div>
       <div class="card"><span class="big ramp">≈4,000</span><p>Automated tests in the repository.</p></div>
