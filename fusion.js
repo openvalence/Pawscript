@@ -49,12 +49,12 @@
       });
       { const [lo, hi] = P2(S.frames.map((F) => F.f)); S.fmid = (lo + hi) / 2; S.fspan = hi - lo; }
       S.camMax = Math.max(0, ...S.proc.cam.map(([x, y]) => Math.hypot(x * (d.w / d.h), y)));
-      // the stage shows the part of the frame the scene's bodies use: their centers' 5th to 95th percentile over the scene
-      // (a part that strays for a few frames would otherwise zoom the whole scene out)
+      // the stage shows the part of the frame the scene's body parts use: their points' 2nd to 98th percentile over the
+      // scene (every 3rd frame), so a point that strays for a few frames does not zoom the whole scene out
       const xs = [], ys = [];
-      for (const F of S.frames) for (const c of [...F.p.map((p) => p?.c), ...F.w]) if (c) { xs.push(c[0]); ys.push(c[1]); }
+      for (let i = 0; i < S.N; i += 3) for (let j = 0; j < S.X[i].length; j++) { const c = S.C[i][j]; if (c >= 56 && c !== 50 + SKIP) { xs.push(S.X[i][j]); ys.push(S.Y[i][j]); } }
       const pc = (a, f) => a.sort((u, v) => u - v)[Math.round(f * (a.length - 1))];
-      S.box = [pc(xs, 0.05), pc(ys, 0.05), pc(xs, 0.95), pc(ys, 0.95)];
+      S.box = [pc(xs, 0.02), pc(ys, 0.02), pc(xs, 0.98), pc(ys, 0.98)];
     }
   };
   const SKIP = 49, visible = (c) => c >= 50 && c - 50 !== SKIP, slotOf = (c) => (c >= 50 ? c - 50 : c);
@@ -678,7 +678,7 @@
     const { k: sk, S, t: st, p: pms } = sceneAt(ms), i = frameAt(S, st), t = S.t[i], fr = S.frames[i], info = S.info, aspect = D.w / D.h;
     // the frame zoomed onto the scene's bodies: their centers' box with room around it, fitted to the stage
     const [bx0, by0, bx1, by1] = S.box, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
-    const k = Math.min(cw / ((bx1 - bx0) * aspect * 1.9), ch / ((by1 - by0) * 1.9));   // px per frame height
+    const k = Math.min(cw / ((bx1 - bx0) * aspect * 1.2), ch / ((by1 - by0) * 1.2));   // px per frame height
     const env = { map: (nx, ny) => [cw / 2 + (nx - cx) * aspect * k, ch / 2 + (ny - cy) * k], k: k / ch };
     const copy = (key, a, b) => { if (titleEl && titleEl.dataset.k !== key) { titleEl.dataset.k = key; titleEl.textContent = a; if (textEl) textEl.textContent = b; if (stepEl) stepEl.textContent = `${sk + 1} / ${D.scenes.length}`; } };
     if (pms >= 0) { const sp = drawProc(g, S, pms, env, aspect); copy(`${sk}:${sp}`, STEPS[sp].title, STEPS[sp].text(S)); return; }
