@@ -166,19 +166,13 @@ p + p { margin-top: 12px; }
 .rows .lane { height: 48px; }
 .rows .fused .lane { height: 76px; }
 .rows .fused .caps { color: var(--highlight); }
-/* the fusion showcase: the sample video with the app's tracker view over it, the lanes under it */
+/* the fusion figure: a drawn frame with the lanes under it */
 .show { display: grid; gap: 22px; margin-bottom: 56px; }
 .show-copy { max-width: 70ch; }
 .show-copy p { font-size: 17px; }
 .fz .head .r { margin-left: 0; flex: 1; }
-.fz-play { flex: none; min-width: 64px; height: 26px; padding: 0 12px; border: 1px solid var(--line-3); border-radius: 999px; background: none; color: var(--tx-hi); cursor: pointer;
-  font: 500 10.5px / 1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
-.fz-play::after { content: 'play'; }
-.fz-play[data-state="playing"]::after { content: 'pause'; }
-.fz-play:hover { border-color: var(--highlight); color: var(--highlight); }
-.fz-stage { position: relative; aspect-ratio: 16 / 9; background: #08090B; border-bottom: 1px solid var(--line-1); }
-.fz-stage video, .fz-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.fz-stage video { object-fit: contain; }
+.fz-stage { position: relative; aspect-ratio: 16 / 7; background: var(--bg-sunken); border-bottom: 1px solid var(--line-1); }
+.fz-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .fz .rows > div { grid-template-columns: 128px minmax(0, 1fr); }
 .fz .rows .caps { gap: 8px; line-height: 1.25; }
 .fz .rows .caps[style]::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
