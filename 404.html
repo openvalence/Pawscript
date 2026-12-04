@@ -7,17 +7,16 @@
 <title>Page not found: Pawscript</title>
 <meta name="description" content="Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
 <link rel="canonical" href="https://pawscript.app/">
-<meta name="theme-color" content="#0D0F13" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#FEFEFF" media="(prefers-color-scheme: light)">
-<!-- Pawscript's own look: style.css carries the app's kit tokens (src/ui/kit/theme.css), fonts/ the app's fonts, dither.js the
-     app's dither rule. Nothing loads from openvalence.org but the stats script. No cookies, no storage. -->
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- Same look as index.html: Pawscript's colors and fonts with Archivo headings; paw.js draws the flat lane. No cookies, no storage. -->
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icons/icon-256.png" type="image/png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/MartianMono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
-<script src="/dither.js" defer></script>
+<script src="/paw.js" defer></script>
 <script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://pawscript.app/">
@@ -34,9 +33,11 @@
 <meta name="twitter:image" content="https://pawscript.app/og.png">
 </head>
 <body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
 <header class="bar">
   <div class="wrap">
-    <a class="brand" href="/"><img src="/icons/icon-256.png" width="26" height="26" alt="">Pawscript</a>
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
     <nav class="nav" aria-label="Site">
       <a href="/#s-features">Features</a>
       <a href="/#s-req">Requirements</a>
@@ -49,14 +50,17 @@
 </header>
 
 <main>
-  <section class="lost wrap">
-    <div class="tags"><span class="tag">404</span></div>
-    <h1>Page not found</h1>
-    <p class="lede">This address has no page.</p>
-    <div class="btns"><a class="btn go" href="/">Pawscript home</a></div>
-    <figure class="panel brackets">
-      <div class="head"><span class="caps">stroke</span><span class="num">0 points</span></div>
-      <div class="field"><canvas data-dither data-amp="0" data-ink="--line-4" role="img" aria-label="An empty stroke lane: a flat line."></canvas></div>
+  <section class="lost">
+    <div class="wrap">
+      <div class="tags"><span class="tag on">404</span></div>
+      <h1 class="wm" aria-label="404"><span style="--i:0" aria-hidden="true">4</span><span style="--i:4" aria-hidden="true">0</span><span style="--i:8" aria-hidden="true">4</span></h1>
+      <p class="sub">Page not found</p>
+      <p class="lede">This address has no page.</p>
+      <div class="btns"><a class="btn go" href="/">Pawscript home</a></div>
+    </div>
+    <figure class="stage">
+      <div class="lbl"><span class="caps"><b>stroke</b> · 0 points</span></div>
+      <div class="lane"><canvas data-lane data-follow="12" data-amp="0" role="img" aria-label="An empty stroke lane: a flat line under a pink playhead."></canvas></div>
     </figure>
   </section>
 </main>
@@ -68,7 +72,7 @@
     <a href="https://openvalence.org/privacy.html">Privacy</a>
     <span>© 2026 AtlanticTM</span>
     <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
-    <span class="fine">For adults only (18+). This site never hosts binaries: downloads are on GitHub releases. Fonts: Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+    <span class="fine">For adults only (18+). This site never hosts binaries: downloads are on GitHub releases. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
   </div>
 </footer>
 </body>

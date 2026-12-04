@@ -6,17 +6,18 @@
 <title>Pawscript: Free Funscript Generator And Editor</title>
 <meta name="description" content="Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
 <link rel="canonical" href="https://pawscript.app/">
-<meta name="theme-color" content="#0D0F13" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#FEFEFF" media="(prefers-color-scheme: light)">
-<!-- Pawscript's own look: style.css carries the app's kit tokens (src/ui/kit/theme.css), fonts/ the app's fonts, dither.js the
-     app's dither rule. Nothing loads from openvalence.org but the stats script. No cookies, no storage. -->
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- Pawscript's colors and fonts (src/ui/kit/theme.css, src/fonts/) with Archivo headings. paw.js draws everything that
+     moves from the sample project's CC0 stroke script. Nothing loads from openvalence.org but the stats script. No cookies,
+     no storage. -->
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icons/icon-256.png" type="image/png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/MartianMono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
-<script src="/dither.js" defer></script>
+<script src="/paw.js" defer></script>
 <script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://pawscript.app/">
@@ -33,9 +34,11 @@
 <meta name="twitter:image" content="https://pawscript.app/og.png">
 </head>
 <body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
 <header class="bar">
   <div class="wrap">
-    <a class="brand" href="/"><img src="/icons/icon-256.png" width="26" height="26" alt="">Pawscript</a>
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
     <nav class="nav" aria-label="Site">
       <a href="#s-features">Features</a>
       <a href="#s-req">Requirements</a>
@@ -48,134 +51,166 @@
 </header>
 
 <main>
-  <section class="hero wrap">
-    <div class="tags"><span class="tag on">v0.1.0</span><span class="tag">pre-release</span><span class="tag">Windows 10 / 11</span><span class="tag">GPL-3.0-or-later</span></div>
-    <h1>Pawscript<span class="sub">the free funscript generator</span></h1>
-    <!-- Pawscript README.md "Pawscript", "State of the project", "Privacy", "Licensing"; docs/guide/README.md -->
-    <p class="lede">A free funscript generator for Windows. It tracks the moving parts in your video, fuses them into one stroke and writes the funscript, with multi-axis lanes, a problem finder and playback on Buttplug toys and Valence hubs.</p>
-    <p>One Svelte 5 and Tauri 2 app with a small Rust backend and a Python tracker. The tracking runs on your own PC, on your graphics card. Free software under <span class="nb">GPL-3.0-or-later</span>. No telemetry: the app goes online only when you download models or check for an update.</p>
-    <p class="fine">Early access, Windows only. Made for explicit content, for adults only (18+).</p>
-    <div class="btns">
-      <a class="btn go" href="#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Get Pawscript</a>
-      <a class="btn" href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">Guide</a>
-      <a class="btn" href="https://github.com/openvalence/Pawscript">Source on GitHub</a>
+  <section class="hero">
+    <div class="wrap">
+      <div class="tags"><span class="tag on">v0.1.0</span><span class="tag">pre-release</span><span class="tag">Windows 10 / 11</span><span class="tag">GPL-3.0-or-later</span></div>
+      <h1 class="wm" aria-label="Pawscript"><span style="--i:0" aria-hidden="true">P</span><span style="--i:1" aria-hidden="true">a</span><span style="--i:2" aria-hidden="true">w</span><span style="--i:3" aria-hidden="true">s</span><span style="--i:4" aria-hidden="true">c</span><span style="--i:5" aria-hidden="true">r</span><span style="--i:6" aria-hidden="true">i</span><span style="--i:7" aria-hidden="true">p</span><span style="--i:8" aria-hidden="true">t</span></h1>
+      <p class="sub">Free funscript generator and editor</p>
+      <!-- Pawscript README.md "Pawscript", "State of the project", "Privacy", "Licensing"; docs/guide/README.md -->
+      <p class="lede">Pawscript is a funscript generator and editor for Windows. It tracks the moving parts in your video, fuses them into one stroke and writes the funscript. The editor has multi-axis lanes and a problem finder, and it plays the script on Buttplug toys and Valence hubs.</p>
+      <p>I built it as one Svelte 5 and Tauri 2 app with a small Rust backend and a Python tracker. The tracking runs on your own PC, on your graphics card. There's no telemetry: the app goes online only to download models and to check for an update. It's free software under <span class="nb">GPL-3.0-or-later</span>.</p>
+      <p class="fine">Pre-release, Windows only. It's made for explicit content, for adults only (18+).</p>
+      <div class="btns">
+        <a class="btn go" href="#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Get Pawscript</a>
+        <a class="btn" href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">Guide</a>
+        <a class="btn" href="https://github.com/openvalence/Pawscript">Source on GitHub</a>
+      </div>
+      <p class="hint">Drag the lane to scrub<span class="side-hint"> · the rail on the right plays the same script</span> · <b>18+</b></p>
     </div>
 
     <figure class="stage">
-      <div class="panel brackets">
-        <div class="head"><span class="caps">stroke</span><span class="num">Pawscript sample.funscript · 86 points · 36 s</span></div>
-        <div class="field"><canvas data-dither data-ink="speed" role="img" aria-label="The sample project's published stroke script drawn as an ordered dither, the area under the stroke colored by speed, from slow blue to fast red."></canvas></div>
-        <div class="ruler" aria-hidden="true"></div>
-      </div>
+      <div class="lbl"><span class="caps"><b>stroke</b><span class="wide"> · Pawscript sample.funscript · 86 points · 36 s · CC0</span></span><span class="caps"><b data-read="t">0:15.2</b> · <b data-read="p">--</b> · <b data-read="v">--</b> u/s</span></div>
+      <div class="lane"><canvas data-lane data-follow="12" data-points data-scrub role="img" aria-label="The sample project's published stroke script scrolling under a pink playhead, each segment colored by its speed from slow blue to fast red. Drag to scrub."></canvas></div>
     </figure>
 
     <!-- Facts from the session brief (2026-12-03): flow tracker turn F1, dense flow cost, test count; TAPNext++ fps: docs/guide/tracking.md "GPU notes" -->
-    <div class="stats">
-      <div><span class="num">0.70</span><p>Turn F1 of the optical-flow tracker against hand-made scripts on held-out videos. A turn counts within 150 ms.</p></div>
-      <div><span class="num">0.145<small>ms</small></span><p>GPU time for dense optical flow, per frame pair.</p></div>
-      <div><span class="num">25<small>fps</small></span><p>TAPNext++ point tracking at 1080p on an RTX 4090.</p></div>
-      <div><span class="num">≈4,000</span><p>Automated tests in the repository.</p></div>
+    <div class="wrap stats">
+      <div class="card"><span class="big ramp">0.70</span><p>Turn F1 of the optical-flow tracker against hand-made scripts on held-out videos. A turn counts within 150 ms.</p></div>
+      <div class="card"><span class="big ramp">0.145<small>ms</small></span><p>GPU time for dense optical flow, per frame pair.</p></div>
+      <div class="card"><span class="big ramp">25<small>fps</small></span><p>TAPNext++ point tracking at 1080p on an RTX 4090.</p></div>
+      <div class="card"><span class="big ramp">≈4,000</span><p>Automated tests in the repository.</p></div>
     </div>
   </section>
 
+  <!-- docs/guide/getting-started.md "Open a video" (axes) -->
+  <div class="ticker" aria-hidden="true"><div><span>Stroke</span><span>Roll</span><span>Pitch</span><span>Twist</span><span>Surge</span><span>Sway</span><span>Vib</span><span>Stroke</span><span>Roll</span><span>Pitch</span><span>Twist</span><span>Surge</span><span>Sway</span><span>Vib</span></div></div>
+
   <section class="block wrap" aria-labelledby="s-features">
-    <h2 id="s-features"><span class="num">01</span>Features</h2>
+    <p class="eyebrow">01 · Features</p>
+    <h2 id="s-features">Features</h2>
 
     <div class="split">
-      <figure class="panel brackets">
-        <div class="head"><span class="caps">fusion</span><span class="num">illustration</span></div>
+      <figure class="panel card">
+        <div class="head"><span class="caps">fusion</span><span class="r">illustration · 20 s</span></div>
         <div class="rows" role="img" aria-label="Illustration: three tracked part signals above one fused stroke. Part 2 leaves the frame for a span and its lane goes empty; the fused stroke continues without a break.">
-          <div><span class="caps">part 1</span><div class="lane"><canvas data-dither data-ink="--series-sky" data-amp=".8" data-noise=".8" data-seed="1" data-secs="20" data-cell="2"></canvas></div></div>
-          <div><span class="caps">part 2</span><div class="lane"><canvas data-dither data-ink="--series-orange" data-amp=".6" data-noise="1.2" data-seed="2" data-gap=".38,.66" data-secs="20" data-cell="2"></canvas></div></div>
-          <div><span class="caps">part 3</span><div class="lane"><canvas data-dither data-ink="--series-green" data-amp=".5" data-noise="1.6" data-seed="3" data-secs="20" data-cell="2"></canvas></div></div>
-          <div class="fused"><span class="caps">fused</span><div class="lane"><canvas data-dither data-ink="speed" data-secs="20" data-cell="2"></canvas></div></div>
+          <div><span class="caps">part 1</span><div class="lane"><canvas data-lane data-ink="--series-sky" data-amp=".8" data-noise=".8" data-seed="1" data-secs="20"></canvas></div></div>
+          <div><span class="caps">part 2</span><div class="lane"><canvas data-lane data-ink="--series-orange" data-amp=".6" data-noise="1.2" data-seed="2" data-gap=".38,.66" data-secs="20"></canvas></div></div>
+          <div><span class="caps">part 3</span><div class="lane"><canvas data-lane data-ink="--series-green" data-amp=".5" data-noise="1.6" data-seed="3" data-secs="20"></canvas></div></div>
+          <div class="fused"><span class="caps">fused</span><div class="lane"><canvas data-lane data-secs="20"></canvas></div></div>
         </div>
       </figure>
       <div>
         <h3 id="fusion">Fusion</h3>
         <!-- src/lib/fusion.js header steps 4-5 and FUSE (WIN_MS 2000, HOP_MS 500); docs/guide/tracking.md "The fused signal: every tracked part at once", "Smart stroke and Strokes", "Fusion view" -->
-        <p>Several tracked parts feed one stroke. Every half second, over a 2 s window, Pawscript weighs each part by how well its motion agrees with the stroke the others describe, then mixes them by those weights. A part that leaves the frame or stalls loses its weight and hands the stroke to the others, so the script keeps going.</p>
-        <p>Smart stroke turns the fused signal into points and is on for every new run that can fuse.</p>
+        <p>Fusion mixes several tracked parts into one stroke. Every half second, over a 2 s window, it weighs each part by how well its motion agrees with the stroke the other parts describe, then mixes the parts by those weights.</p>
+        <p>A part that leaves the frame or stalls drops in weight, so the stroke continues from the parts that are still moving.</p>
+        <p>Smart stroke turns the fused signal into points. It's on for every new run that can fuse.</p>
         <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md#the-fused-signal-every-tracked-part-at-once">Fusion in the tracking guide</a></p>
       </div>
     </div>
 
     <ul class="facts">
-      <li><b>Automatic tracking</b>
+      <li class="card"><b>Automatic tracking</b>
         <!-- docs/guide/tracking.md "Trackers", "GPU notes", "Groups (Tab)" step 7, "From run to script: live and Bake"; optical flow: session brief -->
-        <p>Paint the parts on one frame and TAPNext++ or SAM 2.1 follows them through the shot. The run is your script as soon as it lands. The seeder learns the parts from what you paint and suggests them on new frames once it has at least 5 painted examples of a part from 2 videos.</p>
-        <p>The optical-flow tracker uses no machine learning model.</p>
+        <p>Paint the parts on one frame, and TAPNext++ or SAM 2.1 tracks them through the shot. The run is the script as soon as it finishes.</p>
+        <p>The seeder learns the parts from what you paint. Once it has at least 5 painted examples of a part from 2 videos, it suggests that part on new frames. The optical-flow tracker uses no machine learning model.</p>
         <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md">Tracking guide</a></p></li>
-      <li><b>Lanes and axes</b>
+      <li class="card"><b>Lanes and axes</b>
         <!-- docs/guide/editing.md "Transform tools reference" (50 tools; src/lib/edit/index.js OPS); getting-started.md "Open a video" (axes); keys.md "Keymaps" -->
-        <p>Stroke plus roll, pitch, twist, surge, sway, vib and more, each on its own lane and written as its own funscript. About 50 transform tools shape amplitude, time, density, speed, rhythm and variation, each with a preview before it applies. Blender and OpenFunscripter keymaps.</p>
+        <p>Stroke, roll, pitch, twist, surge, sway, vib and more axes. Each axis has its own lane and is written as its own funscript.</p>
+        <p>About 50 transform tools shape amplitude, time, density, speed, rhythm and variation, and each one shows a preview before it applies. There's a Blender keymap.</p>
         <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/editing.md">Editing guide</a></p></li>
-      <li><b>Review</b>
+      <li class="card"><b>Review</b>
         <!-- docs/guide/review.md "Problems" (reruns about 140 ms after an edit), "What it finds" (16 kinds, 13 with a fix), "Machine preview" -->
-        <p>The problem finder checks the script against a device profile for 16 kinds of problem, such as overspeed, points too close and long gaps, and fixes 13 of them in one step. It reruns about 140 ms after each edit. The machine preview moves the way the device will.</p>
+        <p>The problem finder checks the script against a device profile for 16 kinds of problem, such as overspeed, points too close together and long gaps. It fixes 13 of them in one step and reruns about 140 ms after each edit.</p>
+        <p>The machine preview moves the way the device will.</p>
         <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/review.md">Review guide</a></p>
-        <figure class="shot brackets inset"><picture><source srcset="/images/pawscript/review-light.webp 1x, /images/pawscript/hi/review-light.webp 2x" media="(prefers-color-scheme: light)"><img src="/images/pawscript/review-dark.webp" srcset="/images/pawscript/review-dark.webp 1x, /images/pawscript/hi/review-dark.webp 2x" width="498" height="466" alt="The Pawscript Review tab's machine preview, showing the stroke position on a vertical rail with the speed readout, beside the Problems panel listing one speed-limit warning for the Generic stroker profile." loading="lazy" decoding="async"></picture>
+        <figure class="shot card inset"><picture><source srcset="/images/pawscript/review-light.webp 1x, /images/pawscript/hi/review-light.webp 2x" media="(prefers-color-scheme: light)"><img src="/images/pawscript/review-dark.webp" srcset="/images/pawscript/review-dark.webp 1x, /images/pawscript/hi/review-dark.webp 2x" width="498" height="466" alt="The Pawscript Review tab's machine preview, showing the stroke position on a vertical rail with the speed readout, beside the Problems panel listing one speed-limit warning for the Generic stroker profile." loading="lazy" decoding="async"></picture>
           <figcaption>The machine preview and the Problems panel.</figcaption></figure></li>
-      <li><b>Devices</b>
+      <li class="card"><b>Devices</b>
         <!-- docs/guide/playback.md (Buttplug: BLE, serial, HID; Valence: segments stamped 100 ms ahead plus the hub's latency; panic stop from anywhere) -->
-        <p>A Buttplug server inside the app drives toys over Bluetooth LE, serial and HID, in sync with the video. On a Valence hub such as <a href="https://openvalence.org/nucleus/">Nucleus</a> or <a href="https://openvalence.org/neutrino/">Neutrino</a>, Pawscript sends timed segments at least 100 ms ahead and the hub plans the motion within its own limits. The panic stop works from anywhere in the app.</p>
+        <p>A Buttplug server inside the app drives toys over Bluetooth LE, serial and HID, in sync with the video.</p>
+        <p>On a Valence hub such as <a href="https://openvalence.org/nucleus/">Nucleus</a> or <a href="https://openvalence.org/neutrino/">Neutrino</a>, Pawscript sends timed segments at least 100 ms ahead, and the hub plans the motion within its own limits.</p>
+        <p>The panic stop works from anywhere in the app.</p>
         <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/playback.md">Device playback guide</a></p></li>
     </ul>
 
-    <figure class="shot brackets stage"><picture><source srcset="/images/pawscript/lane-light.webp 1x, /images/pawscript/hi/lane-light.webp 2x" media="(prefers-color-scheme: light)"><img src="/images/pawscript/lane-dark.webp" srcset="/images/pawscript/lane-dark.webp 1x, /images/pawscript/hi/lane-dark.webp 2x" width="1280" height="293" alt="The stroke lane of the Pawscript Track tab with the sample project: the lane toolbar above the tracked script, drawn in speed colors over the tracker run." loading="lazy" decoding="async"></picture>
-      <figcaption>The Track tab's stroke lane, with the sample project that ships with the app.</figcaption></figure>
+    <div class="split flip">
+      <div>
+        <h3 id="draw">Draw a stroke</h3>
+        <p>Draw across the box from left to right with a mouse or a finger. The page simplifies the line into points and colors each segment by its speed on Pawscript's speed ramp, from blue for slow to red for fast. The rail beside it plays the result in a loop.</p>
+        <p>It's a toy that runs in this page. Pawscript's Smart stroke is separate code.</p>
+      </div>
+      <figure class="panel card">
+        <div class="head"><span class="caps">your stroke</span><span class="r" data-pad-info></span></div>
+        <div class="pad"><canvas data-draw role="img" aria-label="A drawing pad. Drag across it to draw a stroke; it is simplified into points and colored by speed."></canvas><div class="rail"><div class="track"><span class="puck"></span></div></div></div>
+      </figure>
+    </div>
+
+    <figure class="shot card wide"><picture><source srcset="/images/pawscript/lane-light.webp 1x, /images/pawscript/hi/lane-light.webp 2x" media="(prefers-color-scheme: light)"><img src="/images/pawscript/lane-dark.webp" srcset="/images/pawscript/lane-dark.webp 1x, /images/pawscript/hi/lane-dark.webp 2x" width="1280" height="293" alt="The stroke lane of the Pawscript Track tab with the sample project: the lane toolbar above the tracked script, drawn in speed colors over the tracker run." loading="lazy" decoding="async"></picture>
+      <figcaption>The stroke lane in the Track tab, with the sample project that ships with the app.</figcaption></figure>
   </section>
 
   <section class="block wrap" aria-labelledby="s-more">
-    <h2 id="s-more"><span class="num">02</span>More features</h2>
+    <p class="eyebrow">02 · More features</p>
+    <h2 id="s-more">More features</h2>
     <!-- docs/guide/tracking.md "Scenes, describe, loop"; getting-started.md "Open a video", "Save, commit, publish", "Themes and density"; graph.md; review.md "Statistics", "Compare"; docs/formats/pawpack.md -->
-    <ul class="facts three">
-      <li><b>Scenes and cuts</b><p>Finds hard cuts, fades, dissolves and still frames. You add, merge and move cuts.</p></li>
-      <li><b>Scene tags</b><p>A shot tagger tags each scene.</p></li>
-      <li><b>Loops</b><p>The loop finder marks exact loops in a scene.</p></li>
-      <li><b>Continuous projects</b><p>The project writes itself about a second after each change.</p></li>
-      <li><b>Commit and publish</b><p>Commits with notes. Publish writes numbered funscripts beside the video.</p></li>
-      <li><b>Export</b><p>All axes, one axis or a device-safe copy.</p></li>
-      <li><b>Packs</b><p>One <code>.pawpack</code> file holds the video, the scripts and the project.</p></li>
-      <li><b>Tabs</b><p>Several projects at once. A track keeps running in a hidden tab.</p></li>
-      <li><b>Node graph</b><p>Wire axes and tracker runs through nodes. The document changes when you bake.</p></li>
-      <li><b>Statistics and compare</b><p>Speeds and strokes per minute by chapter, and a diff against a reference funscript.</p></li>
-      <li><b>Video formats</b><p>mp4, m4v, mkv, webm, mov and avi.</p></li>
-      <li><b>Themes</b><p>Dark, light and high contrast.</p></li>
+    <ul class="facts many">
+      <li class="card"><b>Scenes and cuts</b><p>Scene detection finds hard cuts, fades, dissolves and still frames. You add, merge and move cuts.</p></li>
+      <li class="card"><b>Scene tags</b><p>A shot tagger tags each scene.</p></li>
+      <li class="card"><b>Loops</b><p>The loop finder marks exact loops in a scene.</p></li>
+      <li class="card"><b>Continuous projects</b><p>The project saves about a second after each change.</p></li>
+      <li class="card"><b>Commit and publish</b><p>A commit records the project with a note. Publish writes numbered funscripts beside the video.</p></li>
+      <li class="card"><b>Export</b><p>All axes, one axis or a device-safe copy.</p></li>
+      <li class="card"><b>Packs</b><p>One <code>.pawpack</code> file holds the video, the scripts and the project.</p></li>
+      <li class="card"><b>Tabs</b><p>Several projects at once. A track keeps running in a hidden tab.</p></li>
+      <li class="card"><b>Node graph</b><p>Wire axes and tracker runs through nodes. The document changes when you bake.</p></li>
+      <li class="card"><b>Statistics and compare</b><p>Speeds and strokes per minute by chapter, and a diff against a reference funscript.</p></li>
+      <li class="card"><b>Video formats</b><p>mp4, m4v, mkv, webm, mov and avi.</p></li>
+      <li class="card"><b>Themes</b><p>Dark, light and high contrast.</p></li>
     </ul>
   </section>
 
   <section class="block wrap" aria-labelledby="s-req">
-    <h2 id="s-req"><span class="num">03</span>System requirements</h2>
+    <p class="eyebrow">03 · Requirements</p>
+    <h2 id="s-req">System requirements</h2>
     <!-- docs/guide/requirements.md "What you need", "Graphics memory per tracker setting"; AMD: docs/BUILDING.md (runtime-rocm), src/features/models/logic.js RUNTIME_WORDS -->
     <ul class="facts">
-      <li><b>Windows</b><p>Windows 10 or 11, 64-bit, about 15 GB free. A portable folder on a local drive, outside OneDrive and other synced folders.</p></li>
-      <li><b>NVIDIA</b><p>GTX 16xx or RTX 20xx and newer, driver 580 or newer, PyTorch on CUDA 13.0. The default settings use about 4 GB of video memory.</p></li>
-      <li><b>AMD</b><p>Radeon RX 9000 and RX 7000, and the Radeon 780M and 760M, on a PyTorch ROCm runtime. Adrenalin 26.11.2 or newer.</p></li>
-      <li><b>Without a supported card</b><p>The editor, playback and the CPU trackers work. TAPNext++, SAM 2.1 and the shot tagger need the card.</p></li>
+      <li class="card"><b>Windows</b><p>Windows 10 or 11, 64-bit, with about 15 GB free. Pawscript is a portable folder: keep it on a local drive, outside OneDrive and other synced folders.</p></li>
+      <li class="card"><b>NVIDIA</b><p>GTX 16xx or RTX 20xx and newer, driver 580 or newer, PyTorch on CUDA 13.0. The default settings use about 4 GB of video memory.</p></li>
+      <li class="card"><b>AMD</b><p>Radeon RX 9000 and RX 7000, and the Radeon 780M and 760M, on a PyTorch ROCm runtime. Adrenalin 26.11.2 or newer.</p></li>
+      <li class="card"><b>Without a supported card</b><p>The editor, playback and the CPU trackers work. TAPNext++, SAM 2.1 and the shot tagger need the card.</p></li>
     </ul>
   </section>
 
-  <section class="block wrap aside" aria-labelledby="s-download">
-    <h2 id="s-download"><span class="num">04</span>Download</h2>
+  <section class="block wrap" aria-labelledby="s-download">
     <!-- dev/share/README.txt "GETTING IT", "UPDATING"; docs/guide/requirements.md "Windows protected your PC"; README.md "Privacy" items 6 and 7 -->
-    <div class="body">
-      <p>This site never hosts binaries. Every release is on GitHub.</p>
-      <ol class="steps">
-        <li><span>Download <code>Pawscript.zip</code> from the <a href="https://github.com/openvalence/Pawscript/releases/latest">latest release on GitHub</a>.</span></li>
-        <li><span>Extract the zip into a folder of its own on a local drive, outside OneDrive and other synced folders.</span></li>
-        <li><span>Start <code>Pawscript.exe</code>. The exe is not code-signed: if SmartScreen stops it, click More info, then Run anyway. The first start downloads the runtime (2.3 GB) and the models you pick.</span></li>
-      </ol>
-      <p class="note"><b>Verify:</b> the runtime and the tracking models come from <code>dl.openvalence.org</code>, and the app checks each file against the SHA-256 in the manifest built into it.</p>
-      <p><a class="btn go" href="https://github.com/openvalence/Pawscript/releases/latest"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Latest release on GitHub</a></p>
+    <div class="dl">
+      <div>
+        <p class="eyebrow">04 · Download</p>
+        <h2 id="s-download">Download</h2>
+        <p class="lead">This site never hosts binaries. Every release is on GitHub.</p>
+        <a class="btn go" href="https://github.com/openvalence/Pawscript/releases/latest"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Latest release on GitHub</a>
+      </div>
+      <div>
+        <ol class="steps">
+          <li><span>Download <code>Pawscript.zip</code> from the <a href="https://github.com/openvalence/Pawscript/releases/latest">latest release on GitHub</a>.</span></li>
+          <li><span>Extract the zip into a folder of its own on a local drive, outside OneDrive and other synced folders.</span></li>
+          <li><span>Start <code>Pawscript.exe</code>. The exe isn't code-signed, so SmartScreen may stop it: click More info, then Run anyway. The first start downloads the runtime (2.3 GB) and the models you pick.</span></li>
+        </ol>
+        <p class="note"><b>Verify:</b> the runtime and the tracking models come from <code>dl.openvalence.org</code>, and the app checks each file against the SHA-256 in the manifest built into it.</p>
+      </div>
     </div>
   </section>
 
-  <section class="block wrap aside" aria-labelledby="s-source">
-    <h2 id="s-source"><span class="num">05</span>Source and license</h2>
+  <section class="block wrap source" aria-labelledby="s-source">
     <!-- README.md "Licensing"; LICENSE; docs/guide/cotracker.md -->
-    <div class="body">
-      <p>Source on <a href="https://github.com/openvalence/Pawscript">GitHub</a>, <span class="nb">GPL-3.0-or-later</span>. The file format specifications are <span class="nb">CC BY 4.0</span>. CoTracker3 is not included: its license is non-commercial only.</p>
+    <div>
+      <p class="eyebrow">05 · Source</p>
+      <h2 id="s-source">Source and license</h2>
+    </div>
+    <div>
+      <p>The source is on <a href="https://github.com/openvalence/Pawscript">GitHub</a> under <span class="nb">GPL-3.0-or-later</span>. The file format specifications are <span class="nb">CC BY 4.0</span>. CoTracker3 isn't included, because its license is non-commercial only.</p>
       <p class="links"><a href="https://github.com/openvalence/Pawscript">Repository</a> · <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">Guide</a> · <a href="https://github.com/openvalence/Pawscript/releases/latest">Releases</a></p>
     </div>
   </section>
@@ -188,8 +223,18 @@
     <a href="https://openvalence.org/privacy.html">Privacy</a>
     <span>© 2026 AtlanticTM</span>
     <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
-    <span class="fine">For adults only (18+). This site never hosts binaries: downloads are on GitHub releases. Fonts: Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+    <span class="fine">For adults only (18+). This site never hosts binaries: downloads are on GitHub releases. The moving script is the sample project's stroke script (CC0). Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
   </div>
 </footer>
+
+<aside class="side" aria-label="Sections">
+  <nav><a href="#s-features">01</a><a href="#s-more">02</a><a href="#s-req">03</a><a href="#s-download">04</a><a href="#s-source">05</a></nav>
+  <div class="rail"><div class="track"><span class="puck" data-puck></span></div></div>
+</aside>
+<div class="status" aria-hidden="true">
+  <span>playhead <b data-read="t">0:15.2</b></span><span>pos <b data-read="p">--</b></span><span>speed <b data-read="v">--</b> u/s</span>
+  <span class="wide">sample.funscript · 86 points · CC0</span>
+  <span class="r"><span class="wide">v0.1.0 pre-release · </span>18+</span>
+</div>
 </body>
 </html>
