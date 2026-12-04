@@ -179,6 +179,9 @@ p + p { margin-top: 12px; }
 .fz .rows .lane { height: 40px; }
 .fz .rows .fused .lane { height: 72px; }
 .fz .rows .share .lane { height: 22px; }
+.fz-say { padding: 12px 16px; font-size: 14px; line-height: 1.5; color: var(--tx); border-bottom: 1px solid var(--line-1); min-height: 4.6em; }
+.fz-say b { font-family: var(--head); font-weight: 700; margin-right: 6px; }
+.fz .head [data-fusion-step] { margin-left: auto; color: var(--tx-mut); }
 .fz figcaption { padding: 12px 16px 14px; font-size: 13.5px; line-height: 1.5; color: var(--tx-mut); border-top: 1px solid var(--line-1); }
 .show-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; margin-top: 6px; }
 @media (max-width: 900px) { .show-more { grid-template-columns: 1fr; gap: 12px; } }

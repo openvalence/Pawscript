@@ -1,187 +1,194 @@
-// fusion.js: the fusion figure on the front page. A drawing of how fusion behaves, made in the page from formulas: no
-// video and no tracker output. Three parts move on one stroke, each covered by tracked points with the outline around
-// them and a ring sized by its weight; a camera pan takes Top hips out of the frame, its weight drops to zero and the
-// fused stroke carries on from the other two. The lanes under it show each part's signal, the fused one and the shares.
-// The weights follow fusion's rule in spirit (src/lib/fusion.js steps 4-5): weight = how much of the part is seen,
-// averaged over a 2 s window, times how clean its signal is. Reduced motion holds one frame with Top hips half out.
+// fusion.js: the fusion figure on the front page, drawn from a real tracking run (fusion/scenes.json, baked by the app's own
+// modules). Only body parts were kept: the bake drops every genital part, the tracker's unnamed groups and its whole-scene
+// signal, then runs the app's fusion (src/lib/fusion.js) on what is left. No picture from the video is in the data, only each
+// part's outline, the tracked points inside it, the weights fusion gave each candidate per window and the fused stroke.
+// Two scenes play in turn, each showing one thing fusion does; the caption under the stage says which.
 (() => {
   const fig = document.querySelector('[data-fusion]');
   if (!fig) return;
   const stage = fig.querySelector('canvas[data-fusion-stage]');
   const laneEls = [...fig.querySelectorAll('canvas[data-fusion-lane]')];
+  const titleEl = fig.querySelector('[data-fusion-title]'), textEl = fig.querySelector('[data-fusion-text]'), stepEl = fig.querySelector('[data-fusion-step]');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const P8 = globalThis.pawDraw;   // paw.js: runs, guides, head, color, ramp
   const css = (n) => P8.color(n);
-  const TAU = Math.PI * 2, LOOP = 14000, STILL = 6300, WIN = 8000, CAM = 5.7;
-  const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-  const smooth = (e0, e1, x) => { const u = cl((x - e0) / (e1 - e0)); return u * u * (3 - 2 * u); };
-  const wrap = (t) => ((t % LOOP) + LOOP) % LOOP;
-  const noise = (t, s) => 0.5 * Math.sin(t / 97 + s * 1.3) + 0.3 * Math.sin(t / 41 + s * 2.9) + 0.2 * Math.sin(t / 17 + s * 5.1);
-
-  // the true stroke: 0..1, about 0.8 strokes a second with the pace drifting, so turns are not evenly spaced
-  const phase = (t) => (TAU * 11 * t) / LOOP + 1.1 * Math.sin((TAU * t) / LOOP) + 0.35 * Math.sin((TAU * t * 3) / LOOP);
-  const stroke = (t) => 0.5 - 0.46 * Math.cos(phase(wrap(t)));
-  // the camera pan: 0 at rest, 1 with the scene shifted left until Top hips is out of the frame
-  const pan = (t) => { const u = wrap(t) / LOOP; return smooth(0.3, 0.42, u) * (1 - smooth(0.62, 0.74, u)); };
-
-  // the parts, in frame units (x 0..16, y 0..9); q: how clean its signal is, amp: how far it moves with the stroke
-  const PARTS = [
-    { name: 'Top hips', ink: '--series-orange', r: 1.8, amp: 1.0, q: 0.95, seed: 1 },
-    { name: 'Shaft', ink: '--series-green', r: 0.42, len: 3.6, amp: 1.0, q: 1.0, seed: 2 },
-    { name: 'Bottom hips', ink: '--series-sky', r: 2.45, amp: 0.3, q: 0.55, seed: 3 },
-  ];
-  // each part's center at t, camera included
-  const where = (k, t) => {
-    const s = stroke(t), cam = -CAM * pan(t);
-    if (k === 0) return [2.2 + 1.6 * s + cam, 4.6 + 0.12 * Math.sin(phase(wrap(t)) * 2)];
-    if (k === 1) return [4.0 + 1.6 * s + 1.8 + cam, 4.6];
-    return [11.9 - 0.42 * s + cam, 4.55];
+  const TAU = Math.PI * 2, FADE = 450, WIN = 4000;
+  const BODY = ['--series-sky', '--series-orange'];                                   // Bottom, Top
+  const INK = ['--highlight', '--series-green', '--intent', '--reality', '--tx-mut']; // candidates, heaviest first
+  const COPY = {
+    hands: ['Hands count for less', 'Both bodies move together, and fusion gives their torso and thigh against each other about 70% of the stroke. A hand moves with the stroke too, but a hand often moves on its own, so it starts at a fifth of a body’s say and ends up near 20%.'],
+    switch: ['Relative or absolute, per window', 'Fusion weighs every candidate again each 0.5 s from the last 2 s of motion. Here the top body moving in the frame reads cleanest most of the time, and for 1.5 s the two bodies against each other read better, so it switches to them and back.'],
   };
-  // a part's points: a jittered lattice inside its shape, fixed per part (offsets from its center)
-  const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-  for (const [k, P] of PARTS.entries()) {
-    const pts = [];
-    if (P.len) for (let i = 0; i < 12; i++) pts.push([(i / 11 - 0.5) * P.len * 0.92 + (rnd(k * 99 + i) - 0.5) * 0.12, (rnd(k * 77 + i) - 0.5) * P.r * 1.3]);
-    else for (let gy = -3; gy <= 3; gy++) for (let gx = -3; gx <= 3; gx++) {
-      const x = (gx + (rnd(k * 51 + gy * 7 + gx) - 0.5) * 0.7) / 3.4, y = (gy + (rnd(k * 31 + gy * 5 + gx) - 0.5) * 0.7) / 3.4;
-      if (x * x + y * y < 0.8) pts.push([x * P.r, y * P.r]);
+  let D = null;
+  fetch('/fusion/scenes.json').then((r) => r.json()).then((d) => { D = d; prep(); refit(); kick(); }).catch(() => {});
+
+  // per scene: its length, and the box its parts use over the whole scene, so the drawing fits the stage and holds still
+  function prep() {
+    const ax = D.w / D.h;
+    for (const S of D.scenes) {
+      S.dur = S.t[S.t.length - 1] + 1000 / S.fps;
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const F of S.frames) for (const p of F.p || []) for (const [x, y] of p?.o || (p ? [p.c] : [])) { x0 = Math.min(x0, x * ax); x1 = Math.max(x1, x * ax); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      S.box = [x0, y0, x1, y1];
     }
-    P.pts = pts;
   }
-  const pointAt = (k, j, t) => {
-    const [cx, cy] = where(k, t), [ox, oy] = PARTS[k].pts[j], n = 0.05;
-    return [cx + ox + n * noise(t, k * 40 + j), cy + oy + n * noise(t + 500, k * 40 + j + 7)];
+  const sceneAt = (t) => {
+    let T = ((t % cycle()) + cycle()) % cycle();
+    for (const [k, S] of D.scenes.entries()) { if (T < S.dur) return { k, S, t: T }; T -= S.dur; }
+    return { k: 0, S: D.scenes[0], t: 0 };
   };
-  // how much of a part is in the frame now (0..1), and averaged over fusion's 2 s window
-  const seenNow = (k, t) => { const P = PARTS[k]; let n = 0; for (let j = 0; j < P.pts.length; j++) if (pointAt(k, j, t)[0] > 0.15) n++; return n / P.pts.length; };
-  const seen = (k, t) => { let a = 0; for (let i = -4; i <= 4; i++) a += seenNow(k, t + i * 250); return a / 9; };
-  // each part's signal along the stroke, turned the way fusion turns it, 0..1 (NaN while the part is out of the frame)
-  const signal = (k, t) => {
-    const P = PARTS[k], v = seenNow(k, t);
-    if (v < 0.2) return NaN;
-    return cl(stroke(t) + (0.035 / P.q + 0.06 * (1 - v)) * noise(t * 1.7, P.seed * 9));
-  };
-  const shares = (t) => {
-    const w = PARTS.map((P, k) => seen(k, t) ** 2 * P.q * P.amp ** 0.5), tot = w.reduce((a, b) => a + b, 0) || 1;
-    return w.map((x) => x / tot);
-  };
-  const fused = (t) => {
-    const w = shares(t); let a = 0, n = 0;
-    for (let k = 0; k < PARTS.length; k++) { const s = signal(k, t); if (s === s) { a += w[k] * s; n += w[k]; } }
-    return n ? a / n : stroke(t);
-  };
+  const cycle = () => D.scenes.reduce((a, S) => a + S.dur, 0);
+
+  // a frame's parts and points at scene time t: the baked frames are 15 fps (even frames), drawn in between by blending
+  function frameAt(S, t) {
+    const last = (S.frames.length - 1) & ~1, f = (t * S.fps) / 1000, i0 = Math.max(0, Math.min(last, Math.floor(f / 2) * 2)), i1 = Math.min(last, i0 + 2);
+    const A = S.frames[i0], B = S.frames[i1].p ? S.frames[i1] : A, u = i1 > i0 ? Math.min(1, (f - i0) / (i1 - i0)) : 0;
+    const mix = (a, b) => a + (b - a) * u;
+    const parts = A.p.map((a, k) => {
+      const b = B.p[k];
+      if (!a) return null;
+      if (!b) return a;
+      return { c: [mix(a.c[0], b.c[0]), mix(a.c[1], b.c[1])], o: a.o && b.o && a.o.length === b.o.length ? a.o.map((q, j) => [mix(q[0], b.o[j][0]), mix(q[1], b.o[j][1])]) : a.o };
+    });
+    return { parts, pts: A.x, ptsB: B.x.length === A.x.length ? B.x : null, u };
+  }
+  // each candidate's weight at scene time t: the windows' weights, eased from one window's middle to the next
+  function weightsAt(S, t) {
+    const W = S.windows, mid = (w) => (w.t + w.t1) / 2;
+    if (t <= mid(W[0])) return W[0].w;
+    for (let k = 0; k + 1 < W.length; k++) if (t < mid(W[k + 1])) { const u = (t - mid(W[k])) / (mid(W[k + 1]) - mid(W[k])), e = u * u * (3 - 2 * u); return W[k].w.map((a, j) => a + (W[k + 1].w[j] - a) * e); }
+    return W[W.length - 1].w;
+  }
+  const strokeAt = (S, t) => { const f = Math.max(0, Math.min(S.frames.length - 1, (t * S.fps) / 1000)), i = Math.floor(f), j = Math.min(S.frames.length - 1, i + 1), u = f - i; return (S.frames[i].f + (S.frames[j].f - S.frames[i].f) * u) / 1000; };
 
   // ---- drawing ----
   const fit = (el) => { const r = el.getBoundingClientRect(), dpr = devicePixelRatio || 1, g = el.getContext('2d'); el.width = Math.round(r.width * dpr); el.height = Math.round(r.height * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0); return { g, W: r.width, H: r.height }; };
-  let S = null, L = [];
-  const refit = () => { S = fit(stage); L = laneEls.map((el) => ({ ...fit(el), kind: el.dataset.fusionLane })); };
-  const hull = (P) => {
-    const p = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    if (p.length < 3) return p;
-    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
-    for (const q of p) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
-    for (const q of p.reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
-    return lo.slice(0, -1).concat(up.slice(0, -1));
+  let SG = null, L = [];
+  const refit = () => { SG = fit(stage); L = laneEls.map((el) => ({ ...fit(el), kind: el.dataset.fusionLane })); };
+  const smoothPath = (g, q) => {
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], m0 = mid(q[q.length - 1], q[0]);
+    g.beginPath(); g.moveTo(m0[0], m0[1]);
+    for (let i = 0; i < q.length; i++) { const m = mid(q[i], q[(i + 1) % q.length]); g.quadraticCurveTo(q[i][0], q[i][1], m[0], m[1]); }
+    g.closePath();
   };
-  const tag = (g, str, x, y, col) => {
-    g.font = '500 11px "Martian Mono", ui-monospace, monospace';
-    const w = g.measureText(str).width + 12;
-    g.fillStyle = css('--bg'); g.globalAlpha = 0.86; g.fillRect(x, y - 10, w, 20); g.globalAlpha = 1;
-    g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(x + 0.5, y - 9.5, w - 1, 19);
-    g.fillStyle = col; g.textBaseline = 'middle'; g.fillText(str, x + 6, y + 0.5);
-    return w;
-  };
+  const mono = (g, px, w = 500) => { g.font = `${w} ${px}px "Martian Mono", ui-monospace, monospace`; };
+  const partName = (S, k) => { const p = S.parts[k]; return `${p.who ? 'Top' : 'Bottom'} ${p.side ? p.side.toUpperCase() + ' ' : ''}${p.part}`; };
 
   function drawStage(t) {
-    const { g, W, H } = S, k = W / 16, X = (x) => x * k, Y = (y) => (y - 1) * (H / 7);   // the frame shows y 1..8
+    const { g, W, H } = SG, { k: sk, S, t: st } = sceneAt(t);
     g.clearRect(0, 0, W, H);
-    // the frame's grid moves with the camera, so the pan reads as a pan
-    const cam = -CAM * pan(t);
     g.strokeStyle = css('--line-1'); g.lineWidth = 1; g.beginPath();
-    for (let x = ((cam % 1) + 1) % 1; x < 16; x += 1) { const px = Math.round(X(x)) + 0.5; g.moveTo(px, 0); g.lineTo(px, H); }
-    for (let y = 2; y < 8; y++) { const py = Math.round(Y(y)) + 0.5; g.moveTo(0, py); g.lineTo(W, py); }
+    const cell = H / 7;
+    for (let x = cell; x < W; x += cell) { const px = Math.round(x) + 0.5; g.moveTo(px, 0); g.lineTo(px, H); }
+    for (let y = cell; y < H; y += cell) { const py = Math.round(y) + 0.5; g.moveTo(0, py); g.lineTo(W, py); }
     g.stroke();
-    const w = shares(t), rings = [];
-    for (let p = PARTS.length - 1; p >= 0; p--) {
-      const P = PARTS[p], col = css(P.ink), pts = P.pts.map((_, j) => pointAt(p, j, t)), vis = pts.filter((q) => q[0] > 0.15);
-      // the outline around the part's visible points
-      if (vis.length >= 3) {
-        const h = hull(vis), pad = 0.32;
-        const [cx, cy] = vis.reduce((a, q) => [a[0] + q[0] / vis.length, a[1] + q[1] / vis.length], [0, 0]);
-        const q = h.map(([x, y]) => { const d = Math.hypot(x - cx, y - cy) || 1; return [X(x + ((x - cx) / d) * pad), Y(y + ((y - cy) / d) * pad)]; });
-        const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        g.beginPath();
-        const m0 = mid(q[q.length - 1], q[0]); g.moveTo(m0[0], m0[1]);
-        for (let i = 0; i < q.length; i++) { const m = mid(q[i], q[(i + 1) % q.length]); g.quadraticCurveTo(q[i][0], q[i][1], m[0], m[1]); }
-        g.closePath();
-        g.fillStyle = col; g.globalAlpha = 0.1; g.fill(); g.globalAlpha = 0.9; g.strokeStyle = col; g.lineWidth = 1.5; g.stroke(); g.globalAlpha = 1;
-        rings.push({ p, x: X(cx), y: Y(cy), col });
+    // fade between scenes
+    const edge = Math.min(st, S.dur - st), alpha = still.matches ? 1 : Math.min(1, edge / FADE);
+    g.globalAlpha = alpha;
+    // the parts' box fitted into the stage's right part (the legend takes the left on wide stages)
+    const wide = W >= 560, ax = D.w / D.h, [bx0, by0, bx1, by1] = S.box, padX = wide ? W * 0.36 : 12, pad = 14;
+    const sc = Math.min((W - padX - pad - 34) / (bx1 - bx0), (H - 2 * pad) / (by1 - by0));
+    const ox = padX + (W - padX - 34 - (bx1 - bx0) * sc) / 2 - bx0 * sc, oy = (H - (by1 - by0) * sc) / 2 - by0 * sc;
+    const Xf = (x) => ox + x * ax * sc, Yf = (y) => oy + y * sc;   // baked units: frame fractions x 1000
+    const F = frameAt(S, st), w = weightsAt(S, st);
+    // the parts: outline (dashed and fainter for hands, feet, head and tail: the parts fusion trusts less) and points
+    S.parts.forEach((P, k) => {
+      const p = F.parts[k];
+      if (!p) return;
+      const col = css(BODY[P.who]), ext = P.role !== 'core';
+      if (p.o && p.o.length >= 3) {
+        smoothPath(g, p.o.map(([x, y]) => [Xf(x), Yf(y)]));
+        g.fillStyle = col; g.globalAlpha = alpha * (ext ? 0.05 : 0.12); g.fill();
+        g.globalAlpha = alpha * (ext ? 0.55 : 0.9); g.strokeStyle = col; g.lineWidth = ext ? 1 : 1.5; g.setLineDash(ext ? [3, 3] : []); g.stroke(); g.setLineDash([]);
       }
-      // the points, each with a trail of its last 80 ms
-      for (let j = 0; j < pts.length; j++) {
-        const [x, y] = pts[j];
-        if (x <= 0.15) continue;
-        const [x1, y1] = pointAt(p, j, t - 80);
-        g.strokeStyle = col; g.globalAlpha = 0.35; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(x1), Y(y1)); g.lineTo(X(x), Y(y)); g.stroke();
-        g.globalAlpha = 1; g.fillStyle = col; g.beginPath(); g.arc(X(x), Y(y), 2.4, 0, TAU); g.fill();
+    });
+    g.globalAlpha = alpha;
+    const pts = F.pts, pB = F.ptsB;
+    for (let j = 0; j < pts.length; j += 3) {
+      const x = pB ? pts[j] + (pB[j] - pts[j]) * F.u : pts[j], y = pB ? pts[j + 1] + (pB[j + 1] - pts[j + 1]) * F.u : pts[j + 1];
+      g.fillStyle = css(BODY[S.parts[pts[j + 2]].who]); g.beginPath(); g.arc(Xf(x), Yf(y), 1.8, 0, TAU); g.fill();
+    }
+    // the candidates: a pair is a line between its two sides' centers (each side its parts' centers by their share), one body
+    // against the frame is a ring on that body; both drawn as thick as their weight
+    const side = (list) => { let a = 0, b = 0, n = 0; for (const [k, s] of list) { const p = F.parts[k]; if (!p) continue; a += p.c[0] * s; b += p.c[1] * s; n += s; } return n ? [Xf(a / n), Yf(b / n)] : null; };
+    // each part outlined in the color of the candidate that leans on it most (the candidate's weight times the part's share
+    // of its side), as strongly as that
+    const lean = S.parts.map(() => [0, -1]);
+    S.cands.forEach((C, j) => { for (const [k, sh] of [...C.a, ...C.b]) { const v = (w[j] || 0) * sh; if (v > lean[k][0]) lean[k] = [v, j]; } });
+    lean.forEach(([v, j], k) => {
+      const p = F.parts[k];
+      if (j < 0 || v < 0.01 || !p?.o || p.o.length < 3) return;
+      smoothPath(g, p.o.map(([x, y]) => [Xf(x), Yf(y)]));
+      g.strokeStyle = css(INK[j]); g.lineWidth = 1.5 + 4 * Math.min(1, v * 4); g.globalAlpha = alpha * Math.min(1, v * 6); g.stroke();
+    });
+    S.cands.forEach((C, j) => {
+      const a = side(C.a), b = C.cam ? null : side(C.b), wt = w[j] || 0, col = css(INK[j]);
+      if (!a || wt < 0.01) return;
+      g.strokeStyle = col; g.lineCap = 'round';
+      if (b) {
+        g.lineWidth = 1 + 12 * wt; g.globalAlpha = alpha * (0.35 + 0.6 * Math.min(1, wt * 2));
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+        for (const q of [a, b]) { g.globalAlpha = alpha; g.fillStyle = col; g.beginPath(); g.arc(q[0], q[1], 3 + 4 * wt, 0, TAU); g.fill(); }
+      } else {
+        g.lineWidth = 1 + 8 * wt; g.globalAlpha = alpha * (0.35 + 0.6 * Math.min(1, wt * 2));
+        g.beginPath(); g.arc(a[0], a[1], 14 + 30 * wt, 0, TAU); g.stroke();
       }
+    });
+    g.globalAlpha = alpha; g.lineCap = 'butt';
+    // the legend: each candidate, its live share as a bar and a number
+    if (wide) {
+      let y = 22;
+      mono(g, 10); g.fillStyle = css('--tx-mut'); g.textBaseline = 'middle'; g.fillText('CANDIDATE · SHARE NOW', 16, y); y += 22;
+      S.cands.forEach((C, j) => {
+        const col = css(INK[j]), wt = w[j] || 0, bw = W * 0.36 - 40;
+        mono(g, 11); g.fillStyle = css('--tx'); g.fillText(C.label, 16, y);
+        g.fillStyle = css('--line-2'); g.fillRect(16, y + 10, bw, 4);
+        g.fillStyle = col; g.fillRect(16, y + 10, bw * wt, 4);
+        g.textAlign = 'right'; g.fillStyle = col; g.fillText(`${Math.round(wt * 100)}%`, 16 + bw, y); g.textAlign = 'left';
+        y += 34;
+      });
     }
-    // a ring per part sized by its weight, with its name and share
-    const small = W < 520;
-    for (const { p, x, y, col } of rings) {
-      const r = (8 + 34 * Math.sqrt(w[p])) * (small ? 0.6 : 1);
-      g.strokeStyle = css('--bg'); g.lineWidth = 5; g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
-      g.strokeStyle = col; g.lineWidth = 2.5; g.stroke();
-      g.fillStyle = col; g.beginPath(); g.arc(x, y, 3.5, 0, TAU); g.fill();
-      if (small) continue;
-      const ty = PARTS[p].len ? y - r - 18 : y + r + 18;
-      tag(g, `${PARTS[p].name} ${Math.round(w[p] * 100)}%`, Math.max(6, Math.min(W - 170, x - 40)), ty, col);
-    }
-    // the fused stroke on a rail at the frame's right edge
-    const rx = W - 22, top = Y(1.5), bot = Y(7.5), py = bot - fused(t) * (bot - top);
+    // the fused stroke on a rail at the right edge
+    const rx = W - 18, top = H * 0.12, bot = H * 0.88, py = bot - strokeAt(S, st) * (bot - top);
+    g.globalAlpha = 1;
     g.strokeStyle = css('--line-3'); g.lineWidth = 2; g.beginPath(); g.moveTo(rx, top); g.lineTo(rx, bot); g.stroke();
-    g.fillStyle = css('--highlight'); g.shadowColor = css('--highlight'); g.shadowBlur = 12;
-    g.fillRect(rx - 9, py - 4, 18, 8); g.shadowBlur = 0;
-    if (!small) {
-      g.font = '500 10px "Martian Mono", ui-monospace, monospace'; g.textAlign = 'right'; g.textBaseline = 'middle';
-      g.fillText('fused', rx - 15, py); g.textAlign = 'left';
+    g.fillStyle = css('--highlight'); g.shadowColor = css('--highlight'); g.shadowBlur = 12; g.fillRect(rx - 9, py - 4, 18, 8); g.shadowBlur = 0;
+    // the caption follows the scene
+    if (titleEl && titleEl.dataset.k !== String(sk)) {
+      titleEl.dataset.k = String(sk);
+      const [a, b] = COPY[S.key] || ['', ''];
+      titleEl.textContent = a; if (textEl) textEl.textContent = b; if (stepEl) stepEl.textContent = `${sk + 1} / ${D.scenes.length}`;
     }
   }
 
   function drawLane(Ln, t) {
-    const { g, W, H, kind } = Ln;
+    const { g, W, H, kind } = Ln, { S, t: st } = sceneAt(t);
     g.clearRect(0, 0, W, H);
-    const t0 = t - WIN / 2, m = Math.min(8, H * 0.15), Y = (v) => m + (1 - v) * (H - 2 * m), at = (x) => t0 + (x / W) * WIN;
+    const t0 = st - WIN / 2, m = Math.min(8, H * 0.15), Y = (v) => m + (1 - v) * (H - 2 * m), at = (x) => t0 + (x / W) * WIN, inside = (u) => u >= 0 && u <= S.dur - 1000 / S.fps;
     if (kind === 'share') {
       for (let x = 0; x < W; x += 2) {
-        const s = shares(at(x)); let y = H;
-        for (let p = 0; p < PARTS.length; p++) { const h = s[p] * H; g.fillStyle = css(PARTS[p].ink); g.globalAlpha = 0.85; g.fillRect(x, y - h, 2, h); y -= h; }
+        const u = at(x); if (!inside(u)) continue;
+        const w = weightsAt(S, u), tot = w.reduce((a, b) => a + b, 0) || 1; let y = H;
+        for (let j = 0; j < w.length; j++) { const h = (w[j] / Math.max(1, tot)) * H; g.fillStyle = css(INK[j]); g.globalAlpha = 0.85; g.fillRect(x, y - h, 2, h); y -= h; }
       }
       g.globalAlpha = 1; P8.head(g, W / 2, H);
       return;
     }
     P8.guides(g, W, Y);
-    if (kind === 'fused') {
-      const pts = [], dt = (WIN / W) * 2;
-      let prev = fused(at(-2));
-      for (let x = 0; x <= W + 2; x += 2) { const v = fused(at(x)); pts.push([x, Y(v), (Math.abs(v - prev) * 100 * 1000) / dt]); prev = v; }
-      P8.runs(g, pts, P8.ramp);
-      P8.head(g, W / 2, H, Y(fused(t)));
-      return;
+    const pts = [], dt = (WIN / W) * 2;
+    let prev = null;
+    for (let x = 0; x <= W + 2; x += 2) {
+      const u = at(x); if (!inside(u)) { if (pts.length) break; continue; }
+      const v = strokeAt(S, u); pts.push([x, Y(v), prev === null ? 0 : (Math.abs(v - prev) * 100 * 1000) / dt]); prev = v;
     }
-    const p = +kind;
-    g.strokeStyle = css(PARTS[p].ink); g.lineWidth = 1.75; g.lineJoin = 'round'; g.beginPath();
-    let on = false;
-    for (let x = 0; x <= W + 2; x += 2) { const v = signal(p, at(x)); if (v !== v) { on = false; continue; } on ? g.lineTo(x, Y(v)) : g.moveTo(x, Y(v)); on = true; }
-    g.stroke();
-    const v = signal(p, t);
-    P8.head(g, W / 2, H, v === v ? Y(v) : undefined);
+    if (pts.length > 1) P8.runs(g, pts, P8.ramp);
+    P8.head(g, W / 2, H, Y(strokeAt(S, st)));
   }
 
-  // ---- the clock runs while the figure is on screen; reduced motion holds STILL ----
-  let start = performance.now() - STILL, raf = 0, onScreen = false, pausedAt = null;
-  const now = () => (still.matches ? STILL : pausedAt ?? performance.now() - start);
-  const paint = () => { if (!S) refit(); const t = now(); drawStage(t); for (const Ln of L) drawLane(Ln, t); };
+  // ---- the clock runs while the figure is on screen; reduced motion holds the first scene at 3 s ----
+  let start = performance.now(), raf = 0, onScreen = false, pausedAt = null;
+  const now = () => (still.matches ? 3000 : pausedAt ?? performance.now() - start);
+  const paint = () => { if (!D) return; if (!SG) refit(); const t = now(); drawStage(t); for (const Ln of L) drawLane(Ln, t); };
   const frame = () => { raf = 0; paint(); if (onScreen && !still.matches) raf = requestAnimationFrame(frame); };
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
   new IntersectionObserver(([e]) => {
@@ -193,5 +200,4 @@
   new ResizeObserver(() => { refit(); kick(); }).observe(fig);
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => setTimeout(kick, 0));
   still.addEventListener('change', kick);
-  kick();
 })();

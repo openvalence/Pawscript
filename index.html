@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
 <!-- Pawscript's colors and fonts (src/ui/kit/theme.css, src/fonts/) with Archivo headings. paw.js draws the lanes and the
-     wordmark from the sample project's CC0 stroke script, fusion.js the fusion figure from formulas.
+     wordmark from the sample project's CC0 stroke script, fusion.js the fusion figure from a tracking run baked into fusion/scenes.json.
      Nothing loads from openvalence.org but the stats script. No cookies, no storage. -->
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icons/icon-256.png" type="image/png">
@@ -90,24 +90,22 @@
     <p class="eyebrow">01 · Features</p>
     <h2 id="s-features">Features</h2>
 
-    <!-- The fusion figure: fusion.js draws it from formulas (no video, no tracker output). Facts: src/lib/fusion.js header
-         steps 4-5 and FUSE (WIN_MS 2000, HOP_MS 500); docs/guide/tracking.md "The fused signal: every tracked part at once" -->
+    <!-- The fusion figure: fusion.js draws a real tracking run, body parts only, with the app's own fusion run on it (no
+         picture from the video). Facts: src/lib/fusion.js ROLE_BODY (ext 0.2 of core), FUSE (WIN_MS 2000, HOP_MS 500) -->
     <div class="show">
       <div class="show-copy">
         <h3 id="fusion">Fusion</h3>
         <p>A single tracked part loses the stroke whenever it leaves the frame, stalls or moves on its own, so Pawscript tracks several parts and fusion mixes them into one stroke.</p>
       </div>
       <figure class="panel card fz" data-fusion>
-        <div class="head"><span class="caps">fusion</span><span class="r">drawn in this page</span></div>
-        <div class="fz-stage"><canvas data-fusion-stage role="img" aria-label="Three tracked parts, Top hips, Shaft and Bottom hips, each covered by points with an outline around them and a ring sized by its weight. The camera pans, Top hips leaves the frame and its weight drops to zero, and a pink marker on the right edge keeps following the fused stroke."></canvas></div>
-        <div class="rows" role="img" aria-label="Lanes: each part's signal along the stroke, with a gap while Top hips is out of the frame, the fused stroke colored by speed, and each part's share of it.">
-          <div><span class="caps" style="--c:var(--series-orange)">Top hips</span><div class="lane"><canvas data-fusion-lane="0"></canvas></div></div>
-          <div><span class="caps" style="--c:var(--series-green)">Shaft</span><div class="lane"><canvas data-fusion-lane="1"></canvas></div></div>
-          <div><span class="caps" style="--c:var(--series-sky)">Bottom hips</span><div class="lane"><canvas data-fusion-lane="2"></canvas></div></div>
+        <div class="head"><span class="caps">fusion</span><span class="r">a tracking run, body parts only</span><span class="caps" data-fusion-step>1 / 2</span></div>
+        <div class="fz-stage"><canvas data-fusion-stage role="img" aria-label="Two tracked bodies drawn as part outlines with their tracked points, blue for the bottom and orange for the top. Lines between parts show the candidates fusion weighs, as thick as their share, with a list of each candidate's share on the left and a pink marker on the right edge following the fused stroke."></canvas></div>
+        <div class="fz-say" aria-live="polite"><b data-fusion-title>Hands count for less</b> <span data-fusion-text></span></div>
+        <div class="rows" role="img" aria-label="Lanes: the fused stroke colored by speed, and each candidate's share of it over time.">
           <div class="fused"><span class="caps">fused</span><div class="lane"><canvas data-fusion-lane="fused"></canvas></div></div>
           <div class="share"><span class="caps">share</span><div class="lane"><canvas data-fusion-lane="share"></canvas></div></div>
         </div>
-        <figcaption>A drawing of the behavior, made in this page, not tracker output. Each part's ring is sized by its weight, which is how much of the part is seen over a 2 s window times how clean its signal is, so when the camera pans Top hips out of the frame its share goes to zero and the fused stroke carries on from Shaft and Bottom hips.</figcaption>
+        <figcaption>Two scenes from one of my own tracking runs. I kept only the body parts, ran Pawscript's fusion on them and drew what it gave: each part's outline and tracked points, the share it gave each candidate every 0.5 s, and the fused stroke. Nothing from the picture itself is shown.</figcaption>
       </figure>
       <div class="show-more">
         <p>Fusion groups each character's parts into a body and reads the motion between them, such as one body against the other or a part against a body. It scores each of those signals on how periodic it is, its signal over noise, how much of the time it is seen and the tracker's fit, and the best of them build a reference stroke. Every half second, over a 2 s window, each signal is weighted by how well it agrees with that reference, so a part that leaves the frame drops in weight there and the stroke carries on from the parts still moving.</p>
