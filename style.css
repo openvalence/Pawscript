@@ -95,10 +95,11 @@ code { font: .86em var(--mono); background: var(--bg-sunken); border: 1px solid 
 .tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 28px; }
 .tag { font: 11px / 1 var(--mono); color: var(--tx-val); border: 1px solid var(--line-2); border-radius: 999px; padding: 6px 11px; background: color-mix(in srgb, var(--bg-raised) 55%, transparent); }
 .tag.on { color: var(--highlight); border-color: rgba(var(--highlight-rgb), .55); }
-.wm { font: 900 clamp(46px, 13.4vw, 196px) / .9 var(--head); font-stretch: 125%; letter-spacing: -.035em; white-space: nowrap; color: var(--tx-hi);
-  filter: drop-shadow(0 0 34px rgba(var(--intent-rgb), .28)); padding: .12em 0; }
-.wm span { display: inline-block; background: var(--ramp); background-size: 900% 100%; background-position: calc(var(--i) * 12.5%) 0;
-  -webkit-background-clip: text; background-clip: text; color: transparent; will-change: transform; }
+.wm { font: 900 clamp(46px, 13.4vw, 196px) / .9 var(--head); font-stretch: 125%; letter-spacing: -.035em; white-space: nowrap; color: var(--tx-hi); padding: .12em 0; }
+/* background-clip: text paints only inside the box, so the padding (taken back by the margin) leaves room for the ascenders,
+   the descender and the overhang. The glow is on each letter, so a letter's own layer moves and nothing re-blurs per frame. */
+.wm span { display: inline-block; padding: .22em .12em; margin: -.22em -.12em; background: var(--ramp); background-size: 900% 100%; background-position: calc(var(--i) * 12.5%) 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 30px rgba(var(--intent-rgb), .3)); will-change: transform; }
 .sub { margin-top: 10px; font: 700 clamp(12px, 1.6vw, 17px) / 1.2 var(--head); font-stretch: 118%; letter-spacing: .22em; text-transform: uppercase; color: var(--tx-mut); }
 .lede { margin: 28px auto 0; max-width: 62ch; font-size: 19px; color: var(--tx); }
 .hero p + p { margin: 12px auto 0; max-width: 64ch; color: var(--tx-val); }

@@ -1,7 +1,7 @@
 // paw.js: the moving parts of pawscript.app. All of it runs off the sample project's published stroke script
 // (sample/Pawscript sample.funscript, CC0, 86 points over 36 s) and one clock: the hero lane, the wordmark, the fusion
 // illustration, the rail on the right and the status bar. Dragging the hero lane scrubs the clock. Reduced motion holds it
-// still (scrubbing still works). The drawing pad is a toy on this page; the app's Smart stroke is separate code.
+// still (scrubbing still works). The drawing pad is a demo on this page; the app's Smart stroke is separate code.
 // No storage, no network.
 (() => {
   const ACTS = [[0,65],[539,84],[1353,0],[2183,91],[2930,10],[3683,93],[4429,7],[5162,96],[5884,5],[6592,97],[7290,3],[7981,99],[8656,2],[9325,100],[9981,1],[10604,100],[11265,0],[11906,100],[12518,0],[13033,94],[13481,11],[14007,94],[14511,5],[15008,98],[15512,5],[16009,100],[16531,0],[16591,0],[17015,75],[17104,75],[17819,38],[18492,77],[18603,77],[19076,0],[19592,100],[20064,2],[20528,97],[20982,5],[21426,95],[21860,7],[22283,93],[22699,9],[23102,92],[23498,10],[23884,91],[24264,4],[24630,95],[25033,1],[25328,97],[25609,6],[25682,1],[26016,100],[26341,2],[26666,100],[26977,0],[27285,99],[27585,0],[27879,94],[28165,0],[28257,15],[28350,34],[28442,49],[28532,30],[28621,19],[28711,0],[28806,10],[28901,30],[28996,40],[29099,27],[29202,22],[29351,28],[29423,0],[29473,10],[29873,24],[30360,18],[30589,11],[31176,44],[31605,45],[31975,34],[32752,64],[32890,58],[33485,36],[34247,62],[35057,32],[35768,67],[35967,52]];
@@ -95,7 +95,15 @@
 
   // the wordmark letters ride the script, each 90 ms behind the one before
   const letters = [...document.querySelectorAll('.wm span')];
-  const word = (t) => letters.forEach((el, i) => { el.style.transform = `translateY(${((0.5 - at(ACTS, loop(t - i * 90))[0]) * 0.16).toFixed(4)}em)`; });
+  // cosine between points, so a letter slows into each turn instead of reversing on a corner like the linear script does
+  const ease = (t) => {
+    const A = ACTS; let lo = 0, hi = A.length - 1;
+    if (t <= A[0][0] || t >= A[hi][0]) return at(A, t)[0];
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (A[m][0] <= t) lo = m; else hi = m; }
+    const [t0, p0] = A[lo], [t1, p1] = A[hi], f = (1 - Math.cos(Math.PI * (t - t0) / (t1 - t0))) / 2;
+    return (p0 + (p1 - p0) * f) / 100;
+  };
+  const word = (t) => letters.forEach((el, i) => { el.style.transform = `translate3d(0, ${((0.5 - ease(loop(t - i * 90))) * 0.16).toFixed(4)}em, 0)`; });
 
   // readouts and pucks
   const reads = [...document.querySelectorAll('[data-read]')], pucks = [...document.querySelectorAll('[data-puck]')];
