@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracking: Pawscript guide</title>
+<meta name="description" content="How Pawscript's Scenes and Track tabs cut a video into shots, track the parts you paint, and turn each run into a live script you can flip, adjust and bake.">
+<link rel="canonical" href="https://pawscript.app/guide/tracking.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/tracking.md in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/tracking.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Tracking: Pawscript guide">
+<meta property="og:description" content="How Pawscript's Scenes and Track tabs cut a video into shots, track the parts you paint, and turn each run into a live script you can flip, adjust and bake.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html" aria-current="page">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Tracking</p>
+    <h1>Tracking</h1>
+    <p class="lede">The Scenes tab cuts the video into shots and tags them, and the Track tab runs a tracker over a shot or a range and turns the motion it sees into points. This page covers both, from painting the parts to fixing a run's direction and depth and baking it into the script.</p>
+
+    <!-- docs/guide/tracking.md "Tracking" (intro) -->
+    <p>Every finished run is kept, drawn as a <strong>ghost</strong> in the lanes, and it is at once the script of the shots it covers. That makes it <strong>live</strong>: it is drawn on the stroke lane, played by the Machine and the device, and written by Publish. You fix its direction and depth per shot, and every fix shows at once. <strong>Bake</strong> (<kbd>Shift</kbd>+<kbd>B</kbd>) makes a shot's points permanent, so no later run or fusion change moves them; a hand edit bakes the shot it touches in the same undo step, and <strong>Unbake</strong> gives a shot back to its run.</p>
+    <p>Positions run from 0, deepest or fully in, to 100, out. A tracker only sees geometry, so it does not know which end is in; the stroke axis and the flip tools are how you tell it.</p>
+
+    <!-- docs/guide/tracking.md "Requirements" -->
+    <h2 id="requirements">Requirements</h2>
+    <ul>
+      <li><code>uv</code> on PATH (<a href="https://docs.astral.sh/uv/">docs.astral.sh/uv</a>). The app starts the tracker as <code>uv run --project trackers --extra sam2 --extra describe pawtrack</code>; set <code>PAWTRACK_CMD</code> to point it elsewhere. The first start may install packages, so the first tracker list can take a while. It gives up after 120 s, and <strong>Retry</strong> tries again.</li>
+      <li>The optical-flow trackers (<code>lk_box</code>, <code>template</code>, <code>lk_two_point</code>) and <code>flow_field</code> run on the CPU; Flow field can also use an NVIDIA card for its flow. <code>sam2_mask</code>, <code>tapnext_points</code> and Describe need a CUDA GPU and the matching extras (see <a href="#gpu">GPU notes</a>).</li>
+      <li><code>cotracker_points</code> is not included, because its license is non-commercial (see <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/cotracker.md">CoTracker3</a> on GitHub).</li>
+    </ul>
+
+    <!-- docs/guide/tracking.md "The Scenes and Track tabs" -->
+    <h2 id="tabs">The Scenes and Track tabs</h2>
+    <p>The scenes come first, in their own tab (<kbd>Ctrl</kbd>+<kbd>1</kbd>): detect, describe, fix the cuts and mark loops until the timeline is clean. Then the Track tab (<kbd>Ctrl</kbd>+<kbd>2</kbd>) seeds and tracks the shots.</p>
+    <table>
+      <thead><tr><th>Where</th><th>What it holds</th></tr></thead>
+      <tbody>
+        <tr><td>Scenes tab, left dock, <strong>Actions</strong> panel</td><td>Detect, Describe all and Loop; the scene list with tags, tagger labels and run status; scene options. A describe tag's <strong>Show</strong> draws its box on the video.</td></tr>
+        <tr><td>Scenes tab, lane toolbar</td><td>The <strong>Scene</strong> and <strong>Shot</strong> chips, with no Track buttons. Their popovers and the Inspector keep to tags, cuts, merges and fill; effects, Stabilize and camera removal are not offered here.</td></tr>
+        <tr><td>Track tab, left dock, <strong>Tracking</strong> panel</td><td>The tracker and its params, ROI state, stroke axis, range, Track and Cancel, and the runs.</td></tr>
+        <tr><td>Track tab, lane toolbar</td><td>The <strong>Scene</strong> and <strong>Shot</strong> chips (each opens its controls in a popover), then <strong>Groups</strong>, <strong>Track</strong>, <strong>Track ROI</strong> and a cog. The cog, or a right-click on Track or Track ROI, opens the tracker's settings (see <a href="#chips">Scene and Shot chips</a>).</td></tr>
+        <tr><td>Video pane</td><td>ROI drawing, the stroke axis arrow, tag boxes, and what the tracker sees: live while it runs, else the selected run at the playhead.</td></tr>
+        <tr><td>Track tab, stroke lane</td><td>This is the tracker lane too, so there is no separate Tracker row. It shows the live signal while tracking and every visible run's trace faint under the script line (the selected one brighter), plus anchors, seed marks and level knots. Each run is a tinted <strong>box</strong> behind the strokes with a handle at its foot (for example "S58 · #1 Flow field (no ML)", a direction chip, and a fusion chip while the shot plays a fused signal; a narrower box drops words, and the tooltip keeps the full text). Selecting a box opens its controls as a <strong>tray</strong> on it (see <a href="#run-controls">Run controls</a>). The shaft readings are drawn over the bottom of the lane.</td></tr>
+        <tr><td>Under the stroke lane</td><td>One controls band: the source, <strong>Pair</strong>, <strong>vs camera</strong>, depth, baseline and the <strong>Detail</strong> chip. Its ▾ unfolds fusion, the depth range and compressor, Smart stroke, camera, strokes and the shaft data.</td></tr>
+        <tr><td>Refine and Review, <strong>Tracker</strong> row</td><td>The same traces and pickers as a timeline row of their own, hidden by default.</td></tr>
+      </tbody>
+    </table>
+    <p>On the stroke lane a drag box-selects points, a middle-drag pans and a double-click adds a point. The ghost points (the runs' actual points) are drawn on the lane itself, in the run's color.</p>
+
+    <figure class="uiv" data-shot="track-tab">
+      <div class="uiv-pic"><img src="/guide/shots/track-tab.webp" width="1600" height="900" alt="The Track tab after one run: the Tracking panel on the left, the video with the tracker overlay, and the run on the stroke lane." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="tracking-panel"><b>Tracking</b> panel: the tracker, its params, the range and the list of runs.</li>
+        <li data-r="track-button"><b>Track</b>: tracks the selected shots, else the I / O range, else the whole video (<kbd>T</kbd>).</li>
+        <li data-r="runs"><b>Runs</b>: every finished run, with its ghost's color dot to show or hide it.</li>
+        <li data-r="overlay">The tracker overlay: what the selected run saw on this frame.</li>
+        <li data-r="stroke-lane">The stroke lane, which on this tab is the tracker lane as well: the run's trace under the script line.</li>
+        <li data-r="inspector-band">The controls band under the stroke lane, folded to one line in this picture. Unfolded, it holds the source, Pair, vs camera, depth, and the ▾ for the rest.</li>
+        <li data-r="shots-strip">The shot band of the <b>Actions and shots</b> row: click a shot to select it, and Track runs on it.</li>
+        <li data-r="range">The <b>Range</b> row: the depth envelope each stretch of the script plays in.</li>
+      </ol>
+      <figcaption>The Track tab with one finished run on a shot.</figcaption>
+    </figure>
+
+    <!-- docs/guide/tracking.md "Keys" -->
+    <h2 id="keys">Keys</h2>
+    <p>The command names are what the palette and the shortcut editor list, so you can rebind any of them.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>What it does</th><th>When</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>T</kbd></td><td><code>track.gridFrame</code>: track the selected shot or range (nothing selected: the whole video) with a point grid over the whole frame; painted groups ride along</td><td>Track tab, a point tracker (TAPNext++) listed, no job running</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>T</kbd></td><td><code>track.run</code>, Track ROI: one painted part (see <a href="#track-roi">Track just one part</a>); with several painted, a menu asks which</td><td>Track tab, a video open, the trackers listed, no job running</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>T</kbd></td><td><code>track.plan</code>, Track tagged scenes…</td><td>a video open, no plan running</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>track.cancel</code>, cancel the tracker job</td><td>a job running; otherwise Esc clears the selection, then the range</td></tr>
+        <tr><td><kbd>X</kbd></td><td><code>tracking.axisDraw</code>, draw the stroke axis</td><td>Track tab, a video open</td></tr>
+        <tr><td><kbd>Esc</kbd> / <kbd>Delete</kbd></td><td>cancel the axis drawing / delete the axis</td><td>while the axis tool is on</td></tr>
+        <tr><td><kbd>Tab</kbd></td><td><code>tracking.groups</code>, open or close the Groups paint tool (a held Tab toggles once)</td><td>Track tab, a video open; with keyboard navigation on, Tab moves the focus, so use the Track menu or the palette</td></tr>
+        <tr><td><kbd>F</kbd></td><td><code>track.flipAtPlayhead</code>, flip the scene at the playhead</td><td>Track tab, the selected run has cuts</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>0</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> / <kbd>Alt</kbd>+<kbd>M</kbd></td><td><code>tracking.anchorIn</code> / <code>anchorOut</code> / <code>anchorMid</code>: an anchor at pos 0 / 100 / 50 on this frame; the same key again takes it off</td><td>a shot under the playhead (see <a href="#anchors">Anchors</a>)</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>B</kbd></td><td><code>tracking.bake</code>, make the live points permanent: the selected shots, else the I / O range, else the shot under the playhead</td><td>something plays live</td></tr>
+        <tr><td><kbd>I</kbd> / <kbd>O</kbd></td><td><code>range.in</code> / <code>range.out</code>: set the start / end of the range</td><td>sets the range the next Track uses</td></tr>
+      </tbody>
+    </table>
+    <p>While the Groups tool is open, these keys change meaning:</p>
+    <table>
+      <thead><tr><th>Keys</th><th>What it does in the Groups tool</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>smaller / bigger brush (outside the tool: playback speed)</td></tr>
+        <tr><td><kbd>X</kbd> / <kbd>Delete</kbd> / <kbd>Esc</kbd></td><td>delete the active group; Esc closes the picker, a grab or a stroke in progress, then the tool</td></tr>
+        <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>Bottom / Top / Toy / Tentacle for new groups, or for the group under the pointer (in the picker: that group's). The same key again picks the next one of that kind (Bottom 2 ...); only the picker's <strong>+</strong> adds one. Outside the tool the digit keys set a point's position (1 sets 10, 2 sets 20, 3 sets 30).</td></tr>
+        <tr><td><kbd>A</kbd></td><td>assign: the picker on the group under the pointer (elsewhere: Assign all)</td></tr>
+        <tr><td><kbd>G</kbd> / <kbd>S</kbd></td><td>grab / scale the active group; a click or Enter keeps it, Esc cancels. G never opens or closes the tool.</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>accept the re-found groups</td></tr>
+        <tr><td><kbd>K</kbd></td><td>the secondary brush: strokes paint the secondary of the group under them (the tongue on a head, say), Shift erases it, and the magnet and every brush option work as for the main brush</td></tr>
+        <tr><td>drag / <kbd>Shift</kbd>+drag / <kbd>Alt</kbd>+drag / <kbd>Alt</kbd>+<kbd>Shift</kbd>+drag</td><td>paint the group / erase it / paint its secondary / erase its secondary; add <kbd>Ctrl</kbd> to any of them to force a new group. <kbd>Alt</kbd>+click on the video picks the group under the pointer.</td></tr>
+      </tbody>
+    </table>
+    <p>In the image labeling workspace, <kbd>1</kbd> to <kbd>4</kbd> pick Bottom / Top / Toy / Tentacle the same way, the mouse's back and forward buttons go to the previous and next picture, and <kbd>Shift</kbd>+<kbd>V</kbd> opens the layer strip on the right: <strong>Heat</strong> (the seeder's heat per part), <strong>Tags</strong> (the tagger's attention) and <strong>Coverage</strong> (the paint flattened to part colors, with body the seeder finds but no paint covers marked). Click a cell to put that layer on the picture, and again to take it off.</p>
+    <p>The <strong>Track</strong> menu also lists these, without keys: Track as a new run (keep the earlier run beside it), Bake the selected run, Bake the whole script, Unbake, Clear stroke axis (when an axis exists), Flip whole run, Check camera motion of the run, Re-track a range, Export run to funscript, Detect scenes, Describe all scenes, Range to scene at playhead and Reload tracker list.</p>
+
+    <!-- docs/guide/tracking.md "Scenes, describe, loop" -->
+    <h2 id="scenes">Scenes: detect, describe, loop</h2>
+    <p>The <strong>Actions</strong> panel (left dock of the Scenes tab, <kbd>Ctrl</kbd>+<kbd>1</kbd>) has <strong>Detect</strong>, <strong>Describe all</strong> and <strong>Loop</strong> at the top (Loop works on the selected scene, else the one at the playhead), with the running job's progress bar, a line like <code>scene 3 of 6 · 43 % · 1:20 left</code> and the elapsed time.</p>
+    <p>Below them is one row per scene: its number, start and end, duration, the camera glyph (pan, zoom, turntable, handheld, rides the stroke), its tags as chips (the act as words, then view, modifiers and structure; brighter means changed by hand), the tagger's three strongest labels with their scores, and its run status. The status is <strong>not tracked</strong>, <strong>live</strong> (a tracker run covers it and plays there) or <strong>baked</strong> (the active axis has permanent points over at least half of it), with the share covered.</p>
+    <p>Clicking a row does the same as clicking a shot: the scene is selected, the range is set to it, its points are selected and the playhead goes to its start. The selected row opens to show its tag chips (the quick bar's, with the suggestions), <strong>Describe</strong> or <strong>Describe again</strong> and <strong>Loop</strong> for that scene, the describe tags that have a box (<strong>Show</strong>, <strong>ROI</strong>) and the loop result. <strong>Scene options</strong>, closed at the bottom, holds every scene setting: scene detection (<code>cut_*</code>), loop (<code>loop_min_confidence</code>, which lives only here now; Track sends it too, for <code>loop_fold: auto</code>) and describe.</p>
+
+    <figure class="uiv" data-shot="scenes-tab">
+      <div class="uiv-pic"><img src="/guide/shots/scenes-tab.webp" width="1600" height="900" alt="The Scenes tab after scene detection, with the Actions panel on the left and the scenes, shots and modifiers rows on the timeline." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="scenes-panel"><b>Actions</b> panel: one row per scene with its tags, labels and run status.</li>
+        <li data-r="detect"><b>Detect</b>: runs the cut detector over the whole video and splits the shots at the cuts.</li>
+        <li data-r="scenes-strip">The header strip of the <b>Actions and shots</b> row, where the actions sit.</li>
+        <li data-r="shots-strip">The shot band: one box per shot, numbered through the video, with its tracked state along its bottom.</li>
+        <li data-r="modifiers-strip">The <b>Modifiers</b> row: spans such as knotting, idle or the climax span, drawn free inside their scene.</li>
+        <li data-r="scene-chip">The <b>Scene</b> chip: the scene and its act; it opens the scene's tags and options.</li>
+        <li data-r="shot-chip">The <b>Shot</b> chip: the shot, its camera and view; it opens the shot's controls.</li>
+        <li data-r="video">The video, where a describe tag's <b>Show</b> draws its box.</li>
+      </ol>
+      <figcaption>The Scenes tab after Detect on the sample clip.</figcaption>
+    </figure>
+
+    <h3 id="detect">Detect</h3>
+    <p>A video starts as one shot over its whole length, and nothing is detected when it opens. <strong>Detect</strong> (<code>track.detectScenes</code>) runs the cut detector over the whole video and splits the shots at the cuts it finds; the scenes are saved in the project and editable on the timeline. Every cut already there stays, whether you made it or an earlier Detect did, and each piece keeps its shot's work: painted groups stay with the scene they were drawn in (by their frame), and action regions, tags, describes, fills, settings, runs and links stay where they are in time. So a second Detect only adds cuts; to start over from one shot, use Live action's <strong>Merge to one shot</strong>, then Detect.</p>
+    <p>Its options are the <code>cut_*</code> params (see <a href="#shared-params">Shared params</a>). Besides hard cuts it finds fades to black or white: the black stretch and its fades become one <strong>Blank</strong> scene (filled black on the Actions and shots row), so the action scene ends where the fade-out starts. A dissolve is cut in its middle, a flash frame never cuts, and a still picture of 2 s or more is marked <code>still</code> (a chip on the Actions and shots row); at the very start or end it becomes the intro or outro. A fade or dissolve at a scene's edge draws a small ramp (fade) or cross (dissolve) there, and the hover text says, for example, <em>fade out 0.6 s</em>.</p>
+    <p>With the Scenes setting <strong>detect</strong>, Track runs the same detector over its range first, and a video that is still one shot as it opened (never detected) is treated the same. Once there are scenes, a row in the Actions panel, <strong>Scene at playhead</strong> in the Tracking panel, or <code>track.rangeToScene</code> sets the range to that scene and puts the playhead at its start.</p>
+
+    <h3 id="loop">Loop</h3>
+    <p><strong>Loop</strong> looks for a repeat in one scene. The result line reads <code>exact loop: 24 f / 1000 ms, conf 0.93, 5 cycles</code>, <code>periodic, not exact: …</code> or <code>no clear period</code>, with <code>· drawn on 2s</code> added when the footage is held on twos. Its option is <code>loop_min_confidence</code> (0.5). Exact loops are what <code>loop_fold: auto</code> folds, and their cycle starts are drawn as marks on the run's trace.</p>
+
+    <h3 id="describe">Describe</h3>
+    <p><strong>Describe</strong> (per scene) and <strong>Describe all</strong> (<code>track.describeAll</code>) run the shot tagger. Its labels become the scene's tags (see <a href="/guide/workflows.html">Workflows</a>, "Scene tags"), and the row shows the three strongest with their scores. A tag with a box has <strong>Show</strong>, which draws it on the video inside that scene, and <strong>ROI</strong>, which sets the ROI to that box and the range to that scene (it switches to <code>sam2_mask</code> or another box tracker if the current one takes no box). The strong tags of the scenes a range touches are sent with the next Track, and the tag <code>knotting</code> turns on <code>sam2_mask</code>'s knot events.</p>
+    <p>Describe options: <code>frames</code> (5), <code>confidence</code> (0.5; lower gives more tags), <code>box_thresh</code> (0.5), <code>seqlen</code> (1024) and <code>localize</code> (true). "Describe is not installed" means the <code>describe</code> extra or a CUDA GPU is missing. Describe all sends every scene in one request, so the tagger loads once and each scene's tags appear as soon as it is done (the progress reads <code>scene 3/6 · 43 %</code>). Esc stops it there: scenes already described keep their tags, and the rest are not started.</p>
+
+    <h3 id="live-action">Live action</h3>
+    <p><strong>Live action</strong> (the switch under Detect; stored in the project, undoable) is for long takes from a real camera. With it on, nothing that assumes animation runs: no repeated-frames pass, no loop search after Detect, no held-frame retime or held input and no loop fold in a track, and a track takes the document's cuts only, never the tracker's own detector. <strong>Detect</strong> still works and looks for hard cuts only (<code>cut_live</code>: one frame where the whole picture jumps, steady frames on both sides, shots of 2 s or more). It makes no camera-move splits, dissolves, stills or loop cuts, though fades to black stay.</p>
+    <p>The <strong>Camera</strong> choice sets every shot's camera tag:</p>
+    <ul>
+      <li><strong>Static</strong>: a fixed mount, so the track does not detrend the camera.</li>
+      <li><strong>Handheld</strong> (the default): camera removed, <code>proj_cam</code>, on every run's default signal.</li>
+      <li><strong>POV</strong>: the camera is on a performer, so there is no camera removal, the default signal is <code>proj</code>, and the secondary axes read the shot from above.</li>
+    </ul>
+    <p><strong>Merge to one shot</strong> (shown while there is more than one shot) joins every shot into one, in one undo step. It keeps the painted groups of all of them (each on its frame), the action regions as they were, the Detail and signal spans, camera segments and proposals of all, and the describe of the longest described shot. A hand-set view, angle, fill, verdict or setting is kept where one value covers more than half of the video. Loop results go, and runs and links are kept by time.</p>
+
+    <h3 id="progress">Progress and timeouts</h3>
+    <p>While a track, describe or loop runs, its progress shows in the panel, in the status-bar task and on the timeline. The Actions and shots row sweeps the job's scene (or the whole range of a multi-scene track) in the scene's act color with <code>43 % · 1:20 left</code>; the ruler band shows the same sweep, and the words when there are no scenes; and the scene quick bar repeats the words while its scene is being tracked. Time left comes from a smoothed rate over the tracker's progress events (at least one a second). Before the first frame you see the tracker's own line or its stage (<code>starting · model load</code>, <code>loading the model</code>, <code>waiting for the GPU</code>), and after the frames <code>computing the scene</code>, <code>motion groups</code> and <code>making points</code>.</p>
+    <p>A describe with no progress for <code>tracking.describeTimeoutS</code> seconds (setting, default 180) is killed and reported as failed; usually the GPU is busy elsewhere, and the panel shows "waiting for the GPU" with the elapsed time while it waits. A Track with no progress for <code>tracking.stallTimeoutS</code> seconds (default 600, and four times that on the CPU) is stopped and reported as failed. Esc still cancels at any time.</p>
+    <p>When a GPU tracker runs on the CPU (no usable graphics card), the progress reads <code>running on CPU: slow</code>. The tracker tries a few small GPU operations once at start, and a card this build cannot run is named once in a note at the top of the Tracking panel and in the Track menu; the trackers that need a GPU are grayed out in the pickers, and the CPU trackers work as usual. A graphics driver error during a job fails that job with "the tracker restarts on the next run", and the next job starts a fresh tracker. A job that would need far more graphics memory than is free is refused up front, naming the tracker settings to lower.</p>
+
+    <!-- docs/guide/tracking.md "Selection, and what Track runs on"; "Track just one part (Track ROI)" (the Actions and shots row, shot kinds, selecting shots, groups across a hard cut) -->
+    <h2 id="shots">Shots, actions and the selection</h2>
+
+    <h3 id="actions-and-shots">The Actions and shots row</h3>
+    <p>Actions and shots share one timeline row, called <strong>Actions and shots</strong>; its header cell names the two halves.</p>
+    <ul>
+      <li>An <strong>action</strong> is what is happening at any moment: a plain time range, not bound to cuts, drawn as a box tinted by its act. Its name sits in a <strong>header strip</strong> along the top of the row.</li>
+      <li>A <strong>shot</strong> is a span between cuts, drawn in the <strong>shot band</strong> below the strip and numbered 1, 2, 3 through the video. It shows its camera glyph and its view as a fill (hatched = off-screen, dotted inset = internal view, black = blank). A line along its bottom gives its tracked state: solid = baked, dashed = live (it plays its run), green = filled or bridged, dotted gray = generated, none = not tracked yet. A "?" means groups found again after a cut are waiting for your Accept.</li>
+      <li><strong>Cuts</strong> are thin full-height lines that run down through the stroke window. A <strong>solid</strong> line is a hard cut (the tracker reseeds, and the groups carry on by name); a <strong>dotted</strong> line is a camera move inside the same take, which is tracked through. A cut moves only from its grip, the small head on the line; double-click the grip to merge the two shots, and right-click a cut for Camera move and Merge.</li>
+      <li><strong>Action edges</strong> are full-height colored lines. Dragging an edge soft-snaps to cuts, to other actions' edges and to the playhead; hold <kbd>Alt</kbd> or <kbd>Shift</kbd> to drag freely. Drag on empty header strip to make an action, drag a box's body to move it, and drag its edge to resize it; a double-click or <kbd>Enter</kbd> opens its tag chips.</li>
+    </ul>
+    <p>The row you click decides what is selected: a press in the header strip takes the action, and a press in the shot band takes the shot. Zoomed out, the row keeps only the boundaries it has room for.</p>
+
+    <h3 id="selection">One selection</h3>
+    <p>The timeline has <strong>one selection</strong>: a shot or several, an action, a cut, a loop, a modifier, a Range piece, plan segments or points, and selecting one thing clears any other. A <strong>blue pill</strong> at the left of the lane toolbar names it ("Shot 12 · 0:05.0–0:45.0 · 40 s", "Cut 0:05.0", "3 points"). Click its words to zoom to it, and click its <strong>×</strong> or press <kbd>Esc</kbd> to clear it. Selecting does not move the I / O range, and it does not select the points under it.</p>
+    <p><strong>Track runs on the selection, else the range.</strong> With a shot, several shots or an action selected, <kbd>T</kbd> tracks that span. With nothing selected it tracks the I / O range, and with no range the whole video. Modifier, mark and other span commands use the same rule: the selection when it has a width, else the range. The first <kbd>Esc</kbd> clears the selection and a second clears the range.</p>
+    <p>Clicking a shot, or an action's header strip, also selects its tracker run (the run linked to it, else the newest run covering it), so the panel, the lane's source picker and <kbd>Shift</kbd>+<kbd>B</kbd> act on it. The chips always show the selection, else the scene at the playhead.</p>
+
+    <h3 id="selecting-shots">Selecting and editing shots</h3>
+    <table>
+      <thead><tr><th>Input</th><th>Effect</th></tr></thead>
+      <tbody>
+        <tr><td>click</td><td>select the shot</td></tr>
+        <tr><td><kbd>Shift</kbd>+click</td><td>select every shot from the active one to the clicked one</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+click</td><td>add or remove one shot</td></tr>
+        <tr><td>drag along the band</td><td>box-select the shots it touches (Shift adds, Ctrl takes away)</td></tr>
+        <tr><td>double-click or <kbd>Alt</kbd>+click</td><td>select the shots under that shot's action</td></tr>
+        <tr><td><kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd></td><td>all or none / none / all / the others, while the row has the keyboard; <kbd>B</kbd> box select, <kbd>C</kbd> circle select</td></tr>
+        <tr><td><kbd>Delete</kbd> / <kbd>X</kbd></td><td>remove the selected cuts (the shots merge)</td></tr>
+        <tr><td><kbd>K</kbd></td><td>cut at the playhead (Scenes tab only; elsewhere K is the shuttle stop)</td></tr>
+        <tr><td><kbd>M</kbd> / <kbd>Shift</kbd>+<kbd>M</kbd></td><td>merge with the next / previous shot (Scenes tab only)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td><td>split the action at the playhead (every tab)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd></td><td>merge the action with the next one of the same action (every tab)</td></tr>
+      </tbody>
+    </table>
+    <p>Selected shots are tinted and the active one is outlined. The chips say what they will hit ("Scene 2 · shots 2.1 to 2.3", "3 shots in Scene 2"): view and camera chips and Same take act on every selected shot; where, what, modifier and structure chips and Fill act on every scene that has a selected shot; and Track acts on exactly the selected shots.</p>
+    <p>Right-click a shot for its menu: Select the action's shots, Zoom, Cut here, Merge with next / previous, <strong>Kind</strong>, Continue / Mute, Fade in / out, Describe, Bake and Modifier. With several shots selected it also offers <strong>One action over them</strong>, <strong>Merge N shots</strong> and <strong>One action, cutaways between</strong>.</p>
+    <p>A merge keeps the first scene's tags and groups, and the second's are kept as an offer (<strong>Accept</strong> / <strong>Drop</strong> in the Actions panel and the right-click menu); splitting the scene again at that cut gives them back. Detect makes shots and joins camera moves into one scene. Old projects open migrated: each old scene is a shot, and camera splits, "continues" links and neighbors with the same where and what tags become one scene, with nothing lost.</p>
+    <p>A signal pick on one shot (a group, a part, a relative channel) reaches the scene's other shots on the same run, while <code>proj</code>, <code>proj_cam</code> and <code>pair</code> stay per shot, because each shot's camera picks them. The script's level carries across every cut inside a scene and resets at a scene cut.</p>
+
+    <h3 id="shot-kinds">Shot kinds</h3>
+    <p><strong>Kind</strong> in the shot's right-click menu says what the shot is. <strong>Action</strong> (the act on screen, tracked) is the default. Just under it is <strong>X-ray</strong>, a checked row for an X-ray or cross-section view, which is tracked with SAM; click it again to turn it off. Below a line are <strong>Cutaway</strong>, <strong>Filler</strong>, <strong>Intermission</strong>, <strong>Intro</strong>, <strong>Outro</strong> and <strong>Blank</strong>.</p>
+    <p>A shot of any kind other than Action is not tracked, and each kind has a default. A cutaway continues the script through it, bridged from the shots around it. Filler, intermission, intro, outro and blank are muted: blank holds, intro eases in, and outro eases to rest. Pick <strong>Continue</strong> or <strong>Mute</strong> on the shot to override the default; where a shot continues, <strong>Timing from this shot</strong> takes the bridge's turn times from the shot's own tracked motion. Cutaway on / off is <kbd>Alt</kbd>+<kbd>C</kbd>, and Continue / Mute is <kbd>Shift</kbd>+<kbd>C</kbd>.</p>
+
+    <h3 id="groups-across-cuts">Groups across a hard cut</h3>
+    <p>Painted groups belong to the scene and are drawn on one frame. A take after a hard cut inside the scene has new framing, with the parts elsewhere, so it gets the groups found again on its first frame before it is tracked, or when you press <strong>Suggest</strong> there. The tagger looks for the same parts (with Bottom and Top swapped if the characters changed sides) and gives them the same names, so a channel such as <code>sem_c2_hand_l_*</code> is one series across the cut. The re-found groups are dotted with a "?" until you accept them (<strong>Accept re-found</strong> on the Groups toolbar) or repaint them, and a part that was not found is named in a toast. This needs the tagger on the GPU; without it, the take is tracked with the tagger's own groups.</p>
+
+    <!-- docs/guide/tracking.md "Track a range" -->
+    <h2 id="track-a-range">Track a range</h2>
+    <ol class="steps">
+      <li>Open the video and switch to the Track tab (<kbd>Ctrl</kbd>+<kbd>2</kbd>).</li>
+      <li>Choose what to track: select a shot or an action (see <a href="#selection">One selection</a>), or set a range with <kbd>I</kbd> at the start and <kbd>O</kbd> at the end. With nothing selected and no range, Track takes the whole video. <strong>Scene at playhead</strong> in the Range section sets the range to a detected scene, and <strong>Whole video</strong> clears it.</li>
+      <li>Paint the parts you want followed with <a href="#groups">Groups</a> (<kbd>Tab</kbd>), on a good frame. You can also paint nothing, and the grid covers the whole frame. Nothing is drawn on the video: no box and no clicks.</li>
+      <li>For a points tracker, draw the <a href="#stroke-axis">stroke axis</a> (<kbd>X</kbd>).</li>
+      <li>If you only want one part and its size, use Track ROI instead (<kbd>Ctrl</kbd>+<kbd>T</kbd>, see <a href="#track-roi">Track just one part</a>).</li>
+      <li>Press <kbd>T</kbd>. The video follows the tracker frame by frame, the stroke lane shows the live signal, and the status bar shows the progress and a cancel; <kbd>Esc</kbd> cancels.</li>
+      <li>When it finishes, the run is selected and appears under <strong>Runs</strong> as "#n &lt;tracker&gt;", and a toast gives its point count. Its shots play it at once (live). New runs that can fuse start with <a href="#smart-stroke">Smart stroke</a> on.</li>
+      <li><kbd>T</kbd> again on a shot that already has a run of the same tracker replaces that run (the toast says "replaces the earlier run") and takes over its shot settings: Smart stroke on or off, camera, source, strokes, depth, fusion and shaft marks. <strong>Track › Track as a new run (keep the earlier run beside it)</strong> keeps both, to compare. Runs of another tracker, or runs that reach past the new span, stay.</li>
+    </ol>
+
+    <h3 id="seed-frame">Paint on the best frame</h3>
+    <p>The painted parts remember the frame they were painted on. The points trackers (<code>cotracker_points</code>, <code>tapnext_points</code>) lay their points on that frame of the scene that contains it and track both ways from it. So scrub to a frame where the part is fully in view, with nothing cut off by the frame edge, before you paint; a scene that opens on a close-up or an empty frame then no longer gets its grid laid on a bad frame. The other scenes of the range seed on their first frame (param <code>seed_frame</code> = <code>first</code>) or on a frame picked from the scene's thumbnails (<code>auto</code>).</p>
+    <p>On an orbit or turntable shot, or a fast pan, the points keep being re-seeded into the voids, and also as soon as the picture has traveled one grid cell. If the run still loses the part, paint it again on a frame where it is fully in view and press <kbd>T</kbd>. The run's decision record (<strong>Why</strong>) shows the frame each scene was seeded on.</p>
+
+    <h3 id="soft-cuts">Soft cuts: camera moves and continuing scenes</h3>
+    <p>Where the action carries on across a scene boundary (a camera split from Detect scenes, or a scene marked <em>continues</em>), or the camera starts or stops moving inside a scene (a pan, zoom, turntable or handheld stretch in the scene's camera segments), Track sends a <em>soft</em> cut instead of a hard one, and the run goes on through it.</p>
+    <p>At a soft cut the tracker does not start over from your box. Every point keeps its number, its group color (g1 stays g1) and its seeded group name, and the tracker tops up at that frame: points it has lost are replaced at once, empty parts of the picture and of your box get new points, and a seeded group whose part is back in view after its points were lost is laid again on the part under its old name. The number of points stays what you asked for (TAPNext 512 and 1024 included): lost and off-frame points make room first, a point it can still see is never dropped, and gaps it has no free points for wait for the next second's top-up. Raise <code>max_points</code> to let it grow instead. At a real cut, a new shot, it still starts over from your box.</p>
+
+    <h3 id="pans">Pans no longer drown the strokes</h3>
+    <p>Each stretch between soft cuts is scaled to its own range, so a pan's travel no longer sets the range for the still part of the shot. Inside a stretch where the camera moves (or the tracker sees the background travel) and the strokes have shrunk to ripples on the pan, the camera's drift is taken out before scaling: from the tracker's own camera estimate when it is reliable, else as a smooth trend over one stroke. The strokes keep their size in the lane during the pan, and there is no jump where the stretch begins or ends.</p>
+    <p>The Why section lists every stretch, for example "segment 2 (4.0–10.1 s): pan → camera trend removed 38 px (camera path; strokes 0.12 → 0.91 of the range)". To get the old behavior, set <code>pipe_cam_detrend</code> off.</p>
+
+    <!-- docs/guide/tracking.md "Track direction: forward, backward, both" -->
+    <h3 id="direction">Track direction: forward, backward, both</h3>
+    <p><strong>Track direction</strong> (Tracking panel, under Track; the palette commands <strong>Track forward / backward / both from the seed frame</strong>, no keys yet) tracks from the seed frame: the frame the box or the groups were drawn on, else the playhead.</p>
+    <ul>
+      <li><strong>both</strong> tracks the take both ways from the seed in one run, forward to its end and backward to its start. Every tracker can: the points trackers track the buffered take backwards themselves, and the others run on the video played in reverse from the seed frame, then forward. A box drawn on a frame in the middle of a take is used on that frame, no longer on the take's first frame.</li>
+      <li><strong>fwd ▶</strong> tracks from the seed to the end of its take, and <strong>◀ back</strong> from the seed to the start of its take, with any tracker.</li>
+    </ul>
+    <p>From a shot's first half second, backward goes on past its cut into the take before it (the pan or zoom that arrives at the action), up to the next hard cut back; forward from a shot's last half second does the same the other way. An I / O range, or a selection of two shots or more, is the limit instead. Every cut inside is tracked through (one run, no reseed), and the run stops where its points are lost, meaning under a quarter of the groups' points visible for half a second.</p>
+    <p>While it runs, the lane shows a band growing from the seed (leftward for backward), and the finished run marks its seed. A hard cut it tracked through is offered as a camera move: a toast with <strong>Camera move</strong> joins the shots into one scene, tracked through, in one undo step, and if you decline the run still stands. Cancel stops the job; a points run only hands its frames over at the end of each take, so a canceled one keeps nothing yet.</p>
+
+    <!-- docs/guide/tracking.md "Track just one part (Track ROI)" ("Tagged scenes are planned, not tracked blindly", "A Track from the panel aborts...") -->
+    <h3 id="tagged-scenes">Tagged scenes are planned</h3>
+    <p>A range that spans an <strong>Off-screen</strong> scene is split. That scene is left out of every request, so no run spans it and the bridge over it stays, and the action pieces around it are tracked one by one with the panel's tracker, each linked to its scenes; a toast names what was left out. The panel's Scenes setting <strong>one</strong> tracks the range as drawn.</p>
+    <p>For the whole video, <kbd>Shift</kbd>+<kbd>T</kbd> (<strong>Track tagged scenes…</strong>) lists the plan from the tags: off-screen scenes skipped, internal views on SAM · area with their box, continuing scenes as one item, camera tags picking the signal, and scenes that already have a run marked done. <strong>Run</strong> tracks it as one status-bar task; <kbd>Esc</kbd> once stops after the running piece, and twice kills it. See workflow 7 in <a href="/guide/workflows.html">Workflows</a>.</p>
+    <p>A Track from the panel aborts a camera check the panel started itself. It waits for a running score, a camera check another feature started, or a cancel that has not finished yet before it starts, and it refuses while trackers are being listed or scenes are being detected or described.</p>
+
+    <!-- docs/guide/tracking.md "Track just one part (Track ROI)"; "Re-track a range" -->
+    <h2 id="track-roi">Track just one part (Track ROI)</h2>
+    <p>Track ROI is for a script that is just how big one part reads over time, when there is nothing else in the picture to measure it against.</p>
+    <ol class="steps">
+      <li>Paint the part with Groups (<kbd>Tab</kbd>) on a frame where it is fully in view, then close the tool (<kbd>Tab</kbd>) or leave it open on that part.</li>
+      <li>Press <kbd>Ctrl</kbd>+<kbd>T</kbd>, or <strong>Track ROI</strong> on the lane toolbar. With one part painted in the range, it is tracked at once, and with the Groups tool open on a part, that part is tracked with no question. With several, a menu at the pointer asks which: the one under the pointer comes first, else the one you tracked last on that shot, and the part the menu points at is outlined on the video. <kbd>Enter</kbd> or a click picks, <kbd>Esc</kbd> cancels, and its last row tracks every painted part with the picked tracker. A tracker that takes no painted parts, such as Optical flow (box), says it tracks one part at a time. With nothing painted, it says so and offers to open Groups.</li>
+      <li>The run covers the shot the part was painted on (inside the selection or the selected action region) and lands like any run: on the lane, its range taken, a run of the same tracker over that span replaced, selected, and the painted frame marked on the timeline. <kbd>Ctrl</kbd>+<kbd>T</kbd> again replaces it.</li>
+    </ol>
+    <p>The tracker is <strong>SAM 2.1 mask</strong> when a GPU is present: the painting is its seed mask, and the run's signal is the part's size against the painted frame. Change what is measured afterwards in the run's controls (source, against, depth). Trackers that need a box get the painting's bounds with 10 % added on each side. With no GPU, SAM is off and Optical flow (box) follows the bounds on the CPU. For another box tracker, right-click Track ROI and pick <strong>Custom box track</strong>.</p>
+    <p>Old projects: runs made with a drawn box load, play and re-derive as they were. With no part painted, <kbd>Ctrl</kbd>+<kbd>T</kbd> on a selected old box run re-tracks it with its stored box, and a toast says so.</p>
+    <h3 id="retrack">Re-track a range</h3>
+    <p><code>tracking.retrack</code> (menu Track › Runs, ranges and scenes; other panels call it too) uses the current range: it switches to the Track tab, sets the range, clears the ROI, seeks to the range start and asks for a new region. Draw it and press <kbd>Ctrl</kbd>+<kbd>T</kbd> (Track ROI).</p>
+
+    <!-- docs/guide/tracking.md "Trackers" -->
+    <h2 id="trackers">Trackers</h2>
+    <table>
+      <thead><tr><th>id</th><th>Name in the panel</th><th>ROI</th><th>Needs</th><th>Signal</th></tr></thead>
+      <tbody>
+        <tr><td><code>lk_box</code></td><td>Optical flow (box)</td><td>box</td><td>CPU</td><td>cumulative median displacement of the feature points in the box, projected on <code>axis</code></td></tr>
+        <tr><td><code>template</code></td><td>Template match (box)</td><td>box</td><td>CPU</td><td>position of the best match of the box's template, on <code>axis</code></td></tr>
+        <tr><td><code>flow_field</code></td><td>Flow field (no ML)</td><td>none (whole picture)</td><td>CPU, or an NVIDIA card (<code>flow_device</code>)</td><td>the whole picture's main motion pattern (PCA of the dense optical flow with the camera taken out), added up into a position; see <a href="#flow-field">Flow field</a></td></tr>
+        <tr><td><code>lk_two_point</code></td><td>Optical flow (distance between 2 points)</td><td>points</td><td>CPU</td><td>distance between the two clicks; exactly 2 points, and any other count is an error</td></tr>
+        <tr><td><code>sam2_mask</code></td><td>SAM 2.1 mask (box or clicks)</td><td>box or points</td><td>GPU, <code>sam2</code> extra</td><td>a measurement on the propagated mask (<code>primary</code>)</td></tr>
+        <tr><td><code>cotracker_points</code></td><td>CoTracker3 points (clicks or box)</td><td>box or points</td><td>not included</td><td>the points' centroid projected on the stroke axis (<code>proj</code>)</td></tr>
+        <tr><td><code>tapnext_points</code></td><td>TAPNext++ points (clicks or box)</td><td>box or points</td><td>GPU, <code>tapnext</code> extra</td><td>same as CoTracker3; strictly causal</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="tracker-params">Tracker params</h3>
+    <p>The panel shows the params its tracker reports; the shared <code>pipe_*</code>, <code>cut_*</code> and loop params sit in collapsed groups.</p>
+    <table>
+      <thead><tr><th>Tracker</th><th>Param</th><th>Default</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>lk_box</code>, <code>template</code></td><td><code>axis</code></td><td><code>vertical</code></td><td><code>vertical</code> (up = higher), <code>horizontal</code> (right = higher), <code>auto</code> (the principal axis of the motion; direction arbitrary)</td></tr>
+        <tr><td><code>lk_box</code></td><td><code>max_points</code> / <code>min_points</code></td><td>60 / 8</td><td>feature points in the box / re-seed below this many</td></tr>
+        <tr><td><code>lk_box</code></td><td><code>fb_max_err</code></td><td>1.0 px</td><td>forward-backward check</td></tr>
+        <tr><td><code>lk_box</code></td><td><code>win</code></td><td>21 px</td><td>LK window</td></tr>
+        <tr><td><code>template</code></td><td><code>search_margin</code></td><td>1.0</td><td>search area, × box size</td></tr>
+        <tr><td><code>template</code></td><td><code>min_score</code></td><td>0.4</td><td>below this the frame counts as lost</td></tr>
+        <tr><td><code>template</code></td><td><code>update_rate</code></td><td>0</td><td>0 = the template never changes</td></tr>
+        <tr><td><code>lk_two_point</code></td><td><code>fb_max_err</code> / <code>win</code></td><td>2.0 px / 31 px</td><td></td></tr>
+        <tr><td><code>flow_field</code></td><td><code>flow_width</code></td><td>160 px</td><td>the picture is measured at this width. Wider sees small parts, but twice the width costs about four times the work; leave it unless the moving part is tiny</td></tr>
+        <tr><td><code>flow_field</code></td><td><code>flow_cell</code></td><td>8 px</td><td>the flow is averaged over square cells this wide before the main motion is picked. Bigger is steadier; smaller keeps small parts and lets noise through</td></tr>
+        <tr><td><code>flow_field</code></td><td><code>flow_window</code></td><td>15 px</td><td>the patch each flow estimate looks at. Raise it when fast strokes come out missing or shallow, lower it when a small part drowns under a bigger body</td></tr>
+        <tr><td><code>flow_field</code></td><td><code>flow_levels</code></td><td>3</td><td>halved copies of the picture the flow is also measured on, for very fast, long strokes. Rarely needs changing</td></tr>
+        <tr><td><code>flow_field</code></td><td><code>flow_device</code></td><td><code>auto</code></td><td>where the flow is measured: <code>auto</code> uses an NVIDIA card when there is one, else the processor; <code>cpu</code> / <code>gpu</code> force one. The strokes are the same either way</td></tr>
+        <tr><td><code>flow_field</code></td><td><code>flow_center</code></td><td>0</td><td>how much the middle of the picture counts over its edges when the main motion is picked (0 = all equal). Try about 0.35 when the script follows a big motion near the edges (a bouncing body, hair, a tail) instead of the stroke</td></tr>
+        <tr><td><code>flow_field</code></td><td><code>flow_channel</code></td><td><code>strongest</code></td><td>which motion pattern becomes the stroke: <code>strongest</code>, <code>second</code> (when the strongest is a body sway or a tail), or <code>auto</code> (a small trained model picks per scene; opt-in, and not a win)</td></tr>
+        <tr><td><code>flow_field</code></td><td><code>flow_reading</code></td><td><code>added up</code></td><td>how the motion becomes a position: <code>added up</code>, <code>as is</code> (try it when a scene's turns land half a stroke off), or <code>auto</code> (opt-in; it rarely picks <code>as is</code>, so set it per scene by eye)</td></tr>
+        <tr><td><code>flow_field</code></td><td><code>flow_drift_hz</code></td><td>0.2 Hz</td><td>with <code>added up</code>: the slow wander taken out. Higher keeps the script centered but flattens very slow strokes</td></tr>
+        <tr><td><code>flow_field</code></td><td><code>flow_smooth_ms</code></td><td>60</td><td>smoothing before the strokes are found. More gives fewer false strokes and rounds quick ones; less gives sharper turns and more noise</td></tr>
+        <tr><td><code>sam2_mask</code></td><td><code>primary</code></td><td><code>len_over_width</code></td><td>what becomes the signal: <code>len_over_width</code> (shorter visible length = deeper = lower pos), <code>centroid_auto</code>, <code>centroid_x</code>, <code>centroid_y</code>, <code>area</code>, <code>axis_len</code>, <code>axis_width</code>, <code>axis_angle</code>, <code>bulge</code></td></tr>
+        <tr><td><code>sam2_mask</code></td><td><code>model</code></td><td><code>small</code></td><td><code>tiny</code>, <code>small</code>, <code>base_plus</code>, <code>large</code></td></tr>
+        <tr><td><code>sam2_mask</code></td><td><code>bulge_base</code></td><td><code>auto</code></td><td>which end of the mask is the base for <code>bulge</code></td></tr>
+        <tr><td><code>sam2_mask</code></td><td><code>chunk_frames</code></td><td>150</td><td>frames per predictor chunk (16–2000), which sets the VRAM ceiling</td></tr>
+        <tr><td>points trackers</td><td><code>primary</code></td><td><code>auto</code></td><td><code>auto</code> picks <code>proj</code>; or <code>dist01</code> when the clicks span two bodies; or <code>sem_hips_proj</code> when a box run's seeded hips are found on at least half the scene's frames (clicks on two bodies win over it). Or any channel: <code>proj</code>, <code>vis_frac</code>, <code>vis_extent</code>, <code>vis_len</code>, <code>dist01</code>, <code>centroid_x</code>, <code>centroid_y</code>, <code>p0_x</code> … <code>p3_y</code>, <code>centroid_auto</code></td></tr>
+        <tr><td>points trackers</td><td><code>axis</code></td><td><code>auto</code></td><td><code>auto</code>, <code>vertical</code>, <code>horizontal</code>, <code>custom</code>; the <strong>Next run</strong> bar beside the axis tool sets it</td></tr>
+        <tr><td>points trackers</td><td><code>axis_x0</code>, <code>axis_y0</code>, <code>axis_x1</code>, <code>axis_y1</code></td><td>0.5, 0.3, 0.5, 0.7</td><td>the custom axis, OUT end → IN end, filled from the drawn arrow</td></tr>
+        <tr><td>points trackers</td><td><code>box_seed</code> / <code>box_points</code></td><td><code>grid</code> / 64</td><td>how a box is turned into points (<code>grid</code> or <code>line</code>, 4–1024)</td></tr>
+        <tr><td>points trackers</td><td><code>gap_ms</code></td><td>1000</td><td><code>proj</code> bridges occlusion gaps up to this long</td></tr>
+        <tr><td>points trackers</td><td><code>seed_frame</code></td><td><code>first</code></td><td>the frame each scene's points are laid on: <code>first</code>, or <code>auto</code> (picked from the scene's thumbnails). The scene that contains the ROI's drawing time always seeds there</td></tr>
+        <tr><td><code>tapnext_points</code></td><td><code>model</code></td><td><code>256</code></td><td>input size: <code>256</code>, or <code>auto</code> (256, or 512 when the shot's smallest painted part is under 2.7 % of the frame across, its checkpoint is there and it fits the card; Run details says which and why)</td></tr>
+        <tr><td><code>tapnext_points</code></td><td><code>chunk</code></td><td>8</td><td>frames per forward call (1–32); 1 = strictly per frame</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="shared-params">Shared params</h3>
+    <p>Every tracker accepts these; the defaults here are the ones that matter most.</p>
+    <table>
+      <thead><tr><th>Param</th><th>Default</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>cut_enabled</code></td><td>true</td><td>split the range at cuts; the tracker restarts from the ROI at each one, and every scene is normalized on its own</td></tr>
+        <tr><td><code>pipe_cam_detrend</code></td><td>true</td><td>where the camera travels and the strokes are drowned, take the camera's drift out of the signal before scaling (see <a href="#pans">pans</a>)</td></tr>
+        <tr><td><code>cut_threshold</code>, <code>cut_min_content</code>, <code>cut_window</code>, <code>cut_min_scene_ms</code></td><td>3.0, 15, 8, 500</td><td>the cut detector; <code>cut_min_scene_ms</code> holds for hard cuts only</td></tr>
+        <tr><td><code>cut_blank</code></td><td>true</td><td>blank, fade and still segments: a black or white stretch is its own scene with the fades into and out of it (the scene before ends where its fade-out starts), and a still picture of 2 s or more (a title card, a frozen frame) is marked, or split off at a scene's start or end</td></tr>
+        <tr><td><code>cut_dissolve</code></td><td>true</td><td>one cut in the middle of each dissolve (a cross-fade of 300 ms or more); a flash frame never cuts</td></tr>
+        <tr><td><code>held_retime</code></td><td><code>auto</code></td><td>animation on twos or threes: one sample per drawing, interpolated</td></tr>
+        <tr><td><code>loop_fold</code></td><td><code>off</code></td><td><code>auto</code> folds exact loops into one median cycle; <code>on</code> folds any period found</td></tr>
+        <tr><td><code>loop_min_confidence</code></td><td>0.5</td><td></td></tr>
+        <tr><td><code>pipe_invert</code></td><td>false</td><td>flip the signal (the tracker's own orientation, or the shaft's where it is confident)</td></tr>
+        <tr><td><code>pipe_smooth_ms</code></td><td>150</td><td>smoothing window</td></tr>
+        <tr><td><code>pipe_norm_window_ms</code></td><td>3000</td><td>the rolling range the signal is normalized over (0 = the whole scene)</td></tr>
+        <tr><td><code>pipe_norm_floor</code></td><td>0.75</td><td>that range never counts narrower than this share of the scene's median stroke, so a near-still stretch is not blown up to full strokes (0 = off)</td></tr>
+        <tr><td><code>pipe_min_prominence</code></td><td>0.04</td><td>the smallest turn kept, as a share of the local range</td></tr>
+        <tr><td><code>pipe_hold_ms</code></td><td>0</td><td>a turn held this long becomes an arrival and a departure point</td></tr>
+        <tr><td><code>pipe_rdp_epsilon</code></td><td>100</td><td>100 = extremes only; lower keeps in-between points</td></tr>
+        <tr><td><code>pipe_pos_min</code> / <code>pipe_pos_max</code></td><td>0 / 100</td><td>output range</td></tr>
+        <tr><td><code>pipe_min_interval_ms</code></td><td>60</td><td>minimum spacing</td></tr>
+        <tr><td><code>pipe_max_speed</code></td><td>500</td><td>cap in pos/s (0 = off)</td></tr>
+        <tr><td><code>pipe_snap_frames</code></td><td>false</td><td>true = every point on a frame time</td></tr>
+        <tr><td><code>pipe_gate</code></td><td><code>motion</code></td><td>flags still stretches, <code>idle</code> at the range ends and <code>still</code> inside; the points stay as tracked</td></tr>
+        <tr><td><code>pipe_gate_motion</code>, <code>pipe_gate_min_ms</code></td><td>4.0, 2000</td><td>motion threshold; shorter still runs are ignored</td></tr>
+        <tr><td><code>pipe_cadence_fill</code></td><td>false</td><td>opt-in: strokes the tracker missed, filled from the picture's own rhythm</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/tracking.md "Flow field (no ML)" -->
+    <h3 id="flow-field">Flow field (no ML)</h3>
+    <p>The <strong>Flow field (no ML)</strong> tracker needs no region, no painted part and no model. It reads the dense optical flow of the whole picture, takes out the camera (the per-frame median motion), finds the one motion pattern that moves most of the picture (PCA over the scene) and turns it into a position. Its pipeline snaps each scene's strokes to the scene's own stroke sizes (<code>snap_strokes</code> on). It is fast, about 2 ms a frame for the flow itself, so use it for a first rough script of a whole video, or where painting parts is not worth it.</p>
+    <ul>
+      <li><strong>Controls.</strong> The tracker menu (the cog on the Track toolbar) and the Tracking panel show the params above, each with a tooltip in plain words. The defaults are the tuned ones, so change one per shot only when a scene comes out wrong. No motion-only tracker sees direction: flip the scene (<kbd>F</kbd>) if the script runs backward.</li>
+      <li><strong>Confidence.</strong> Every scene of a Flow field run carries a confidence from 0 to 1, the chance its turns will match a hand-made script. The selected run's confidence is drawn along its lane, and the low-confidence scenes are the ones to check first.</li>
+      <li><strong><code>auto</code> reading.</strong> <code>flow_reading</code> and <code>flow_channel</code> have an opt-in <code>auto</code>: a small model picks per scene between added up and as is, and between the strongest and second pattern, only when it is fairly sure it beats the default. A note per scene says what it chose and how sure it was. It finds turns about as well as the defaults and gets direction wrong a little more often, so it is off by default.</li>
+      <li><strong>Limits.</strong> It finds one pattern per scene, so two bodies moving at once, or a camera shake the median does not remove, can pull it off the stroke. Try <code>second</code>, <code>flow_center</code>, or a points tracker on that shot.</li>
+    </ul>
+
+    <!-- docs/guide/tracking.md "The stroke axis (X)" -->
+    <h2 id="stroke-axis">The stroke axis (X)</h2>
+    <p>The stroke axis is one arrow on the video from the <strong>OUT</strong> end to the <strong>IN</strong> end. For the points trackers it gives <code>proj</code> a direction: moving toward the IN end means a lower pos. The recommended workflow is to click 2 to 4 points on the moving part, then draw the axis once.</p>
+    <ol class="steps">
+      <li>Pick a tracker whose schema has <code>axis</code> (Track ROI's tracker); its raw axis params stay out of the panel.</li>
+      <li>Press <kbd>X</kbd> (Track › Draw stroke axis). Press at the OUT end and release at the IN end, or click twice. <kbd>Esc</kbd> cancels and <kbd>Delete</kbd> removes an existing axis; the ends can be dragged afterwards.</li>
+      <li>While the tool is on, a bar at the foot of the video (<strong>Next run</strong>) sets the mode: <code>auto</code> | <code>vert</code> | <code>horiz</code> | <code>arrow</code> (custom). Drawing an arrow selects <code>arrow</code>, and leaving it blank sends the tracker's default. Its readout shows the angle, the length in frame heights and what will be sent, and <strong>Clear</strong> removes the arrow.</li>
+    </ol>
+    <p>What is sent depends on the tracker:</p>
+    <ul>
+      <li>The points trackers (<code>cotracker_points</code>, <code>tapnext_points</code>) get <code>axis: custom</code> with <code>axis_x0..y1</code> from the arrow, and <code>primary: proj</code> if <code>primary</code> is still at its default.</li>
+      <li><code>lk_box</code> and <code>template</code> have no custom axis, so they get the nearer of <code>vertical</code> and <code>horizontal</code>, with <code>pipe_invert</code> toggled when the arrow points up or right, so that toward IN is still a lower pos.</li>
+    </ul>
+    <p>The axis is stored per video and in the project.</p>
+    <!-- the hint text is the app's own, as the shot shows it -->
+    <figure class="uiv" data-shot="stroke-axis">
+      <div class="uiv-pic"><img src="/guide/shots/stroke-axis.webp" width="1200" height="508" alt="The stroke axis drawn as an arrow on the video, with the tool's hint at the foot of the picture." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="axis">The stroke axis, from the OUT end to the IN end; drag an end to turn it.</li>
+        <li data-r="hint">The hint: press at the OUT end and release at the IN end, or click twice; <kbd>Esc</kbd> cancels.</li>
+      </ol>
+      <figcaption>The axis tool on (<kbd>X</kbd>) with an arrow drawn.</figcaption>
+    </figure>
+
+    <!-- docs/guide/tracking.md "Groups (Tab): paint what the tracker pins" -->
+    <h2 id="groups">Groups (Tab): paint what the tracker pins</h2>
+    <p>The points trackers (<code>cotracker_points</code>, <code>tapnext_points</code>) pin a few groups of points on the seed frame and keep them for the whole scene. By default these are three parts the shot tagger finds, the hips among them. The Groups tool lets you see what the tagger suggests and paint your own groups instead, before you Track.</p>
+    <p class="note"><b>Full detail on GitHub</b>The parts list, the character cards and the picker figure name explicit anatomy, so this page keeps to the controls. The <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md#groups-tab-paint-what-the-tracker-pins">Groups section of the full guide</a> has every part and secondary by name.</p>
+
+    <figure class="uiv" data-shot="groups">
+      <div class="uiv-pic"><img src="/guide/shots/groups.webp" width="1200" height="508" alt="The Groups tool on the Track tab, with body parts painted on the character and the tool's bar at the left edge of the picture." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="tools">The tool's bar: brush, erase, grow, edge snap, the character for new groups, Suggest, the groups list, Options and close.</li>
+        <li data-r="groups-dock">The <b>groups list</b>: a row per group; click selects it, Shift+click arms it, the eye leaves it out of Track.</li>
+        <li data-r="part">A painted group: the tint is what you painted, the outline on top is what the tracker gets.</li>
+        <li data-r="part-label">The group's name chip, with its character and part; drag it onto another group to trade names.</li>
+        <li data-r="video">The picture, fitted between the bar and the notes column so nothing covers it.</li>
+      </ol>
+      <figcaption>Groups (<kbd>Tab</kbd>) open on the Track tab with parts painted.</figcaption>
+    </figure>
+
+    <h3 id="groups-tool">The tool and its bar</h3>
+    <p><kbd>Tab</kbd> opens and closes the tool, and nothing else does. While it is open, hold <kbd>Space</kbd> and move the mouse sideways to scrub around the frame (<kbd>Left</kbd> / <kbd>Right</kbd> one frame, Shift finer); on release you are back on the painted frame. This is the one deliberate exception to "Space is always play / pause": inside the Groups tool Space only scrubs, and a press without movement does nothing (the play button still plays). Outside the tool, Space plays and pauses as everywhere else.</p>
+    <p>The tool is one slim column of buttons at the stage's left edge, which wraps into a second column on a short stage; the notes card, the context line and the first-run hint sit in a column at the right edge. None of it covers the picture, because the picture is fitted between the two columns, and on a small window the side panels fold while the tool is open and come back when it closes. The bar turns see-through while a stroke passes under it, a zoomed view keeps its place under it, and the ⌃ button folds it to that one button.</p>
+    <p>The buttons, in order: fold, keys and mouse, erase, circle to fill, grow, knot brush, brush size, edge snap, the character for new groups, Suggest, accept all, copy from a similar frame, the <strong>groups list</strong>, notes, <strong>Options</strong> and close.</p>
+    <ul>
+      <li>The <strong>groups list</strong> (its button shows how many groups there are) holds a row per group. Click a row to select the group, right-click it to open its picker, and <kbd>Shift</kbd>+click it to make strokes paint into that group. The eye leaves a group out of Track, the bin deletes it, and a suggestion shows its confidence and a ✓.</li>
+      <li><strong>Options</strong>: ask for the part after each new group; fill an empty take from a repeat; <strong>Points per group</strong> (auto: the groups share the box's points, each at least 16 and together at most 3/4 of them; above 0: that many extra points per group, which costs more VRAM); the paint <strong>margin</strong>, how far inside a part's edge the outline sits (15 % in scenes, 0 on label pictures, where grow keeps SAM's corners; tracking keeps its own seed inset either way; <kbd>:</kbd> and <kbd>"</kbd> change the one in use); and the seeder line.</li>
+      <li>The <strong>notes</strong> card beside the bar says where the take's groups are and offers what fits the frame on screen (Go there, Move them here, Copy groups, Split into groups ...). It opens by itself off the groups' frame.</li>
+    </ul>
+    <p>Starting a track job closes the tool by itself, and a stroke in progress is kept; <kbd>G</kbd> opens it again where you are. With the tool off, the scene's groups stay on the video as faint outlines.</p>
+
+    <h3 id="groups-frame">Pick the frame</h3>
+    <p>Put the playhead on the frame you want to paint on and press <kbd>Tab</kbd> (or <strong>Groups</strong> in the lane toolbar or the Tracking panel). <strong>The tool never moves the playhead.</strong> A take without groups is painted on the frame on screen, and that frame becomes the take's seed frame: the tracker seeds the take there and tracks both ways. A shot's first frame stays that shot's, even when the cut list's times are a hair after the frame's. Groups are stored per scene, so detect scenes first.</p>
+    <p>A take that already has groups keeps their frame. Anywhere else in the take they draw ghosted (dashed, no fill), and the notes card says <strong>This take's groups are on frame N</strong> with <strong>Go there</strong> (the only seek the tool makes, and only on your click) and <strong>Move them here</strong> (they are re-stamped onto the frame on screen, outlines as they are, in one undo step). In the groups' own shot, painting and Suggest wait until you pick one.</p>
+    <p>In <strong>another shot</strong> of the take (shots joined by camera moves) you can also paint, or press <strong>New groups for this shot</strong>. The camera move between the two shots then becomes a cut, so that shot gets its own groups on the frame on screen and its own seed, and the groups at frame N keep seeding theirs. This is one undo step together with the first stroke, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> gives back the take as it was. The best frame to paint and the fill from a repeat look only at the selected shot.</p>
+    <h4 id="repeats">Repeated frames and empty takes</h4>
+    <p>When the groups' frame shows up again, exactly, in other takes (the ruler's repeat ticks), the notes card offers <strong>Copy groups to N repeats</strong>. It is the same picture, so the groups go unchanged onto each such take's first repeat, in one undo step; a take that has groups of its own keeps them.</p>
+    <p>Select a take without groups while the tool is open and it fills by itself when any of its frames is an exact repeat of one of two things:</p>
+    <ol>
+      <li>a frame another take's groups are painted on, in which case they are copied as they are, or</li>
+      <li>a frame inside a stored tracker run of another take that was tracked with your groups. The points the tracker had on each part there, visible ones only, become that part's seed points, and Track seeds exactly those points, drawn as dots over their footprint.</li>
+    </ol>
+    <p>It prefers your loop frame, then the match nearest the take's start, then painted over tracked, then the frame with the most parts; the take is seeded on that frame and tracked both ways from it. The notes card says <strong>Groups from m:ss · same frame</strong> or <strong>Points from the run at m:ss</strong> with <strong>Drop</strong> (<kbd>Ctrl</kbd>+<kbd>Z</kbd> works too). A take filled once, or dropped, is never filled again by itself, because the project remembers it. Copies are not new training examples for the seeder, being the same picture, until you edit the take; then it is yours.</p>
+    <p>Turn the automatic fill off in the bar's <strong>Options</strong> (fill an empty take from a repeat) or with <strong>Track › Groups: fill empty takes from repeated frames</strong>. Then <strong>Use groups from m:ss</strong> or <strong>Use points from the run at m:ss</strong> does it on your click, and it is also on a repeat tick's right-click menu.</p>
+    <p>A take without groups also shows its <strong>best frame to paint</strong>: the frame whose repeats reach the most other takes without groups (each fills from it), then your loop frame, then the most repeated, then the earliest. <strong>Go there</strong> jumps to it, and so does a click on its white marker over the ruler's repeat strip.</p>
+
+    <h3 id="paint">Paint first, assign after</h3>
+    <ol class="steps">
+      <li><strong>Paint.</strong> Drag on the video. A stroke that starts on a group adds to it; anywhere else it starts a new <strong>unassigned</strong> group (<code>? 1</code>, <code>? 2</code> ..., drawn neutral and dashed), so you can blob in all the parts in a row without touching the bar. <kbd>Ctrl</kbd>+drag always starts a new group, even on top of another: for one part over another, paint the lower one, then Ctrl+drag the one on top. After that, a stroke starting inside the top one adds to it, because a stroke goes to the active group when it starts on it, else to the smallest group under it. <kbd>Shift</kbd>+drag erases the group under the pointer (else the active one). The label next to the brush says what the next stroke does (<code>new group</code>, <code>add to …</code>, <code>erase Top hips</code>).</li>
+      <li><strong>Assign.</strong> <strong>Assign all</strong> (in the groups list, when groups are unassigned) walks through them: each group lights up and a small picker opens next to it. Press <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> / <kbd>4</kbd> for Bottom / Top / Toy / Tentacle (the picker has a button per entity of the roster, <strong>+</strong> adds the next one of a kind, and hovering one says what it is for), then type a part and press <kbd>Enter</kbd> (<code>lh</code> = L hand), or click it. Parts the character does not have yet come first. It moves on to the next group; <kbd>Esc</kbd> stops, and <em>skip</em> leaves one.</li>
+      <li><strong>Assign one.</strong> <kbd>A</kbd> over a group opens the picker for that group to click a part, and <kbd>A</kbd> again closes it (the painter's keys do nothing while it is open). <kbd>Shift</kbd>+<kbd>A</kbd>, a right-click on the group or its row, or a click into the picker's field opens it for typing the part, and turns an open one to typing. You can also drag a group's <strong>name chip</strong> (on the video or in the groups list) onto another group, and the two trade names.</li>
+    </ol>
+    <p>Every assignment is one undo step, and the group takes its character's color (Bottom blues, Top oranges, Extra greens). The <strong>ask</strong> box opens the picker after every stroke that makes a new group, for painting one part at a time. Unassigned groups are saved but <strong>not tracked</strong>: Track leaves them out and says how many.</p>
+    <p>The picker's <strong>ignore</strong> makes the group an <strong>ignore region</strong>, such as a watermark or an inset, which the seeder's training blacks out; <kbd>V</kbd> then a stroke paints one directly, and clicking ignore again gives an unassigned group.</p>
+    <p><strong>Paint into one group</strong>: <kbd>Shift</kbd>+click a row in the groups list and strokes paint into that group wherever they start. The armed group shows as a chip beside the bar, and clicking the chip goes back to paint first.</p>
+
+    <h3 id="parts">Parts, secondaries and entities</h3>
+    <p>The parts follow taxonomy v3, which means full coverage: every character is painted head to toe. The body parts are the <strong>head</strong>; the <strong>neck</strong>; the <strong>torso</strong>, the whole trunk, always cut at the clavicle; the arm's <strong>shoulder</strong> (the upper arm), <strong>forearm</strong> and <strong>hand</strong>; and the leg's <strong>thigh</strong> (hip to knee), <strong>calf</strong> (knee down to the foot; on a digitigrade leg the whole long section down to the toes) and <strong>foot</strong> (the part on the ground, the whole foot or the paw). The arm ends in hand and the leg in foot, for every species. The chest and genital parts are listed in the <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md#groups-tab-paint-what-the-tracker-pins">full guide</a>.</p>
+    <p><strong>Secondaries</strong> are painted with the Alt brush and parented to an owner part: the head's is the <strong>tongue</strong>, the hand's <strong>fingers</strong> and the foot's <strong>toes</strong>, and the torso, neck, chest and genital parts have one each (named in the full guide). The owner's paint still covers the whole body part, and a secondary stays inside it, except the tongue, which may reach outside. The brush is clipped as it paints, and erasing or reshaping the owner clips its secondary again. On the picture a secondary has its own thin light-over-dark outline and diagonal stripes in a hue far from its owner's, and a tiny one is just its outline and a dot. The owner is tracked from its area outside the secondary, and the secondary on its own.</p>
+    <p>Alt paints a part's secondary on an unnamed group too. There it may spill over until the group is named, and then it is trimmed to the group: a head keeps all of it as its tongue, and with nothing left inside it is dropped and the status line says so. <kbd>A</kbd> can name any group, secondaries included.</p>
+    <p>A project saved before v3 is converted when it opens: older part groups are merged or renamed to the v3 parts, and a group that is now a secondary is attached to its owner (with no owner it stays a group of its own). A toast says what changed, and its stored runs keep the parts they were tracked with.</p>
+    <p><strong>Entities</strong> say who a group belongs to: Bottom, Top, Toy and Tentacle, each kind as many times as the project needs (Bottom 2, Toy 1, Tentacle 2 ...). The roster belongs to the project, so the same Bottom and Top appear in every shot; a picture being labeled has its own. A <strong>Toy</strong> has only a toy's parts, and a <strong>Tentacle</strong> is one flexible body: one part, no sides, no secondaries.</p>
+    <p>A part hidden in the middle and seen as several pieces stays one part, with the pieces numbered. In a name, a space and a number say which entity (<strong>Bottom 2</strong>, <strong>Toy 1</strong>, <strong>Tentacle 2</strong>), and a dot and a number say which visible piece (<strong>Bottom L thigh.02</strong>, <strong>Tentacle 2.01</strong>, two digits so the dot reads on any picture; stored names keep their own digits). The first Bottom and Top show no number, toys and tentacles always do, and a part in one piece shows no dot. In a project from before entities, the third character (once called Extra) becomes <strong>Toy 1</strong> when it held only toy parts, else <strong>Top 2</strong>, and a toast says which.</p>
+
+    <h3 id="cards">Character cards</h3>
+    <p>The cards are in the Scenes tab's Actions panel under <strong>Characters</strong>, and on a labeled picture in the <strong>Cards</strong> pane (<kbd>C</kbd> shows or hides it, remembered). There is one card per entity of the roster: the first Bottom and Top always, and a toy or tentacle once there is one. <strong>+ Bottom</strong> and <strong>+ Top</strong> add another, and nothing adds one by itself. Top is shown above Bottom, and each header carries its painting key (1 Bottom, 2 Top, 3 Toy, 4 Tentacle).</p>
+    <p>A card is a table of which parts the character has, never a label. Every chip is either applied (solid, your value) or unapplied (blank, or a dotted guess with its score). A click applies what the chip shows, so a blank part becomes present; a click on an applied chip clears it; and a right-click (or <kbd>Shift</kbd>+click) marks a part absent, struck through, so Suggest never offers it, and again clears it. Body (anthro or feral) and stance are one chip per value, and applying one clears its siblings; both are hints.</p>
+    <p>The <strong>body family</strong> dropdown (human, canine, feline, equine, hooved, dragon, reptile, avian, rabbit / rodent, aquatic, other) is a proportions hint. The tagger's species tags are mapped to a family, shown dotted with its score, and selecting it applies it; <strong>other</strong> opens a short field for your own word, and a family's usual stance shows as a stance guess. A card saved with a build or a species text converts on load: a build to its family, a species that is a tagger tag to its family, else other with the text. Presets and the genital settings fill the genital rows; their values are in the full guide. On a labeled picture an <strong>Act</strong> row on top names what the picture shows, from the shot act tags.</p>
+    <p>Choosing a family, <kbd>Enter</kbd> or <kbd>Esc</kbd> in a text field, and a click on the picture give the keys back to the painter.</p>
+    <p><strong>Guesses</strong> show dotted with their score and source: the picture's tags (on a labeled picture each character's own, from the tagger's attention inside its painted regions), the parts you painted, and the palette from the paint. They are never stored or sent until you keep them (<strong>Accept</strong>, or your own click), and what you do with them is logged locally to measure them.</p>
+    <p><strong>Swap cards</strong>, <strong>Swap genitals</strong> and <strong>Swap colors</strong> exchange that much with the counterpart (Bottom with Top, Bottom 2 with Top 2), one undo step each, with the paint untouched; the swap command renames painted groups.</p>
+    <p>The <strong>palette</strong> holds named swatches (body, countershade, accents with +, pawpads and others), and a range swatch shows its light and dark ends. Click one to edit it in place (hex, the system picker, <strong>Sample</strong>, clear; an accent also has a name, remove, and drag to reorder; <kbd>Enter</kbd> keeps, <kbd>Esc</kbd> cancels), or right-click to sample straight away. Sampling shows a ring on the picture: the wheel sizes it (Shift for fine steps; 0.5 to 15 % of the shorter side, remembered), a click takes the median inside it, and <kbd>Shift</kbd>+click adds a sample, so lit and shaded fur become one range. The <strong>Color</strong> layer (<kbd>Shift</kbd>+<kbd>V</kbd>) tints each pixel by the character whose palette it matches.</p>
+    <p>What a card changes: Suggest and the learned proposals never offer a part marked absent for that character, a part only one of Bottom and Top can have goes to that one with certainty, and the Coverage layer never calls a part missing that every card marks absent. The rest is sent with Suggest as hints and changes nothing yet.</p>
+
+    <h3 id="left-right">Left and right</h3>
+    <p>The limbs come in pairs, each a chain (shoulder, forearm, hand; thigh, calf, foot), and <strong>L / R is always the character's own left and right</strong>, whatever side of the picture it is on. The picker's figure faces you, so their L is on your right; it says <em>their L</em> / <em>their R</em> under it, and each limb carries its picture tag (<strong>LT</strong> is their left thigh).</p>
+    <p>The figure follows the character's card: anthro or feral (on all fours), digitigrade or plantigrade legs, a tail, wings (a hint only) and hooves by body family, with each secondary drawn as a smaller zone on its owner. A part the card marks absent is drawn ghosted (<em>card: none</em>), parts already painted here are filled, and a Toy shows only its own parts. <strong>Front / rear</strong> under the figure (or the <kbd>`</kbd> key, remembered) shows the character from behind; their L is then on your left, and the parts that face forward are drawn dashed, seen through.</p>
+    <p>A proposed limb is the character's <strong>L</strong> when nothing else is known (the chip says <code>L (default)</code>), and the <strong>R</strong> when their L of that part is already painted; <kbd>F</kbd> over it flips it before <kbd>Enter</kbd>. Nothing ever sets a side from where the part sits in the picture, and a side you gave is never changed by a rule.</p>
+
+    <h3 id="brush">The brush and edge snap</h3>
+    <p>The ring is exactly where the stroke's edge lands (its middle circle; the faint inner and outer circles are the soft falloff, which only shows in the tint). A click paints a whole disc, and a stroke paints the ring's radius on either side of its path however fast or slow you go, because every pointer sample is used. Painting over a spot again changes nothing, and a pen's pressure scales the radius. Change the size with the wheel over the video (<kbd>Ctrl</kbd>+wheel still zooms), with <kbd>[</kbd> / <kbd>]</kbd>, or by dragging up and down (or scrolling) on the bar's brush size button.</p>
+    <p><strong>Edge snap</strong> is the magnet on the bar, off by default (drag up and down on it for its strength; setting <code>tracking.groups.snap</code>). With it on, scrub a rough blob over a part and the outline you see while you paint is already the snapped one: smoothed, then drawn onto a close, clear color edge of the frame. The pull reaches at most 0.3 × the brush radius, fades out toward that reach, and is scaled by how clear the edge is against its surroundings; with no edge close, you get your blob's own smoothed outline. It is then kept 1 to 1.5 mask pixels inside, so seed points never land on the background (thin shapes are left alone). What you saw is what is kept, in the same undo step, and adding to or erasing from a group only reshapes the outline near the stroke.</p>
+    <p>The tint is what you painted, and the outline on top is what the tracker gets: the mask's 50 % edge, to a fraction of a mask pixel, with at most 64 corners. A group painted in separate patches tracks only the largest; the others are drawn dashed gray, and the notes card offers <strong>Split into groups</strong> (each patch its own group: <code>c1_tail</code>, <code>c1_tail2</code>) or <strong>Drop them</strong>.</p>
+
+    <h3 id="fix-group">Fix a group without repainting</h3>
+    <p><kbd>Alt</kbd>+click picks the group under the pointer (again: the next one under it). <kbd>G</kbd> grabs it (move the mouse; a click or <kbd>Enter</kbd> keeps, <kbd>Esc</kbd> or a right-click cancels), <kbd>S</kbd> scales it the same way, <kbd>X</kbd> / <kbd>Delete</kbd> deletes it, and the eye in the groups list leaves it out of Track. This is handy for a re-found group that is nearly right.</p>
+
+    <h3 id="suggest">Suggest</h3>
+    <p><strong>Suggest</strong> proposes the parts on the frame on screen. The parts the <strong>seeder</strong> has learned from your own painted groups come from it; it answers for a part once it has at least 5 painted examples from at least 2 videos. The other parts come from the tagger's heat maps until you have painted enough of them, outlined by the <code>sem_shape</code> param, and with <code>sem_shape: sam</code> also the two largest bodies. With <strong>Furry items</strong> off, the furry-only parts such as the tail are not offered.</p>
+    <p>Each suggestion shows its <strong>confidence</strong> as a percentage and a bar under its name chip and in the groups list, where <strong>shown ≥ N</strong> sets which suggestions show (drag up and down or scroll on it). A learned one under 70 % is <strong>tentative</strong>: faint, short dashes and a <code>?</code>.</p>
+    <p>In a take with no painted groups and the playhead in its first 2 s, Suggest looks at the take's first 2 s (every 0.4 s, and the frame on screen) and proposes on the frame that shows the most parts confidently. When that is not the frame on screen, the groups land on that frame and the notes card says <strong>Suggest picked frame N · 5 parts vs 3 on frame M</strong> with <strong>Go there</strong>; the playhead never moves by itself. A frame that repeats exactly elsewhere counts for a little more, because its groups can be copied to every repeat (up to 1.5 parts for 8 repeats or more), and the loop frame you picked on the ruler counts for 2 more; the notes card then says why (<strong>repeats 12×</strong>, <strong>your loop frame</strong>). Suggest also looks at up to two such frames of the take's first 2 s.</p>
+    <p>With two characters in the picture (two clusters of parts, or two hips or two heads), Suggest splits them by how the parts look and where they are, every part at most once per character. Bottom is the one that looks like this video's painted Bottom in your other scenes, else the one whose head is further left (all its parts when no head was found, because in contact both hips sit at one place while the heads stay apart). One character stays one. Suggest proposes at most the first Bottom and Top; every other entity is yours to paint.</p>
+    <p>Per suggestion, <strong>✓</strong> accepts it, so it becomes a painted group, and <strong>✕</strong> (or <kbd>X</kbd> / <kbd>Delete</kbd>) deletes it. Repainting it, moving or scaling it, or giving it another part or character (the picker, a dropped label) fixes it and makes it painted too. <strong>Accept all</strong> (the ✓ on the bar with the count, or <kbd>Enter</kbd>) accepts every suggestion of the take. A new Suggest replaces the previous suggestions, never a group you painted. <strong>Track › Groups: swap Bottom and Top</strong> swaps Bottom n and Top n in every group of the take, and toys and tentacles stay.</p>
+    <p>A second group of the same part gets a number (<code>c1_tail2</code>). <strong>body</strong> is special: it is not pinned, and its points join the motion groups. The others are pinned groups with channels such as <code>sem_c2_hand_l_*</code>.</p>
+
+    <h3 id="seeder">The seeder</h3>
+    <p>The seeder's labels are the painted groups (and accepted or fixed suggestions) of the projects in the <strong>seed library</strong>: the <code>.pawproj</code> files in the folders of your recently opened videos and projects (not their subfolders), plus the current project. The setting <code>tracking.seeder.folders</code> replaces the folder list.</p>
+    <p>After a save whose painted groups changed, it retrains in the background ("Training the seeder" in the status bar). A Track or a Suggest you start meanwhile stops it, and the next save picks up where it left off. The <strong>Seeder</strong> line in the bar's Options says what it learned from (<code>learned from 29 painted frames · 3 videos</code>; its tooltip lists the parts it answers for and the library), and its ↻ button (or <strong>Track › Groups: retrain the seeder</strong>) retrains now.</p>
+    <p>The first training reads each painted frame once through the tagger on the GPU, the same pass Suggest makes, cached in the app's data folder (<code>seeder\feats</code>, about 2.3 MB a frame); after that a retrain takes seconds on the CPU. The model is about 1.2 MB and runs on the CPU, so it needs no more VRAM than the tagger Suggest already loads. It is right about twice as often as the tagger alone was (measured on three painted videos: a part found 0.39 against 0.21 of the time on a video it never saw), and it gets better with painted frames from more videos: a few frames in each of many videos help more than many frames of one.</p>
+
+    <h3 id="groups-in-track">What Track does with your groups</h3>
+    <p>Track (and Track tagged scenes) sends the groups of every scene in the range. There they <strong>replace</strong> the tagger's pinned groups, and that scene is seeded on the frame they were painted on. Each pinned group gets 10 % of the box's points (at least 6), and all groups together at most half. With many groups every share shrinks evenly to half the box divided by the number of groups (1024 points: 16 groups get 32 each), and the minimum of 6 holds while the box has at least 12 points per group. A body gets the same share as free points. With groups in the range and nothing drawn, Track uses the whole frame as the box.</p>
+    <p>Every brush stroke, assignment, trade, move, scale, split, swap, delete, toggle and Suggest is one undo step, and the groups (outline and mask) are saved in the project with the scene.</p>
+    <p>After the run, your groups show like the seeded ones: lane chips such as <strong>Top L hand (drawn)</strong>, each with <code>_proj</code>, <code>_rel</code> and <code>_scale</code>. The overlay's Parts layer draws every group with its label in its character's color, and the Bodies layer marks each character's center (<strong>B</strong>, <strong>T</strong>, <strong>X</strong>) and names the body it sits in. The first hips group keeps the auto-primary hips rule (a plain hips group, else Bottom's, else Top's). With characters, the run also has these channels:</p>
+    <ul>
+      <li><strong>Bottom center</strong> / <strong>Top center</strong> / <strong>Toy 1 center</strong> ... (<code>who_c1_proj</code>, <code>who_c2_proj</code>, <code>who_y1_proj</code> ...): the mean of all the character's pinned groups, anchored at the seed so a part dropping out does not move it, with the camera removed, on the stroke axis.</li>
+      <li><strong>Bottom ↔ Top</strong> (<code>who_pair_proj</code>): the distance between the two centers along the stroke axis (larger = farther apart; camera moves cancel out). Where both groups exist there are also two pairs of one character's genital group against the other's hips (<code>who_p1h2_proj</code>, <code>who_p2h1_proj</code>). The raw distances in frame heights are <code>who_*_dist</code>.</li>
+    </ul>
+    <p>They are chips in the lane's signal picker like any other channel. The tracker's own pick never chooses them, so pick one when the relative motion is the stroke, for example when both bodies move.</p>
+
+    <!-- docs/guide/tracking.md "Runs and ghosts" -->
+    <h2 id="runs">Runs and ghosts</h2>
+    <p>Each run is listed under <strong>Runs</strong> by its title, for example <strong>S4 · 1:12.3–1:40.0 · #2</strong>: the scenes its range overlaps (<code>S3–S5</code> across several, nothing when the project has no scenes), its range, and its place among the runs over the same scenes by run number, recomputed when scenes are re-cut. Under it are the tracker and the primary it used (<code>TAPNext++ points · proj_cam</code>), the point count and the flips. The ghost takes the title as its name when the run finishes, in the lane legend and toasts.</p>
+    <ul>
+      <li>The <strong>color dot</strong> shows or hides the ghost. The <strong>name</strong> selects it: its overlay frames and ROI show on the video at the playhead, and its trace on the lane brightens.</li>
+      <li><strong>×</strong> removes a run. Pinned ghosts (the reference script imported next to the video) cannot be removed.</li>
+      <li><strong>Bake</strong> (<kbd>Shift</kbd>+<kbd>B</kbd>), <strong>Flip</strong> and <strong>Export</strong>, see <a href="#bake">Live and Bake</a>, <a href="#flips">Flips</a> and <a href="#export">Export a run</a>.</li>
+      <li><strong>Score against the reference</strong>: when a reference ghost is loaded, the tracker scores every run with F1 (best sign), fixed-sign F1, precision and recall, median timing error, lag, position correlation and amplitude ratio, per scene when there are several.</li>
+    </ul>
+    <p>Ghosts you did not make in this session (the reference, imports, ghosts from a loaded project) are listed too. They can be shown, selected, scored, copied into the lane (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) and exported, but they have no run record, so no flips, no channel and no camera check.</p>
+
+    <!-- docs/guide/tracking.md "Run controls" -->
+    <h3 id="run-controls">Run controls</h3>
+    <p>On the stroke lane a run is a tinted box behind the strokes, over the range it plays, with a handle at its foot; click the handle to select the run. <strong>The run's controls live only in the tray</strong>, a one-line strip on the selected run's box, above its handle. The tray shows while the playhead is inside the box, because its controls act at the playhead; scrub into the box to bring it up, and press <kbd>Esc</kbd> or click elsewhere on the handle row to let go. It holds the source, <strong>Pair</strong>, <strong>vs camera</strong>, the fusion pad, depth, baseline and the other per-shot controls below. When the box is narrow, the controls that do not fit fold into one <strong>…</strong> popover at the end, with nothing dropped. The run's name and direction chip stay on the handle.</p>
+
+    <!-- docs/guide/tracking.md "Runs and ghosts" ("Stitching") -->
+    <h3 id="stitching">Stitching at cuts</h3>
+    <p>Where a run's scenes come from different channels or fits, they are stitched at each cut after flips. Where the action continues (a scene marked <em>continues</em>, its internal-view members, or two scenes of the run inside one document scene), a scene starts on the level the one before ended on, the mean of its stroke midpoints over 2 s either side, squeezed to stay in 0–100. A shot whose level <a href="#where-size">Where</a> placed keeps it, and a cutaway in between is skipped, so the bridge over it lands on that level. At a real cut each scene keeps its own center.</p>
+    <p>Either way, the data-end points on the cut frame go, two turns the same way at the cut merge into the more extreme one, a stroke cut by the boundary gets its missing turn back, and no two points end up closer than the minimum gap. The join is one stroke-long move, never a jump, and each join of the selected run is drawn dashed.</p>
+
+    <!-- docs/guide/tracking.md "Chips" -->
+    <h3 id="run-chips">Warning chips</h3>
+    <table>
+      <thead><tr><th>Chip</th><th>Meaning</th><th>What to do</th></tr></thead>
+      <tbody>
+        <tr><td><strong>tracks the camera: 0.91</strong></td><td>the run's frame-to-frame changes correlate with a whole-frame reference (|r| ≥ 0.7 and at least 60 % of its moving frames move with the picture), so it followed a pan, zoom or shake, not the moving part</td><td>re-track with points on the moving part plus a stroke axis, or a tighter box</td></tr>
+        <tr><td><strong>almost no motion: 1.8 px</strong></td><td>the tracked thing moved under 3 px (p5–p95 of <code>raw_px</code>, else the centroid, else the overlay center), and the per-scene normalization blows that up to full strokes</td><td>do not trust it; pick a region that actually moves</td></tr>
+        <tr><td><strong>tracker note(s)</strong></td><td>info the tracker attached (<code>low_motion</code>, <code>held_input</code> per scene)</td><td>hover to read</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="why">Why this signal</h3>
+    <p>A points run (<code>cotracker_points</code>, <code>tapnext_points</code>) shows one line per scene in the selected run's body: <strong>Primary: proj, auto: 1 click → proj</strong>, which is what the signal is and the rule that picked it. Then comes a <strong>How</strong> sentence on how that signal is computed (for <code>proj_cam</code>: the visible points' mean position, camera removed, projected on the stroke axis, normalized 0..1 per scene), and a closed <strong>Why</strong> section.</p>
+    <p>Why lists every primary the run could have used with its numbers, the picked one first: the std and travel of the raw signal in frame heights, the share of frames with a value, the camera confidence for <code>proj_cam</code>, the group share for g1–g4, and share and presence for a seeded group (<code>sem_hips_proj · hips (seeded)</code>). Then it gives the axis (its screen angle), the sign decision (keep or auto, and the score behind it), the camera (confidence, how much it moved), and low motion, cadence fill or held input when they applied. In the source picker of the controls band, hovering a chip shows the same numbers for that signal, and a dot marks the chip the tracker picked. Runs from an older tracker show only their one-line message.</p>
+
+    <h3 id="camera-check">The camera check</h3>
+    <p>The camera check runs after every run that is not whole-frame, and it needs a whole-frame reference run over the same range. An existing one is reused; otherwise <code>lk_box</code> on the whole frame with <code>axis: auto</code> is run once and kept as a hidden ghost tagged <code>camera</code>, listed as "camera reference". The selected run's body shows "Camera: independent · r 0.12 · 8 % together" (or "follows it", "skipped: …") with a <strong>Check camera motion</strong> button. A Track pressed during the check aborts the check.</p>
+
+    <!-- docs/guide/tracking.md "Runs and ghosts" (Signal per scene, seeded groups, relative channels, Where, Size) -->
+    <h2 id="signal">The run's signal</h2>
+    <p>The controls band under the stroke lane (and the tray on a run's box) picks which of the run's signals becomes the script, per scene.</p>
+
+    <h3 id="source">Signal per scene: source, Pair, vs</h3>
+    <p>The band shows one compact row for the scene's run (the selected run, else the run linked to the current scene): <code>#n · scene k</code>, where k is where a pick goes (the timeline's selected scene, else the one at the playhead), then the source, <strong>⇄ Pair</strong>, <strong>vs camera</strong> and the baseline / envelope. A pick belongs to the scene (every shot of it), is saved on the shots, and is one undo step.</p>
+    <ul>
+      <li><strong>Source.</strong> A click opens a picker in plain words: <strong>Tracker's choice</strong> and <strong>Fused</strong> first, then <strong>Shaft</strong>, the <strong>Parts</strong> (each part's variants in a submenu: Position, Own motion, Size ...), <strong>Pairs</strong>, <strong>Bodies</strong> (each character's center) and <strong>Other</strong> (<strong>All points, camera removed</strong> = <code>proj_cam</code>, <strong>All points</strong> = <code>proj</code>, <strong>Camera left / right</strong> and <strong>up / down</strong> = <code>cam_x</code> / <code>cam_y</code>). A channel with no data in the shot (or the range override) is left out, and one grayed row at the end counts them.</li>
+      <li><strong>Pair.</strong> A small chip of the run's parts opens: click the part that moves, then the part it moves against, and the script comes from their relative motion (the first's center minus the second's on the stroke axis, so camera moves cancel), applied at once. Hovering the second part previews its trace. <strong>on video…</strong> picks the two by clicking their trackers on the video instead; <kbd>Esc</kbd> cancels.</li>
+      <li><strong>vs …</strong> sets what the signal is measured against, with no re-track: <strong>Camera</strong> (the default: the camera's motion removed, as Adjust sets it; its Mode, Strength and Smooth are in the same menu), <strong>None</strong> (image positions), or a part (the source measured against it: a single part becomes the pair part ↔ it, and Fused takes every part's center minus it).</li>
+    </ul>
+    <p>When the run's camera estimate is weak (mean <code>cam_conf</code> under 0.3), the <code>proj_cam</code>, group and part-position chips are grayed ("camera estimate weak").</p>
+    <h4 id="range-override">A range override inside the run</h4>
+    <p>With an I-O range over the run (or an override segment clicked), the label shows the range, and the source, Pair and vs pickers set a <strong>range override</strong> there instead: its own source, its own against and camera removal, for that stretch only. It shows as a marked segment in the band along the lane's bottom edge. Drag its ends to resize it, click to select it (the pickers then edit it), and remove it with <kbd>X</kbd>, <kbd>Delete</kbd> or its <strong>×</strong>; right-click it for its options. Its ends cross-fade over 0.3 s into the scene's own signal (mapped onto its range, its sign aligned), so a join never jumps. Overrides live on the scene, in absolute times like the Detail overrides, and are undoable.</p>
+    <h4 id="camera-tags">The camera tag picks a new run's signal</h4>
+    <p>A new run picks its signal per scene from the scene's <strong>camera tag</strong> (from Detect scenes), where the scene has no signal of its own yet:</p>
+    <ul>
+      <li>pan, zoom and handheld: <code>proj_cam</code> (camera removed);</li>
+      <li>turntable: <strong>Bottom ↔ Top</strong> (<code>who_pair_proj</code>, the two characters' relative motion) when it covers half the scene, else <strong>Fused</strong>, and never <code>proj_cam</code>, because a turntable is no translation;</li>
+      <li>rides the stroke: <code>proj</code>, with no camera removal (the <code>cam x</code> / <code>cam y</code> tips say they are stroke candidates);</li>
+      <li>static: the tracker's pick.</li>
+    </ul>
+    <p>The Why section's first line names the tag ("turntable: camera removal off, rolling axis").</p>
+
+    <h3 id="seeded-groups">Seeded groups</h3>
+    <p>On a box run (tracker PROTOCOL v4.6), the shot tagger finds three parts on the seed frame, the hips and two genital parts, and the tracker gives each a fixed share of the points for the whole scene, kept out of the motion groups. They get chips with a pin and their own colors, such as <strong>hips (seeded)</strong>. Hips and one of the other two pick <code>sem_&lt;name&gt;_proj</code>, the group's position on the stroke axis; the third picks its <code>_scale</code> channel, its contraction, because that is what that part is good for. The ▾ offers the other variants: <code>_proj</code>, <code>_rel</code> (its motion in the frame of the body around it) and <code>_scale</code>.</p>
+    <p>The chip's tip says where the group came from (seeded from the tagger's CAM, the tag score, its points), how much of the scene it is present on, and the decision record's numbers for its <code>_proj</code>. A chip present on less than half the scene's frames is grayed, and <code>_proj</code> / <code>_rel</code> gray out with a weak camera like the other position chips.</p>
+    <p><strong>Hips are the auto primary when they are there.</strong> On a box run with <code>primary: auto</code>, a scene whose seeded hips are visible on at least half its frames (with <code>sem_hips_proj</code> defined on at least half) uses <code>sem_hips_proj</code>, and the Why line says so ("auto: pinned hips found on 78 % of frames → sem_hips_proj"). On 15 reference scenes with the hips found, it beat <code>proj</code> on 10 (F1 0.71 against 0.59). Two clicks on two bodies still pick <code>dist01</code>, and an explicit primary always wins.</p>
+
+    <h3 id="relative">Relative channels</h3>
+    <p>A relative channel is one group measured against another, for example a part against the other character's hips; the app builds it, not the tracker. Press <strong>⇄</strong> at the end of the group chips (or <kbd>Shift</kbd>+click a group chip), then click a second group chip, and the scene's signal becomes <code>rel:&lt;a&gt;:&lt;b&gt;</code>, shown as one chip named after the two groups; <kbd>Esc</kbd> cancels. Where both exist, a dashed ready-made chip offers the seeded part against the seeded hips.</p>
+    <p>The value is group a's centroid minus group b's (from the camera-removed <code>_x</code> / <code>_y</code> channels, though a camera move cancels out anyway), projected on the stroke axis: the run's custom axis, else the tracker's axis for the scene (the Why section's axis line), else the main direction of the difference over the scene. It is signed, so the two may pass each other, oriented to be positive on average, then mapped to 0..1 per scene by its min..max like <code>pair</code>. So <strong>closer = deeper</strong> (lower pos), whatever order you clicked. That sign is the distance's own, and the tracker's scene sign is not applied; flip a scene (the ± strip, <kbd>F</kbd>, or the chip's ▾) for farther = deeper.</p>
+    <p>This is not a part's <code>_rel</code>, which is the part's motion in its own body's frame. When the two groups are the run's two largest bodies, the chip's ▾ also offers the tracker's <code>pair</code> (the same two groups on its own axis). The blobs view joins the two centroids with the value on the line, and the Why section names the pair with "relative, frontend" and the axis it used. The pick is saved like any channel; the run keeps the four <code>_x</code> / <code>_y</code> channels and the scene's axis, so it rebuilds after a reload.</p>
+
+    <!-- docs/guide/tracking.md "The fused signal: every tracked part at once" -->
+    <h3 id="fused">The fused signal</h3>
+    <p>A run with two or more painted groups offers a <strong>fused</strong> chip, second in the source picker. It combines every group and every pair across the characters on the stroke axis. A pair is a Bottom part against a Top part, whose relative motion a camera move does not touch; a Toy takes the Top's place when the Top lacks that part, and any other entity has no say yet. Each is sign-aligned to their consensus and weighted, per 2 s window, by how well it agrees with the others there, so a part that is hidden for a while hands over smoothly.</p>
+    <p>Pairs count first, and single parts are tie-breakers. Secondary parts (tail, head, feet, hands, torso) start at a fifth of the weight, and a part that moves a beat behind the others (a tail that lags the hips) keeps a tenth, so it never decides the timing. The signal follows the scene's direction as the tracker picked it, and <kbd>F</kbd> flips it like any other. Each part's slow drift (over two strokes) is removed, never its stroke size, so shallow strokes stay shallow.</p>
+    <p>When a shot uses it, the shot's <strong>Adjust</strong> (the ▾ of the band under the stroke lane) lists <strong>Fused from</strong>: each part or pair and its share of the signal, with its tip saying whether it moves with or against the stroke, how well it agrees and whether it lags. <strong>pin</strong> uses only the pinned ones and <strong>×</strong> leaves one out, one undo step each, stored on the shot. A thin stacked strip shows who carries the signal over time, in the parts' colors.</p>
+
+    <!-- docs/guide/tracking.md "Smart stroke and Strokes: from the signal to points" -->
+    <h3 id="smart-stroke">Smart stroke and Strokes</h3>
+    <p><strong>Smart stroke: fused + strokes</strong> (the band's ▾; one click, one undo step) gives the shot the fused signal through the new strokes step. When you switch it on, the points the shot had before stay drawn over it in gray ("Without Smart stroke") in the script lane, so you can compare the two and switch back; a shot that arrived with it on shows no gray line until you switch it off and on. It is on for every newly tracked shot whose run can fuse. Off for a shot stays off through saving, re-derive and undo, a re-track keeps the shot's choice, and runs tracked before keep what they had.</p>
+    <p><strong>Strokes</strong> (same strip) turns the shot's signal into points, and touching a control turns it on for the shot (Reset goes back). It is the tracker's own step, now live:</p>
+    <ul>
+      <li>A turn is where the signal turns back by at least <strong>Min stroke</strong> of the local stroke size (3 s window), the stroke lasts <strong>Min length</strong>, and it is at least a tenth of the shot's median stroke, so a hold's jitter makes no turn. Turn timing is to a fraction of a frame; with Smart stroke it comes from the parts that agree best at that turn.</li>
+      <li><strong>Detail</strong> keeps frames between two turns that are more than that many pos off the straight line (0 = turns only; the point count shows live).</li>
+      <li><strong>Max speed</strong> shortens a step that is too fast in depth, never in time.</li>
+      <li><strong>Size</strong>: <em>own</em> (the shot's own range: shallow strokes stay shallow, and a held level stays where it is), <em>ott</em> (every stroke toward full, see below), <em>agc</em> (a slow window, 8 s by default) or <em>comp</em>. Comp is opt-in, a compressor for long handheld or POV runs: strokes far above the run's median size are pulled in above a soft knee, so a few big strokes or moves no longer swamp the rest, and a bigger stroke stays bigger. Its curve's two handles set the amount and how long a center move must last to count as depth.</li>
+    </ul>
+    <p>On the tracker's own pick, Strokes starts from the tracker's processed signal (its camera trend removed), so it gives the tracker's turns. Hover a point's mark on the lane for why it exists (turn, detail, end, clamped). Low-confidence stretches of a fused signal, where its parts disagree for a second or more, are marked "low confidence: Fill" and left empty for Fill or the bridge. Cadence fill (opt-in, needs the video) stays the tracker's, so a re-track applies it.</p>
+
+    <h3 id="where-size">Where and Size</h3>
+    <p><strong>Where</strong> (same strip) sets where the shot's strokes sit, never their size.</p>
+    <ul>
+      <li><strong>level</strong>: <code>off</code> (the strokes centered), <code>auto</code> (the level of fusion's depth reference; it needs fusion with a depth chip, which is the default there) or <code>knots</code> (your curve, in pos, seeded from where the strokes sit now). Knots are drawn dashed with dots: drag a dot at half the pointer's speed (Shift finer), double-click the curve to add a knot, and right-click a dot, or click it then press Delete, to remove it. Knots move each stroke's center onto the curve.</li>
+      <li><strong>DC</strong> 0..100, where 50 does nothing: 0 seats each stroke's deepest turn at 0, 100 its top at 100, and values between go partway.</li>
+      <li><strong>atk</strong> (attack): how fast DC follows a stroke away from the wall; toward the wall it is instant, so nothing passes it. For example, with DC 0 and turns 0 50 25 50 25 50, attack 0 gives 0 50 0 25 0 25, and a long attack leaves them as they are. A stroke pushed past 0 or 100 stops at the wall whole, never clipped and never shrunk.</li>
+    </ul>
+    <p><strong>Size</strong> (same strip, radio chips; none lit = the shot's own range) runs first, then Where:</p>
+    <ul>
+      <li><strong>ott</strong> sizes every stroke toward full about its own center, small ones up and big ones down. At depth 100 % every stroke is full, and Where then has nothing to move.</li>
+      <li><strong>comp</strong> is the compressor described under Strokes.</li>
+      <li><strong>agc</strong> makes the range follow a slow window.</li>
+    </ul>
+    <p>Right-click a chip for its editor: ott has the depth and the smallest reversal moved, as a share of its neighbors (default 35 %, so a smaller dip, such as one on a held top, rides along); comp has its curve; agc has its window. Where and Size belong to the shot (one undo step each), and the Adjust panel's Size row is the same setting.</p>
+
+    <!-- docs/guide/tracking.md "The blobs view" -->
+    <h2 id="blobs">The blobs view</h2>
+    <p>Grid runs (point trackers with motion groups) can be drawn as <strong>blobs</strong> (the video's <strong>View</strong> menu, <strong>Trails › Tracker view</strong>): what the tracker sees, layered over the video, so you can see why a signal looks the way it does. Everything follows the playhead, during scrubbing and playback, from the selected run's stored frames, or the live frame while tracking. Every layer has its own switch in the options, and all are on by default except Hulls and Occluded points.</p>
+    <p>Every center the view draws (crosshairs, paths, speeds) is the <strong>anchored</strong> one, never the middle of the visible points. It is the tracker's own center for that group (its <code>sem_&lt;name&gt;_x</code> / <code>who_&lt;c&gt;_x</code> channel plus the camera; for a moving group without a channel, the same anchoring over its points), which is the members' mean position moved by the mean displacement of the ones still visible. So a point dropping out (a thumb hidden behind something) does not move it, and the hand only moves when the hand moves. Live frames carry no channels, so there the view does the same from the points: a hidden member counts where it was last seen, carried along with its group, for up to 2 s.</p>
+    <table>
+      <thead><tr><th>Layer</th><th>What it draws</th></tr></thead>
+      <tbody>
+        <tr><td>Heatmap</td><td>A soft field over each group's area in its color (pinned parts in theirs). Each point's glow is sized to its group's point spacing (<strong>Heat size</strong> × the typical distance to the nearest neighbor, 1.5 to 8 % of the frame height), so a dense grid blobs into one surface over the body and a sparse hand still shows as a blob, and dense and sparse groups reach the same brightness instead of a dense one burning white. <strong>Heat shows</strong>: <code>density</code> (flat: where the points are), <code>speed</code> (only what moves) or <code>both</code> (the default: moving points brighter, still ones dimmer but visible). Static and unassigned points glow dimmer than the moving groups.</td></tr>
+        <tr><td>Points</td><td>Every visible point as a dot in its group's color (a part's lighter, static gray, unassigned white). The seeded groups' points get a ring, and a point that went occluded shows hollow for a few frames.</td></tr>
+        <tr><td>Parts</td><td>The three groups seeded from the tagger (v4.6) as dash-dot outlines of their points in their own colors (hips violet, the others lighter), labeled with their name and point count (<code>hips · 12</code>), with their anchored center as a crosshair and their <code>_proj</code> as a small gauge beside it.</td></tr>
+        <tr><td>Bodies</td><td>Per moving group (g1 sky, g2 orange, g3 green, g4 pink): its anchored center as a crosshair, a label <code>g1 · 63 pts · 0.30 h/s</code> (its number, visible members, speed in frame heights per second) and a velocity arrow (0.25 s of travel). A body's parts get a small crosshair labeled <code>p1 · 8</code>. <strong>Center paths</strong>: each center's path, the past 2 s solid and fading, the next 2 s dashed.</td></tr>
+        <tr><td>Camera</td><td>The camera's motion as an arrow from the frame center (0.5 s of travel), the scene's camera kind (<code>pan left</code>, <code>zoom in</code>, <code>handheld</code>, ...) and <code>cam_conf</code>, over a faint grid glued to the background (dimmer when <code>cam_conf</code> is low, dashed at 0: no reference, camera held).</td></tr>
+        <tr><td>Primary</td><td>What the tracker picked as the scene's primary, outlined thick and tagged, for example <code>primary · sem_c1_hips_proj 0.63</code>: the pinned part, the clicks, or for <code>proj</code> / <code>proj_cam</code> a crosshair on the whole cloud's center.</td></tr>
+        <tr><td>Axis</td><td>The run's stroke axis through the frame (its custom arrow, else the direction the tracker reports for the scene, such as <code>auto 63°</code>, else vertical or horizontal, else a PCA estimate labeled <code>PCA est.</code>), with a tick where the lane's signal source projects on it and the signal's value.</td></tr>
+        <tr><td>Hulls (off)</td><td>A filled translucent hull per body, its parts' nested and dashed. Hovering and clicking inside a body or part works either way.</td></tr>
+        <tr><td>Occluded points (off)</td><td>Every occluded point as a small square, and the overlay's boxes. Point elements a newer tracker adds after the pinned group (flags, residuals) draw as a ring per non-zero element, colored by value (0..1: blue to red).</td></tr>
+        <tr><td>Fusion view</td><td>On by default, while the shot's signal is fused or Smart stroke is on: how each part feeds it. A ring per contributing part, sized by its weight there now (the fusion's per-window weights, cross-faded), with its share in %; its points drawn bigger and the others fainter (for runs tracked this session; a run read back from a <code>.pawruns</code> file has no per-point part ids); its motion on the stroke axis as an arrow, turned the way the fusion turns it, so parts that agree point the same way and one pulling against the stroke points back; the pairs the fusion uses joined by dashed lines (thicker = more say); and at their weighted center the fused result, the weighted arrow and a small 0..1 gauge of the fused value.</td></tr>
+      </tbody>
+    </table>
+    <h3 id="tracker-dock">The tracker dock</h3>
+    <p>The tracker dock is the slim column on the video's left edge, with one row per channel of the scene on show: pinned parts first, then the motion groups, still and unassigned points. When the run has pinned parts, the motion groups fold into one closed <strong>Motion groups</strong> row, and a click opens it. Each row shows its overlay color; a bar for how much it moves on the stroke axis, against the most moving one, with the camera removed; how closely it follows the run's stroke (<code>.83</code>, the correlation with the lane signal over the scene, yellow under .40); and under the bar, a yellow line for its share of points lost when that is 15 % or more.</p>
+    <p>Hover a row and that part lights up on the video. Click a row to hide or show its points, outline and heat (setting <code>tracking.dock.hidden</code>), and <kbd>Ctrl</kbd>+click it to show only that one (again: all). Below the rows are the view toggles: points, center paths, part outlines, heatmap, labels (off keeps the hovered, selected and primary thing's), camera, axis + pair, the fusion view and the Info card. The link button picks a pair on the video: click the moving part, then the part it moves against, and that pair becomes the shot's signal (hover rings the part under the pointer; <kbd>Esc</kbd> or a right-click cancels). The chevron collapses the dock to icons (<code>tracking.dock.collapsed</code>), and the sliders button opens the options.</p>
+    <h3 id="blobs-info">Info card, hover and options</h3>
+    <ul>
+      <li><strong>Info card</strong> (off by default; the dock's info toggle, beside the dock): the frame's primary signal (the tracker's per-scene decision, else <code>auto</code> resolved through <code>primary_used</code>) and its value, the tracker's reason for it and its sign decision when it reports them, the lane's channel when it is another, <code>proj</code>, <code>proj_cam</code>, <code>dist01</code>, <code>cam_conf</code>, <code>vis_frac</code> and <code>confidence</code>. A sparkline of t − 2 s .. t + 1 s draws the primary bright and the candidates (<code>proj</code>, <code>proj_cam</code>, <code>dist01</code>, <code>who_pair_proj</code>) dim in their colors behind it, so you see where they part ways.</li>
+      <li><strong>Hover</strong> inside a body to highlight that group (also in the lane); the Info card adds its member count, center, speed and hull area. Inside a part it adds the member count, and inside a pinned part its points, <code>_proj</code>, <code>_scale</code> and share. Hover a point for its index, group, part, pinned group, how long it has been visible or occluded, its speed, and its group history through the scene (<code>g1×120 → –×3 → g1×80</code>). While hovering, channels the Info card does not know are listed under <strong>other</strong>.</li>
+      <li><strong>Options</strong> (the sliders button on the dock; settings <code>tracking.blobs.*</code>): every layer on or off; <strong>Overlay opacity</strong> for the whole view and, under each switch, that layer's own opacity (defaults: Heatmap 70 %, Points 90 %, Parts 100 %, Bodies 100 %, Camera 80 %, Hulls 40 %; the two multiply); <strong>Smoothing</strong> (off, 0.2, 0.5, 1 s: a centered moving average of the hulls and the centers, display only); and <strong>Points shown</strong> (all, 1 in 4, 1 in 9, on a coarse lattice of the seed positions), which gives fewer dots and hulls that follow the body's area instead of every small fast part.</li>
+    </ul>
+
+    <!-- docs/guide/tracking.md "Adjust after tracking: camera and axis without a re-track"; "Stabilized preview" -->
+    <h2 id="adjust">Adjust after tracking</h2>
+    <p>Tracking the points is the slow part. Everything after it is math on what the run stored (the point tracks, the centroid, every group's center and the camera path, kept in the <code>.pawruns</code> file), so it can change without a re-track. <strong>Adjust · shot N</strong> (the ▾ of the band under the stroke lane, Track tab) changes that math for the selected shot and the run linked to it, else the selected run, and the ghost, the lane and a live shot's script follow at once.</p>
+    <ul>
+      <li><strong>Camera</strong>: <strong>auto</strong> (as tracked: the tracker's camera path, translation only; the camera tag picks the signal as before), <strong>off</strong> (no camera removal: image positions, for a camera that rides the stroke), or <strong>move</strong> / <strong>zoom</strong> / <strong>rot</strong> (the camera re-estimated from the stored points: translation, then + zoom, then + rotation). <strong>Camera from</strong> picks the static points (those in no body or group) or all points. move, zoom and rot need the point tracks of that scene, from a run read from a <code>.pawruns</code> file or tracked in this session.</li>
+      <li><strong>Strength</strong> 0..100 %: how much of the camera is taken out, for partial removal when the camera half rides the stroke. While you drag it (or Smooth), the lane also draws the same signal with no camera removal, dashed, so you see raw beside camera-removed. With <strong>Stabilize</strong> on, the picture shows the same camera removal, zoom and rotation included.</li>
+      <li><strong>Smooth</strong>: a moving average (ms) of the camera path before it is removed, so handheld jitter stays in the signal instead of being added to it.</li>
+      <li><strong>Stroke axis (this shot)</strong>: <strong>tracked</strong> (the run's own), <strong>auto</strong>, <strong>vert</strong>, <strong>horiz</strong> or <strong>arrow</strong>. <strong>On video</strong> draws or drags the arrow on the picture (press at OUT, release at IN, drag an end to turn it), and the ghost follows while you drag.</li>
+      <li><strong>shot / scene</strong>: whether a change reaches this shot or every shot of its scene. <strong>Reset</strong> goes back to how it was tracked.</li>
+    </ul>
+    <p>With a camera override, every signal of the shot is camera-handled the same way, so <code>proj</code> = <code>proj_cam</code> there. Direction stays the <kbd>F</kbd> flip, and the signal stays the chip pick.</p>
+    <p>Each release is one undo step, stored on the shot and saved with the project. A live shot follows it at once; a baked shot never changes by itself (Unbake gives it back to its run). A run without stored tracks (rebuilt from a project without its <code>.pawruns</code>, a box or mask tracker, or an older tracker) says <strong>Re-track needed</strong> and why. In the tracker form, ↻ marks the settings that only apply at the next Track.</p>
+    <p>Under <strong>Strokes</strong>, a closed <strong>Advanced</strong> section holds the tracker's script-shaping params: <code>pipe_smooth_ms</code>, <code>pipe_norm_window_ms</code>, <code>pipe_min_prominence</code>, <code>pipe_hold_ms</code>, <code>pipe_rdp_epsilon</code>, the output range, <code>pipe_min_interval_ms</code>, <code>pipe_max_speed</code>, <code>pipe_snap_frames</code>, <code>pipe_norm_floor</code>, <code>pipe_cam_detrend</code>, <code>pipe_cadence_fill</code> and the like, but not the activity gate or invert. They moved here from the tracker form and are still the panel tracker's settings, marked ↻, so they apply at its next Track and the run on screen keeps the points it was shaped with. Adjust shows only while a run covers the shot, so they are reachable once a shot has been tracked; until then the tracker's defaults, or the values set earlier, apply.</p>
+
+    <figure class="uiv" data-shot="run-adjust">
+      <div class="uiv-pic"><img src="/guide/shots/run-adjust.webp" width="1600" height="900" alt="A run expanded in the Tracking panel with its Adjust section open, showing the camera removal and Strokes controls." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="run">The run's entry: its title, tracker, primary and point count.</li>
+        <li data-r="flip"><b>Flip</b>: mirrors the run in this shot, or every scene with Flip run.</li>
+        <li data-r="adjust"><b>Adjust · shot N</b>: the camera and stroke axis of this shot, with no re-track.</li>
+        <li data-r="camera"><b>Camera</b>: auto, off, move, zoom or rot, with strength, smoothing and where the camera is read from.</li>
+        <li data-r="strokes"><b>Strokes</b>: min stroke, min length, max speed and size, and the Advanced tracker params.</li>
+      </ol>
+      <figcaption>The Tracking panel with a run's Adjust open.</figcaption>
+    </figure>
+
+    <h3 id="stabilize">Stabilized preview</h3>
+    <p><strong>Stabilize</strong> (in the Shot chip's popover, and in the menu Track › Advanced) plays the video with the camera's motion removed. It uses the camera path (<code>cam_x</code> / <code>cam_y</code>) of the run linked to the shot under the playhead, else the selected run, else a visible run there, from points trackers only. The picture and its overlays move by minus the camera's drift, so the action should sit still and the frame edges move; that still action is what camera removal (<code>proj_cam</code>) works from. It resets at each cut, because the path starts again per run scene, and it follows the shot's camera settings in Adjust: a zoom or rotation is taken out when the shot's camera mode removes it. With no camera path there, it says so and stays off.</p>
+
+    <!-- docs/guide/tracking.md "Direction: flips"; "Anchors" -->
+    <h2 id="flips">Direction: flips and anchors</h2>
+    <p>Trackers cannot tell deep from out, so you set the direction. The <strong>run strip</strong>, the top row of the band inside the stroke lane's bottom edge, shows which run plays where: one <strong>range</strong> per run, in the run's color, with its short name where it fits (the full name in its tooltip).</p>
+    <ul>
+      <li>Each range on the run strip shows <strong>±</strong>; click it to invert that range.</li>
+      <li><kbd>F</kbd> flips the cut under the playhead (pos → 100 − pos). <strong>Flip from the playhead to the end of the shot</strong> (<code>track.flipToEnd</code>, menu Track › Direction and anchors) is the usual fix when the direction turns over inside a shot.</li>
+      <li>Drag along a range, or along the empty strip, to mark a stretch, then choose <strong>Invert this stretch</strong> or <strong>Use &lt;run&gt; here</strong> (offered for every run that tracked any of it, over the part it tracked). A flipped stretch inside a range is hatched: a click selects it, <kbd>Delete</kbd> removes it, and dragging an end trims it. Its right-click menu extends it to the start or the end of the range, or <strong>Remove</strong>s it.</li>
+      <li>Click a range to select it and its run. Drag an end to shorten or lengthen it (on frames; <kbd>Shift</kbd> for free), never past what the run tracked, which is shown faint while it is selected. <kbd>Delete</kbd> removes the selected range, and the run stays. Right-click a range for <strong>Use another run here</strong>, <strong>Invert this range</strong>, <strong>Bake this range</strong> and <strong>Remove (the run stays)</strong>. Each of these is one undo step.</li>
+      <li><strong>Flip</strong> in the run flips every cut.</li>
+      <li>In the <strong>Tracker</strong> row (Refine, Review), a strip under the lane shows one <code>+</code> / <code>−</code> per scene of the selected run: click it (or press <kbd>F</kbd>) to flip that scene, or drag along it to flip a stretch.</li>
+    </ul>
+    <p class="note warn"><b>Not undo steps</b>Flips rewrite the run: a live shot's script flips with it, and a baked shot keeps its points. <kbd>F</kbd> and the run's <strong>Flip</strong> are not undo steps, so flip again to undo.</p>
+    <p>Under the run strip is the <strong>range overrides</strong> strip. Drag along it to add one, a stretch of the shot with its own source, pair or camera removal. A click selects it, dragging its body moves it and dragging an end resizes it, and <kbd>X</kbd>, <kbd>Delete</kbd> or its × removes it (a narrow one has no ×, so use X, Delete or its right-click menu). Its right-click menu has <strong>Source</strong>, <strong>Measured against</strong>, <strong>Back to the scene's source</strong>, <strong>Whole shot</strong> and <strong>Remove the override</strong>.</p>
+
+    <h3 id="anchors">Anchors</h3>
+    <p>On a frame where the script is wrong, <kbd>Alt</kbd>+<kbd>0</kbd> says "fully in here", <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> "fully out" and <kbd>Alt</kbd>+<kbd>M</kbd> "half way"; the same key on that frame takes the anchor away. Anchors are local: each section of the shot, where the fusion's mix of parts changes, is solved on its own. A section with anchors takes the mix of parts that meets them, with its level and size set from them, and a section without anchors keeps the automatic result exactly. An anchor where the automatic mix already fits changes nothing, and the toast says so. On a shot that does not play Fused, anchors only set its depth. Put two or three in each bad stretch, not on the good part. The score re-runs after a flip.</p>
+
+    <!-- docs/guide/tracking.md "The Range row" -->
+    <h2 id="range-row">The Range row</h2>
+    <p><strong>Range</strong> is a row on the Track tab (on the other tabs, View › Show / hide the Range row, or while Autorange is live). It is the depth envelope of the script: how much of 0 to 100 each stretch uses. The row's header cell holds three things:</p>
+    <ul>
+      <li><strong>● live / ○ off</strong> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>): with Autorange live, the stroke plays through these bands; off, the points play as they are, and the bands are kept, drawn faint.</li>
+      <li><strong>The policy</strong> (the settings icon): a curve editor with one band per act family, the climax band, the knot reserve, the tie level and the depth offset, plus band width, ease and the dead-gap tease. Stroker or Machine sets the floor. A drag is one undo step and the pass follows live, and <strong>defaults</strong> puts every handle back.</li>
+      <li><strong>gaps N</strong> (when there are any): the empty scenes and dead gaps that have a suggested fill. Accept one, or <strong>accept all</strong> in one undo step.</li>
+    </ul>
+    <p>A band is drawn piece by piece: a scene, or a stretch where a shot, modifier span or knot gives its own depth. Drag a corner for its level or time, an edge for the top or bottom, and the body for the whole piece; click an edge to add a key, and double-click to put a piece or key back to auto. Shift turns snapping off. Right-click for split, merge, strength, "leave as it is", back to auto and Flatten. A piece you click is selected like a shot, blue and named in the selection pill, and the span commands act on it. The Range row works on any shot, including one with nothing tracked, where it shows a stand-in. See <a href="/guide/workflows.html">Workflows</a>, "Autorange".</p>
+    <figure class="uiv" data-shot="range-row">
+      <div class="uiv-pic"><img src="/guide/shots/range-row.webp" width="1600" height="206" alt="The Range row on the timeline, with one band piece over shot 2 and the live and policy buttons at its left." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="band">A band piece: drag its corners, edges or body to set the depth range of that stretch.</li>
+        <li data-r="policy"><b>The policy</b>: the curve editor with a band per act family, the knot reserve, tie level and depth offset.</li>
+        <li data-r="live"><b>● live / ○ off</b>: whether the stroke plays through the bands (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>).</li>
+      </ol>
+      <figcaption>The Range row; the policy button opens the curve editor.</figcaption>
+    </figure>
+
+    <!-- docs/guide/tracking.md "From run to script: live and Bake"; "Export a run" -->
+    <h2 id="bake">From run to script: live and Bake</h2>
+    <p>There is no Accept. A shot with a run and no baked points plays that run's points (<strong>live</strong>): the stroke lane, the Machine, the device, Publish and Export all read them, and every flip, anchor, source pick or Adjust change shows at once. Fills, bridges and holds over shots with no baked points play live the same way.</p>
+    <table>
+      <thead><tr><th>Command</th><th>Keys</th><th>Effect</th></tr></thead>
+      <tbody>
+        <tr><td><code>tracking.bake</code></td><td><kbd>Shift</kbd>+<kbd>B</kbd></td><td><strong>Bake</strong>: copy the live points into the axis for good (the selected shots, else the I / O range, else the shot under the playhead). No run, fusion or derive change moves them after that.</td></tr>
+        <tr><td><code>tracking.bakeRun</code></td><td>none</td><td>bake every shot the selected run plays live</td></tr>
+        <tr><td><code>tracking.bakeAll</code></td><td>none</td><td>bake the whole script</td></tr>
+        <tr><td><code>tracking.unbake</code></td><td>none</td><td><strong>Unbake</strong>: remove a shot's baked points, so its run plays there again (same scope as Bake)</td></tr>
+      </tbody>
+    </table>
+    <p>Each is one undo step. A hand edit (a digit key, a drag, a paste) on a live shot bakes that shot with the edit, in the same undo step, and live shots it leaves alone stay live. The line under a shot in the Actions and shots row is solid when it is baked and dashed when it is live. In old projects, shots accepted before are baked as they were, and a shot that only had an un-accepted run now plays it.</p>
+    <p>The typical loop: select the shot, track, flip until the direction matches the picture, anchor where the depth is off, and go to the next shot. Bake only what you want fixed.</p>
+    <h3 id="export">Export a run</h3>
+    <p><strong>Export</strong> writes the ghost's points next to the video as <code>&lt;name&gt;.funscript</code>, or <code>&lt;name&gt;.pawscript.funscript</code> when a <code>&lt;name&gt;.funscript</code> already exists. "Overwrite the original .funscript (keeps a .bak)…" asks first, copies the current file to <code>.bak</code> and keeps its other keys. The reference ghost cannot be exported.</p>
+
+    <!-- docs/guide/tracking.md "Scene and Shot chips, the tracker settings" -->
+    <h2 id="chips">Scene and Shot chips, the tracker settings</h2>
+    <p>The lane toolbar (the row with Snap, Rec and Tap, on every tab) keeps to one line, and left of Snap sit the <strong>Scene</strong> and <strong>Shot</strong> chips. Each is a summary that opens a popover with its controls; <kbd>Esc</kbd>, a press outside, or selecting a shot of another scene closes it, and tag keys and commands work without opening anything. A dot on a chip means it has something to tell you (it needs a where, a fill cannot work, there is an offer, groups to confirm, or a blocked track); the words are in its tooltip and at the top of its popover. A narrower chip shows only its first part. The Inspector shows every control at once for the selection.</p>
+    <ul>
+      <li>The <strong>Scene</strong> chip says the scene and its act tags, dashed when <strong>untagged</strong>. Its popover holds the where, what, modifier and structure tags with the suggestions, the knotting, insertion and throb effects, <strong>Fill</strong>, what a merge offered (<strong>Accept</strong> / <strong>Drop</strong>), <strong>+ Effect</strong>, <strong>Split action here</strong> (a new scene at the playhead) and <strong>Merge action ← / →</strong>.</li>
+      <li>The <strong>Shot</strong> chip says the shot, its camera and view (<strong>Shot 3.2 · pan · internal</strong>; for a selection, <strong>Shots 3.1 to 3.3</strong> or <strong>5 shots</strong>). Its popover holds view and camera, <strong>Camera move before</strong> (pressed) or a cut, <strong>Cut here</strong>, <strong>Merge ← / →</strong>, <strong>Stabilize</strong>, the shot's <strong>Camera removal</strong> (mode and strength, the same settings as Adjust, shown while the shot has a run to adjust) and <strong>Accept re-found groups</strong>.</li>
+      <li>There is no Tracker chip. <strong>Track</strong>'s tooltip names the tracker and its points, and the cog after Track ROI (<strong>Tracker settings</strong>, or a right-click on Track or Track ROI) opens the tracker menu: the tracker, Track's grid points, the tracker's params, the signal and the progress, <strong>Cancel</strong> and <strong>Tracker panel</strong>.</li>
+    </ul>
+
+    <figure class="uiv" data-shot="scene-quickbar">
+      <div class="uiv-pic"><img src="/guide/shots/scene-quickbar.webp" width="700" height="113" alt="The lower rows of the Scene chip's popover: the structure tags, Split action here and the two merge buttons." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="structure"><b>structure</b>: intro, idle, after or outro, which hold instead of tracking.</li>
+        <li data-r="merge"><b>Merge action ←</b>: merge this scene with the one before.</li>
+        <li data-r="merge-next"><b>Merge action →</b>: merge this scene with the one after.</li>
+        <li data-r="new-scene"><b>Split action here</b>: start a new scene at the playhead.</li>
+      </ol>
+      <figcaption>The Scene chip's popover, its lower rows; the tag rows above them are in the list before it.</figcaption>
+    </figure>
+    <figure class="uiv" data-shot="track-menu">
+      <div class="uiv-pic"><img src="/guide/shots/track-menu.webp" width="847" height="534" alt="The tracker settings menu open beside Track, with the tracker picker, grid points and params." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="tracker">The tracker <kbd>T</kbd> and <kbd>Ctrl</kbd>+<kbd>T</kbd> use.</li>
+        <li data-r="grid-points">Track's grid points: how many points the whole-frame grid lays.</li>
+        <li data-r="params">The tracker's params, each with a plain-words tooltip.</li>
+        <li data-r="cancel"><b>Cancel</b>: stops the running job (<kbd>Esc</kbd>).</li>
+        <li data-r="tracker-panel"><b>Tracker panel</b>: opens the Tracking panel for the full form and the runs.</li>
+      </ol>
+      <figcaption>The tracker settings, from the cog after Track ROI.</figcaption>
+    </figure>
+
+    <h3 id="tags">The scene's tags</h3>
+    <p>The chips hold the scene's <strong>tags</strong> by category, and Track runs on the selection when there is one, else on the range.</p>
+    <ul>
+      <li><strong>view</strong>: <strong>Internal</strong>, <strong>Off-screen</strong>, <strong>Blank</strong>, one at most.</li>
+      <li><strong>where</strong>: three toggles for where the act happens. They are outlined with <em>pick where</em> when an act that needs a where (knotting and insertion among them) has none.</li>
+      <li><strong>what</strong>: the scene's acts and aliases as chips. A click removes one, and a right-click sets its start or end at the playhead. <strong>+ What</strong> adds one, aliases first; an alias that names two parts toggles both.</li>
+      <li><strong>modifiers</strong>: <strong>knotting</strong> (turning it on adds its act tag too), <strong>throbbing</strong>, and the climax modifier (<strong>orgasm</strong> in the app).</li>
+      <li><strong>camera</strong>, and <strong>structure</strong>: <strong>intro</strong>, <strong>idle</strong>, <strong>after</strong>, <strong>outro</strong>, one at most; a structure scene is not tracked, and gets a generated hold instead.</li>
+    </ul>
+    <p>The modifier tags bring their effect buttons with them:</p>
+    <ul>
+      <li>With knotting on, <strong>+ Knotting effect</strong> adds that effect over the knotting span at the playhead, else the range, else the scene. It is never automatic, and a knotting span of 8 s or less over fewer than 3 strokes starts as <strong>One knot</strong>. When the knotting tag ends inside the scene, <strong>+ Unknotting</strong> adds an <strong>Unknot</strong> over the 3 s before its end.</li>
+      <li>With insertion on, <strong>+ Insertion</strong> opens the one push's curve (the Insertion effect over the insertion tag's span, added if there is none; on a knotted scene, the Knotting effect in One knot), and the bar says <em>not tracked · one push</em>.</li>
+      <li>With throbbing on, <strong>+ Throb</strong> adds a throb over the throbbing tag's span (else the scene).</li>
+      <li>With the climax tag on, the bar reminds you that <kbd>U</kbd> drops a spurt on the playhead's frame.</li>
+      <li>An off-screen scene says it is not tracked but bridged.</li>
+    </ul>
+    <p><strong>Fill ← before | both | after →</strong> fills the scene (or the Shift+click span) from the script around it instead of tracking it. The lime ghost shows it, and it plays at once (live) where the scene has no baked points; <strong>Bake</strong> on the bar makes it permanent, and the same button again removes the fill. When a side has too few strokes the bar says so (see <a href="/guide/workflows.html">Workflows</a>, "Fill a scene from its neighbors"). Shift+click a second scene and the bar covers the whole span. The chips never take keyboard focus from the lanes unless you open one, the Inspector shows the same controls for the selected scene, and the Actions panel's selected row shows its tag chips.</p>
+    <p><strong>Suggestions.</strong> A scene with a where tag and no what gets up to three ghost chips after its whats, dashed and lighter with a <code>?</code>. Click one to add that tag (one undo step); they go once the scene has a what. They are ranked by, first, the tagger's confidence for a label that maps onto the tag (describe labels below the 0.5 that tags a scene count here, a label naming another where does not count, and alias words and implications do); then how many of this project's other scenes pair that where with the tag; then a fixed order of the most common tags. The hover text says why (<em>tagger 0.34</em>, <em>2 other scenes</em>, <em>common</em>). It also works the other way round: an act that happens in a where, on a scene with no where, dashes the best where chip with the same ranking. The tag lists and a worked example are in the <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md#scene-and-shot-chips-the-tracker-settings">full guide</a>. A point tracker still needs its points on the video (Track tab), and the bar's Track says so when they are missing.</p>
+    <h3 id="internal-view">Internal views</h3>
+    <p>An <strong>internal view</strong> scene is an x-ray or cross-section. It comes from the <strong>Internal</strong> tag (from the describe tags, the chip, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>) or from <strong>Kind › X-ray</strong> in the shot's right-click menu. It tracks with <code>sam2_mask</code> and <code>primary: area</code> by default, with the sign flipped (<code>pipe_invert: true</code>), because in that view more of the part visible inside means deeper. The ROI is the describe box of that part (else of the internal view) when there is one; otherwise paint the part with Groups and press <kbd>Ctrl</kbd>+<kbd>T</kbd>, so its painting seeds SAM and the plan takes its bounds as the box. The run is named <code>SAM · area</code>. Picking another tracker while that scene is current wins for the rest of the session, and leaving the scene goes back to the previous tracker.</p>
+
+    <!-- docs/guide/tracking.md "Track just one part (Track ROI)" ("Modifiers: mark ... without splitting anything"); "Effects: a layer over the tracked motion"; "Modifiers: handles, the library, joins and hand edits" -->
+    <h2 id="modifiers">Modifiers and effects</h2>
+    <p>Modifiers mark what happens in a stretch, and effects reshape the script there, without splitting a shot or touching a point. The <strong>Modifiers</strong> row, under the Actions and shots row, holds both; older text calls it the Effects row, and the two names mean the same row.</p>
+    <p class="note"><b>Full detail on GitHub</b>The knotting, climax, throb and spurt tools are adult-specific, so this page describes their controls in neutral terms. The <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md#effects-a-layer-over-the-tracked-motion">Effects section of the full guide</a> describes each shape in full.</p>
+
+    <figure class="uiv" data-shot="modifier">
+      <div class="uiv-pic"><img src="/guide/shots/modifier.webp" width="1600" height="900" alt="A modifier span selected on the Modifiers row, with its curve and handles open in the Inspector and the Modifiers library on the left." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="modifiers-strip">The <b>Modifiers</b> row: spans and effects as bars in their color, free inside their scene.</li>
+        <li data-r="span">A selected span: drag its ends to resize it and its middle to move it.</li>
+        <li data-r="curve">The effect's curve, direct manipulation with no form.</li>
+        <li data-r="handle">A handle: its shape says which way it drags, and Shift drags finer.</li>
+        <li data-r="library">The <b>Modifiers</b> library: drag a tile onto the stroke lane to add it.</li>
+      </ol>
+      <figcaption>A modifier selected, with its curve open.</figcaption>
+    </figure>
+
+    <h3 id="spans">Modifier spans</h3>
+    <p>Spans sit on the Modifiers row as bars in their color, free inside their scene: a span may cross shots or be a few frames long, and a scene may have several. The kinds are the climax span (<strong>orgasm</strong> in the app), knotting, throbbing and idle.</p>
+    <ul>
+      <li>The <strong>climax</strong> span is where the spurt markers (<kbd>U</kbd>) belong, and the detect command (below) looks inside it.</li>
+      <li>An <strong>idle</strong> span marks a stretch inside an act where nothing happens (talking, posing, repositioning). It is held instead of tracked there, because the tracker replaces the points with a hold. One covering a whole shot makes that shot idle (not tracked, held at rest, in Autorange's rest band), exactly like the Idle structure chip on a scene, which is the same thing as an idle span over the whole scene.</li>
+    </ul>
+    <p>There are four ways to mark one:</p>
+    <ol class="steps">
+      <li><strong>Draw it</strong>: drag along the Modifiers row from where it starts to where it ends. A small menu at release lets you change its kind, and it starts as the kind you used last.</li>
+      <li><strong>Live, at the playhead</strong>: play, and press <kbd>Shift</kbd>+<kbd>O</kbd> where the climax starts and again where it ends. <kbd>Shift</kbd>+<kbd>K</kbd> does the same for knotting, and <kbd>Esc</kbd> forgets a pending start.</li>
+      <li><strong>Over a range</strong>: with a range set (I / O, a loop, or the selected shots), the climax, knotting or throbbing chip in the Scene chip popover, or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>, marks exactly that range.</li>
+      <li><strong>From the playhead</strong>: with no range, the chip or key starts a 4 s span at the playhead (inside its scene) that you then drag; pressed where one already is, it removes it.</li>
+    </ol>
+    <p>Edit a span on the row:</p>
+    <ul>
+      <li>Drag its ends to resize it. They snap to cuts and spurt markers, always onto frames, and Shift turns off the cut and spurt snapping.</li>
+      <li>Drag its middle to move it. Everything that reads the span follows while you drag: the Range band, the curve, the panels, and a Knotting effect made over a knotting span with <kbd>Alt</kbd>+<kbd>N</kbd>, which moves and resizes with it until you move or resize the effect itself. Spurt markers stay on their frames, <kbd>Esc</kbd> while dragging puts it back, and the whole drag is one undo step.</li>
+      <li>Click to select (Shift adds, <kbd>Alt</kbd>+drag box-selects). With the row focused, <kbd>G</kbd> moves, <kbd>S</kbd> scales, <kbd>Shift</kbd>+<kbd>D</kbd> duplicates, and <kbd>X</kbd> / <kbd>Delete</kbd> removes the selected spans.</li>
+      <li>Right-click a span for its kind, the detect command over this span, or delete.</li>
+    </ul>
+    <p>A span stops at its scene's boundary: dragged past it, it is clipped, and one marked across a boundary gives each scene its part. Splitting, merging or re-cutting scenes never loses a span, because their times are fixed, and a merge keeps both scenes' spans. The Scene chip popover lists the scene's spans with their times, and clicking one selects it on the row and goes there. A climax the tagger detected shows as a dashed bar over its whole scene until you mark one by hand there. In old projects, a modifier that covered a whole scene becomes a span over exactly that stretch.</p>
+
+    <h3 id="effects">Effects are layers</h3>
+    <p>The row also holds effects: Knotting (with its push and pull), the climax effect, Throb, idle and <strong>Reshape</strong>. They never change the tracked run: every tracker ghost is drawn through them, so the lane shows the run with its effects, and they apply over live and baked points alike. Mute an effect and it is gone from the ghost; delete it and nothing is lost but the effect. Effects may overlap, and they apply in time order with the later one on top (a Reshape under a knot, say); overlapping blocks stack in sub-rows. Each one adapts to the motion under it, from the run's own turning points.</p>
+
+    <h4 id="knotting">Knotting</h4>
+    <p><strong>Knotting</strong> redraws its span as a scripted knot move, in one of four modes on the popover's <strong>Cycles / One knot / Unknot / Push</strong> switch. Every mode uses the same levels: full depth 0, the catch 30, the knot depth 20, the tie 17, the pop-out level 64, and top 80.</p>
+    <ul>
+      <li><strong>Cycles</strong> puts a knot cycle on every tracked stroke, its bottom on each tracked bottom and its top on each tracked top.</li>
+      <li><strong>One knot</strong> is one knot going in. From the trace's level at the effect's start (or the <em>from</em> you drag) it moves to the catch, presses more slowly to the knot depth, pops to full depth in one frame, drifts up to the tie, then pulls out from the tie through 64 back onto the trace at the effect's end. Set the pull-out to 0 and it holds at the tie instead. The default timing comes from a hand-made reference script: the push takes 49 % of the span, with the press its last 17 % (2.6 times slower than the approach), the drift 27 % and the pull-out the last 20 %. The pop takes one frame; on a device too slow for it, the pop keeps its time and lands short. Its handles: the start level, where the push starts, the catch and the press length, the knot depth, the pop's time, the full depth, the drift, the tie, the pull-out length and the level it passes.</li>
+      <li><strong>Unknot</strong> is the mirror, the knot coming out. It holds at the tie, pulls slowly to the catch with <code>tugs</code> small slips back by <code>tugAmp</code> on the way (2 by 4 by default; 0 = a straight pull), pops out onto 64 in one frame, and settles onto the end level <code>to</code> (100, or the trace at the effect's end if you clear it), held to the end. Its handles: the tie, where the pull starts, two tug diamonds (up and down = how far each slips back; left and right = how many, further left being more and far right none), the catch, the pop's time and where it lands, the settle and the end level.</li>
+      <li><strong>Push</strong> is one slow move with no pop, and it replaced the old Insertion and Pull-out kinds. From the trace's level at the effect's start (or the <em>from</em> you drag) it eases onto its end level, arriving at 90 % of the span after a move of 85 %, and holds there to the end. A push ends at full depth (0) and a pull at 100, and you can drag the end level anywhere (above the start makes it a pull). Make one with <strong>Push</strong> or <strong>Pull</strong> in the Modifiers row's and the shot's right-click menus, or <code>timeline.mod.add.push</code> / <code>timeline.mod.add.pull</code> in the palette (over the range, else the scene). A push under another knotting is a layer like any other, and both act.</li>
+    </ul>
+    <p>Trackers lose this move, because it has no turning points and its slow trend gets normalized away, so the effect redraws the span whatever the trace does there. A new Knotting effect stores its mode when you make it, and dragging its ends never changes it: Cycles over 3 tracked strokes or more (or over 2 turns or more past 8 s), else Unknot when the span has no turn and the trace is deeper at its start, else One knot. An effect from an older project, or one marked over more than 8 s before tracking, gets its mode from the strokes under it and keeps it once you drag it. An untracked scene under a Push or a One knot gets that move generated from where the scene before left the script.</p>
+    <p><strong>Fit</strong> reads the push and pop timing off the run's samples under the effect, but only when they clearly show a push, and the levels stay as they are; in Unknot it reads the pull and pop timing the same way (the pop searched after the first third of the move), and in Push it reads the move's timing off a tracked run under it, when there is one. With the Machine panel open, <strong>Machine</strong> fits the push, the press length, the knot depth and the tie so that the Machine's simulation (its toy, experience and stroke window) has the knot go in when the effect pops, as one undo step. A toast says how close it got, or that the toy or receiver cannot take the knot. The popover and the effect's block (a small warning triangle, with the reason in the tooltip) also warn when the Machine says the knot would not go in with the timing as it is ("needs 0.8 s more held deep").</p>
+    <p>To use it, mark where the knot goes in on the scene's knotting tag (right-click the chip: start / end at the playhead), then press <strong>+ Knotting effect</strong> on the quick bar, then drag the handles or press Fit. Treat Fit as a starting point, not a measurement.</p>
+
+    <h4 id="climax">The climax effect and spurts</h4>
+    <p>The climax effect is a container: a depth band, a tremor bed and its spurts. The tracked turn times stay, and the depth is pulled into the band (deep end 0, ceiling 40). On top lies a tremor fitted from reference scripts: a zig-zag at the deep end (0, 10, 5, 15, 10, 20 … back to 0) every 333 ms, <code>tremor</code> deep (20), added from the deep end and never past the ceiling, so it plays at the bottom of every stroke and on a deep hold. On a slow device its peaks stay (a 0–20 pulse every 333 ms). It eases in and out over half a stroke at its edges, and how it builds and fades is the strength envelope. <strong>Base</strong> (0–100 %, default 50) decides how much of the tracked strokes stays: 100 keeps them, 0 holds the trace at its center line (its mean over one stroke), because there the tracked strokes may be the body shaking the tracking rather than strokes, and 50 leaves them at half, a 20-pos move in the 0–40 band.</p>
+    <p>Its <strong>spurts</strong> are markers that belong to it. Every spurt inside its span plays the effect's spurt shape (swing, rise, fall, half-swings, decay: the popover's <strong>Its spurts</strong> curve) at its own <strong>velocity</strong> (0–2, default 1; a marker's popover has the one velocity pill). They are drawn on the effect's own block and move and go with it. With it selected, <kbd>U</kbd> places a marker at the playhead and keeps the span selected, so you can tap along with playback; with the playhead outside it, U grows the span to the playhead (and 500 ms past it) and places the marker, one undo step. On the Track tab the band under the stroke lane shows the climax and its spurt count while one is under the playhead; unfold the band for its curve, its spurts and its strength (the same popover as in Refine), where <kbd>U</kbd> adds a marker and <kbd>X</kbd>, with the stroke lane focused, removes the marker nearest the playhead (within 300 ms). What it plays feeds the fusion settings below it.</p>
+    <p>A <strong>spurt</strong> is a point, not a span: one event at the exact frame. Press <kbd>U</kbd> while watching (or stepping frames) and a spurt lands on the current frame; press again for the next one. A spurt rings around the trace instead of slamming to a depth: from the motion it swings <code>amount</code> (25) deeper on the frame, then <code>amount</code> × <code>decay</code> shallower than the motion, then deeper again, for <code>count</code> half-swings (3: deep, out, deep), each held <code>hold</code> ms, and settles back onto the motion. A swing deeper takes <code>rise</code> ms and one shallower <code>fall</code> ms, added onto the trace, so every tracked point under it stays (<strong>Base</strong>, default 100, can hold the trace at its center line there instead). Near 0 or 100 a swing is squeezed to the room there, never clipped. An older project's absolute spurt <code>depth</code> reads as the default amount. Spurts a few hundred ms apart give a burst train with the video's own timing.</p>
+    <p>On the row a spurt is a small diamond: drag it to nudge, right-click it for the same menu. Its curve shows the ringing about a flat line, with a pill for the swing (±amount) and diamonds for rise and fall (count, decay and hold under <strong>#</strong>). Outside every climax span, <kbd>U</kbd> links a new spurt to the spurt before it (in the same scene, else within 10 s) when that one is linked or has params of its own, so you can tune the first spurt and the rest follow it as you place them; <kbd>Alt</kbd>+<kbd>U</kbd> drops a plain one at the defaults. Inside a climax span a spurt is its marker and is never linked, because the span holds the one shape. A spurt placed outside every climax span offers, quietly, to grow the nearest span to it or mark one around it.</p>
+    <p><strong>Spurts from contraction peaks</strong> is a suggestion, never automatic. When the scene at the playhead has a seeded group's contraction channel, the Modifiers row shows a quiet button that places spurts at its contraction peaks. When it cannot, a grayed button shows instead (on a climax or throbbing scene, and on any scene while the row is focused or hovered), with a short hint beside it and the reason in its tip; clicking it puts the reason on the status line: no run under this scene, the group seen on too few frames (under 25 %), a run from before seeded groups (PROTOCOL &lt; 4.6), no such group in this run (re-track with the current tracker), or no such part in this scene. The same entry is on the scene's right-click menu and in the palette, and those two place the spurts straight away, in one undo step.</p>
+    <p>The source is the seeded group's <code>_scale</code> channel (a v4.6 box run) when it has values in the scene, else a tracked part of that name with a <code>_scale</code> channel (a v3.4 points run with group labels on), and the button then says which part (<code>(g1p1)</code>). Hover or click it to see hollow dashed diamonds at the peaks over the scene; <strong>place</strong> drops a spurt on each (one undo step; frames that already have a spurt are skipped), <strong>×</strong> cancels, and <strong>contraction / swelling</strong> flips which peaks it takes if the diamonds sit between the events. The peaks are local maxima of the contraction (3-frame mean) above the scene's median + 2 × its robust spread, at least 300 ms apart, and the stronger one wins.</p>
+    <h4 id="detect-proposals">Detect proposals</h4>
+    <p>The detect command proposes spurt times and never places them by itself. The workflow is: mark the climax span, run detect (right-click the span, or with the playhead in it), check, place spurts, adjust. On a scene with the climax tag the Modifiers row shows the detect button; the scene's right-click menu and the palette (on the selected range, else the scene at the playhead) do the same on any scene or range, tagged or not. It runs the shot tagger over the scene as a status-bar task (<kbd>Esc</kbd> cancels) and proposes one spurt time per onset it finds, from the tagger's tags and heat maps, changes in the picture, and, when a tracker run of the scene has a contraction channel, its peaks as pulses that strengthen an onset within 100 ms.</p>
+    <p>The proposals are kept on the scene (saved with the project) and drawn on the Modifiers row as ghost diamonds: <strong>solid = strong</strong> (score ≥ 0.5), <strong>hollow dashed = weak</strong>; hover one for its score. The bar shows how many are left to place. <strong>all / strong only</strong> hides the weak ones, and <strong>place spurts</strong> puts a marker on each shown one, its velocity from its score (0.5 at score 0, 1 at 0.5, 1.5 at 1; one undo step; a frame that already has a spurt is skipped). A proposal outside every climax span grows the nearest span in its scene to it, else a span is marked around it. <strong>↻</strong> detects again and replaces the scene's proposals, and <strong>×</strong> drops them (placed spurts stay). Then nudge, delete or add spurts as usual.</p>
+    <p class="note warn"><b>Check by eye</b>Measured against reference scripts, the proposals do not follow the reference timing better than chance, so treat them as a starting point to check, not as timing.</p>
+    <p><strong>Pulse groups</strong>: a painted part whose visible contractions mark each spurt can get a <strong>pulse</strong> glyph on its chip, and detect then also tracks it with SAM over the climax span plus a second on either side, as one more cue next to the tagger's. The contraction signal lands on the scene's run as a channel you can pick in the lane's signal picker, and without SAM a cheaper signal from the region's own texture is used (the toast says so). This is not yet measured against hand-placed spurts on real footage; the parts it uses are in the <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md#effects-a-layer-over-the-tracked-motion">full guide</a>.</p>
+
+    <h4 id="throb">Throb</h4>
+    <p><strong>Throb</strong> puts a heartbeat on the trace over the span, one-sided and relative to the motion like a spurt. Every <code>period</code> ms (667 = 90 bpm) the trace dips <code>amount</code> (10) deeper in <code>attack</code> ms (40), comes back in <code>release</code> ms (290) and holds until the next beat; that shape was measured on a real throb (100 → 90 in about 42 ms, back in about 290). <strong>Swell</strong> (the popover switch) throbs outward instead. <code>double</code> adds the lub-dub: the first return is cut to +120 ms and a second dip of <code>double</code> × amount follows. The beats build and fade with the strength envelope, and <code>jitter</code> (0–20 %) varies the period, seeded per effect.</p>
+    <p>Each beat is added onto the trace: every tracked point stays, at the trace plus the beat there, squeezed near 0 and 100. <strong>Base</strong> (0–100 %, default 0) first decides how much of the tracked strokes under the span stays: 0 holds the trace at its center line, so the heartbeat reads on its own (on a throbbing scene the tracked motion is usually the throb itself), and 100 keeps the strokes with the beats on top. A beat longer than the period finishes before the next. Its curve shows three beats on a flat line: the dip pill, the attack and release diamonds, the period pill (drag the second beat; the label also gives bpm) and the lub-dub pill. <strong>Fit</strong> sets the period from the scale-channel peaks of the run's seeded groups under the effect (those pulses are the throb), else from the small dips of its track; the amount stays.</p>
+    <p>A throb can also be a single point, like a spurt. <kbd>Shift</kbd>+<kbd>U</kbd> drops one beat with its dip on the playhead's frame (attack, amount, release, and the lub-dub if <code>double</code> is set; no period, envelope or jitter), spliced into the trace the same way. It follows the throb one-shot before it like spurts do (same scene, else within 10 s, when that one is linked or tuned); <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> drops a plain one, and Duplicate puts the next one 300 ms on. On the row it is a small diamond in the throb color, and its popover shows the single beat (amount pill, attack and release diamonds, dub pill). A throb chip dropped on the row, or <strong>+ Throb</strong> on a throbbing span, is still a span.</p>
+    <p>On a climax or throbbing scene the usual order is: <kbd>U</kbd> places the spurts (or the contraction button places them at the peaks), <strong>+ Throb</strong> lays the heartbeat over the throbbing span, and <kbd>Shift</kbd>+<kbd>U</kbd> adds single beats where you see one. A scene tagged <strong>exposed</strong> (no act on screen) is tracked for the throb: Track tagged scenes runs a points tracker on the whole-frame grid there, so the seeded groups exist and their <code>_scale</code> channels are what Throb's Fit reads. Autorange rests that scene at 85–100, and the Throb sits on top.</p>
+
+    <h4 id="reshape">Reshape</h4>
+    <p><strong>Reshape</strong> re-draws the path between every two tracked turns from one stroke profile: the ease leaving and arriving at a turn, a dwell at the top and at the bottom, the depth (lo / hi), and, only if you drag its handle, where the top falls in the stroke (the deep turns stay and the tops move; until then the turns are as tracked). A new Reshape is <strong>fitted from the motion</strong>: the mean shape of the run's own track (its samples, or the scene's picked channel) between its keyframes sets the eases, the dwells and the depth, so a square-ish or eased motion is detected and then adjustable. The fit never moves a turn, and <strong>Fit</strong> in its popover does it again.</p>
+
+    <h3 id="adding-effects">Adding, editing and linking effects</h3>
+    <p><strong>Knotting</strong> and <strong>Spurt</strong> are the two first-class effects. Knotting is <kbd>Alt</kbd>+<kbd>N</kbd>, over the knotting span at the playhead, else the range, else the scene, and every other way to add one (the quick bar, <strong>+ Effect</strong>, the Modifiers row and shot menus at the click, the palette) uses the same rule; <strong>+ Effect</strong> has <strong>Unknotting</strong> next to it, over the last 3 s of that span. Spurt is <kbd>U</kbd>. The others (Reshape, the climax pulses, Throb) are under <strong>More effects</strong> and are no longer offered inline, but old projects' ones render, edit and bake exactly as before; the insertion scene type is unchanged, and its push is generated.</p>
+    <p>Add one with <strong>+ Effect</strong> in the Scene chip popover: click a kind for an effect over the scene (or the range; a spurt goes on the playhead's frame), or drag the kind onto the Modifiers row to add it over the scene under the pointer (a spurt at the pointer, on top of any effect already there). Right-click the row for the same list. On the row, drag a block to move it and its edges to resize it (it snaps to cuts, effect edges, the range and the playhead; Shift turns snapping off; other effects never move), click it for its curve, and right-click it for Curve, Mute, Duplicate, Kind and Delete. With the row focused, <kbd>Delete</kbd> removes the selected one, <kbd>Enter</kbd> opens its curve and <kbd>Esc</kbd> clears.</p>
+    <p><strong>Linked effects</strong> share their params. Shift+click effects on the row (or Shift+drag over empty row space to box-select), right-click, and choose <strong>Link effects</strong>. Each kind in the selection becomes one group (a mixed selection links per kind), taking the params of the effect you right-clicked when it has its own, else of the earliest one that has, so a tuned recipe is never replaced by the defaults. From then on an edit of any member's curve, Fit or mode goes to all of them, live while you drag, while their spans and times stay their own. A thin line along the top of the row joins a group, and the popover header says <strong>linked ×5 · unlink</strong>. Duplicate keeps the link, changing an effect's kind takes it out of its group, and <strong>Unlink</strong> (right-click, or the header) leaves every effect with the params it has. A baked member stays baked when another member is edited; only the edited effect un-bakes, as any edit does. Links are saved with the effects, one undo step per link, unlink or edit.</p>
+    <p><strong>The curve popover</strong> is direct manipulation, with no form. Reshape shows one stroke between two turns; the climax effect its flutter with the depth (deep end and ceiling) as two horizontal pills on the same plot; Knotting one knot cycle with its levels (in One knot, the knot going in over the effect with its push, catch, press, pop, drift, tie and pull-out handles; in Push, the start and end levels, the move's start and its arrival). Under it, every span effect has the one <strong>Strength over the span</strong> envelope for how it builds and fades, and no effect has a build or fade of its own. A handle's shape says how it moves: a vertical pill moves left and right, a horizontal pill up and down, and a diamond slides along the curve (an ease). Drags move the handle at half the pointer's speed, Shift finer; the lane ghost follows while you drag, and the release is one undo step. A focused handle takes the arrow keys (5 steps, Shift 1, <kbd>PageUp</kbd> / <kbd>PageDown</kbd> 20, <kbd>Home</kbd> / <kbd>End</kbd>), and <strong>#</strong> shows the numbers (the handles' values and a few more).</p>
+
+    <h3 id="effects-on-points">Effects on your points, and Flatten</h3>
+    <p>Effects also act on the script's own points: live shots, baked shots and hand-made points. Over their reach, the lane shows the stroke through the effects, updated at once on every effect or point change, so a spurt from <kbd>U</kbd> is visible straight away. What the effects change is held to the device profile picked in Review (its max speed and min interval, not the lanes' speed color top): one limiter runs after every effect, keeps the times and lowers the moves that are too fast, and drops the point of a too-close pair that moves less. So on a device with a low max speed a spurt's ringing gets smaller, not later.</p>
+    <p>The points themselves stay as they are until <strong>Flatten</strong> (<code>timeline.flatten</code>, "Flatten: write what plays into the points", no key) writes what plays (the modifiers and the autorange over the script) into them, in one undo step. Effects that went into the axis are marked <strong>baked</strong>: drawn hollow, they no longer apply, so nothing doubles, and they stay parametric; right-click <strong>Un-bake</strong> makes one live again. The joins that reach across the edges of what Flatten bakes stay live, so they are not applied twice.</p>
+
+    <h3 id="handles">Handles, the library, joins and hand edits</h3>
+    <p>Everything the script does is a parameter, so you never have to touch a point.</p>
+    <ul>
+      <li><strong>Handles on the stroke.</strong> Select a modifier and its parameters appear as handles on the stroke lane itself, with a glyph that shows which way each one drags. A drag is one undo step, and the final script follows live. <kbd>Shift</kbd> drags a tenth as fast, and a double-click on a handle puts that parameter back to its default. The same curve editor opens from the modifier's popover and from the Inspector.</li>
+      <li><strong>The Modifiers library</strong> (Refine tab, left dock, panel <strong>Modifiers</strong>). Every modifier is a tile with a little picture drawn from its real math, grouped (Shape, Depth, Rhythm, Points, Events, Cuts &amp; range, By hand, Custom) and searchable. Drag a tile onto the stroke lane: it previews live on the shot under the pointer and lands there on release. <kbd>Shift</kbd> while dragging puts it over the whole scene, <kbd>Alt</kbd> over 2 s, and inside a looped range it takes the range. A click adds it on the shot at the playhead.</li>
+      <li><strong>Joins at cuts.</strong> Every cut carries a <strong>Join</strong> by itself. It tidies the stub at the end of the shot before the cut and the warm-up after it, matches the two shots' depth, and bridges a gap. It is a modifier, so it stays parametric until you bake: a small diamond at the top of each cut selects it, and its handles (fades, where the two depths meet) show on the stroke lane. Joins are on by default in new projects, and an older project gets them when it loads; the Join tile turns them on again if they were switched off.</li>
+      <li><strong>Range works anywhere.</strong> The Range row shows a piece for every shot, including a stand-in where nothing is tracked yet, and you can select and edit it like any other (see <a href="#range-row">The Range row</a>).</li>
+      <li><strong>Nudge and Patch keep your hand edits.</strong> With the setting <strong>Edits as modifiers</strong> on (the default), moving a turn inside a live shot adds a <strong>Nudge</strong> (one turn moved), and a bigger edit adds a <strong>Patch</strong> (the edited points between the two unchanged ones either side). The shot stays live, and both are tied to video time, so a re-track keeps the correction on the same turn. Flatten bakes them. Switch the setting off to bake the whole shot on a hand edit, as before. See also <a href="/guide/editing.html">Editing points</a>.</li>
+    </ul>
+
+    <!-- docs/guide/tracking.md "Span labels (derived from the tags)" -->
+    <h2 id="span-labels">Span labels</h2>
+    <p>Track tells the points pipeline what each stretch is, through the tracker's <code>spans</code>, which override its own motion gate. The labels are no longer set by hand: Track derives them from the scene tags of the range every time it runs.</p>
+    <table>
+      <thead><tr><th>Scene tag</th><th>Label</th><th>Points become</th></tr></thead>
+      <tbody>
+        <tr><td>structure <strong>intro</strong> / <strong>idle</strong> / <strong>after</strong> / <strong>outro</strong>, or a <strong>Blank</strong> view</td><td><code>idle</code></td><td>a hold at the position at the span start</td></tr>
+        <tr><td><strong>Off-screen</strong> on a scene that is part of a continuation (it continues, or is a cutaway inside one)</td><td><code>carry</code></td><td>strokes at the rhythm of the nearest active stretch</td></tr>
+        <tr><td>the climax modifier (over its span inside the scene)</td><td><code>climax</code></td><td>points as tracked (the fast strokes kept), only flagged</td></tr>
+        <tr><td>anything else</td><td>none</td><td>as tracked; the motion gate only flags still stretches</td></tr>
+      </tbody>
+    </table>
+    <p>Old projects may still hold manual labels (settings <code>tracking.spans:&lt;video&gt;</code>). They are still sent and win where they overlap a derived one, and the Tracker row (Refine, Review) still draws them. Setting them is left to hidden commands, <code>track.span.active</code>, <code>idle</code>, <code>carry</code>, <code>climax</code> and <code>orgasm</code>, and <code>track.spans.fromPlan</code> (palette and scripts; no keys, no menu).</p>
+    <p>The gate's flags (<code>idle</code> at the range ends, <code>still</code> inside) and the labels (<code>idle</code>, <code>carry</code>, <code>climax</code>, <code>orgasm</code>) show as bands on the selected run in the Tracker row. <code>sam2_mask</code>'s knot events (<code>knot in</code> / <code>knot out</code>) are instants, drawn as marks, not bands. A flag band is a low-motion stretch kept as tracked: label it <code>idle</code> or <code>carry</code> and re-track if it should hold or carry. An <code>orgasm</code> label is a flag too, and the climax modifier shapes it.</p>
+
+    <!-- docs/guide/tracking.md "GPU notes" -->
+    <h2 id="gpu">GPU notes</h2>
+    <ul>
+      <li>Install the ML extras once with <code>uv sync --project trackers --extra sam2 --extra describe</code>, and add <code>--extra tapnext --inexact</code> for the point tracker. They need an NVIDIA driver 580 or newer and a GTX 16xx / RTX 20xx or newer card (RTX 50xx included); torch is the CUDA 13.0 build. Checkpoints download on first use (<code>trackers/.cache/</code>, <code>trackers/.models/</code>): SAM 2.1 small 184 MB, the tagger about 1.1 GB, and TAPNext++ 2.5 GB per size.</li>
+      <li>One tracker process runs at a time.</li>
+      <li>VRAM: the tracker keeps models loaded between runs and caps itself at what stays loaded plus the run's own need (<code>sam2_mask</code> max(3, 2 + 0.004 × <code>chunk_frames</code>) GB, describe 3 GB, the trackers their measured needs), unloading models the run does not use when the card has no room. <code>PAWTRACK_VRAM_GB</code> overrides the budget, and <code>PAWSCRIPT_GPU_FRACTION</code> wins over both. Nothing spills into system memory: when a run still does not fit, it says what was loaded and what it needed, so lower <code>chunk_frames</code> or the points, or use a smaller <code>model</code>.</li>
+      <li>Speed on an RTX 4090 at 1080p: <code>sam2_mask</code> tiny and small about 34 fps, base_plus 29, large 18; TAPNext++ 256 with chunk 8 about 25 fps, 512 about 6 fps.</li>
+      <li>Describe and the GPU trackers share the card, so a describe stuck at "waiting for the GPU" usually means another job is holding it.</li>
+    </ul>
+    <h3 id="resident">The resident tracker</h3>
+    <p>The app keeps one tracker process running (<code>pawtrack serve</code>) instead of starting one per job, so a model loaded once stays loaded. The first describe of a session pays about 8 s (Python, CUDA and the tagger loading), every later one about 0.2 s per scene, and a re-track with the same tracker skips its model load. It holds one GPU model kind at a time, so a track unloads the tagger and a describe unloads the tracker, and VRAM never exceeds what that one job needs. It unloads every model after 2 minutes without a job (<code>PAWTRACK_IDLE_UNLOAD_S</code>), and the process itself exits after 10 minutes idle (<code>PAWTRACK_SERVE_IDLE_S</code>), when the window closes, or with the app.</p>
+    <p>Cancel asks the job to stop at its next step and keeps the models; a job that does not stop within 5 s gets the process killed, and the next job starts a fresh one. If the resident cannot start, jobs run one process each, each reloading its model (SAM 2.1 small takes about 1.3 s before the first frame); <code>PAWTRACK_SERVE=0</code> forces that.</p>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/getting-started.html"><span>Previous</span>Getting started</a><a href="/guide/editing.html"><span>Next</span>Editing points</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#requirements">Requirements</a>
+    <a href="#tabs">The Scenes and Track tabs</a>
+    <a href="#keys">Keys</a>
+    <a href="#scenes">Scenes: detect, describe, loop</a>
+    <a class="sub" href="#detect">Detect</a>
+    <a class="sub" href="#loop">Loop</a>
+    <a class="sub" href="#describe">Describe</a>
+    <a class="sub" href="#live-action">Live action</a>
+    <a class="sub" href="#progress">Progress and timeouts</a>
+    <a href="#shots">Shots, actions and the selection</a>
+    <a class="sub" href="#actions-and-shots">The Actions and shots row</a>
+    <a class="sub" href="#selection">One selection</a>
+    <a class="sub" href="#selecting-shots">Selecting and editing shots</a>
+    <a class="sub" href="#shot-kinds">Shot kinds</a>
+    <a class="sub" href="#groups-across-cuts">Groups across a hard cut</a>
+    <a href="#track-a-range">Track a range</a>
+    <a class="sub" href="#seed-frame">Paint on the best frame</a>
+    <a class="sub" href="#soft-cuts">Soft cuts: camera moves and continuing scenes</a>
+    <a class="sub" href="#pans">Pans no longer drown the strokes</a>
+    <a class="sub" href="#direction">Track direction: forward, backward, both</a>
+    <a class="sub" href="#tagged-scenes">Tagged scenes are planned</a>
+    <a href="#track-roi">Track just one part (Track ROI)</a>
+    <a class="sub" href="#retrack">Re-track a range</a>
+    <a href="#trackers">Trackers</a>
+    <a class="sub" href="#tracker-params">Tracker params</a>
+    <a class="sub" href="#shared-params">Shared params</a>
+    <a class="sub" href="#flow-field">Flow field (no ML)</a>
+    <a href="#stroke-axis">The stroke axis (X)</a>
+    <a href="#groups">Groups (Tab): paint what the tracker pins</a>
+    <a class="sub" href="#groups-tool">The tool and its bar</a>
+    <a class="sub" href="#groups-frame">Pick the frame</a>
+    <a class="sub" href="#paint">Paint first, assign after</a>
+    <a class="sub" href="#parts">Parts, secondaries and entities</a>
+    <a class="sub" href="#cards">Character cards</a>
+    <a class="sub" href="#left-right">Left and right</a>
+    <a class="sub" href="#brush">The brush and edge snap</a>
+    <a class="sub" href="#fix-group">Fix a group without repainting</a>
+    <a class="sub" href="#suggest">Suggest</a>
+    <a class="sub" href="#seeder">The seeder</a>
+    <a class="sub" href="#groups-in-track">What Track does with your groups</a>
+    <a href="#runs">Runs and ghosts</a>
+    <a class="sub" href="#run-controls">Run controls</a>
+    <a class="sub" href="#stitching">Stitching at cuts</a>
+    <a class="sub" href="#run-chips">Warning chips</a>
+    <a class="sub" href="#why">Why this signal</a>
+    <a class="sub" href="#camera-check">The camera check</a>
+    <a href="#signal">The run's signal</a>
+    <a class="sub" href="#source">Signal per scene: source, Pair, vs</a>
+    <a class="sub" href="#seeded-groups">Seeded groups</a>
+    <a class="sub" href="#relative">Relative channels</a>
+    <a class="sub" href="#fused">The fused signal</a>
+    <a class="sub" href="#smart-stroke">Smart stroke and Strokes</a>
+    <a class="sub" href="#where-size">Where and Size</a>
+    <a href="#blobs">The blobs view</a>
+    <a class="sub" href="#tracker-dock">The tracker dock</a>
+    <a class="sub" href="#blobs-info">Info card, hover and options</a>
+    <a href="#adjust">Adjust after tracking</a>
+    <a class="sub" href="#stabilize">Stabilized preview</a>
+    <a href="#flips">Direction: flips and anchors</a>
+    <a class="sub" href="#anchors">Anchors</a>
+    <a href="#range-row">The Range row</a>
+    <a href="#bake">From run to script: live and Bake</a>
+    <a class="sub" href="#export">Export a run</a>
+    <a href="#chips">Scene and Shot chips, the tracker settings</a>
+    <a class="sub" href="#tags">The scene's tags</a>
+    <a class="sub" href="#internal-view">Internal views</a>
+    <a href="#modifiers">Modifiers and effects</a>
+    <a class="sub" href="#spans">Modifier spans</a>
+    <a class="sub" href="#effects">Effects are layers</a>
+    <a class="sub" href="#adding-effects">Adding, editing and linking effects</a>
+    <a class="sub" href="#effects-on-points">Effects on your points, and Flatten</a>
+    <a class="sub" href="#handles">Handles, the library, joins and hand edits</a>
+    <a href="#span-labels">Span labels</a>
+    <a href="#gpu">GPU notes</a>
+    <a class="sub" href="#resident">The resident tracker</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

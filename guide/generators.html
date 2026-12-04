@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generators and the plan: Pawscript guide</title>
+<meta name="description" content="How to lay out a scene as a plan in Pawscript and generate its script: plan segments, kinds, recipes, every generator parameter, Generate, locks and import / export.">
+<link rel="canonical" href="https://pawscript.app/guide/generators.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/generators.md in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/generators.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Generators and the plan: Pawscript guide">
+<meta property="og:description" content="How to lay out a scene as a plan in Pawscript and generate its script: plan segments, kinds, recipes, every generator parameter, Generate, locks and import / export.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html" aria-current="page">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Generators and the plan</p>
+    <h1>Generators and the plan</h1>
+    <p class="lede">Lay a scene out as a row of plan segments, give each one a kind and a recipe, and Generate writes whole stretches of the script for you. This page covers the plan lane, every kind, recipe and generator parameter, and how the plan compiles.</p>
+
+    <!-- docs/guide/generators.md intro -->
+    <p>The <strong>plan</strong> is a row of segments on the plan lane, and each segment has a kind: fade-in, penetration, knotting, climax, orgasm and so on. When you press <strong>Generate</strong>, each segment is filled by a <strong>generator</strong> (the algorithm) through a <strong>recipe</strong>, which is a named preset of that generator's parameters. Where tracker runs exist, the follow-type recipes put the extremes on the tracked turning points; everywhere else they run at a rate.</p>
+    <p>Positions run from <code>pos 0</code>, the deep end, to <code>pos 100</code>, the out end. Every range on this page is written <code>lo..hi</code>, with <code>lo</code> at the deep end and <code>hi</code> at the out end.</p>
+
+    <!-- docs/guide/generators.md "The plan in one pass" -->
+    <h2 id="one-pass">The plan in one pass</h2>
+    <ol class="steps">
+      <li>Open the <strong>Plan</strong> panel in the right dock (<code>timeline.plan</code>). <kbd>Ctrl+Alt+I</kbd> opens it and focuses the inspector.</li>
+      <li>Drag on empty space in the <strong>plan lane</strong> to draw a segment. It gets the armed kind, which is Penetration until you arm another one: click a kind chip in the panel, or drag the chip onto the lane.</li>
+      <li>Select the segment, then pick its recipe and tweak its parameters in the inspector. Double-click the block, or press <kbd>Enter</kbd> with the lane focused, to open it over the block.</li>
+      <li>Press <strong>Generate</strong> (<kbd>Ctrl+Shift+G</kbd>). New and stale segments are written into the active axis, and everything outside the generated spans keeps its points.</li>
+    </ol>
+    <p>Edit the plan and not the points, and regenerate after every change. A hand-edited span you want to keep is either <strong>locked</strong> (<kbd>Alt+Shift+L</kbd>), so Generate skips it, or <strong>detached</strong>, which keeps the points and removes the segment.</p>
+
+    <!-- docs/guide/generators.md "The plan in one pass", "Plan lane", "Inspector"; catalogue shot `plan` -->
+    <figure class="uiv" data-shot="plan">
+      <div class="uiv-pic"><img src="/guide/shots/plan.webp" width="1600" height="900" alt="The plan lane with three segments, one of them selected and open in the Inspector." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="plan-lane"><b>Plan lane</b>: the row you draw segments on. Drag empty space for a new segment of the armed kind.</li>
+        <li data-r="segment"><b>Segment</b>: one block in its kind's color, with the compiled motion drawn inside when Plan preview is on. Drag the body to move it, an edge to resize it.</li>
+        <li data-r="kind"><b>Kind</b>: one radio per kind, with its digit. The kind picks the default recipe and the block color.</li>
+        <li data-r="recipe"><b>Recipe</b>: the generator and preset that fill the segment, the kind's default listed first.</li>
+        <li data-r="inspector"><b>Inspector</b>: the selected segment's name, state, kind, recipe and parameters. With several selected, an edit applies to all of them.</li>
+        <li data-r="generate"><b>Generate</b>: writes the segment, or the selection, into the active axis.</li>
+      </ol>
+    </figure>
+
+    <!-- docs/guide/generators.md "Plan lane" -->
+    <h2 id="plan-lane">Plan lane</h2>
+    <p>The lane shows every segment as a block in its kind's color. With <strong>Plan preview</strong> on (<kbd>Ctrl+Alt+P</kbd>, or the eye button in the panel) the compiled motion is drawn inside each block, and the selected segments' motion is also drawn into the point lane as a ghost named "Plan preview".</p>
+
+    <!-- docs/guide/generators.md "Plan lane" > "Mouse" -->
+    <h3 id="mouse">Mouse</h3>
+    <table>
+      <thead><tr><th>Action</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Drag empty space</td><td>New segment of the armed kind</td></tr>
+        <tr><td>Drag a block body</td><td>Move it, and the rest of the selection with it</td></tr>
+        <tr><td>Drag a block edge</td><td>Resize it; an edge shared with a touching neighbor moves both</td></tr>
+        <tr><td><kbd>Shift</kbd> while dragging</td><td>No snapping</td></tr>
+        <tr><td><kbd>Ctrl</kbd> while dragging</td><td>Push the neighbors along, and they keep their length</td></tr>
+        <tr><td><kbd>Alt</kbd> while dragging an edge</td><td>Detach it from the touching neighbor, so it stops at the neighbor</td></tr>
+        <tr><td>Click</td><td>Select; <kbd>Ctrl</kbd>+click toggles, <kbd>Shift</kbd>+click extends in time order</td></tr>
+        <tr><td>Click empty space</td><td>Clear the selection and seek there</td></tr>
+        <tr><td>Double-click a block</td><td>Inspector popover</td></tr>
+        <tr><td>Right-click</td><td>Context menu: split here, merge, duplicate, kind, generate, detach, lock, edit, delete</td></tr>
+        <tr><td>Drop a kind chip from the panel</td><td>Onto empty space, a new segment that fills the gap, bounded by the scene cuts or 10 s with none. Onto a block, it sets the block's kind</td></tr>
+      </tbody>
+    </table>
+    <p>While you drag, edges snap to scene cuts, other plan edges, loop edges, the range and the playhead, and otherwise to the frame grid.</p>
+
+    <!-- docs/guide/generators.md "Plan lane" > "Keys" -->
+    <h3 id="keys">Keys</h3>
+    <p>Keys marked <em>lane</em> fire only while the plan lane has keyboard focus, which it shows with a focus ring and a "PLAN · KEYS" tag. The others work from anywhere and focus the lane.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Command</th><th>Scope</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Shift+N</kbd></td><td>Add a segment at the playhead: the range if one is set, else the gap between the scene cuts around the playhead (10 s with no cuts)</td><td>anywhere</td></tr>
+        <tr><td><kbd>P</kbd></td><td>Select the segment under the playhead</td><td>anywhere</td></tr>
+        <tr><td><kbd>Alt+PageDown</kbd> / <kbd>Alt+PageUp</kbd></td><td>Next / previous segment, seeking to its start</td><td>anywhere</td></tr>
+        <tr><td><kbd>S</kbd></td><td>Split the segment at the playhead</td><td>lane</td></tr>
+        <tr><td><kbd>Shift+M</kbd></td><td>Merge the selected neighboring segments</td><td>lane</td></tr>
+        <tr><td><kbd>Ctrl+D</kbd></td><td>Duplicate the selection after itself; the copies are new and unlocked</td><td>lane</td></tr>
+        <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Delete the selection; its points stay</td><td>lane</td></tr>
+        <tr><td><kbd>Ctrl+A</kbd></td><td>Select all segments</td><td>lane</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>Open the inspector for the selection</td><td>lane</td></tr>
+        <tr><td><kbd>Escape</kbd></td><td>Close the inspector, else clear the selection</td><td>lane</td></tr>
+        <tr><td><kbd>1</kbd>..<kbd>9</kbd>, <kbd>0</kbd> (also with <kbd>Shift</kbd>)</td><td>Set the selection's kind, by the digits in <a href="#kinds">Kinds</a></td><td>lane, with a selection</td></tr>
+        <tr><td><kbd>Ctrl+Shift+G</kbd></td><td>Generate the new and stale segments, or the selection instead when the lane is focused and has one</td><td>anywhere</td></tr>
+        <tr><td><kbd>Ctrl+Alt+G</kbd></td><td>Generate the whole plan (every unlocked segment)</td><td>anywhere</td></tr>
+        <tr><td><kbd>Alt+Shift+L</kbd></td><td>Lock / unlock the selection</td><td>anywhere</td></tr>
+        <tr><td><kbd>Ctrl+Alt+P</kbd></td><td>Plan preview on / off</td><td>anywhere</td></tr>
+        <tr><td><kbd>Ctrl+Alt+I</kbd></td><td>Open the Plan panel's inspector</td><td>anywhere</td></tr>
+      </tbody>
+    </table>
+    <p>These commands have no default key, so you reach them from the command palette or the context menu: <code>timeline.plan.generateSelected</code>, <code>timeline.plan.detach</code>, <code>timeline.plan.import</code> / <code>importMerge</code>, <code>timeline.plan.exportDirector</code> / <code>exportSpans</code>, and one <code>timeline.plan.arm.&lt;kind&gt;</code> per kind, which arms that kind for drawing.</p>
+
+    <!-- docs/guide/generators.md "Kinds" -->
+    <h2 id="kinds">Kinds</h2>
+    <p>A kind is the story role of a segment. It chooses the default recipe and the block color, but it does not limit which recipe you can pick.</p>
+    <table>
+      <thead><tr><th>Digit</th><th>Kind</th><th>Default recipe</th><th>Generator</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>1</kbd></td><td>Fade-in</td><td><code>fade-in</code></td><td>ramp</td></tr>
+        <tr><td><kbd>2</kbd></td><td>Foreplay</td><td><code>smooth-small</code></td><td>smooth</td></tr>
+        <tr><td><kbd>3</kbd></td><td>Oral</td><td><code>oral</code></td><td>follow</td></tr>
+        <tr><td><kbd>4</kbd></td><td>Penetration</td><td><code>penetration</code></td><td>follow</td></tr>
+        <tr><td><kbd>5</kbd></td><td>Knotting</td><td><code>knot-pop-stroke</code></td><td>knot-stroke</td></tr>
+        <tr><td><kbd>6</kbd></td><td>Climax (fast run-in)</td><td><code>climax</code></td><td>ramp</td></tr>
+        <tr><td><kbd>7</kbd></td><td>Orgasm</td><td><code>orgasm</code></td><td>tremor</td></tr>
+        <tr><td><kbd>8</kbd></td><td>Afterglow / slow ending</td><td><code>afterglow</code></td><td>ramp</td></tr>
+        <tr><td><kbd>9</kbd></td><td>Off-screen (carry)</td><td><code>carry</code></td><td>follow</td></tr>
+        <tr><td><kbd>0</kbd></td><td>Title / idle</td><td><code>hold</code></td><td>hold</td></tr>
+        <tr><td>none</td><td>Outro</td><td><code>hold</code></td><td>hold</td></tr>
+        <tr><td>none</td><td>Custom</td><td><code>strokes</code></td><td>strokes</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Kinds" > "Climax vs orgasm" -->
+    <h3 id="climax-orgasm">Climax, orgasm, afterglow</h3>
+    <p>In the reference scripts the finale is three parts in a row, so plan it in that order. <code>climax</code> is a few seconds of full-range strokes, faster than before and usually speeding up; <code>orgasm</code> is a fast flutter and small pulses near the deep end; <code>afterglow</code> slows it all down. Their median lengths in the reference are about 6.5 s, 24 s and 30 s. Projects saved before climax and orgasm were split open with their old climax segments as <code>orgasm</code> on the recipe <code>orgasm-pulses</code>, so they generate the same motion as before.</p>
+
+    <!-- docs/guide/generators.md "Kinds" (changing kind, span export) -->
+    <h3 id="changing-kind">Changing the kind</h3>
+    <p>If a segment is on its old kind's default recipe, changing its kind moves it to the new kind's default; a segment on a recipe you picked by hand keeps it. Parameter overrides that still apply to the new recipe are kept.</p>
+    <p>When you export the plan as tracking spans, each kind maps to a span state: climax to <code>climax</code>, orgasm to <code>orgasm</code>, off-screen to <code>carry</code>, idle and outro to <code>idle</code>, and everything else to <code>active</code>.</p>
+
+    <!-- docs/guide/generators.md "Recipes" -->
+    <h2 id="recipes">Recipes</h2>
+    <p>A recipe is one generator plus preset parameters. The inspector's <strong>Recipe</strong> dropdown lists the kind's default first, then every other recipe.</p>
+    <table>
+      <thead><tr><th>Recipe</th><th>Generator</th><th>Preset</th></tr></thead>
+      <tbody>
+        <tr><td><code>hold</code></td><td>hold</td><td><code>pos</code> 100</td></tr>
+        <tr><td><code>fade-in</code></td><td>ramp</td><td>0..90, rate 1.2 → 2.4, depth 0.15 → 1, ease-in-out, sine</td></tr>
+        <tr><td><code>smooth-small</code></td><td>smooth</td><td>55..95, <code>amp</code> 14, <code>rate</code> 1.4, <code>driftMs</code> 9000</td></tr>
+        <tr><td><code>tease</code></td><td>tease</td><td>0..95, <code>rate</code> 2, <code>edge</code> 0.3, <code>every</code> 3, <code>dip</code> 0.7, <code>pauseMs</code> 350, <code>full</code> 0.15</td></tr>
+        <tr><td><code>tease-top</code></td><td>tease-top</td><td>80..100, <code>rate</code> 0.67 (Autorange's fill for dead gaps)</td></tr>
+        <tr><td><code>oral</code></td><td>follow</td><td>40..95, sine, <code>fallbackRate</code> 2.0</td></tr>
+        <tr><td><code>oral-strokes</code></td><td>strokes</td><td>40..95, <code>rate</code> 2.0, sine</td></tr>
+        <tr><td><code>penetration</code></td><td>follow</td><td>0..85, two-speed on a seeded 25 % of half-strokes, <code>fallbackRate</code> 2.4</td></tr>
+        <tr><td><code>penetration-strokes</code></td><td>strokes</td><td>0..85, <code>rate</code> 2.4, the same two-speed</td></tr>
+        <tr><td><code>knot-pop-stroke</code></td><td>knot-stroke</td><td>0..80, <code>knotOut</code> 17, <code>popTo</code> 64, <code>knotIn</code> 30, <code>press</code> 20, <code>popSpeed</code> 600</td></tr>
+        <tr><td><code>knot-pop-held</code></td><td>knot</td><td>0..85, <code>knotLevel</code> 30, <code>between</code> 4</td></tr>
+        <tr><td><code>knot-tied</code></td><td>knot</td><td>0..85, <code>knotLevel</code> 30, <code>between</code> 3, <code>tied</code> on, <code>popsBeforeTie</code> 1</td></tr>
+        <tr><td><code>climax</code></td><td>ramp</td><td>10..90, rate 4.0 → 5.5, depth 1 → 1, linear, anchor <code>lo</code> (the fast run-in before the orgasm)</td></tr>
+        <tr><td><code>orgasm</code></td><td>tremor</td><td>0..40, a flutter 20 deep every 333 ms, the last 6 s as pulse bursts 20 / 15 / 10 / 5</td></tr>
+        <tr><td><code>orgasm-pulses</code></td><td>pulses</td><td><code>rate</code> 6.8 → <code>rateEnd</code> 4.2 over <code>decayMs</code> 15000, 1..34, <code>amp</code> 23 → <code>ampEnd</code> 20 (the old <code>climax</code> recipe)</td></tr>
+        <tr><td><code>afterglow</code></td><td>ramp</td><td>0..90, rate 2.0 → 0.6, depth 0.8 → 0, ease-out, sine (ends held at the top)</td></tr>
+        <tr><td><code>afterglow-follow</code></td><td>follow</td><td>0..90, sine, <code>fadeFrom</code> 1 → <code>fadeTo</code> 0, ease-out</td></tr>
+        <tr><td><code>carry</code></td><td>follow</td><td>0..85, sine, the plain follow generator: the turns inside the span are used, and the neighboring rate is carried only where there are none</td></tr>
+        <tr><td><code>accelerando</code></td><td>ramp</td><td>0..85, rate 1.2 → 3.2, full depth, <code>exp</code> curve</td></tr>
+        <tr><td><code>ritardando</code></td><td>ramp</td><td>0..85, rate 3.2 → 1.2, full depth, <code>exp</code> curve</td></tr>
+        <tr><td><code>fade-out</code></td><td>ramp</td><td>0..90, rate 2.4 → 1.2, depth 1 → 0, ease-in-out, sine</td></tr>
+        <tr><td><code>strokes</code></td><td>strokes</td><td>the generator's defaults</td></tr>
+        <tr><td><code>beats</code></td><td>beats</td><td>the generator's defaults</td></tr>
+      </tbody>
+    </table>
+    <p>A parameter's value comes from three places, and each overrides the one before: the generator's default, then the recipe's preset, then the segment's own override. Setting a value back to the recipe's default removes it as an override, and the reset dot in the form does the same.</p>
+
+    <!-- docs/guide/generators.md "Generators" (shared vocabulary) -->
+    <h2 id="generators">Generators</h2>
+    <p>A few words mean the same thing in every generator:</p>
+    <ul>
+      <li><strong>Rate</strong> is in turns/s, where one turn is one extreme, so 2 turns make 1 stroke and 2.4 turns/s is 72 strokes/min. The generator library also reads <code>spm</code> (strokes/min) as <code>rate</code> = spm / 30, but only for the <code>rate</code> key (not <code>rate0</code>, <code>rate1</code>, <code>rateEnd</code>, <code>fallbackRate</code> or <code>tiedRate</code>), and only when neither the recipe nor the segment sets <code>rate</code>. The app does not keep <code>spm</code>, because director-JSON import, new segments and every inspector edit keep only the recipe's schema keys, so it survives only when written straight into the <code>.pawproj</code>.</li>
+      <li><strong><code>start</code></strong>: <code>in</code> means the first move goes toward the deep end (the default), and <code>out</code> the reverse.</li>
+      <li><strong><code>anchor</code></strong>: when depth shrinks (from intensity, fades, ramps, the speed cap or depth jitter), strokes shrink toward this end. <code>hi</code> keeps the out end and is the default, <code>lo</code> keeps the deep end (climax, orgasm), and <code>mid</code> keeps the middle.</li>
+      <li><strong><code>shape</code></strong>: the profile of each half-stroke, listed in <a href="#stroke-shapes">Stroke shapes</a>.</li>
+      <li><strong><code>inFrac</code></strong> (strokes, ramp): the share of each stroke spent going in, so 0.35 is a fast in and a slow out.</li>
+    </ul>
+
+    <!-- docs/guide/generators.md "Generators" > "Common params" -->
+    <h3 id="common-params">Common parameters</h3>
+    <p>Every generator except <code>hold</code> has these, and in the inspector they sit under <strong>More</strong>.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>intensity</code></td><td>1</td><td>0..1</td><td>Depth × intensity toward the anchor, and every rate × (0.5 + 0.5 × intensity); 0 is a flat line at the anchor. It has its own slider at the top of the inspector</td></tr>
+        <tr><td><code>invert</code></td><td>off</td><td></td><td>pos → 100 − pos</td></tr>
+        <tr><td><code>anchor</code></td><td><code>hi</code></td><td><code>hi</code> <code>mid</code> <code>lo</code></td><td>See above</td></tr>
+        <tr><td><code>fadeFrom</code>, <code>fadeTo</code></td><td>1, 1</td><td>0..1</td><td>Depth envelope across the segment, a fade in or out on any generator</td></tr>
+        <tr><td><code>fadeCurve</code></td><td><code>linear</code></td><td><code>linear</code> <code>ease-in</code> <code>ease-out</code> <code>ease-in-out</code> <code>exp</code> <code>step</code></td><td></td></tr>
+        <tr><td><code>jitterTime</code></td><td>0</td><td>0..0.4</td><td>Turning points move by up to this × the shorter neighboring half-stroke (seeded)</td></tr>
+        <tr><td><code>jitterAmp</code></td><td>0</td><td>0..0.5</td><td>Depth shrinks by up to this × the travel, toward the anchor (seeded)</td></tr>
+        <tr><td><code>seed</code></td><td>0</td><td>0..999999</td><td>An extra seed for this segment's variation</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Generators" > "hold" -->
+    <h3 id="gen-hold"><code>hold</code></h3>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>pos</code></td><td>100</td><td>Stays there</td></tr>
+        <tr><td><code>invert</code></td><td>off</td><td></td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Generators" > "strokes: constant strokes" -->
+    <h3 id="gen-strokes"><code>strokes</code>: constant strokes</h3>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th></tr></thead>
+      <tbody>
+        <tr><td><code>rate</code></td><td>2.4</td><td>0.05..12 turns/s</td></tr>
+        <tr><td><code>lo</code>, <code>hi</code></td><td>0, 85</td><td>0..100</td></tr>
+        <tr><td><code>shape</code></td><td><code>linear</code></td><td></td></tr>
+        <tr><td><code>start</code></td><td><code>in</code></td><td><code>in</code> <code>out</code></td></tr>
+        <tr><td><code>phase</code></td><td>0</td><td>0..1 of a cycle. One cycle is one stroke, or 2 turns, so 0.5 is half a stroke later and the pattern starts at the opposite extreme</td></tr>
+        <tr><td><code>inFrac</code></td><td>0.5</td><td>0.1..0.9</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Generators" > "ramp: rate and depth together" -->
+    <h3 id="gen-ramp"><code>ramp</code>: rate and depth together</h3>
+    <p>The ramp covers accelerando, ritardando, fade-in and fade-out. Depth is a fraction of <code>lo..hi</code> and shrinks toward the anchor.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th></tr></thead>
+      <tbody>
+        <tr><td><code>rate0</code> → <code>rate1</code></td><td>1.2 → 2.4</td><td>turns/s</td></tr>
+        <tr><td><code>amp0</code> → <code>amp1</code></td><td>0.2 → 1</td><td>0..1</td></tr>
+        <tr><td><code>curve</code></td><td><code>ease-in-out</code></td><td><code>linear</code> <code>ease-in</code> <code>ease-out</code> <code>ease-in-out</code> <code>exp</code> <code>step</code>. Between two positive rates <code>exp</code> is geometric, with equal ratios per second</td></tr>
+        <tr><td><code>lo</code>, <code>hi</code></td><td>0, 85</td><td></td></tr>
+        <tr><td><code>shape</code></td><td><code>sine</code></td><td></td></tr>
+        <tr><td><code>start</code>, <code>phase</code>, <code>inFrac</code></td><td><code>in</code>, 0, 0.5</td><td></td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Generators" > "smooth: small smooth motion" -->
+    <h3 id="gen-smooth"><code>smooth</code>: small smooth motion</h3>
+    <p>Small sine strokes whose center drifts slowly inside the band, driven by two seeded sines. Its anchor defaults to <code>mid</code>.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th></tr></thead>
+      <tbody>
+        <tr><td><code>lo</code>, <code>hi</code></td><td>55, 95</td><td></td></tr>
+        <tr><td><code>amp</code></td><td>14</td><td>1..100 pos</td></tr>
+        <tr><td><code>rate</code></td><td>1.4</td><td>turns/s</td></tr>
+        <tr><td><code>driftMs</code></td><td>9000</td><td>1000..120000</td></tr>
+        <tr><td><code>variation</code></td><td>0.25</td><td>0..1. At 1, stroke length varies ±30 % and depth by up to −50 %; at the default 0.25, ±7.5 % and up to −12.5 % (seeded)</td></tr>
+        <tr><td><code>shape</code></td><td><code>sine</code></td><td></td></tr>
+        <tr><td><code>start</code></td><td><code>in</code></td><td></td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Generators" > "tremor: orgasm" -->
+    <h3 id="gen-tremor"><code>tremor</code>: orgasm</h3>
+    <p>The orgasm curve, fitted from the 25 s orgasm in a reference script. It is a flutter at the deep end, the pattern <code>0,10,5,15,10,20,10,15,5,10,0</code> scaled to <code>amp</code>, then a hold at the bottom, repeating every <code>periodMs</code>. For the last <code>pulseMs</code> of the segment it changes to bursts of <code>pulseCount</code> pulses whose depth falls from <code>pulseAmp</code> (20, 15, 10, 5), each followed by a rest at the bottom that goes from <code>restMs</code> to <code>restEndMs</code>. The anchor is <code>lo</code>, and it ends at the bottom.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th></tr></thead>
+      <tbody>
+        <tr><td><code>lo</code>, <code>hi</code></td><td>0, 40</td><td></td></tr>
+        <tr><td><code>amp</code></td><td>20</td><td>1..100 pos (the flutter's peak)</td></tr>
+        <tr><td><code>periodMs</code></td><td>333</td><td>100..2000</td></tr>
+        <tr><td><code>holdMs</code></td><td>67</td><td>0..1000</td></tr>
+        <tr><td><code>pulseMs</code></td><td>6000</td><td>0..120000 (0 is flutter only)</td></tr>
+        <tr><td><code>pulseAmp</code></td><td>20</td><td>1..100 pos</td></tr>
+        <tr><td><code>pulseCount</code></td><td>4</td><td>1..12</td></tr>
+        <tr><td><code>pulseHalfMs</code></td><td>50</td><td>20..500</td></tr>
+        <tr><td><code>restMs</code> → <code>restEndMs</code></td><td>183 → 183</td><td>0..3000 (a longer end rest thins the pulses out)</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Generators" > "pulses: classic orgasm pulses" -->
+    <h3 id="gen-pulses"><code>pulses</code>: classic orgasm pulses</h3>
+    <p>Abrupt, fast, shallow pulses at the deep end with no holds, whose rate and depth ease from the onset values to the end values over <code>decayMs</code>. The anchor defaults to <code>lo</code>. Bottoms sit at <code>lo</code> plus up to <code>deepJitter</code>, and tops at the bottom + depth × (1 ± <code>ampJitter</code>), capped at <code>hi</code>. The segment switches in abruptly, with no fade.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th></tr></thead>
+      <tbody>
+        <tr><td><code>rate</code> → <code>rateEnd</code></td><td>6.8 → 4.2</td><td>turns/s</td></tr>
+        <tr><td><code>decayMs</code></td><td>15000</td><td>0..120000</td></tr>
+        <tr><td><code>decayCurve</code></td><td><code>ease-in-out</code></td><td></td></tr>
+        <tr><td><code>lo</code>, <code>hi</code></td><td>1, 34</td><td></td></tr>
+        <tr><td><code>amp</code> → <code>ampEnd</code></td><td>23 → 20</td><td>1..100 pos</td></tr>
+        <tr><td><code>ampJitter</code></td><td>0.25</td><td>0..1</td></tr>
+        <tr><td><code>deepJitter</code></td><td>2</td><td>0..20 pos</td></tr>
+        <tr><td><code>shape</code></td><td><code>linear</code></td><td></td></tr>
+        <tr><td><code>start</code></td><td><code>in</code></td><td></td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Generators" > "follow: tracked strokes" -->
+    <h3 id="gen-follow"><code>follow</code>: tracked strokes</h3>
+    <p>The extremes land on the tracker's turning points, with this range and shape. Where the tracker is silent the local rate is carried through: a gap longer than max(<code>gapFactor</code> × the local half-stroke, <code>gapMinMs</code>), and both edges of the segment, are filled at the median half-stroke of the turns within <code>contextMs</code>. With no turns anywhere near, it uses <code>fallbackRate</code>. Pairs of turns closer together than <code>minHalfMs</code> are thinned.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th></tr></thead>
+      <tbody>
+        <tr><td><code>lo</code>, <code>hi</code></td><td>0, 85</td><td></td></tr>
+        <tr><td><code>shape</code></td><td><code>linear</code></td><td></td></tr>
+        <tr><td><code>start</code></td><td><code>in</code></td><td>Only matters where turns are unlabeled or absent</td></tr>
+        <tr><td><code>carry</code></td><td>on</td><td>Carry the rate through gaps</td></tr>
+        <tr><td><code>gapFactor</code></td><td>3</td><td>1.5..10</td></tr>
+        <tr><td><code>gapMinMs</code></td><td>1500</td><td>200..10000</td></tr>
+        <tr><td><code>fallbackRate</code></td><td>2.4</td><td>turns/s</td></tr>
+        <tr><td><code>minHalfMs</code></td><td>60</td><td>0..500</td></tr>
+        <tr><td><code>contextMs</code></td><td>10000</td><td>1000..60000</td></tr>
+      </tbody>
+    </table>
+    <p>Where the turns come from is in <a href="#tracker-runs">Tracker runs and the Follows selector</a>.</p>
+
+    <!-- docs/guide/generators.md "Generators" > "knot-stroke: knot on every stroke" (moves described as positions only, for the SFW site) -->
+    <h3 id="gen-knot-stroke"><code>knot-stroke</code>: knot on every stroke</h3>
+    <p>Every stroke passes the knot. One cycle starts at full depth and is six linear moves:</p>
+    <table>
+      <thead><tr><th>#</th><th>Move</th><th>Lands at</th><th>Share of cycle</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Slow pull out, held back by the knot</td><td><code>knotOut</code> 17</td><td><code>fPull</code> 0.270</td></tr>
+        <tr><td>2</td><td>Pop out, near-instant</td><td><code>popTo</code> 64</td><td><code>fPopOut</code> 0.077</td></tr>
+        <tr><td>3</td><td>Rise to the top</td><td><code>hi</code> 80</td><td><code>fTop</code> 0.132</td></tr>
+        <tr><td>4</td><td>Back down to the knot</td><td><code>knotIn</code> 30</td><td><code>fDown</code> 0.326</td></tr>
+        <tr><td>5</td><td>Slow press against the knot</td><td><code>press</code> 20</td><td><code>fPress</code> 0.157</td></tr>
+        <tr><td>6</td><td>Pop in, near-instant</td><td><code>lo</code> 0</td><td><code>fPopIn</code> 0.038</td></tr>
+      </tbody>
+    </table>
+    <p>At the default <code>rate</code> of 1.85 a cycle is about 1083 ms. When a cycle is longer or shorter than that, the pops keep their duration (<code>popScale</code> 0) and the slow moves absorb the difference; <code>popScale</code> 1 scales everything with the cycle. The pops can move at up to <code>popSpeed</code> (600 pos/s), which is above the global speed cap because the pop is the speed spike, and <code>popSpeed</code> 0 keeps them under the global cap. <code>variation</code> 1 gives the measured spread: the cycle length varies ±28 % (in rate mode) and the knot-in level ±2 pos, seeded, and the other levels never vary.</p>
+    <p><code>timing</code> decides where the cycles come from. <code>auto</code> takes follow timing when the plan has any turns at all, because every segment's chosen run adds its turns to one shared list; a knot-stroke segment with no run of its own still follows when some other segment has one. Only with no turns anywhere in the plan does <code>auto</code> fall back to <code>rate</code>. Follow timing works like <code>follow</code>: it uses the turns within <code>contextMs</code> of the segment, and otherwise carries at <code>fallbackRate</code> (2.4), not at <code>rate</code>. With turns, each bottom → top → bottom pair is one cycle, so full depth lands on the bottom turn and the top on the top turn, with moves 1 to 3 fitted into the out half and 4 to 6 into the in half. <code>follow</code> forces follow timing, and <code>rate</code> ignores the turns.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th></tr></thead>
+      <tbody>
+        <tr><td><code>rate</code></td><td>1.85</td><td>turns/s (2 turns = 1 cycle)</td></tr>
+        <tr><td><code>lo</code> (full depth), <code>hi</code> (top)</td><td>0, 80</td><td></td></tr>
+        <tr><td><code>knotOut</code>, <code>popTo</code>, <code>knotIn</code>, <code>press</code></td><td>17, 64, 30, 20</td><td>0..100 pos, clamped into <code>lo..hi</code></td></tr>
+        <tr><td><code>fPull</code> <code>fPopOut</code> <code>fTop</code> <code>fDown</code> <code>fPress</code> <code>fPopIn</code></td><td>0.270 0.077 0.132 0.326 0.157 0.038</td><td>shares, normalized</td></tr>
+        <tr><td><code>popScale</code></td><td>0</td><td>0..1</td></tr>
+        <tr><td><code>popSpeed</code></td><td>600</td><td>0..2000 pos/s</td></tr>
+        <tr><td><code>variation</code></td><td>1</td><td>0..3</td></tr>
+        <tr><td><code>timing</code></td><td><code>auto</code></td><td><code>auto</code> <code>rate</code> <code>follow</code></td></tr>
+        <tr><td>follow parameters</td><td>as <code>follow</code></td><td>used when the timing comes from turns</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Generators" > "knot: knot pop, held back" (moves described as positions only, for the SFW site) -->
+    <h3 id="gen-knot"><code>knot</code>: knot pop, held back</h3>
+    <p>One pop runs in this order:</p>
+    <ol>
+      <li><code>between</code> shallow bumps from <code>hi</code> down to <code>knotLevel</code>, with a fast approach that slows as it presses.</li>
+      <li>An approach that catches at the knot, then a press 3 pos below it for <code>pressMs</code>.</li>
+      <li>A push through to <code>lo</code> over <code>pushMs</code>, which spends <code>resist</code> of the time on the first quarter of the travel and then slips.</li>
+      <li>A dwell of <code>dwellMs</code> at depth with micro-strokes of <code>grind</code> pos.</li>
+      <li>A resisted pull to halfway up the knot over <code>pullMs</code>, then a pop out to <code>hi</code> over <code>popMs</code>.</li>
+    </ol>
+    <p>Every move is lengthened as needed so it never exceeds the speed cap. With <code>tied</code> on, the push after <code>popsBeforeTie</code> pops stays at depth, with small strokes of <code>tiedAmp</code> at <code>tiedRate</code> until the segment ends.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th></tr></thead>
+      <tbody>
+        <tr><td><code>lo</code>, <code>hi</code></td><td>0, 85</td><td></td></tr>
+        <tr><td><code>knotLevel</code></td><td>30</td><td>0..100 pos</td></tr>
+        <tr><td><code>rate</code></td><td>2.4</td><td>bump rate, turns/s</td></tr>
+        <tr><td><code>between</code></td><td>4</td><td>0..32 bumps between pops</td></tr>
+        <tr><td><code>pressMs</code></td><td>160</td><td>0..2000</td></tr>
+        <tr><td><code>pushMs</code></td><td>650</td><td>50..5000</td></tr>
+        <tr><td><code>resist</code></td><td>0.6</td><td>0.25..0.9</td></tr>
+        <tr><td><code>dwellMs</code></td><td>450</td><td>0..10000</td></tr>
+        <tr><td><code>grind</code></td><td>3</td><td>0..20 pos</td></tr>
+        <tr><td><code>pullMs</code></td><td>260</td><td>0..3000</td></tr>
+        <tr><td><code>popMs</code></td><td>140</td><td>30..2000</td></tr>
+        <tr><td><code>tied</code></td><td>off</td><td></td></tr>
+        <tr><td><code>popsBeforeTie</code></td><td>2</td><td>0..50</td></tr>
+        <tr><td><code>tiedAmp</code></td><td>10</td><td>0..50 pos</td></tr>
+        <tr><td><code>tiedRate</code></td><td>2</td><td>turns/s</td></tr>
+        <tr><td><code>timing</code></td><td><code>auto</code></td><td><code>auto</code> takes follow timing when the plan has any turns at all (as in <a href="#gen-knot-stroke"><code>knot-stroke</code></a>), else <code>rate</code>; <code>rate</code>; <code>follow</code>. The bump times come from the turns, carried at <code>fallbackRate</code> where there are none nearby</td></tr>
+        <tr><td>follow parameters</td><td>as <code>follow</code></td><td></td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Generators" > "tease-top" -->
+    <h3 id="gen-tease-top"><code>tease-top</code></h3>
+    <p>Slow, shallow, eased strokes at the out end of <code>lo..hi</code>. It is what Autorange fills dead gaps with: a scene with no act, a run with almost no motion, or a long span with no points. Each half-stroke's length varies by <code>periodJitter</code> and each stroke's depth by <code>ampJitter</code> (the deepest reaches <code>lo</code>), and with chance <code>pause</code> a stroke holds at the top instead.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th></tr></thead>
+      <tbody>
+        <tr><td><code>lo</code>, <code>hi</code></td><td>80, 100</td><td></td></tr>
+        <tr><td><code>rate</code></td><td>0.67</td><td>turns/s (a stroke is about 3 s)</td></tr>
+        <tr><td><code>periodJitter</code></td><td>0.2</td><td>0..0.5</td></tr>
+        <tr><td><code>ampJitter</code></td><td>0.3</td><td>0..0.5</td></tr>
+        <tr><td><code>pause</code></td><td>0.12</td><td>0..0.5</td></tr>
+        <tr><td><code>shape</code></td><td><code>sine</code></td><td></td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Generators" > "tease" -->
+    <h3 id="gen-tease"><code>tease</code></h3>
+    <p>Shallow strokes at the out edge, and every <code>every</code> strokes a dip that stops short at <code>dip</code> of the range, pauses for <code>pauseMs</code> and retreats. With chance <code>full</code> a dip goes all the way to <code>lo</code> instead.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th></tr></thead>
+      <tbody>
+        <tr><td><code>lo</code>, <code>hi</code></td><td>0, 95</td><td></td></tr>
+        <tr><td><code>rate</code></td><td>2</td><td>turns/s</td></tr>
+        <tr><td><code>edge</code></td><td>0.3</td><td>0.05..1 of the range</td></tr>
+        <tr><td><code>every</code></td><td>3</td><td>0..20</td></tr>
+        <tr><td><code>dip</code></td><td>0.7</td><td>0..1 of the range</td></tr>
+        <tr><td><code>pauseMs</code></td><td>350</td><td>0..3000</td></tr>
+        <tr><td><code>full</code></td><td>0.15</td><td>0..1</td></tr>
+        <tr><td><code>variation</code></td><td>0.2</td><td>0..1</td></tr>
+        <tr><td><code>shape</code></td><td><code>sine</code></td><td></td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Generators" > "beats: taps / beats" -->
+    <h3 id="gen-beats"><code>beats</code>: taps / beats</h3>
+    <p>Extremes on a list of times in the parameter <code>times</code> (ms, or <code>{at}</code> objects). It covers the beats plus one interval on each side, not necessarily the whole segment.</p>
+    <div class="note"><b>Catch</b>The app passes no beats or taps of its own, and <code>times</code> is not in the recipe's schema, so import, new segments and inspector edits drop it. In the app this recipe produces nothing unless <code>times</code> is written straight into the <code>.pawproj</code>.</div>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Range</th></tr></thead>
+      <tbody>
+        <tr><td><code>lo</code>, <code>hi</code></td><td>0, 85</td><td></td></tr>
+        <tr><td><code>shape</code></td><td><code>linear</code></td><td></td></tr>
+        <tr><td><code>start</code></td><td><code>in</code></td><td>the parity of <code>alternate</code> mode</td></tr>
+        <tr><td><code>mode</code></td><td><code>alternate</code></td><td><code>alternate</code>: the beats alternate deep and out. <code>hit</code>: every beat is a deep hit, with an out point between</td></tr>
+        <tr><td><code>every</code></td><td>1</td><td>1..16: use every nth beat</td></tr>
+        <tr><td><code>offsetMs</code></td><td>0</td><td>−1000..1000</td></tr>
+        <tr><td><code>outFrac</code></td><td>0.5</td><td>0.1..0.9: in hit mode, where the out point sits between beats</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/generators.md "Stroke shapes" -->
+    <h2 id="stroke-shapes">Stroke shapes</h2>
+    <p>A shape is the profile of one half-stroke, made of extra points inside it, and since devices interpolate linearly between points, the points are the motion. The inspector offers the shape names; the finer knobs and the modifiers are only reachable by editing a segment's parameters in exported JSON.</p>
+    <table>
+      <thead><tr><th>Name</th><th>Knobs</th><th>Profile</th></tr></thead>
+      <tbody>
+        <tr><td><code>linear</code></td><td>none</td><td>No extra points</td></tr>
+        <tr><td><code>sine</code></td><td><code>samples</code> 3</td><td>Ease in and out</td></tr>
+        <tr><td><code>ease-in</code></td><td><code>power</code> 2, <code>samples</code> 2</td><td>Slow start, fast arrival</td></tr>
+        <tr><td><code>ease-out</code></td><td><code>power</code> 2, <code>samples</code> 2</td><td>Fast start, slow arrival</td></tr>
+        <tr><td><code>two-speed</code></td><td><code>ratio</code> 2 (speed before / after), <code>at</code> 0.5</td><td>One mid-stroke point</td></tr>
+        <tr><td><code>bounce</code></td><td><code>amount</code> 0.12</td><td>Arrives early, rebounds, settles</td></tr>
+        <tr><td><code>hold-top</code> / <code>hold-bottom</code> / <code>hold-both</code></td><td><code>dwell</code> 0.3 (0.25 for both)</td><td>Dwells at that end for <code>dwell</code> of the half-stroke</td></tr>
+        <tr><td><code>custom</code></td><td><code>knots</code> <code>[[u, v], ...]</code></td><td>u is the time fraction, v the travel fraction</td></tr>
+      </tbody>
+    </table>
+    <p>A shape object also takes modifiers: <code>dir: 'in' | 'out'</code> applies it in that direction only, <code>prob: 0..1</code> applies it to a seeded share of half-strokes and leaves the rest linear, and <code>{ in: spec, out: spec }</code> gives each direction its own shape. The <code>penetration</code> recipe's shape, for example, is <code>{ name: 'two-speed', ratio: 2, at: 0.5, prob: 0.25 }</code>.</p>
+
+    <!-- docs/guide/generators.md "Inspector" -->
+    <h2 id="inspector">Inspector</h2>
+    <p>The inspector opens in the Inspector and Plan panels for the selection, or as a popover over the block when you double-click it or press <kbd>Enter</kbd>. With several segments selected, every edit applies to all of them. From the top:</p>
+    <ul>
+      <li><strong>Name</strong>, whose placeholder is the kind's label, then the <strong>state badge</strong> (New, Fresh, Stale or Locked) and the time span.</li>
+      <li>The <strong>Kind</strong> row, with one radio per kind and its digit.</li>
+      <li><strong>Recipe</strong>: the kind's default first, then every other recipe.</li>
+      <li><strong>Follows</strong>, for follow and knot recipes only: which tracker run the segment takes its turns from. <strong>Auto</strong> is the visible run covering most of the segment (the newest on ties), or you pick a named run, hidden ones included.</li>
+      <li>The <strong>Intensity</strong> slider (0..1), stored as the parameter <code>intensity</code>; setting it to 1 removes the override.</li>
+      <li>The recipe's first eight parameters. The rest, along with the common parameters, <code>phase</code>, <code>inFrac</code>, <code>timing</code> and the follow knobs, are under <strong>More</strong>, whose count says how many of them are overridden. Every change is one undo entry, and a slider drag coalesces into one.</li>
+      <li>Compile issues for this segment.</li>
+      <li><strong>Generate</strong> (this segment, or the selection), <strong>Lock</strong>, <strong>Detach</strong> (keep the points, drop the segment) and <strong>Delete</strong> (the points stay).</li>
+    </ul>
+
+    <!-- docs/guide/generators.md "Generate, states and locks" -->
+    <h2 id="generate">Generate, states and locks</h2>
+    <p>Every segment has one of four states:</p>
+    <table>
+      <thead><tr><th>State</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td>New</td><td>Never generated</td></tr>
+        <tr><td>Fresh</td><td>The script holds what this segment generates</td></tr>
+        <tr><td>Stale</td><td>The span, kind, recipe or parameters changed since it was generated. For follow and knot recipes it also goes stale when the turns of the run it follows change within 10 s around the segment</td></tr>
+        <tr><td>Locked</td><td>Generate skips it, whatever else is true</td></tr>
+      </tbody>
+    </table>
+    <p>The control beside the Generate button, and the keys, set the scope: <strong>Needed</strong> is new and stale segments (<kbd>Ctrl+Shift+G</kbd>), <strong>Selected</strong> is the selection, and <strong>All</strong> is every unlocked segment (<kbd>Ctrl+Alt+G</kbd>). The whole plan is compiled each time so the joins between neighbors stay right, but only the targets' spans are written into the active axis. Points outside the targets are never removed, and the joins to them are blended by trimming the generated side only.</p>
+    <p>A segment that leaves the plan through Delete or Detach leaves its points in the script, and Detach generates the segment first if it is new or stale. Duplicates made with <kbd>Ctrl+D</kbd> come back as New and unlocked.</p>
+
+    <!-- docs/guide/generators.md "Generate, states and locks" (issues) -->
+    <h3 id="issues">Counts and issues</h3>
+    <p>The panel's counts line shows how many segments are new, stale, locked and fresh, and the last compile time. Issues from the compile appear in the segment list (an icon per segment, with plan-wide ones above the list), in the inspector and in the Generate toast. There are two levels:</p>
+    <ul>
+      <li><strong>error</strong>: the segment was skipped, because of a missing or duplicate id, <code>t1 &lt;= t0</code>, an unknown kind or recipe, or an overlap with an earlier segment.</li>
+      <li><strong>warn</strong>: the segment compiled, with something to look at. Either a join cannot be brought under the speed cap or min gap because the segments are shorter than the blend window, or the segment has parameters the recipe does not know (<code>spm</code> and <code>times</code> are exempt from this warning).</li>
+    </ul>
+
+    <!-- docs/guide/generators.md "How compilation works" -->
+    <h2 id="compilation">How compilation works</h2>
+    <p>The plan generates each segment over its own span, <code>[t0, t1]</code>, independently of the others, then joins them in time order. Gaps between segments stay empty.</p>
+    <ul>
+      <li><strong>Joins.</strong> At a boundary the later segment owns the shared instant. Points near the join are removed, outgoing side first and at most <code>blendMs</code> (300 ms) from the boundary, until the crossing step respects <code>maxSpeed</code> and <code>minGapMs</code>. The window widens to <code>50000 / maxSpeed</code> + 20 ms when that is larger. If the join still cannot respect them, that is a warn issue, never hidden.</li>
+      <li><strong><code>maxSpeed</code></strong> (pos/s) is the cap every half-stroke respects. A half-stroke that is too fast shrinks toward the anchor, counting its shape's peak slope, and then an exact integer pass guarantees that no step exceeds the cap. The value is the active device profile's effective speed cap: the Review profile, else the device preview's, else the <code>review.profile</code> setting, and 450 when there is none (profiles are on the <a href="/guide/review.html">Review</a> page). The only moves allowed over it are the <code>knot-stroke</code> pops, inside their own segment.</li>
+      <li><strong><code>minGapMs</code></strong> is 20 ms, so no two points are closer than that, inside a segment or across a join. Turning points win over shape points, and a turn within 20 ms of a segment edge slides onto the edge, so the first point is at <code>t0</code> and the last at <code>t1</code> exactly. A span shorter than 20 ms collapses to one point.</li>
+      <li><strong>Seeds.</strong> Everything random is seeded and deterministic, so the same plan with the same inputs gives a byte-identical script. The plan seed is a hash of the video's file name, and each segment's seed is derived from that and the segment's id, so reordering or editing other segments does not change a segment's variation. The <code>seed</code> parameter under More adds a per-segment seed on top. Moving a segment to another video file changes the result.</li>
+      <li><strong>Incremental.</strong> The live preview recompiles only the segments whose span, kind, recipe or parameters changed, and a changed speed cap or changed tracker turns recompile everything. Points outside an edited segment and its two join windows are byte-identical before and after.</li>
+      <li><strong>Preview.</strong> The preview polls the plan every 100 ms and compiles once the plan has held still for one tick, so lane drags, undo and imports all update the blocks.</li>
+    </ul>
+
+    <!-- docs/guide/generators.md "Tracker runs and the Follows selector" -->
+    <h2 id="tracker-runs">Tracker runs and the Follows selector</h2>
+    <p>Recipes on the <code>follow</code> and <code>knot</code> generators, and <code>knot-stroke</code> in <code>auto</code> or <code>follow</code> timing, take their turning points from tracker runs, which are the ghosts on the active axis whose source is the tracker (see <a href="/guide/tracking.html">Tracking</a>). Each segment chooses a run, and the chosen run's turns inside that segment's span go into one plan-wide turn list that every generator sees.</p>
+    <ul>
+      <li><strong>Auto</strong> is the visible run with the largest overlap with the segment, the newest on ties. With no run covering the segment it contributes no turns, but the generator still looks <code>contextMs</code> (10 s) past the segment's edges, so a neighboring segment's run within 10 s sets the rate that is carried through. With nothing nearby, <code>follow</code> runs at <code>fallbackRate</code>. <code>knot</code> and <code>knot-stroke</code> in <code>auto</code> take the same follow timing whenever the plan has any turns at all, and use <code>rate</code> only when the plan has no turns anywhere or <code>timing</code> is <code>rate</code>.</li>
+      <li>A run pinned in <strong>Follows</strong> is used even when it is hidden, and when it is gone the inspector shows "Missing run".</li>
+    </ul>
+    <p>The Follows selector and the run chip exist only for <code>follow</code> and <code>knot</code> recipes. A <code>knot-pop-stroke</code> segment (on <code>knot-stroke</code>) has no selector and no chip, so it cannot pin a run from the interface and is always Auto, although a <code>source</code> written into the <code>.pawproj</code> is still honored. The block shows the run chip, <code>⌖</code> when pinned, when several runs overlap the segment or one is pinned. The turn kinds (top or bottom) come from the run's script, and a plateau turns at its first point.</p>
+
+    <!-- docs/guide/generators.md "Import / export" -->
+    <h2 id="import-export">Import / export</h2>
+    <p>Both are in the Plan panel's <strong>Import / export</strong> section, or <code>timeline.plan.import*</code> / <code>export*</code> from the palette.</p>
+    <ul>
+      <li><strong>Import</strong> from a file or a paste, in mode <strong>Replace</strong> or <strong>Into gaps</strong>. In Into gaps the existing segments win, and an imported segment split by an existing one becomes several. It accepts a director timeline <code>[{start_ms, end_ms, kind, intensity?, recipe?, params?, name?, locked?}]</code> (or <code>{segments|timeline|plan: [...]}</code>), tracking spans <code>[{start_ms, end_ms, state}]</code> / <code>{spans: [...]}</code>, or track events <code>[{t_ms, end_ms, kind}]</code>. Kind names are matched loosely (<code>knot</code>, <code>tie</code>, <code>orgasm</code>, <code>credits</code> and similar), and an unknown kind becomes Custom with its name kept. An intensity above 1 is read as a percent or as tenths. Overlaps are trimmed with the earlier segment winning, and everything is clamped to the video.</li>
+      <li><strong>Export director JSON</strong> to a file or the clipboard: the plan rows in the format above, with intensity lifted to the top level.</li>
+      <li><strong>Export tracking spans</strong>: <code>{spans: [{start_ms, end_ms, state: active | idle | carry | climax | orgasm}]}</code>, with touching equal states merged. This is the tracker's spans input for a tracking run.</li>
+    </ul>
+    <p>The plan itself is saved in the <code>.pawproj</code>, because it does not fit in a bare <code>.funscript</code>.</p>
+
+    <!-- docs/guide/generators.md "Recipes for common jobs" -->
+    <h2 id="common-jobs">Recipes for common jobs</h2>
+    <table>
+      <thead><tr><th>Job</th><th>How</th></tr></thead>
+      <tbody>
+        <tr><td>Steady strokes at a tempo, no tracking</td><td>Kind Custom, recipe <code>strokes</code> or <code>penetration-strokes</code>, and set <code>rate</code>: 2.4 is 72 strokes/min, or strokes/min ÷ 30</td></tr>
+        <tr><td>Fast in, slow out</td><td><code>strokes</code> or <code>ramp</code> with <code>inFrac</code> 0.35</td></tr>
+        <tr><td>Build-up over a minute</td><td><code>accelerando</code> (rate 1.2 → 3.2) or <code>fade-in</code> (depth 0.15 → 1)</td></tr>
+        <tr><td>Wind-down to a stop</td><td><code>afterglow</code> (rate 2.0 → 0.6, depth 0.8 → 0, ends at the top), or <code>afterglow-follow</code> to keep the tracked timing while it fades out</td></tr>
+        <tr><td>Cutaway while the action continues</td><td>Kind Off-screen (<code>carry</code>), the plain <code>follow</code>: where the run has no turns there, the neighboring rate is carried straight through, and where it does, they are used. Without a plan segment, mark the scenes as one action (right-click on the scenes row) and the bridge plays live there; see <a href="/guide/workflows.html#cutaways">Workflows</a></td></tr>
+        <tr><td>A knot that goes in and stays</td><td><code>knot-tied</code> (<code>popsBeforeTie</code> 1). For repeated pops with <code>between</code> bumps before each, looping until the segment ends, use <code>knot-pop-held</code>; for a pop on every stroke, <code>knot-pop-stroke</code></td></tr>
+        <tr><td>A quieter version of any segment</td><td>The Intensity slider: depth × I toward the anchor, rate × (0.5 + 0.5 I)</td></tr>
+        <tr><td>A hand-made span inside a generated scene</td><td>Lock the segment, or Detach it, and leave it out of Generate</td></tr>
+      </tbody>
+    </table>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/editing.html"><span>Previous</span>Editing points</a><a href="/guide/review.html"><span>Next</span>Review</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#one-pass">The plan in one pass</a>
+    <a href="#plan-lane">Plan lane</a>
+    <a class="sub" href="#mouse">Mouse</a>
+    <a class="sub" href="#keys">Keys</a>
+    <a href="#kinds">Kinds</a>
+    <a class="sub" href="#climax-orgasm">Climax, orgasm, afterglow</a>
+    <a class="sub" href="#changing-kind">Changing the kind</a>
+    <a href="#recipes">Recipes</a>
+    <a href="#generators">Generators</a>
+    <a class="sub" href="#common-params">Common parameters</a>
+    <a class="sub" href="#gen-hold">hold</a>
+    <a class="sub" href="#gen-strokes">strokes</a>
+    <a class="sub" href="#gen-ramp">ramp</a>
+    <a class="sub" href="#gen-smooth">smooth</a>
+    <a class="sub" href="#gen-tremor">tremor</a>
+    <a class="sub" href="#gen-pulses">pulses</a>
+    <a class="sub" href="#gen-follow">follow</a>
+    <a class="sub" href="#gen-knot-stroke">knot-stroke</a>
+    <a class="sub" href="#gen-knot">knot</a>
+    <a class="sub" href="#gen-tease-top">tease-top</a>
+    <a class="sub" href="#gen-tease">tease</a>
+    <a class="sub" href="#gen-beats">beats</a>
+    <a href="#stroke-shapes">Stroke shapes</a>
+    <a href="#inspector">Inspector</a>
+    <a href="#generate">Generate, states and locks</a>
+    <a class="sub" href="#issues">Counts and issues</a>
+    <a href="#compilation">How compilation works</a>
+    <a href="#tracker-runs">Tracker runs and Follows</a>
+    <a href="#import-export">Import / export</a>
+    <a href="#common-jobs">Recipes for common jobs</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

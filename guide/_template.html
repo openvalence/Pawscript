@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}: Pawscript guide</title>
+<meta name="description" content="{{DESC}}">
+<link rel="canonical" href="https://pawscript.app/guide/{{SLUG}}.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/{{SOURCE}} in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/{{SLUG}}.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="{{TITLE}}: Pawscript guide">
+<meta property="og:description" content="{{DESC}}">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · {{TITLE}}</p>
+    <h1>{{TITLE}}</h1>
+    <p class="lede">{{LEDE}}</p>
+
+    <!-- the page: h2 / h3 with ids, prose, tables, ol.steps, .note, kbd, and labelled views:
+    <figure class="uiv" data-shot="SHOT_ID">
+      <div class="uiv-pic"><img src="/guide/shots/SHOT_ID.webp" width="W" height="H" alt="What the screenshot shows, in one sentence" loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="REGION_KEY"><b>Name as the app shows it</b>: what it does and when you use it.</li>
+      </ol>
+      <figcaption>Optional: what state the app is in.</figcaption>
+    </figure>
+    -->
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/PREV.html"><span>Previous</span>PREV TITLE</a><a href="/guide/NEXT.html"><span>Next</span>NEXT TITLE</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <!-- <a href="#id">H2 title</a> <a class="sub" href="#id">H3 title</a> -->
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

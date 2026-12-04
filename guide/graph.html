@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Node graph: Pawscript guide</title>
+<meta name="description" content="How to build scripts in the Pawscript node graph: wires, nodes, presets, the probe, and baking the result to an axis.">
+<link rel="canonical" href="https://pawscript.app/guide/graph.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/graph.md in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/graph.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Node graph: Pawscript guide">
+<meta property="og:description" content="How to build scripts in the Pawscript node graph: wires, nodes, presets, the probe, and baking the result to an axis.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html" aria-current="page">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Node graph</p>
+    <h1>Node graph</h1>
+    <p class="lede">The Graph panel is a node editor that reads your document and produces scripts from it. Nothing in your script changes until you bake, and a bake is one undo step.</p>
+
+    <!-- docs/guide/graph.md intro; docs/guide/getting-started.md (Probe row: 64 px, starts folded) -->
+    <h2 id="open">Open the graph</h2>
+    <p>The graph reads your axes, ghosts, tracker runs, the plan, chapters, scenes and the audio, and turns them into scripts. Open it with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> (command <code>graph.show</code>, or the menu Track ▸ Advanced ▸ Graph). It lives in the bottom dock of the Refine and Track tabs.</p>
+    <p>That key is the only global one. Every other graph key on this page works only while the graph panel has focus.</p>
+
+    <figure class="uiv" data-shot="graph">
+      <div class="uiv-pic"><img src="/guide/shots/graph.webp" width="1600" height="900" alt="The Graph panel in the bottom dock with a preset's nodes wired together and the Probe row under the lanes." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="canvas"><b>Canvas</b>: where the nodes and wires live. Press <kbd>Shift</kbd>+<kbd>A</kbd> here to add a node wired to the focused one.</li>
+        <li data-r="node"><b>Node</b>: one step of the pipeline. Its parameters are in the inspector (<kbd>Ctrl</kbd>+<kbd>I</kbd>), and a failing node turns red with the reason.</li>
+        <li data-r="wire"><b>Wire</b>: carries a script, a signal, spans or a number from an output to an input. Its color says which.</li>
+        <li data-r="probe"><b>Probe</b>: the row under the lanes that draws the focused node's output on the timeline after you press <kbd>P</kbd>. It is 64 px tall and starts folded.</li>
+        <li data-r="presets"><b>Presets</b>: opens the gallery of ready-made graphs and your saved selections.</li>
+        <li data-r="bake"><b>Bake</b>: writes every Axis output to its axis as one undoable edit. The button names the axes it writes, for example "Bake → stroke".</li>
+      </ol>
+      <figcaption>The Graph panel with a preset placed.</figcaption>
+    </figure>
+
+    <!-- docs/guide/graph.md "Concepts" -->
+    <h2 id="concepts">Concepts</h2>
+
+    <!-- docs/guide/graph.md "Values on wires" -->
+    <h3 id="wires">Values on wires</h3>
+    <p>Every socket has a type, and the wire takes the type's color.</p>
+    <table>
+      <thead><tr><th>Wire</th><th>Color</th><th>Carries</th></tr></thead>
+      <tbody>
+        <tr><td>Script</td><td>sky</td><td>a funscript: <code>{at, pos}</code> points, where pos 0 is the deep end and 100 is out</td></tr>
+        <tr><td>Signal</td><td>green</td><td>a curve sampled on the graph's grid (25, 50, 100 or 200 Hz, default 50). A gap is <em>unknown</em> (NaN), not zero</td></tr>
+        <tr><td>Spans</td><td>yellow</td><td>time intervals with an optional <code>kind</code>, <code>label</code> and <code>value</code>. A zero-length span is a <strong>point</strong>, drawn with a hollow diamond socket</td></tr>
+        <tr><td>Number</td><td>gray</td><td>one number; on/off is 1/0</td></tr>
+      </tbody>
+    </table>
+    <p>The flow nodes (<strong>Switch by spans</strong>, <strong>Gate by spans</strong>, <strong>Select input</strong> and <strong>Reroute</strong>) are typed "any" and take the type of whatever you wire in first.</p>
+    <p>Two conversions happen on their own and are drawn as a diamond on the wire: Script → Signal (sampled on the grid) and Number → Signal (a constant). The editor refuses every other conversion and suggests the node that does it:</p>
+    <table>
+      <thead><tr><th>You wired</th><th>Insert</th></tr></thead>
+      <tbody>
+        <tr><td>Signal → Script</td><td><strong>Signal → Script</strong> (<code>sig.toScript</code>) or <strong>Sample at times</strong> (<code>sig.sampleAt</code>)</td></tr>
+        <tr><td>Script → Spans</td><td><strong>Turning points</strong> (<code>script.turns</code>) or <strong>Strokes</strong> (<code>script.strokes</code>)</td></tr>
+        <tr><td>Signal → Spans</td><td><strong>Threshold → spans</strong> (<code>spans.threshold</code>)</td></tr>
+        <tr><td>Spans → Signal</td><td><strong>Spans → Signal</strong> (<code>spans.toSignal</code>) or <strong>Value by kind</strong> (<code>spans.kindValue</code>)</td></tr>
+        <tr><td>Script/Signal → Number</td><td><strong>Statistic</strong> (<code>an.stat</code>)</td></tr>
+        <tr><td>Spans → Script</td><td><strong>Switch by spans</strong> (<code>flow.switch</code>) or <strong>Splice</strong> (<code>script.splice</code>)</td></tr>
+      </tbody>
+    </table>
+    <p>An input takes one link, so wiring a second one replaces the first. Outputs fan out to as many inputs as you like. Loops are refused.</p>
+
+    <!-- docs/guide/graph.md "Parameter sockets ("fx inputs")" -->
+    <h3 id="param-sockets">Parameter sockets</h3>
+    <p>A parameter marked <code>~</code> in the inspector has its own socket, named <code>p:&lt;key&gt;</code> on the card. A wire into that socket drives the parameter, and the value you typed stays as the fallback wherever the wire has no value (NaN in a signal).</p>
+    <ul>
+      <li>The amplitude nodes (<strong>Remap depth</strong>, <strong>Gain</strong>, <strong>Offset</strong>, <strong>Limit range</strong> and <strong>Depth curve</strong>) accept a Signal, so the parameter varies along time. A Number or a Script also fits; a Script is sampled.</li>
+      <li>Every numeric parameter of an Edit node accepts a Number only, such as a statistic, a constant or the media fps.</li>
+    </ul>
+    <p>To go back to the stored value, use the unlink button beside the parameter in the inspector.</p>
+
+    <!-- docs/guide/graph.md "Spans and "Only inside"" -->
+    <h3 id="only-inside">Spans and Only inside</h3>
+    <p>Every Edit, Select and Generate node has an extra input, <strong>Only inside</strong> (port name <code>where</code>, type Spans), and so do <strong>Axis output</strong>, <strong>Switch by spans</strong>, <strong>Gate by spans</strong>, <strong>Statistic</strong>, <strong>Splice</strong>, <strong>Keep inside</strong> and <strong>Tile loop</strong>. Left unconnected, the node works on the whole script. Connected, it runs once per span with that span's own parameters (see <a href="#per-kind">per-kind overrides</a>). Overlapping spans are flattened first, and the span that starts later owns the overlap.</p>
+    <p>These nodes feed Only inside:</p>
+    <table>
+      <thead><tr><th>Node</th><th>Gives</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Plan segments</strong> (<code>src.plan</code>)</td><td>the <a href="/guide/generators.html#plan-lane">plan</a> lane as spans, with <code>kind</code> set to the segment kind. <strong>Only kinds</strong> filters them</td></tr>
+        <tr><td><strong>Chapters</strong>, <strong>Loop regions</strong></td><td>the chapters and loop regions as spans</td></tr>
+        <tr><td><strong>Bookmarks</strong></td><td>points</td></tr>
+        <tr><td><strong>Time range (I/O)</strong> (<code>src.range</code>)</td><td>one span, from your I and O marks</td></tr>
+        <tr><td><strong>Selection</strong></td><td>points; not saved</td></tr>
+        <tr><td><strong>Scenes / cuts</strong> (<code>src.scenes</code>), <strong>Span labels</strong> (<code>src.trackSpans</code>)</td><td>spans from the tracker. <strong>Tracker run</strong> also outputs <code>events</code> and <code>scenes</code></td></tr>
+        <tr><td>any <strong>Select</strong> node (<code>select.*</code>)</td><td>its <code>points</code> output, ready for an Only inside</td></tr>
+        <tr><td><strong>Problems</strong> (<code>an.problems</code>)</td><td>the <a href="/guide/review.html#problems">problems</a> the chosen <strong>Device profile</strong> (<code>profile</code>, default <code>generic</code>) finds at severity <strong>At least</strong> (<code>minSeverity</code>), as spans, so an edit fixes only there</td></tr>
+        <tr><td><strong>Threshold → spans</strong> (<code>spans.threshold</code>)</td><td>where a signal is above or below a level, with hysteresis and a minimum length</td></tr>
+      </tbody>
+    </table>
+    <p>Span algebra reshapes spans before they reach Only inside: <strong>Filter spans</strong> (<code>spans.filter</code>: kinds, label, length, value above or below), <strong>Invert spans</strong>, <strong>Intersect (and)</strong>, <strong>Union (or)</strong>, <strong>Subtract</strong>, <strong>Pad spans</strong>, <strong>Close gaps</strong>, <strong>Shift spans</strong>, <strong>Relabel spans</strong>, and <strong>Spans between points</strong>, which turns points into the spans between them.</p>
+
+    <!-- docs/guide/graph.md "Edit, Select and Generate nodes" -->
+    <h3 id="node-families">Edit, Select and Generate nodes</h3>
+    <table>
+      <thead><tr><th>Family</th><th>What it holds</th><th>Sockets</th></tr></thead>
+      <tbody>
+        <tr><td><code>edit.&lt;op&gt;</code></td><td>every operation of the Edit menu, wrapped as a node, except set point, number key and set time. Grouped as Edit · amplitude, time, density, speed, rhythm, variation, and points (advanced)</td><td>in: <code>script</code> (required), <code>where</code>. out: <code>script</code>, and <code>changed</code>, the points at the actions it produced (press <kbd>D</kbd> to see them, or probe them)</td></tr>
+        <tr><td><code>select.&lt;op&gt;</code></td><td>the selection helpers: select turns, grow, shrink, every Nth, by speed, similar, invert. With Only inside connected they start from the actions inside those spans</td><td>out: <code>points</code></td></tr>
+        <tr><td><code>gen.&lt;generator&gt;</code></td><td>every pattern <a href="/guide/generators.html#generators">generator</a>, such as hold, strokes, ramp, smooth, pulses, tremor, follow and beats (<a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/graph.md#edit-select-and-generate-nodes">full list</a>). Recipes appear as palette variants under their generator's node, so <strong>Pulses</strong> (<code>gen.pulses</code>) lists its recipes</td><td><strong>follow</strong> and one other generator take a <code>turns</code> input (points, usually from <strong>Turning points</strong>); <strong>beats</strong> takes <code>beats</code> (points, for example Bookmarks)</td></tr>
+        <tr><td><strong>Compile plan</strong> (<code>gen.plan</code>)</td><td>generates every plan span with its own recipe and parameters; gaps stay empty. Params <code>seed</code>, <code>maxSpeed</code></td><td>in: <code>segments</code> (spans, required), <code>turns</code></td></tr>
+      </tbody>
+    </table>
+    <p>A generator with Only inside connected generates each span over its own extent and joins the pieces under <strong>Speed cap</strong> (<code>maxSpeed</code>, default 450 pos/s, 0 turns it off). Unconnected, it generates over the whole video.</p>
+
+    <!-- docs/guide/graph.md "Per-kind overrides" -->
+    <h3 id="per-kind">Per-kind overrides</h3>
+    <p>When Only inside is connected to spans that have kinds, the inspector shows one chip per kind above the parameters, with <strong>All</strong> first. Click a kind and change a parameter, and that value applies only inside spans of that kind. Overridden rows and chips are highlighted. <strong>Reset kind</strong> drops all of the kind's overrides, and the reset on a row drops that one. The overrides are stored on the node (<code>byKind</code>), so they survive re-wiring.</p>
+
+    <!-- docs/guide/graph.md "Fold" -->
+    <h3 id="fold">Fold</h3>
+    <p>An edit node with Only inside connected folds: it runs the operation once per span, in order, with that span's parameters, on a clip around the span, then splices the piece back.</p>
+    <p>Operations that move actions in time fold <strong>right to left</strong>, and the spans downstream of them are not moved along; the card says "time-shift". Those operations are shift, stretch, reverse, quantize, equalize spacing, jitter, humanize, double/half time, change stroke rate, repeat, ripple, fit, nudge, move and duplicate.</p>
+    <p class="note"><b>Depth per kind</b>Do not fold a time-moving operation per segment to change depth per kind. Use <strong>Remap depth</strong> driven by <strong>Depth by kind</strong> instead, which crossfades at the boundaries.</p>
+
+    <!-- docs/guide/graph.md "Outputs" -->
+    <h3 id="outputs">Outputs</h3>
+    <p><strong>Axis output</strong> (<code>out.axis</code>) is what Bake writes. Its parameters:</p>
+    <table>
+      <thead><tr><th>Param</th><th>Default</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>axis</code></td><td><code>stroke</code></td><td>the axis written</td></tr>
+        <tr><td><code>mode</code></td><td><code>replace</code></td><td><code>replace</code>: the axis becomes the input. <code>inside</code>: the input replaces the axis only inside Only inside, or inside the input's own extent when Only inside is unconnected. <code>merge</code>: the input's points are added, and the input wins on equal times</td></tr>
+        <tr><td><code>seamMs</code></td><td>0</td><td><code>inside</code> only: 0 is a hard cut; any other value blends the joins over that many milliseconds</td></tr>
+        <tr><td><code>maxSpeed</code></td><td>450</td><td>the speed cap enforced at the seams</td></tr>
+      </tbody>
+    </table>
+    <p>The card shows a bake chip: <strong>never</strong>, <strong>baked</strong>, <strong>stale</strong> (the graph changed since), <strong>axis differs</strong> (the axis was edited since) or <strong>error</strong>. Two unmuted Axis outputs on the same axis are an error, and neither bakes.</p>
+    <p>An Axis output fed from <strong>Axis</strong> (<code>src.axis</code>) of the same axis warns, because each bake would start from the last bake's result. The fix it offers is <strong>Freeze source to ghost</strong>: a pinned copy of the axis replaces the source, so repeated bakes start from the same place.</p>
+    <p><strong>Ghost preview</strong> (<code>out.ghost</code>, params <code>name</code> and <code>color</code>, default <code>pink</code>) is for previewing only and never bakes.</p>
+
+    <!-- docs/guide/graph.md "Preview, probe, A/B" -->
+    <h3 id="preview">Preview, probe, A/B</h3>
+    <ul>
+      <li><strong>Live</strong> in the toolbar (command <code>graph.doc.live</code>) publishes every enabled output as a ghost "Graph → &lt;axis&gt;" on its lane, about 150 ms after you stop changing things. Preview ghosts are never saved.</li>
+      <li><kbd>P</kbd> probes the focused node on the Probe row under the lanes, and <kbd>Shift</kbd>+<kbd>P</kbd> cycles through its outputs. Hover the row and every card shows its value at that time.</li>
+      <li><kbd>Alt</kbd>+<kbd>A</kbd> and <kbd>Alt</kbd>+<kbd>B</kbd> pin two nodes, and the toolbar strip scores them (F1 of matched turns, and lag). <kbd>X</kbd> swaps them. <kbd>S</kbd> snapshots a node's current output into a ghost, which stays until <strong>Graph: Clear snapshots</strong>.</li>
+      <li><kbd>M</kbd> mutes a node: its first input of the same type passes straight through, so you see what that one step contributes.</li>
+      <li>A failing node turns red with the reason, and the nodes behind it dim and say "waiting on …". Outputs that do not depend on the failure still bake. <kbd>F8</kbd> and <kbd>Shift</kbd>+<kbd>F8</kbd> jump through the problems.</li>
+      <li>If a full evaluation takes longer than 250 ms, the status line names the slowest node, and previews update when you release instead of during a drag.</li>
+    </ul>
+
+    <!-- docs/guide/graph.md "Bake" -->
+    <h3 id="bake">Bake</h3>
+    <ul>
+      <li><kbd>Ctrl</kbd>+<kbd>Enter</kbd> bakes the selected Axis outputs, or all of them when none is selected. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> bakes all. Every axis written goes into one undo step; a bake creates any axis that does not exist yet, and Undo removes it again.</li>
+      <li>From the command palette, <strong>Graph: Bake outputs inside the range (I/O)</strong> (<code>graph.doc.bakeRange</code>) writes only between your I and O marks, and <strong>Graph: Bake and disable</strong> (<code>graph.doc.bakeDisable</code>) bakes and then parks the graph.</li>
+      <li><strong>Graph: Enable</strong> and <strong>Graph: Disable</strong> (<code>graph.doc.enable</code>, <code>graph.doc.disable</code>): a disabled graph keeps its nodes, does not evaluate and publishes no previews. <strong>Graph: Evaluate now</strong> (<code>graph.doc.evaluate</code>) runs a full pass and reports the time or the first error.</li>
+    </ul>
+    <p class="note warn"><b>Hand edits</b>If you edited an axis by hand since its last bake, the app asks before a bake overwrites it.</p>
+    <p>Graphs are saved in the <code>.pawproj</code> (block <code>graphs</code>). Only the open graph evaluates, and a funscript export never includes graphs.</p>
+
+    <!-- docs/guide/graph.md "Presets" -->
+    <h2 id="presets">Presets</h2>
+    <p><strong>Presets</strong> in the toolbar (or the graph menu ▸ Presets…) opens the gallery. <strong>Place</strong> adds a preset to the open graph, and <strong>New graph</strong> (built-in presets only) starts a new graph from it. The preset's source pickers are bound from the document: the first tracker ghost, the reference ghost, successive tracker runs, or a named axis. A slot it cannot bind is reported, so you can pick by hand.</p>
+    <table>
+      <thead><tr><th>id</th><th>Name</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>tracker-cleanup</code></td><td>Tracker clean-up</td><td>Ghost → Remove micro-reversals (3) → Smooth (savgol, 160 ms) → Keep extremes (prominence 8) → Cap speed (450) → stroke</td></tr>
+        <tr><td><code>depth-by-kind</code></td><td>Depth by plan kind</td><td>the clean-up, then Extremes (6 %, relative) and Remap depth driven by Depth by kind from Plan segments (fade 400 ms)</td></tr>
+        <tr><td><code>mix-trackers</code></td><td>Mix two trackers by confidence</td><td>two Tracker runs → Blend by confidence (γ 2) → Fill gaps (500 ms) → Smooth (gaussian 120 ms) → Signal → Script (extremes, prominence 4, gap 60 ms) → Cap speed → stroke</td></tr>
+        <tr><td><code>roll-from-phase</code></td><td>Roll from the stroke's phase</td><td>Axis stroke → Phase → Phase wave (sine, offset 0.25, center 50, depth 18) → Sample at (the stroke's times + mids) → Cap speed → roll</td></tr>
+        <tr><td><code>twist-from-phase</code></td><td>Twist from the stroke's phase</td><td>the same chain with cycles 0.5, offset 0.5, depth 25 → twist</td></tr>
+        <tr><td colspan="2">one more preset (<a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/graph.md#presets">its id and name are in the full guide</a>)</td><td>Plan segments → Filter (one plan kind) → Pulses (that kind's pulses recipe) → Splice into the stroke (blend, 150 ms)</td></tr>
+        <tr><td><code>ab-smoothing</code></td><td>A/B two smoothing settings</td><td>one ghost through moving 120 ms and savgol 240 ms, each to a Ghost preview, scored by Compare, picked by Select input</td></tr>
+        <tr><td><code>polish</code></td><td>Polish the stroke</td><td>Axis stroke → Simplify (1) → Remove micro-reversals → Min spacing (50 ms) → Cap speed (450) → Quantize (media frame) → stroke</td></tr>
+        <tr><td><code>fill-dropouts</code></td><td>Fill tracker dropouts</td><td>confidence below 0.4 for 500 ms or more → Follow strokes from the run's turns → spliced into the run's points</td></tr>
+        <tr><td><code>scene-flip-fix</code></td><td>Fix flipped scenes</td><td>Invert the run's points inside scenes whose sign is negative</td></tr>
+        <tr><td><code>plan-plus-tracker</code></td><td>Plan inside, tracker elsewhere</td><td>Compile plan inside plan spans, the cleaned tracker outside, through Switch by spans</td></tr>
+        <tr><td><code>tracked-effects</code></td><td>Tracked motion + effects</td><td>a tracker ghost → <strong>Apply effects</strong> (<code>fx.apply</code>, its Only inside fed by <strong>Effects</strong> <code>src.fx</code>, the Effects row) → stroke, inside the tracker's extent. Per-kind overrides on Apply effects add to each effect's own params</td></tr>
+        <tr><td><code>loop-tiling</code></td><td>Tile a loop cycle</td><td>a hand-drawn cycle (<code>const.script</code>) tiled across the I/O range with variation, spliced into the stroke</td></tr>
+        <tr><td><code>humanize</code></td><td>Humanize</td><td>Humanize (natural) + Gain driven by slow Noise (0.85..1) → Cap speed → stroke</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Save selection as preset…</strong> (<code>graph.savePreset</code>, also in the right-click menu) stores the selected nodes, their wires and the frames around them under a name. Saved presets appear in the gallery under <strong>Saved</strong>, and you can delete them there.</p>
+    <p><strong>Export .pawgraph…</strong> and <strong>Import .pawgraph…</strong> in the graph menu move whole graphs between projects. A node type the build does not know (from a newer build) is kept as "Missing" and survives a save.</p>
+
+    <!-- docs/guide/graph.md "Build a pipeline" -->
+    <h2 id="build">Build a pipeline</h2>
+    <p>The cleanest way to build is from the keyboard, because every <kbd>Shift</kbd>+<kbd>A</kbd> appends a node already wired to the focused one.</p>
+
+    <!-- docs/guide/graph.md "Tracker → clean → depth per plan segment → stroke" (per-kind default ranges left to the GitHub guide) -->
+    <h3 id="pipeline-depth">Tracker → clean → depth per plan segment → stroke</h3>
+    <ol class="steps">
+      <li><kbd>Shift</kbd>+<kbd>A</kbd>, type <code>ghost</code>, <kbd>Enter</kbd>. Pick the tracker ghost in the inspector.</li>
+      <li>With it focused, <kbd>Shift</kbd>+<kbd>A</kbd> → <strong>Remove micro-reversals</strong>. Repeat for <strong>Smooth</strong> (<code>method</code> savgol, <code>window</code> 160), <strong>Keep extremes only</strong> (<code>minProminence</code> 8), <strong>Cap speed</strong> (<code>maxSpeed</code> 450) and <strong>Expand / soften extremes</strong> (<code>amount</code> 6, <code>relative</code> on).</li>
+      <li>Add <strong>Plan segments</strong>, then <strong>Depth by kind</strong> (<code>spans.kindRange</code>), and wire Plan segments into Depth by kind. Edit its <strong>Range per kind</strong> table, which comes with a default range for each plan kind (<a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/graph.md#tracker--clean--depth-per-plan-segment--stroke">listed in the full guide</a>). Kinds not in the table use <strong>Default range</strong> 10–90, and <strong>Fade</strong> is 400 ms.</li>
+      <li>Append <strong>Remap depth</strong> after Expand / soften extremes. Drag <code>lo</code> onto its <strong>Deep end</strong> socket and <code>hi</code> onto <strong>Out end</strong>.</li>
+      <li>Append <strong>Axis output</strong> with <code>axis</code> stroke. The ghost "Graph → stroke" appears on the lane.</li>
+      <li>Press <kbd>P</kbd> on any node to check it on the Probe row, then <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to bake. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the bake back.</li>
+    </ol>
+    <p>To vary the clean-up per kind instead, focus Smooth, wire Plan segments into its <strong>Only inside</strong>, click a kind chip in the inspector and change <code>window</code>.</p>
+
+    <!-- docs/guide/graph.md "Derive roll from the stroke" -->
+    <h3 id="pipeline-roll">Derive roll from the stroke</h3>
+    <ol class="steps">
+      <li><strong>Axis</strong> (<code>src.axis</code>, <code>axis</code> stroke) → <strong>Stroke phase</strong> (<code>script.phase</code>). Its <code>phase</code> output is 0 at each out turn and 0.5 at each deep turn; <code>amp</code> is each stroke's size, 0..1.</li>
+      <li><strong>Phase → wave</strong> (<code>sig.phaseWave</code>): wire <code>phase</code> → <code>phase</code> and <code>amp</code> → <code>amp</code>. Set <code>offset</code> 0.25, <code>depth</code> 18, <code>center</code> 50, <code>followAmp</code> 1.</li>
+      <li><strong>Sample at times</strong> (<code>sig.sampleAt</code>): wire the wave into <code>signal</code> and the Axis script into <code>times</code>, and set <code>also</code> to mids.</li>
+      <li><strong>Cap speed</strong> → <strong>Axis output</strong> with <code>axis</code> roll, then bake. Two outputs on different axes bake in one undo step.</li>
+    </ol>
+
+    <!-- docs/guide/graph.md "Something only inside some spans" -->
+    <h3 id="pipeline-spans">Something only inside some spans</h3>
+    <ol class="steps">
+      <li>Make the spans: <strong>Plan segments</strong> → <strong>Filter spans</strong> (<code>kinds</code>), <strong>Threshold → spans</strong> on a signal, a <strong>Select</strong> node, or <strong>Problems</strong>.</li>
+      <li>Wire them into the node's <strong>Only inside</strong>. For a generator, that is where it generates; for an edit, it is where the edit acts.</li>
+      <li>To put the result back into the existing script, either set the Axis output's <code>mode</code> to <code>inside</code> with a <code>seamMs</code>, or use <strong>Splice</strong> (<code>script.splice</code>: <code>base</code>, <code>insert</code>, <code>where</code>; <code>seam</code> cut or blend, <code>seamMs</code>) or <strong>Switch by spans</strong> (<code>flow.switch</code>: <code>a</code> outside, <code>b</code> inside, <code>fadeMs</code>).</li>
+    </ol>
+
+    <!-- docs/guide/graph.md "Tidy and reuse" -->
+    <h3 id="tidy">Tidy and reuse</h3>
+    <ul>
+      <li><kbd>Ctrl</kbd>+<kbd>G</kbd> frames the selection, <kbd>N</kbd> adds a sticky note, and <kbd>Shift</kbd>+<kbd>L</kbd> auto-arranges the selection, or everything when nothing is selected.</li>
+      <li>A wire dropped on empty canvas opens the node search filtered to compatible nodes. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> inserts a node before the focused one, and <kbd>C</kbd> picks a compatible socket to connect to.</li>
+      <li><kbd>Ctrl</kbd>+<kbd>Delete</kbd> dissolves a node and reconnects its input to its outputs.</li>
+      <li>Random nodes store their seed, so the same graph always gives the same script. <strong>Reroll seed</strong> in the inspector gives a new variation.</li>
+    </ul>
+
+    <!-- docs/guide/graph.md "Keys" -->
+    <h2 id="keys">Keys</h2>
+    <p>Every key here needs focus inside the graph panel, except the first. The full key list is on the <a href="/guide/keys.html#graph">Keys</a> page.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Command</th><th>Action</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd></td><td><code>graph.show</code></td><td>show the graph editor (global)</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>F10</kbd>, <kbd>ContextMenu</kbd></td><td><code>graph.add</code></td><td>add a node, appended to the focused node</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd></td><td><code>graph.insertBefore</code></td><td>insert a node before the focused node</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td><code>graph.editParam</code></td><td>edit the focused card's first parameter</td></tr>
+        <tr><td><kbd>C</kbd></td><td><code>graph.connect</code></td><td>connect: pick a compatible socket</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Right</kbd> / <kbd>Alt</kbd>+<kbd>Left</kbd></td><td><code>graph.followDown</code> / <code>graph.followUp</code></td><td>follow the wire downstream / upstream</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Down</kbd> / <kbd>Alt</kbd>+<kbd>Up</kbd></td><td><code>graph.siblingNext</code> / <code>graph.siblingPrev</code></td><td>next / previous sibling</td></tr>
+        <tr><td>Arrows</td><td><code>graph.move*</code></td><td>move the selection 20 units; <kbd>Shift</kbd>+Arrows moves 5 times as far</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+Arrows</td><td><code>graph.walk*</code></td><td>focus the node in that direction</td></tr>
+        <tr><td><kbd>Delete</kbd>, <kbd>Backspace</kbd></td><td><code>graph.delete</code></td><td>delete the selection (or the hovered wire)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Delete</kbd>, <kbd>Ctrl</kbd>+<kbd>Backspace</kbd></td><td><code>graph.dissolve</code></td><td>delete, keeping the wires through</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><code>graph.duplicate</code></td><td>duplicate</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td><code>graph.copy</code> / <code>graph.cut</code> / <code>graph.paste</code></td><td>clipboard</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td><code>graph.selectAll</code></td><td>select all</td></tr>
+        <tr><td><kbd>M</kbd></td><td><code>graph.mute</code></td><td>bypass / mute</td></tr>
+        <tr><td><kbd>H</kbd></td><td><code>graph.collapse</code></td><td>collapse / expand the card</td></tr>
+        <tr><td><kbd>P</kbd></td><td><code>graph.probe</code></td><td>probe the node in the timeline</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>P</kbd></td><td><code>graph.probeCycle</code></td><td>probe the next output</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>B</kbd></td><td><code>graph.pinA</code> / <code>graph.pinB</code></td><td>pin as A / B</td></tr>
+        <tr><td><kbd>X</kbd></td><td><code>graph.swapAB</code></td><td>swap A and B</td></tr>
+        <tr><td><kbd>S</kbd></td><td><code>graph.snapshot</code></td><td>snapshot the output to a ghost</td></tr>
+        <tr><td><kbd>D</kbd></td><td><code>graph.diff</code></td><td>show what the node changed</td></tr>
+        <tr><td><kbd>F</kbd></td><td><code>graph.frameSelection</code></td><td>frame the selection in view</td></tr>
+        <tr><td><kbd>Home</kbd></td><td><code>graph.fit</code></td><td>fit all</td></tr>
+        <tr><td><kbd>F8</kbd> / <kbd>Shift</kbd>+<kbd>F8</kbd></td><td><code>graph.nextProblem</code> / <code>graph.prevProblem</code></td><td>next / previous problem</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td><code>graph.bake</code></td><td>bake the selected outputs (all when none)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd></td><td><code>graph.bakeAll</code></td><td>bake all outputs</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td><code>graph.undo</code> / <code>graph.redo</code></td><td>undo / redo (shares the app's undo stack)</td></tr>
+        <tr><td><kbd>Escape</kbd></td><td><code>graph.escape</code></td><td>cancel the gesture, close the palette, restore from maximize, or deselect</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td><code>graph.group</code></td><td>group the selection in a frame</td></tr>
+        <tr><td><kbd>N</kbd></td><td><code>graph.note</code></td><td>add a sticky note</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>L</kbd></td><td><code>graph.arrange</code></td><td>auto-arrange (the selection, or all)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td><code>graph.inspector</code></td><td>show / hide the inspector</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd></td><td><code>graph.maximize</code></td><td>maximize / restore the panel</td></tr>
+        <tr><td><kbd>F2</kbd></td><td><code>graph.rename</code></td><td>rename the node</td></tr>
+      </tbody>
+    </table>
+    <p>These commands have no key and run from the command palette: <code>graph.new</code>, <code>graph.align{Left,Right,Top,Bottom,CenterH,CenterV}</code>, <code>graph.distributeH</code>, <code>graph.distributeV</code>, <code>graph.savePreset</code>, <code>graph.doc.bake</code>, <code>graph.doc.bakeRange</code>, <code>graph.doc.bakeDisable</code>, <code>graph.doc.enable</code>, <code>graph.doc.disable</code>, <code>graph.doc.evaluate</code>, <code>graph.doc.live</code> and <code>graph.doc.clearSnapshots</code>.</p>
+    <p>In the node search, <kbd>Up</kbd> and <kbd>Down</kbd> walk the list, <kbd>Right</kbd> and <kbd>Left</kbd> open and close a group, <kbd>Enter</kbd> places the node, <kbd>Shift</kbd>+<kbd>Enter</kbd> stars it as a favorite, and <kbd>Esc</kbd> closes the search. Favorites and Recent are listed first.</p>
+
+    <!-- docs/guide/graph.md "Limits" -->
+    <h2 id="limits">Limits</h2>
+    <ul>
+      <li>A graph has one signal grid, so timing finer than the grid is lost in Signal nodes. Stay in Script nodes where exact timing matters. Signal → Script refines extremes below the grid step.</li>
+      <li>Tracker runs last only for the session. After a reload, <strong>Tracker run</strong> falls back to the run's ghost and warns: the signal is the same, confidence is 1 wherever the signal is known and unknown elsewhere, and there are no events or scenes.</li>
+      <li><strong>Audio</strong> fills once the waveform has loaded. <strong>Tags</strong> has no provider yet and stays empty.</li>
+      <li>Evaluation runs on the main thread, so a heavy node on a long script can pause the interface briefly. Mute it while you tune what comes after it.</li>
+      <li>There are no sub-graphs or macros.</li>
+    </ul>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/playback.html"><span>Previous</span>Device playback</a><a href="/guide/keys.html"><span>Next</span>Keys</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#open">Open the graph</a>
+    <a href="#concepts">Concepts</a>
+    <a class="sub" href="#wires">Values on wires</a>
+    <a class="sub" href="#param-sockets">Parameter sockets</a>
+    <a class="sub" href="#only-inside">Spans and Only inside</a>
+    <a class="sub" href="#node-families">Edit, Select and Generate nodes</a>
+    <a class="sub" href="#per-kind">Per-kind overrides</a>
+    <a class="sub" href="#fold">Fold</a>
+    <a class="sub" href="#outputs">Outputs</a>
+    <a class="sub" href="#preview">Preview, probe, A/B</a>
+    <a class="sub" href="#bake">Bake</a>
+    <a href="#presets">Presets</a>
+    <a href="#build">Build a pipeline</a>
+    <a class="sub" href="#pipeline-depth">Tracker to stroke, depth per segment</a>
+    <a class="sub" href="#pipeline-roll">Derive roll from the stroke</a>
+    <a class="sub" href="#pipeline-spans">Only inside some spans</a>
+    <a class="sub" href="#tidy">Tidy and reuse</a>
+    <a href="#keys">Keys</a>
+    <a href="#limits">Limits</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

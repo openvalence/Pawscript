@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started: Pawscript guide</title>
+<meta name="description" content="How to install Pawscript, open a video, save, commit and publish a funscript, and find your way around the window.">
+<link rel="canonical" href="https://pawscript.app/guide/getting-started.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/getting-started.md in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/getting-started.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Getting started: Pawscript guide">
+<meta property="og:description" content="How to install Pawscript, open a video, save, commit and publish a funscript, and find your way around the window.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html" aria-current="page">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Getting started</p>
+    <h1>Getting started</h1>
+    <p class="lede">This page takes you from installing Pawscript to a published funscript, and walks you round the window on the way.</p>
+
+    <!-- docs/guide/getting-started.md "Getting started" (intro, position convention) -->
+    <p>Pawscript is an offline funscript editor with a semi-automatic scripter for animated clips. If you have used another funscript editor, the shape is familiar: the video on top, lanes below, a playhead, and number keys for points. If you are new to tracking, start with the <a href="/guide/quick-start.html">quick start</a> (also <kbd>F1</kbd> in the app); what the shared build needs, and what to do when it does not start, is in <a href="/guide/requirements.html">requirements and troubleshooting</a>.</p>
+    <div class="note"><b>Position convention</b><code>pos 0</code> is the deepest point (fully in) and <code>pos 100</code> is fully out. Every lane, tracker and generator in the app uses this.</div>
+
+    <!-- docs/guide/getting-started.md "Install and run" -->
+    <h2 id="install">Install and run from source</h2>
+    <p>Building from source needs Node 20 or newer and Rust 1.91 or newer. The media features (the waveform, thumbnails, exact frames and proxies) also need <code>ffmpeg</code> and <code>ffprobe</code>, either on your <code>PATH</code> or named by the <code>PAWSCRIPT_FFMPEG</code> and <code>PAWSCRIPT_FFPROBE</code> environment variables. Without ffmpeg the app still runs, but the media commands fail with <code>ffmpeg_missing</code> and the video's duration comes from the player.</p>
+    <table>
+      <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>npm install</code></td><td>installs the packages</td></tr>
+        <tr><td><code>npm run tauri dev</code></td><td>runs the desktop app: vite on port 5173 and the Rust backend</td></tr>
+        <tr><td><code>npm run tauri build</code></td><td>builds a bundled installer (it runs <code>npm run build</code> first)</td></tr>
+        <tr><td><code>npm run dev</code></td><td>opens only the front end, in a browser, against an in-memory backend. Nothing you do there touches the disk, so use it to look and not to work</td></tr>
+      </tbody>
+    </table>
+    <p>The tracker is optional and installs separately:</p>
+    <table>
+      <thead><tr><th>Command</th><th>What it installs</th></tr></thead>
+      <tbody>
+        <tr><td><code>uv sync --project trackers</code></td><td>the base trackers, CPU only. uv fetches Python 3.12 and the dependencies, and no model checkpoints</td></tr>
+        <tr><td><code>uv sync --project trackers --extra sam2 --extra describe</code></td><td>the ML extras, which install torch 2.12.1 with CUDA from the PyTorch index. The checkpoints download the first time they are used, not at install</td></tr>
+      </tbody>
+    </table>
+    <p>The built app registers <code>.pawproj</code> as its file type. The window opens at 1440x900, and its minimum size is 900x600.</p>
+
+    <!-- docs/guide/getting-started.md "Open a video" -->
+    <h2 id="open">Open a video</h2>
+    <p>Any of these opens a video or a project:</p>
+    <ul>
+      <li><b>File › Open…</b> (<kbd>Ctrl+O</kbd>). The dialog takes videos, <code>.pawproj</code>, <code>.funscript</code>, <code>.paw</code> and the older <code>.pawpack</code> files, several at once. A <code>.paw</code> or <code>.pawpack</code> unpacks into a folder named after it, beside it (or into a folder you pick when that place is read-only); every file in it is checked, and then the project opens.</li>
+      <li>Drop the files anywhere in the window.</li>
+      <li>Click a card on the <b>Projects</b> page, which is the home tab. Right-click a card, or use its <b>…</b> button, for <b>Show in folder</b>, <b>Pin</b>, <b>Go back to a checkpoint</b> and <b>Remove from list</b>.</li>
+      <li><b>Empty script</b> on the Projects page starts a document with one empty <code>stroke</code> axis and no video.</li>
+    </ul>
+    <!-- Projects page: getting-started.md "Open a video", quick-start.md step 1 ("Open video or project…"); the first-steps
+         card is not in the docs, its text is from the app (features/onboard/FirstSteps.svelte, setting onboard.card) -->
+    <figure class="uiv" data-shot="projects">
+      <div class="uiv-pic"><img src="/guide/shots/projects.webp" width="1600" height="611" alt="The Projects page of a fresh install, with the open button and the first-steps card." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="open"><b>Open video or project…</b>: the same as <kbd>Ctrl+O</kbd>. You can also drop a file anywhere on the window.</li>
+        <li data-r="first-steps"><b>Your first script, in five steps</b>: the card on an empty Projects page, with each step and its keys, the sample project and the Quick start. Its × hides it for good.</li>
+      </ol>
+      <figcaption>The Projects page of a fresh profile.</figcaption>
+    </figure>
+    <p>The video extensions Pawscript recognizes are <code>mp4</code>, <code>m4v</code>, <code>mkv</code>, <code>webm</code>, <code>mov</code> and <code>avi</code>.</p>
+
+    <h3 id="on-open">What happens on open</h3>
+    <ol class="steps">
+      <li>ffprobe reads the video's duration, frame rate, size, whether the frame rate is variable, and whether it has an audio track.</li>
+      <li>Pawscript looks for sibling funscripts: <code>clip.funscript</code> for the stroke axis and <code>clip.&lt;axis&gt;.funscript</code> for the others (<code>roll</code>, <code>pitch</code>, <code>twist</code>, <code>surge</code>, <code>sway</code>, <code>vib</code> and more; T-code names such as <code>R1</code> work too). If a <code>clip.pawscript.funscript</code> sits beside <code>clip.funscript</code>, the <code>.pawscript</code> one is loaded and the other is kept as the original.</li>
+      <li>Nothing is asked. A project beside the video (<code>clip.pawproj</code>) opens as the project. Without one, the script found beside the video loads as its axes, and one quiet toast offers any other candidates (<code>clip (1).funscript</code> and so on) as ghosts. A funscript that was edited outside Pawscript since Pawscript last wrote it stays a reference ghost you can compare against, and the toast has <b>Load the file</b> if you want it as the script.</li>
+      <li>You land where you left off: the playhead, zoom, tab, selection and undo history all come back.</li>
+      <li>The video starts as one shot over its whole length (so does a project saved without shots), which means painting, tracking, tags and Describe work at once. Nothing is detected on open; <b>Detect</b> in the Scenes tab's Actions panel finds the cuts when you want them.</li>
+    </ol>
+
+    <h3 id="project-tabs">Several projects at once</h3>
+    <p>Each project or video you open gets its own tab in the top bar, after the Projects tab, and opening one that is already open shows its tab.</p>
+    <table>
+      <thead><tr><th>Do</th><th>How</th></tr></thead>
+      <tbody>
+        <tr><td>show a tab</td><td>click it</td></tr>
+        <tr><td>go round the tabs</td><td><kbd>Ctrl+Tab</kbd> / <kbd>Ctrl+Shift+Tab</kbd></td></tr>
+        <tr><td>close a tab</td><td><kbd>Ctrl+W</kbd>, a middle-click, or the tab's ×. The project is written first, and nothing is asked</td></tr>
+        <tr><td>reorder</td><td>drag a tab</td></tr>
+      </tbody>
+    </table>
+    <p>Each tab keeps its own playhead, view, selection, undo and stage tab, and goes on writing itself while it is hidden. When the hidden tabs hold a lot of memory, the one shown longest ago is parked: its name turns italic, and when you show it again it opens from disk where you left it. The open tabs come back at the next start.</p>
+
+    <h3 id="drop-rules">Dropping several files</h3>
+    <p>If you drop a video together with funscripts that are not its siblings, those funscripts are imported after the video opens. If you drop several videos, the first one opens.</p>
+    <p>Opening a <code>.funscript</code> with no document open looks for a video with the same name first. Without one, Pawscript edits the file on its own, with a timeline as long as the script's end plus 2 s.</p>
+
+    <!-- docs/guide/getting-started.md "Import a funscript" -->
+    <h2 id="import">Import a funscript</h2>
+    <p><b>File › Import funscript…</b> (<kbd>Ctrl+Shift+O</kbd>) takes the axis from the file name, so <code>clip.roll.funscript</code> goes to <code>roll</code> and a plain name goes to <code>stroke</code>. If that axis already has points, you choose <b>Replace &lt;axis&gt;</b>, <b>Add as reference ghost</b> or <b>Cancel</b>. Chapters and bookmarks in a stroke file are taken over when the document has none.</p>
+
+    <!-- docs/guide/getting-started.md "Save, commit, publish" -->
+    <h2 id="save">Save, commit, publish</h2>
+    <p>Three different things write files, and only Publish (or an export) writes the funscript a player reads.</p>
+    <table>
+      <thead><tr><th>What</th><th>When</th><th>What it writes</th></tr></thead>
+      <tbody>
+        <tr><td>The project</td><td>by itself, about a second after every change</td><td><code>clip.pawproj</code> beside the video, its tracker runs in <code>clip.pawruns</code>, and the undo history in <code>clip.pawhistory\</code></td></tr>
+        <tr><td>Commit</td><td><kbd>Ctrl+S</kbd></td><td>a named point in the project history, which is never pruned. No funscript</td></tr>
+        <tr><td>Publish</td><td><kbd>Ctrl+Alt+S</kbd></td><td>every axis that has points, as its sibling funscript next to the video, stamped with the next version (v1, v2 and so on)</td></tr>
+      </tbody>
+    </table>
+    <p>There is no Save for the project and no "unsaved" mark, because the project is always written; closing, quitting or opening another file never asks.</p>
+    <div class="note warn"><b>Ctrl+S does not write the funscript</b>A player or device reading the folder sees the last version you published, and none of the edits since, until you Publish again. The status bar shows which version is published and how many edits the project has since.</div>
+    <div class="note"><b>Tracked shots</b>Tracked shots go into the published funscript as they play, because a run is live. Bake (<kbd>Shift+B</kbd>) is never needed for that.</div>
+
+    <h3 id="commit">Commit</h3>
+    <p><b>File › Commit…</b> (<kbd>Ctrl+S</kbd>) opens a dialog that lists what changed since the last commit, by shot or scene, and takes an optional note. <kbd>Enter</kbd> commits and <kbd>Esc</kbd> cancels. When every change is inside one shot or scene, the commit is for that section, and you can later restore it in that section alone.</p>
+    <figure class="uiv" data-shot="commit">
+      <div class="uiv-pic"><img src="/guide/shots/commit.webp" width="720" height="442" alt="The commit dialog with a note typed and the list of changes since the last commit." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="note"><b>Note (optional)</b>: a line saying what this commit is, shown beside it in the project history.</li>
+        <li data-r="changes"><b>Changes</b>: what changed since the last commit, grouped by shot or scene.</li>
+        <li data-r="commit-button"><b>Commit</b>: writes the named point. <kbd>Enter</kbd> in the note does the same, and <kbd>Esc</kbd> cancels.</li>
+      </ol>
+    </figure>
+
+    <h3 id="publish">Publish</h3>
+    <p><b>File › Publish</b> (<kbd>Ctrl+Alt+S</kbd>) writes every axis that has points as its sibling funscript next to the video, stamps it with the next version (in <code>metadata.pawscript.publish</code>: v1, v2 and so on), and keeps it in the history as an entry you can restore. The status bar then reads, for example, "v3 published · 14 edits since". It says nothing about the project's own writes, because the project writes itself; it shows <b>Not written</b> only when a write fails.</p>
+    <p>After a publish and one more edit, these are the status bar items that tell you where the project stands:</p>
+    <ul>
+      <li><b>v1 published</b>: the version of the funscripts beside the video. Click it for the project history.</li>
+      <li><b>1 edit since</b>: the edits a player does not see yet, because they are not published.</li>
+      <li><b>Selection</b>: how many points are selected.</li>
+      <li><b>Task</b>: the job running in the background, such as Repeated frames.</li>
+    </ul>
+    <p>A <code>.funscript</code> that Pawscript did not write is never overwritten silently:</p>
+    <ul>
+      <li>The first overwrite keeps the original as <code>name.bak</code>. An existing <code>.bak</code> is never overwritten, so if it holds different content the copy goes to <code>name.2.bak</code>, <code>name.3.bak</code> and so on; if the content is the same, the existing copy is reused.</li>
+      <li>A file Pawscript itself last wrote gets no <code>.bak</code>. Its previous version goes to the rolling backups in the app data folder instead, which keep the newest <code>backup.keep</code> copies (1 to 100, default 10).</li>
+      <li>If the file changed on disk since Pawscript last wrote it, Publish asks: <b>Replace</b>, <b>Save as .pawscript.funscript</b>, <b>Compare (show theirs as ghost)</b>, <b>Reload from disk…</b> or <b>Cancel</b>.</li>
+    </ul>
+
+    <h3 id="file-menu">The other file commands</h3>
+    <table>
+      <thead><tr><th>Command</th><th>Keys</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>File › Project history</td><td>none</td><td>opens the <b>Commits</b> panel in the right dock, with every commit, publish and automatic checkpoint and what changed in each. From there you can go back (one undo step), go back in that shot or scene only, compare as a ghost, add a note, or delete</td></tr>
+        <tr><td>File › Save project as…</td><td><kbd>Ctrl+Shift+S</kbd></td><td>picks a <code>.pawproj</code> path and moves the project there (no funscript)</td></tr>
+        <tr><td>File › Export funscripts…</td><td><kbd>Ctrl+E</kbd></td><td>writes funscripts only, with three choices: <b>All axes (…)</b> as edited (labeled with the axis name when there is only one), <b>Only &lt;active&gt;</b> as edited (shown when there is more than one axis), and <b>All, Device safe</b>. Device safe always covers every axis; there is no Device safe export of the active axis alone. Then you pick next to the video or into a folder</td></tr>
+        <tr><td>File › Export paw document</td><td>none</td><td>writes <code>&lt;video&gt;.paw.json</code> next to the video: the <a href="https://github.com/openvalence/Pawscript/blob/main/docs/formats/README.md">paw document</a>, the funscript's successor. It holds the stroke as tracked and edited, the autorange as a depth envelope, each live modifier as a layer with its own toggle and one strength for all (the ones laid over the strokes ride on whatever is under them), and the shots, the loops and the other marked sections as sections. A player tunes the layers live, and at their defaults it plays exactly the final script; the export refuses otherwise. The joins at cuts are baked into the exported channels (in the project they stay live until you Flatten), so a player gets the script as you hear it</td></tr>
+        <tr><td>File › Export bean</td><td>none</td><td>writes <code>&lt;video&gt;.bean</code> next to the video: the paw document plus the video's fingerprint (its length, frame rate, frame count and size), so a player that has the video can find the script for it (<a href="https://github.com/openvalence/Pawscript/blob/main/docs/formats/paw.md#beans-on-their-own">the format</a>). No title, picture or path goes in it</td></tr>
+        <tr><td>File › Link beans…</td><td>none</td><td>writes nothing to disk. It checks the <code>.bean</code> files you pick against the open video by fingerprint, says how each one matched (exact, or coarse with a confidence), and lists the matching ones in the project so that Pack project carries them</td></tr>
+        <tr><td>File › Pack project…</td><td>none</td><td>writes one <code>.paw</code> file to share: the video byte for byte, the project's bean, any beans you linked, the plain funscripts, and the project and its runs, each file checksummed. Nothing private goes in it (no paths, no usernames, no settings). File › Open reads it back, and an older <code>.pawpack</code> still opens too. A video whose length or frame rate is unknown is not packed (<a href="https://github.com/openvalence/Pawscript/blob/main/docs/formats/paw.md">the format</a>)</td></tr>
+        <tr><td>File › Revert to saved</td><td>none</td><td>reloads from disk and drops the changes since; it asks first</td></tr>
+        <tr><td>File › Close</td><td><kbd>Ctrl+W</kbd></td><td>closes the document's tab. It is written first, and nothing is asked</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="project-file">What the project keeps</h3>
+    <ul>
+      <li>Loops, plan segments, scenes, tracker runs and feature blocks only fit in a <code>.pawproj</code>. A document with a video always has one: beside the video, or else in the <code>projects</code> folder in the app data folder.</li>
+      <li>Unknown keys in someone else's funscript survive a save.</li>
+      <li>Bookmarks and chapters written by another tool into the funscript's metadata are kept as they are: saved back into the stroke file and the project, and never shown or edited.</li>
+      <li>A saved project records the video's size and a content fingerprint, so a moved video is found again if it is in the project's folder or the old folder, up to three levels deep. If it is not found, the video pane shows <b>Locate video…</b>.</li>
+    </ul>
+
+    <!-- docs/guide/getting-started.md "Checkpoints and recovery" -->
+    <h3 id="checkpoints">Checkpoints and recovery</h3>
+    <p>Pawscript never asks to restore or recover. It takes checkpoints by itself in <code>clip.pawhistory\</code>: after a track lands, before a run is discarded, and on close, and the file as you first opened it is kept for good. To restore one, use <b>Go back to a checkpoint</b> in the card's menu on the Projects page; where you were becomes a checkpoint first. Undo survives closing.</p>
+    <div class="note warn"><b>Not written</b>The status bar says <b>Not written</b> only when a write fails. The work then goes to a snapshot in the app data folder, and that snapshot opens by itself next time.</div>
+
+    <!-- docs/guide/getting-started.md "The layout" -->
+    <h2 id="layout">The layout</h2>
+    <p>The top bar holds the menus, the stage tabs, the Projects tab and one tab per open document, then undo, redo and the command palette. Under it the left dock, the video pane (with the machine preview beside it) and the right dock sit side by side over the timeline. The bottom tray (Graph) folds away under the timeline, and the status bar runs along the foot of the window.</p>
+    <figure class="uiv" data-shot="window">
+      <div class="uiv-pic"><img src="/guide/shots/window.webp" width="1600" height="900" alt="The whole Pawscript window on the Refine tab, with a clip open, a script on the stroke lane, and both docks open." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="menus"><b>File Edit Play View Track Review Help</b>: the menus. Every item is also in the command palette under the same title.</li>
+        <li data-r="stage-tabs"><b>Scenes Track Refine Review</b>: the stage tabs, in the order you work (<kbd>Ctrl+1</kbd> to <kbd>Ctrl+4</kbd>). Each one picks the panels, rows, chips and overlays you see.</li>
+        <li data-r="chips"><b>Chips</b>: one-line summaries in the lane toolbar that open their controls. The stage tab picks which ones show; the Scenes and Track tabs have the Scene and Shot chips.</li>
+        <li data-r="video"><b>Video pane</b>: the picture, with the transport and a time field under it.</li>
+        <li data-r="left-dock"><b>Left dock</b>: on the Refine tab it holds the <b>Modifiers</b> library; drag a tile onto the stroke to add one. <kbd>Ctrl+B</kbd> folds it.</li>
+        <li data-r="right-dock"><b>Right dock</b>: on the Refine tab, the Inspector, Quick actions, Points, Transform, Snippets and History. <kbd>Ctrl+Alt+B</kbd> folds it.</li>
+        <li data-r="scenes-row"><b>Actions and shots</b>: one row with each action named along its top and the shots numbered 1, 2, 3 under it. Cuts are thin lines down through the stroke.</li>
+        <li data-r="effects-row"><b>Modifiers</b>: the modifier spans laid over the stroke, such as Reshape and Knotting.</li>
+        <li data-r="range-row"><b>Range</b>: Autorange's depth envelope, piece by piece. <kbd>Ctrl+Alt+R</kbd> shows it on this tab.</li>
+        <li data-r="script-lane"><b>stroke</b>: the stroke lane. Each axis has its own lane, and the active one is highlighted.</li>
+        <li data-r="lane-toolbar"><b>Lane toolbar</b>: the axis chips, Snap and the lane's view toggles. The blue selection pill at its left names what is selected.</li>
+        <li data-r="playhead"><b>Playhead</b>: the current time on every row. The point keys place points here.</li>
+        <li data-r="status-bar"><b>Status bar</b>: the video's fps, the active axis and its point count, the selection, the range and the zoom. The (i) at the end opens <kbd>F1</kbd>.</li>
+      </ol>
+      <figcaption>The Refine tab with a clip open and both docks showing.</figcaption>
+    </figure>
+
+    <!-- docs/guide/getting-started.md "Tabs (stages of the job)" -->
+    <h3 id="stage-tabs">Stage tabs</h3>
+    <p>There are four tabs, in the order you work. Each one picks which panels, timeline rows, toolbar chips and video overlays show, and each remembers its own arrangement of areas. In the code and the settings a tab is called a <i>mode</i>.</p>
+    <table>
+      <thead><tr><th>Tab</th><th>Keys</th><th>For</th></tr></thead>
+      <tbody>
+        <tr><td>Scenes</td><td><kbd>Ctrl+1</kbd></td><td>timeline hygiene: detect and describe scenes, fix cuts (add a missed one, move one a frame or two, join a cut that was a camera move), shots and loops. It has the Actions panel on the left, the Inspector and History on the right, the Actions and shots row (with the loops on the shots), and the Scene and Shot chips. On the video it shows only the describe tag boxes you Show</td></tr>
+        <tr><td>Track</td><td><kbd>Ctrl+2</kbd></td><td>click a shot, seed groups, track, check the direction and flip. It has the Tracking panel on the left and the Inspector, Plan and Machine on the right. The stroke lane is the tracker lane here, with the runs' traces, anchors and seed marks on it and one controls band under it, so there is no separate Tracker row. The chips are Scene, Shot, Groups, Track, Track ROI and a cog for the tracker's settings, and the video shows the tracker and Groups overlays</td></tr>
+        <tr><td>Refine</td><td><kbd>Ctrl+3</kbd></td><td>hand editing: the Inspector, Quick actions, Points, Transform, Snippets and History on the right, and the <b>Modifiers</b> library in the left dock (drag a tile onto the stroke)</td></tr>
+        <tr><td>Review</td><td><kbd>Ctrl+4</kbd></td><td>Problems, Statistics, Compare, Device and heatmap. Statistics, Compare and Device sit on the left</td></tr>
+      </tbody>
+    </table>
+    <p>The segmented control at the top left, right after the menus, switches tabs too. The last tab is remembered in the <code>mode</code> setting; a stored <code>script</code> from before the stage tabs opens as Refine, with the old Script layout.</p>
+
+    <!-- docs/guide/getting-started.md "Areas, docks and panels" -->
+    <h3 id="areas">Areas, docks and panels</h3>
+    <p>The body of the window is a set of <b>areas</b>, the way Blender does it. The default arrangement is the one in the screenshot: the left dock, the video and the right dock side by side over the timeline, and the bottom tray under both. Each panel area holds its panels as tabs. The video and the timeline are areas too, and they can move but never close. Each stage tab keeps its own arrangement (the <code>layout</code> setting), and <b>Reset layout</b> brings back the default.</p>
+    <table>
+      <thead><tr><th>Do</th><th>How</th></tr></thead>
+      <tbody>
+        <tr><td>resize two areas</td><td>drag the border between them</td></tr>
+        <tr><td>move a panel</td><td>drag its tab onto another area. Over an edge (the drop preview shows that half) it gets a new area there; over the middle it joins that area as a tab. <kbd>Esc</kbd> or a right-click cancels the drag</td></tr>
+        <tr><td>move a whole area</td><td>drag the empty part of its header (or <kbd>Ctrl</kbd>+drag one of its corners) onto another area. An edge docks it there, and the middle swaps the two</td></tr>
+        <tr><td>split an area</td><td>drag inward from one of its corners (the crosshair at each corner): pull sideways for left / right, up or down for top / bottom. Or use the area's <b>…</b> menu: <b>Split left / right</b>, <b>Split top / bottom</b>. A new area opens empty, so pick its panel with the button at the left of its header</td></tr>
+        <tr><td>join two areas</td><td>drag outward from a corner onto the neighbor that shares the whole edge. It is absorbed and its tabs join yours (an area with panels never merges into the video or the timeline)</td></tr>
+        <tr><td>border menu</td><td>right-click a border: <b>Vertical split</b> / <b>Horizontal split</b> (the line follows the pointer; click to place it), <b>Join</b> (keep either side), <b>Swap areas</b></td></tr>
+        <tr><td>show any panel in an area</td><td>the button at the left of an area's header lists every panel of the stage tab, and picking one moves it there</td></tr>
+        <tr><td>close an area</td><td>its <b>…</b> menu: <b>Close area</b> (its tabs go to the neighboring area)</td></tr>
+        <tr><td>maximize</td><td><kbd>Ctrl+Alt+Space</kbd> with the pointer over an area, and again to go back. Blender uses <kbd>Ctrl+Space</kbd>, which here is <b>Play range</b></td></tr>
+        <tr><td>fold</td><td>the fold button at the right of a header, or the keys below. The area becomes a 24 px rail of its tabs</td></tr>
+      </tbody>
+    </table>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Ctrl+B</kbd></td><td>fold / unfold the left dock</td></tr>
+        <tr><td><kbd>Ctrl+Alt+B</kbd></td><td>fold / unfold the right dock</td></tr>
+        <tr><td><kbd>Ctrl+J</kbd></td><td>fold / unfold the bottom tray</td></tr>
+        <tr><td><kbd>Ctrl+Alt+Space</kbd></td><td>maximize the area under the pointer, or put it back</td></tr>
+        <tr><td>none</td><td>View › Reset layout for this tab (<code>layout.reset</code>)</td></tr>
+      </tbody>
+    </table>
+    <p>A dock with no panels in the current tab is left out. The bottom tray folds to a Show button at the bottom edge. A new panel goes to the dock its feature names.</p>
+    <p>The panels, by their default dock and the tabs they appear in:</p>
+    <table>
+      <thead><tr><th>Panel</th><th>Dock</th><th>Tabs</th></tr></thead>
+      <tbody>
+        <tr><td>Scenes</td><td>left</td><td>Scenes</td></tr>
+        <tr><td>Tracking</td><td>left</td><td>Track</td></tr>
+        <tr><td>Inspector</td><td>right</td><td>Scenes, Track, Refine</td></tr>
+        <tr><td>Quick actions</td><td>right</td><td>Refine</td></tr>
+        <tr><td>Points</td><td>right</td><td>Track, Refine, Review</td></tr>
+        <tr><td>Fix section</td><td>right</td><td>Track, Refine, Review</td></tr>
+        <tr><td>Plan</td><td>right</td><td>Track, Refine</td></tr>
+        <tr><td>Machine</td><td>right</td><td>Track, Refine, Review</td></tr>
+        <tr><td>Transform</td><td>right</td><td>Refine, Review</td></tr>
+        <tr><td>Problems, Statistics, Compare, Device and heatmap</td><td>right (Statistics, Compare and Device default to left)</td><td>Review</td></tr>
+        <tr><td>Device</td><td>right</td><td>Track, Refine, Review</td></tr>
+        <tr><td>Snippets</td><td>right</td><td>Refine</td></tr>
+        <tr><td>History</td><td>right</td><td>all</td></tr>
+        <tr><td>Graph</td><td>bottom</td><td>Track, Refine</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/getting-started.md "Timeline rows" -->
+    <h3 id="rows">Timeline rows</h3>
+    <p>Every row spans the full width and lines up with the same time viewport. A hide chip at the top right of a row (it shows on hover) folds the row into the <b>Hidden</b> strip at the foot of the stack, and clicking a name there brings it back. The handle under each row resizes it, and a double-click on the handle gives it its default height. Right-click a chip for <b>Reset its height</b> and <b>Reset rows</b>, which puts every row back to the tab's default heights and shown or hidden state (there is also <b>reset rows</b> at the right of the Hidden strip). The bottom tray's <b>Rows</b> tab, or a right-click on any row's chip, shows a hidden row again.</p>
+    <p>From top to bottom:</p>
+    <table>
+      <thead><tr><th>Row</th><th>Default height</th><th>What it is</th></tr></thead>
+      <tbody>
+        <tr><td>Overview</td><td>44</td><td>a minimap of the whole file</td></tr>
+        <tr><td>Time</td><td>28</td><td>the ruler. Along its top edge it marks the <b>repeated frames</b>: one tick for each time a picture shows up more than once in the video (exactly; held frames count once), one color per picture. Hover a tick and its picture's ticks stand tall, with a tip saying how often it repeats; click one to jump to it. A loop (where every frame repeats) is one tick per time round, at its loop frame, and you can drag a tick left or right to pick another frame of the loop: all its ticks move, the video shows the frame, it is one undo step, and it is saved in the project. Suggest prefers that frame. Right-click a tick to copy that frame's painted groups to its repeats. The repeats are worked out once per video in the background (the status bar shows Repeated frames) and cached. View › Ruler shows or hides them</td></tr>
+        <tr><td>Actions and shots</td><td>66</td><td>one row. Along its top the <b>header strip</b> names each action (a box under the shots, tinted by its act), and below it the <b>shot band</b> numbers the shots 1, 2, 3. Cuts are thin lines down through the stroke window: solid for a cut, dotted for a camera move. The header cell at the left of the stack names the two halves. More in the <a href="/guide/tracking.html">tracking guide</a></td></tr>
+        <tr><td>Modifiers</td><td>24</td><td>the modifiers layer (Reshape, Knotting and others). An edge snaps to the stroke's turns (<kbd>Shift</kbd> for free), <kbd>Alt</kbd>+drag copies, a double-click fits, and <kbd>Ctrl+←</kbd> / <kbd>Ctrl+→</kbd> nudges a frame. The modifier commands act on the selection, else the I/O range, else the scene at the playhead; the detection command does too, and Flatten works on the I/O range, else everything</td></tr>
+        <tr><td>Range</td><td>64</td><td>Autorange's depth envelope, piece by piece. It is always a row on the Track tab, with <b>● live / ○ off</b>, the policy curves and the gap fills in its header cell. On other tabs Autorange (<kbd>Ctrl+Alt+R</kbd>) or View › <b>Show / hide the Range row</b> shows it</td></tr>
+        <tr><td>Tracker</td><td>110</td><td>the tracker signal, right under the Range bars. Refine and Review only, hidden by default (on the Track tab the stroke lane carries it)</td></tr>
+        <tr><td>Plan</td><td>64</td><td>the legacy plan (segments the generator fills). It <b>starts hidden</b>; the plan still drives the graph, and you bring the row back from the Hidden strip</td></tr>
+        <tr><td>Probe</td><td>64</td><td>a graph node's output; starts folded</td></tr>
+        <tr><td>Audio</td><td>36</td><td>the waveform. Hidden when the probe says the video has no audio track, and starts folded on Refine and Track</td></tr>
+        <tr><td>Lanes</td><td>the rest (min 180 px)</td><td>one lane per axis, the stroke 168 px and the others 104 px by default. Drag the handle under a lane, or <kbd>Ctrl</kbd>+wheel over it, to resize it, and double-click the handle for the default height. The last lane's handle resizes the timeline with it</td></tr>
+      </tbody>
+    </table>
+    <p>A layout saved before this order is migrated once (layout v2): the Plan row hides unless you had resized or shown it yourself, and a Tracker row you had resized or toggled keeps that.</p>
+    <p>Drag the splitter above the timeline to give it more or less height, from 120 to 900 px.</p>
+    <p>The timeline has one selection at a time. The blue <b>selection pill</b> at the left of the lane toolbar names it, and its × or <kbd>Esc</kbd> clears it. Selecting does not move the I / O range.</p>
+
+    <!-- docs/guide/getting-started.md "Lanes" -->
+    <h3 id="lanes">Lanes</h3>
+    <p>There is one lane per axis, with the active axis highlighted. The overview, the ruler and every lane share the timeline viewport, so they all line up. Pawscript has two keymaps (Settings › Keyboard › Keymap): Blender, the default, and a number-row keymap that places points with the number row; where the second one differs, its keys are in brackets. These are the keys you will reach for first:</p>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Space</kbd></td><td>play / pause (it fires on release, so you can hold it and drag to pan a lane)</td></tr>
+        <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>previous / next frame. With a click, box, paste or <kbd>Ctrl+A</kbd> selection, they nudge the selection a frame instead (points you just placed with the point keys, <kbd>Insert</kbd> or <kbd>Q</kbd> are selected, but <kbd>←</kbd> / <kbd>→</kbd> keep stepping frames)</td></tr>
+        <tr><td><kbd>Shift+←</kbd> / <kbd>Shift+→</kbd></td><td>jump 1 s (<code>view.seekStepMs</code>)</td></tr>
+        <tr><td><kbd>Home</kbd> / <kbd>End</kbd></td><td>start / end</td></tr>
+        <tr><td><kbd>J</kbd> / <kbd>K</kbd></td><td>shuttle reverse / stop. On the Scenes tab <kbd>K</kbd> cuts the shot at the playhead, and with Groups open it is the knot brush</td></tr>
+        <tr><td><kbd>[</kbd> / <kbd>]</kbd> / <kbd>\</kbd></td><td>slower / faster / normal speed</td></tr>
+        <tr><td>NumPad <kbd>0</kbd> to <kbd>9</kbd></td><td>a point at pos 0, 10 … 90 at the playhead. In the number-row keymap the number row does it too, with <kbd>Shift+0</kbd> = 100 and <kbd>Shift+1</kbd> to <kbd>Shift+9</kbd> = 15, 25 … 95</td></tr>
+        <tr><td><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> / <kbd>4</kbd></td><td>Blender keymap: select points / segments / strokes / cycles. <kbd>Alt</kbd>+click selects the loop and <kbd>Ctrl</kbd>+click the path</td></tr>
+        <tr><td><kbd>G</kbd> / <kbd>S</kbd> / <kbd>R</kbd>, <kbd>.</kbd></td><td>grab, scale (time and level), rotate (tilt the levels); <kbd>.</kbd> sets the pivot</td></tr>
+        <tr><td><kbd>E</kbd></td><td>extrude a new point from the active one</td></tr>
+        <tr><td><kbd>Insert</kbd></td><td>add a point on the line at the playhead (<kbd>A</kbd> toggles select all / none, <kbd>B</kbd> box select, <kbd>C</kbd> circle select)</td></tr>
+        <tr><td><kbd>Q</kbd></td><td>repeat the last stroke at the playhead</td></tr>
+        <tr><td><kbd>Shift+W</kbd> / <kbd>W</kbd></td><td>previous / next point (number-row keymap: <kbd>,</kbd> / <kbd>.</kbd>)</td></tr>
+        <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>delete the selected points (or the point at the playhead)</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>edit the selected point's values</td></tr>
+        <tr><td><kbd>↑</kbd> / <kbd>↓</kbd>, <kbd>Shift+↑</kbd> / <kbd>Shift+↓</kbd></td><td>nudge the selection by <code>edit.posStep</code> (5) / by 1</td></tr>
+        <tr><td><kbd>Ctrl+Z</kbd>, <kbd>Ctrl+Y</kbd></td><td>undo, redo</td></tr>
+        <tr><td><kbd>Ctrl+C</kbd> / <kbd>Ctrl+X</kbd> / <kbd>Ctrl+V</kbd></td><td>copy, cut, paste at the playhead (replacing); <kbd>Ctrl+Shift+V</kbd> merges and <kbd>Ctrl+Alt+V</kbd> inserts</td></tr>
+        <tr><td><kbd>Ctrl+A</kbd>, <kbd>Ctrl+I</kbd>, <kbd>Esc</kbd></td><td>select all, invert the selection, clear the selection and then the range</td></tr>
+        <tr><td><kbd>I</kbd> / <kbd>O</kbd></td><td>range in / out at the playhead</td></tr>
+        <tr><td><kbd>L</kbd>, <kbd>Shift+L</kbd></td><td>mark the loop in, then out (the second <kbd>L</kbd> starts looping); loop playback on / off</td></tr>
+        <tr><td><kbd>=</kbd> / <kbd>-</kbd> / <kbd>Ctrl+0</kbd> / <kbd>Z</kbd> / <kbd>Shift+R</kbd></td><td>zoom in / out / fit / to the selection / to the range</td></tr>
+        <tr><td><kbd>Shift+F</kbd></td><td>follow the playhead on / off</td></tr>
+        <tr><td><kbd>N</kbd></td><td>snap to frames on / off (<code>edit.snapFrames</code>, on by default)</td></tr>
+        <tr><td><kbd>H</kbd></td><td>speed colors on / off</td></tr>
+        <tr><td><kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd>, <kbd>Alt+1</kbd> to <kbd>Alt+9</kbd></td><td>previous / next lane, focus lane N</td></tr>
+        <tr><td><kbd>V</kbd></td><td>record live with the mouse or the point keys (number-row keymap: <kbd>R</kbd>)</td></tr>
+        <tr><td><kbd>M</kbd></td><td>the device simulator overlay on the video</td></tr>
+      </tbody>
+    </table>
+    <p>Points snap to video frames by default, and <kbd>N</kbd> toggles that. A new point within half a frame of an existing one replaces it. Every key is on the <a href="/guide/keys.html">keys page</a>.</p>
+
+    <!-- docs/guide/getting-started.md "Video pane" -->
+    <h3 id="video">Video pane</h3>
+    <p>The transport and a time field sit under the picture. The <b>View › Video:</b> commands fit, fill, show at 100 %, rotate, flip and cycle the guides. <kbd>Ctrl+M</kbd> mutes, <kbd>Ctrl+Shift+C</kbd> copies the current frame to the clipboard, and <b>File › Save frame as PNG</b> writes it to a file. If the player cannot decode a video, Pawscript offers <b>File › Make a playable proxy of this video</b>, which needs ffmpeg.</p>
+
+    <!-- docs/guide/getting-started.md "Inspector and Points (right dock)" -->
+    <h3 id="inspector">Inspector and Points</h3>
+    <p>The <b>Inspector</b>, the panel Refine and Track open on, edits what you clicked last in the timeline: an effect's curve (in the same editor as its popover), the selected plan segments, the selected scene's tags, tracker and signal (the same controls as the scene quick bar), or else a line for the loop or tracker run. The popovers still open from the lanes.</p>
+    <p><b>Points</b> shows the point selection, the range and the axis as numbers you can edit. <b>Quick actions</b> and <b>Transform</b> run the edit operations on an <b>Apply to</b> scope that both share: Selection, Range, Chapter, Axis or All axes. The same operations have lane keys:</p>
+    <table>
+      <thead><tr><th>Keys</th><th>Operation</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Shift+S</kbd></td><td>simplify</td></tr>
+        <tr><td><kbd>Ctrl+↑</kbd> / <kbd>Ctrl+↓</kbd></td><td>scale the amplitude</td></tr>
+        <tr><td><kbd>Ctrl+Shift+→</kbd> / <kbd>Ctrl+Shift+←</kbd></td><td>stretch / compress</td></tr>
+        <tr><td><kbd>Shift+I</kbd></td><td>invert</td></tr>
+      </tbody>
+    </table>
+    <p><b>History</b> lists every undo step by its label, and selecting one jumps there.</p>
+
+    <!-- docs/guide/getting-started.md "Command palette and help" -->
+    <h3 id="palette">Command palette and help</h3>
+    <p>Every menu item, button and key runs the same command, so anything you see in a menu is in the palette under the same title.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Ctrl+K</kbd> or <kbd>Ctrl+Shift+P</kbd></td><td>the command palette: every command, with fuzzy search. Typing a time such as <code>:1:23.5</code> seeks there</td></tr>
+        <tr><td><kbd>F1</kbd> or <kbd>Shift+/</kbd></td><td>the help overlay: the Quick start, and Shortcuts (with the keys for the tab you are in on top, and a filter). The page you picked last opens next time</td></tr>
+        <tr><td>none</td><td><b>Help › Copy bug report</b> copies the build, the Windows version, the graphics card and the last errors (no file names) for you to paste into a report. <b>Help › About Pawscript</b> shows the version, the build and where your data is</td></tr>
+        <tr><td><kbd>Ctrl+Alt+K</kbd></td><td>the keybinding editor (an overlay, also <b>Edit shortcuts</b> in <kbd>F1</kbd>): click a binding, then press a chord, or up to three for a sequence</td></tr>
+      </tbody>
+    </table>
+    <figure class="uiv" data-shot="palette">
+      <div class="uiv-pic"><img src="/guide/shots/palette.webp" width="930" height="570" alt="The command palette open with a short query and the matching commands listed." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="search"><b>Search</b>: type part of a command's name, or a time such as <code>:1:23.5</code> to seek.</li>
+        <li data-r="result"><b>Result</b>: a matching command, under the same title as in the menus. <kbd>Enter</kbd> runs it.</li>
+        <li data-r="binding"><b>Keys</b>: the keys bound to that command, so next time you can skip the palette.</li>
+      </ol>
+    </figure>
+
+    <!-- docs/guide/getting-started.md "Themes and density" (Furry items summarized neutrally for the site) -->
+    <h2 id="themes">Themes and density</h2>
+    <p><b>View › Theme:</b> picks <b>Dark</b> (the default), <b>Light</b> or <b>High contrast</b>, and <b>View › Density:</b> picks <b>compact</b>, <b>default</b> or <b>comfortable</b>. Both apply at once and are kept (<code>ui.theme</code>, <code>ui.density</code>).</p>
+    <p><b>View › Furry items: show / hide</b> (setting <code>content.furry</code>, shown by default) hides the animal-specific items when it is off: the paint tool's animal-only parts (paws are named feet), the animal-only scene tags, the tagger's animal tags and species words, and the animal bodies in the Machine panel. The knot stays. A project is the same on disk either way, and a project that already has an animal-only group or tag keeps showing it.</p>
+
+    <!-- docs/guide/getting-started.md "Settings" -->
+    <h2 id="settings">Settings</h2>
+    <p><kbd>Ctrl+,</kbd> (or File › Settings, or "Settings" in the palette) opens the <b>Settings</b> panel in the right dock, and <kbd>Ctrl+,</kbd> again folds it. On the Projects page with nothing open, it opens over the page.</p>
+    <figure class="uiv" data-shot="settings">
+      <div class="uiv-pic"><img src="/guide/shots/settings.webp" width="700" height="1447" alt="The Settings panel in the right dock, with its search field, grouped rows and the Show advanced switch." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="search"><b>Search</b>: filters by a setting's name, its description or its key, such as <code>tabs.memoryMB</code>.</li>
+        <li data-r="group"><b>Group</b>: the settings come in ten groups, from General to Advanced, listed below.</li>
+        <li data-r="row"><b>Setting</b>: its name, one line on what it does, and its control. A change applies at once.</li>
+        <li data-r="advanced"><b>Show advanced</b>: adds the settings that are state rather than preference, such as layouts and recent lists.</li>
+        <li data-r="reset"><b>Reset</b>: a setting you changed is marked on its left and gets its own reset.</li>
+        <li data-r="export"><b>⋯</b>: Export settings, Import settings and Reset all to defaults.</li>
+      </ol>
+    </figure>
+    <ul>
+      <li>The settings are grouped: General, Keyboard, Playback &amp; device, Video &amp; cache, Tracking, Timeline &amp; lanes, Machine &amp; Stroker, Projects &amp; tabs, Content and Advanced. Each row has its name, one line on what it does, and its control: a switch, a choice, a number with its unit, or a folder with a browse button.</li>
+      <li><b>Search</b> filters by name, description or key (<code>tabs.memoryMB</code>).</li>
+      <li>A setting you changed is marked on its left and has its own reset. A change applies at once, and there is no Apply and no undo for settings. The few that are read when a tab opens (undo memory, merged nudges) say "after a restart".</li>
+      <li><b>Show advanced</b> adds the settings that are state rather than preference: layouts, recent lists and the tracker view's own options.</li>
+      <li>The <b>⋯</b> menu has Export settings (a <code>.json</code> file), Import settings (a value that does not fit is skipped) and Reset all to defaults (it asks first, and keeps layouts, recent lists and key bindings). All three are in the palette too.</li>
+      <li>The same settings are still where they were before the panel: the View menu (theme, density, furry items), the lane toggles, each panel's own controls and the Shortcuts editor.</li>
+      <li>Settings are personal, so they are never written into a project, a pack or a bug report. The usage log notes which setting changed; for folder paths it notes only the key, and your Stroker size not at all.</li>
+    </ul>
+    <p>Settings you might look for: where a new project is kept (beside the video or in the projects folder), whether the tabs open at quit come back, how much memory hidden tabs may hold, how many automatic checkpoints stay, what <kbd>Ctrl+S</kbd> does with no changes and whether it asks for a note, Smart stroke on new runs, the default tracker with its model size and points, whether a re-track keeps the earlier run, what a plain drag and a double-click do on the stroke lane, the Groups bar's fold, brush and opacity, the proxy height, the media cache size, and how long an error message stays.</p>
+
+    <h3 id="settings-keys">The shell's own keys</h3>
+    <p>The settings file keeps keys it does not know. These are the shell's own keys and their defaults:</p>
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><code>autosave.seconds</code></td><td>30</td><td>the autosave interval; 0 turns it off</td></tr>
+        <tr><td><code>backup.keep</code></td><td>10</td><td>the rolling backups (in the app data folder, 1 to 100) kept per file Pawscript last wrote; not the <code>.bak</code> siblings</td></tr>
+        <tr><td><code>history.coalesceMs</code></td><td>1000</td><td>quick repeats of the same small edit within this window are one undo step</td></tr>
+        <tr><td><code>history.capActions</code></td><td>4000000</td><td>the undo memory cap, in actions held; the oldest steps drop first</td></tr>
+        <tr><td><code>player.rate</code></td><td>1</td><td>the playback rate (0.05 to 16)</td></tr>
+        <tr><td><code>player.follow</code></td><td>true</td><td>the timeline scrolls to keep the playhead in view while playing</td></tr>
+        <tr><td><code>edit.posStep</code></td><td>5</td><td>the nudge step for <kbd>↑</kbd> / <kbd>↓</kbd></td></tr>
+        <tr><td><code>edit.snapFrames</code></td><td>true</td><td>new and moved points snap to video frames (<kbd>N</kbd>)</td></tr>
+        <tr><td><code>view.seekStepMs</code></td><td>1000</td><td>the <kbd>Shift+←</kbd> / <kbd>Shift+→</kbd> jump</td></tr>
+        <tr><td><code>ui.theme</code></td><td><code>dark</code></td><td><code>dark</code>, <code>light</code> or <code>contrast</code></td></tr>
+        <tr><td><code>ui.density</code></td><td><code>default</code></td><td><code>compact</code>, <code>default</code> or <code>comfortable</code></td></tr>
+        <tr><td><code>mode</code></td><td><code>scenes</code></td><td>the last tab: <code>scenes</code>, <code>track</code>, <code>refine</code> or <code>review</code> (a stored <code>script</code> opens as <code>refine</code>)</td></tr>
+        <tr><td><code>layout</code>, <code>layout.docks</code></td><td>none</td><td>the area tree and the timeline rows per tab, and the panels moved to another dock before areas existed</td></tr>
+        <tr><td><code>keys.overrides</code></td><td><code>{}</code></td><td>your key bindings; <code>[]</code> unbinds a command</td></tr>
+        <tr><td><code>recent</code></td><td><code>[]</code></td><td>the Recent list</td></tr>
+      </tbody>
+    </table>
+    <p>Features keep their own keys under their own prefix (<code>lanes.speedColors</code>, <code>lanes.latencyMs</code>, <code>tracking.lastTracker</code> and so on), and you set those in the lane toolbar and each feature's panel.</p>
+
+    <!-- docs/guide/getting-started.md "Where files go" -->
+    <h2 id="files">Where files go</h2>
+    <p>Next to a video, Pawscript writes only the project's own files (the <code>.pawproj</code>, its runs and its history; see <a href="#save">Save, commit, publish</a>) and what you publish or export. <b>Help › About Pawscript</b> shows the real paths on your machine.</p>
+    <table>
+      <thead><tr><th>What</th><th>Where on Windows</th></tr></thead>
+      <tbody>
+        <tr><td>Settings</td><td><code>%APPDATA%\app.pawscript\settings.json</code> (an unreadable one is moved to <code>settings.json.corrupt-&lt;ms&gt;</code>)</td></tr>
+        <tr><td>Recent files (the OS list)</td><td><code>%APPDATA%\app.pawscript\recent.json</code></td></tr>
+        <tr><td>Window size and position</td><td><code>%APPDATA%\app.pawscript\window-state.json</code></td></tr>
+        <tr><td>Autosave snapshots</td><td><code>%LOCALAPPDATA%\app.pawscript\autosave\&lt;id&gt;\&lt;ms&gt;.pawproj</code> and <code>meta.json</code></td></tr>
+        <tr><td>Rolling backups of files you saved</td><td><code>%LOCALAPPDATA%\app.pawscript\backups\&lt;16 hex&gt;\&lt;ms&gt;-&lt;name&gt;</code> and <code>source.txt</code></td></tr>
+        <tr><td>Media cache (probe, waveform peaks, thumbnails, proxies)</td><td><code>%LOCALAPPDATA%\app.pawscript\media-cache\</code>, capped at 2 GiB, with the least recently used evicted first</td></tr>
+        <tr><td>Next to your files, on save only</td><td>the saved file; <code>name.bak</code> / <code>name.N.bak</code> on the first overwrite of a file Pawscript did not write; and a temporary <code>.&lt;name&gt;.&lt;random&gt;.tmp</code> during each write</td></tr>
+        <tr><td>Tracker</td><td><code>trackers/.venv/</code>, <code>trackers/.cache/</code>, <code>trackers/.models/</code></td></tr>
+      </tbody>
+    </table>
+    <p>On macOS the folders are <code>~/Library/Application Support/app.pawscript</code> and <code>~/Library/Caches/app.pawscript</code>; on Linux they are <code>~/.config/app.pawscript</code>, <code>~/.local/share/app.pawscript</code> and <code>~/.cache/app.pawscript</code>.</p>
+    <p>The app goes online only when you ask it to: Settings › Models (to download the runtime and the models you pick) and Help › Check for updates. In a source checkout the other downloads are on the tracker side. <code>uv sync</code> fetches Python and the package dependencies (the ML extras pull torch 2.12.1 with CUDA from the PyTorch index), and the optional ML model checkpoints are fetched the first time a tracker that needs them runs, not at install.</p>
+
+    <!-- docs/guide/getting-started.md "First session, end to end" -->
+    <h2 id="first-session">First session, end to end</h2>
+    <ol class="steps">
+      <li>Run <code>npm run tauri dev</code>, or start the built app.</li>
+      <li>Press <kbd>Ctrl+O</kbd> and pick the clip. A script already beside it loads as the axes, and nothing is asked.</li>
+      <li><kbd>Space</kbd> plays, <kbd>K</kbd> stops, and <kbd>←</kbd> / <kbd>→</kbd> step a frame. Press NumPad <kbd>0</kbd> at the deepest frame and NumPad <kbd>9</kbd> near the fully-out one, and repeat (in the number-row keymap the number row places points too, with <kbd>Shift+0</kbd> = 100). Or click a point and press <kbd>E</kbd> to pull the next one out of it; <kbd>E</kbd> again chains them. <kbd>Q</kbd> repeats the last stroke.</li>
+      <li>Press <kbd>Ctrl+Alt+S</kbd> to Publish. The stroke lands in <code>clip.funscript</code> beside the video, as v1. If the clip already had a <code>clip.funscript</code> you did not write, the original is kept as <code>clip.funscript.bak</code>, or you can pick <b>Save as .pawscript.funscript</b> to leave it alone.</li>
+      <li>The project (<code>clip.pawproj</code>) was written beside the video all along, and the loops (<kbd>L</kbd> <kbd>L</kbd>), scenes and tracker runs live there. To track instead of placing points by hand, follow the <a href="/guide/quick-start.html">quick start</a>.</li>
+    </ol>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/requirements.html"><span>Previous</span>Requirements and troubleshooting</a><a href="/guide/tracking.html"><span>Next</span>Tracking</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#install">Install and run from source</a>
+    <a href="#open">Open a video</a>
+    <a class="sub" href="#on-open">What happens on open</a>
+    <a class="sub" href="#project-tabs">Several projects at once</a>
+    <a class="sub" href="#drop-rules">Dropping several files</a>
+    <a href="#import">Import a funscript</a>
+    <a href="#save">Save, commit, publish</a>
+    <a class="sub" href="#commit">Commit</a>
+    <a class="sub" href="#publish">Publish</a>
+    <a class="sub" href="#file-menu">The other file commands</a>
+    <a class="sub" href="#project-file">What the project keeps</a>
+    <a class="sub" href="#checkpoints">Checkpoints and recovery</a>
+    <a href="#layout">The layout</a>
+    <a class="sub" href="#stage-tabs">Stage tabs</a>
+    <a class="sub" href="#areas">Areas, docks and panels</a>
+    <a class="sub" href="#rows">Timeline rows</a>
+    <a class="sub" href="#lanes">Lanes</a>
+    <a class="sub" href="#video">Video pane</a>
+    <a class="sub" href="#inspector">Inspector and Points</a>
+    <a class="sub" href="#palette">Command palette and help</a>
+    <a href="#themes">Themes and density</a>
+    <a href="#settings">Settings</a>
+    <a class="sub" href="#settings-keys">The shell's own keys</a>
+    <a href="#files">Where files go</a>
+    <a href="#first-session">First session, end to end</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

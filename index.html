@@ -43,7 +43,7 @@
     <nav class="nav" aria-label="Site">
       <a href="#s-features">Features</a>
       <a href="#s-req">Requirements</a>
-      <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">Guide</a>
+      <a href="/guide/">Guide</a>
       <a href="https://github.com/openvalence/Pawscript">GitHub</a>
       <a href="https://openvalence.org/">OpenValence</a>
     </nav>
@@ -63,7 +63,7 @@
       <p class="fine">Windows-only pre-release under <span class="nb">GPL-3.0-or-later</span>. Made for explicit content, so adults only (18+).</p>
       <div class="btns">
         <a class="btn go" href="#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
-        <a class="btn" href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">Guide</a>
+        <a class="btn" href="/guide/">Guide</a>
         <a class="btn" href="https://github.com/openvalence/Pawscript">Source on GitHub</a>
       </div>
       <p class="hint">The sample project's stroke script, colored by speed. Drag the lane to scrub.</p>
@@ -111,7 +111,7 @@
         <p>Fusion groups each character's parts into a body and reads the motion between them, such as one body against the other or a part against a body. It scores each of those signals on how periodic it is, its signal over noise, how much of the time it is seen and the tracker's fit, and the best of them build a reference stroke. Every half second, over a 2 s window, each signal is weighted by how well it agrees with that reference, so a part that leaves the frame drops in weight there and the stroke carries on from the parts still moving.</p>
         <div>
           <p>Smart stroke then turns the fused signal into points. It places a point at each turn, where the signal turns back, and times the turn to a fraction of a frame from the parts that agree best at that moment. It is on by default for every new run that can fuse.</p>
-          <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md#the-fused-signal-every-tracked-part-at-once">Fusion in the tracking guide</a></p>
+          <p class="links"><a href="/guide/tracking.html#fused">Fusion in the tracking guide</a></p>
         </div>
       </div>
     </div>
@@ -121,17 +121,17 @@
         <!-- docs/guide/tracking.md "Trackers", "GPU notes", "Groups (Tab)" step 7, "From run to script: live and Bake"; optical flow: session brief -->
         <p>Paint the parts on one frame, and TAPNext++ or SAM 2.1 tracks them through the shot. A finished run is live, which means it is the script of the shots it covers and every fix you make to it shows at once. Bake makes a shot's points permanent, so no later run or fusion change moves them.</p>
         <p>The seeder trains on the parts you paint, and once it has at least 5 painted examples of a part from 2 videos, it suggests that part on new frames. The Flow field tracker uses no machine learning model at all; it runs a PCA over the dense optical flow of the whole picture, with the camera motion taken out, and adds the main component up into a position.</p>
-        <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md">Tracking guide</a></p></li>
+        <p class="links"><a href="/guide/tracking.html">Tracking guide</a></p></li>
       <li class="card"><b>Lanes and axes</b>
         <!-- docs/guide/editing.md "Transform tools reference" (50 tools; src/lib/edit/index.js OPS); getting-started.md "Open a video" (axes); keys.md "Keymaps" -->
         <p>Stroke, roll, pitch, twist, surge, sway, vib and more. Each axis has its own lane and is written to its own funscript.</p>
         <p>About 50 transform tools work on amplitude, time, density, speed, rhythm and variation, and each one shows a preview before it applies. There is a Blender keymap.</p>
-        <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/editing.md">Editing guide</a></p></li>
+        <p class="links"><a href="/guide/editing.html">Editing guide</a></p></li>
       <li class="card"><b>Review</b>
         <!-- docs/guide/review.md "Problems" (reruns about 140 ms after an edit), "What it finds" (16 kinds, 13 with a fix), "Machine preview" -->
         <p>The problem finder checks the script against a device profile, which holds a device's limits such as its maximum speed and the shortest gap between two points. It finds 16 kinds of problem, such as overspeed, points too close together and long gaps, fixes 13 of them in one step, and reruns about 140 ms after each edit.</p>
         <p>The machine preview shows what the device will actually do with the script, from the velocity, acceleration and jerk limits of a profile with kinematics, such as the Nucleus Capstan.</p>
-        <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/review.md">Review guide</a></p>
+        <p class="links"><a href="/guide/review.html">Review guide</a></p>
         <figure class="shot card inset"><picture><source srcset="/images/pawscript/review-light.webp 1x, /images/pawscript/hi/review-light.webp 2x" media="(prefers-color-scheme: light)"><img src="/images/pawscript/review-dark.webp" srcset="/images/pawscript/review-dark.webp 1x, /images/pawscript/hi/review-dark.webp 2x" width="498" height="466" alt="The Pawscript Review tab's machine preview, showing the stroke position on a vertical rail with the speed readout, beside the Problems panel listing one speed-limit warning for the Generic stroker profile." loading="lazy" decoding="async"></picture>
           <figcaption>The machine preview and the Problems panel.</figcaption></figure></li>
       <li class="card"><b>Devices</b>
@@ -139,7 +139,7 @@
         <p>A Buttplug server runs inside the app and drives toys over Bluetooth LE, serial and HID, in sync with the video.</p>
         <p>On a Valence hub such as <a href="https://openvalence.org/nucleus/">Nucleus</a> or <a href="https://openvalence.org/neutrino/">Neutrino</a>, Pawscript sends timed segments stamped 100 ms ahead of the hub's clock, plus the hub's declared scheduling latency, and the hub plans the motion within its own limits.</p>
         <p>The panic stop is Shift+Esc, and it works from anywhere in the app and also pauses the hub.</p>
-        <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/playback.md">Device playback guide</a></p></li>
+        <p class="links"><a href="/guide/playback.html">Device playback guide</a></p></li>
     </ul>
 
     <div class="split flip">
@@ -218,7 +218,7 @@
     </div>
     <div>
       <p>The source is on <a href="https://github.com/openvalence/Pawscript">GitHub</a> under <span class="nb">GPL-3.0-or-later</span>. The file format specifications are <span class="nb">CC BY 4.0</span>. CoTracker3 is not included, because its license is non-commercial only.</p>
-      <p class="links"><a href="https://github.com/openvalence/Pawscript">Repository</a> · <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">Guide</a> · <a href="https://github.com/openvalence/Pawscript/releases/latest">Releases</a></p>
+      <p class="links"><a href="https://github.com/openvalence/Pawscript">Repository</a> · <a href="/guide/">Guide</a> · <a href="https://github.com/openvalence/Pawscript/releases/latest">Releases</a></p>
     </div>
   </section>
 </main>

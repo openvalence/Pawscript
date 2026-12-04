@@ -2,4 +2,16 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://pawscript.app/</loc><lastmod>2026-12-03</lastmod></url>
   <url><loc>https://pawscript.app/privacy.html</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/quick-start.html</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/requirements.html</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/getting-started.html</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/tracking.html</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/editing.html</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/generators.html</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/review.html</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/playback.html</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/graph.html</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/keys.html</loc><lastmod>2026-12-04</lastmod></url>
+  <url><loc>https://pawscript.app/guide/workflows.html</loc><lastmod>2026-12-04</lastmod></url>
 </urlset>

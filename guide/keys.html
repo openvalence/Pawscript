@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keys: Pawscript guide</title>
+<meta name="description" content="Every default keyboard shortcut in Pawscript by context, which command runs when two share a key, the two keymaps, and how to rebind keys.">
+<link rel="canonical" href="https://pawscript.app/guide/keys.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/keys.md in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/keys.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Keys: Pawscript guide">
+<meta property="og:description" content="Every default keyboard shortcut in Pawscript by context, which command runs when two share a key, the two keymaps, and how to rebind keys.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html" aria-current="page">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Keys</p>
+    <h1>Keys</h1>
+    <p class="lede">Every action in Pawscript is a command with an id, and keys are bound to commands. This page lists the default bindings by where you use them, says which command runs when two share a key, and shows how to change them.</p>
+
+    <!-- docs/guide/keys.md intro and conventions -->
+    <h2 id="reading">Reading the tables</h2>
+    <p>Each binding is listed with the key, the command id it runs, and what it does. The same list feeds the command palette, the top-bar menus, the <kbd>F1</kbd> overlay and the Shortcuts editor, so a command id you find here is also what you search for in any of them.</p>
+    <ul>
+      <li>Chords are written <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Key</kbd>, and the arrows are <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd>. Digits and punctuation are physical keys, so <kbd>Shift</kbd>+<kbd>1</kbd> means Shift and the 1 key, not <code>!</code>, and <code>?</code> is physically <kbd>Shift</kbd>+<kbd>/</kbd>.</li>
+      <li>Positions run from <strong>0, deepest or fully in, to 100, out</strong>. The point keys follow that scale: NumPad <kbd>0</kbd> places a point at 0 and <kbd>5</kbd> at 50. In the number-row keymap the number row does it too, and <kbd>Shift</kbd>+<kbd>0</kbd> places 100.</li>
+      <li>There are two keymaps, set by <code>keys.preset</code> (see <a href="#keymaps">The two keymaps</a>). <strong>Blender</strong> is the default, and the <strong>number-row keymap</strong> is for people coming from another funscript editor. The tables list the Blender keys, and where the number-row keymap differs its keys follow in brackets. Keys you rebind yourself win over both and survive a switch.</li>
+      <li>Many keys are guarded, which means they only fire when their command applies: points selected, a lane focused, an overlay open. When several commands share a key, the first one that applies runs (see <a href="#precedence">Precedence</a>).</li>
+      <li>In a text field only <kbd>Esc</kbd>, the F-keys and the modifier chords the field does not use itself reach the app, and nothing from the Edit menu fires.</li>
+      <li><em>Hidden</em> means the command is not listed in the palette or the menus, but its key still works.</li>
+    </ul>
+
+    <!-- docs/guide/keys.md "Space, Tab and the arrows" -->
+    <h2 id="space-tab-arrows">Space, Tab and the arrows</h2>
+    <p>By default these keys drive the video and the timeline, and never the controls on screen.</p>
+    <ul>
+      <li><kbd>Space</kbd> plays and pauses everywhere except in a text field, even with a button, a menu or a list focused. In an open menu or list, <kbd>Enter</kbd> picks the highlighted item.</li>
+      <li><kbd>Tab</kbd> does not move between controls.</li>
+      <li>The arrows step frames, or nudge the selected points (see <a href="#transport">Transport</a>). If you selected something in an editor they nudge that instead. An open menu, list or dropdown keeps its own arrows.</li>
+      <li>A modal dialog, such as a confirm or the commit dialog, holds the keyboard, so nothing behind it acts on a key. <kbd>Enter</kbd> presses its default button, <kbd>Esc</kbd> cancels, <kbd>Tab</kbd> moves between its fields and <kbd>Space</kbd> presses its focused button.</li>
+      <li>The panic stop, <kbd>Shift</kbd>+<kbd>Esc</kbd> or <kbd>Pause</kbd> (<code>playback.panic</code>), works everywhere, a dialog or a text field included.</li>
+    </ul>
+    <p>The editor selection is whatever you last clicked in a direct-manipulation editor: a handle in a curve editor (the modifier curves, the range policy, the compress curve, the Stroker sleeve), the fusion pad, a stroke-window grip, an anchor, a selected range override, or the selected modifiers on the focused Modifiers row. While one is selected the arrows nudge it by one step, which is a frame on the timeline and a value step in an editor, and <kbd>Shift</kbd> makes the step finer. <kbd>Esc</kbd> or a click elsewhere drops it, and the arrows step frames again.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td><code>editor.nudgeLeft</code> / <code>nudgeRight</code> / <code>nudgeUp</code> / <code>nudgeDown</code></td><td>Nudge the selected editor item one step (hidden)</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>←</kbd> <kbd>Shift</kbd>+<kbd>→</kbd> <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>Shift</kbd>+<kbd>↓</kbd></td><td><code>editor.nudgeLeftFine</code> / <code>nudgeRightFine</code> / <code>nudgeUpFine</code> / <code>nudgeDownFine</code></td><td>The same with a finer step (hidden)</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>editor.drop</code></td><td>Drop the editor selection, so the arrows step frames again (hidden)</td></tr>
+      </tbody>
+    </table>
+    <p>Three settings under Settings, Keyboard change this:</p>
+    <ul>
+      <li><strong>Arrows nudge the selection</strong> (<code>keys.arrowsNudgeSelection</code>, on by default). Turned off, the arrows always step frames.</li>
+      <li><strong>Space in menus</strong> (<code>keys.spaceInMenus</code>, play by default). Set to pick, <kbd>Space</kbd> picks the highlighted item in an open menu or list, as it does in most apps.</li>
+      <li><strong>Keyboard navigation</strong> (<code>keys.uiNavigation</code>, off by default). Turned on, <kbd>Tab</kbd> and the arrows move between controls as in most apps (tabs, toolbars, menus, lists), <kbd>Space</kbd> presses the focused button, switch or check box instead of playing, and focus rings show. It is there for working without a mouse.</li>
+    </ul>
+
+    <!-- docs/guide/keys.md "Command palette and help" -->
+    <h2 id="palette">Command palette and help</h2>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd>,<br><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></td><td><code>palette.open</code></td><td>Open or close the command palette</td></tr>
+        <tr><td><kbd>F1</kbd>,<br><kbd>Shift</kbd>+<kbd>/</kbd> (<code>?</code>)</td><td><code>palette.help</code></td><td>The help overlay, with two pages: Quick start, and Shortcuts, which lists every command that has keys by menu and filters by name, id or key text such as <code>ctrl+z</code></td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd></td><td><code>palette.keys</code></td><td>The Shortcuts editor (the <code>keys</code> dock panel, or an overlay on the Welcome screen)</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>palette.close</code></td><td>Close whichever of the three is open (hidden)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>,</kbd></td><td><code>settings.open</code></td><td>The Settings panel: every preference, grouped and searchable (File › Settings; pressed again it folds the panel)</td></tr>
+      </tbody>
+    </table>
+    <p>Inside the palette:</p>
+    <ul>
+      <li>With an empty query it shows up to 5 commands you ran recently, then every command grouped by menu. A disabled command is grayed out with its keys still shown, and <kbd>Enter</kbd> on it only tells you it is unavailable.</li>
+      <li>Typing filters the list, and each space-separated word has to match the title, the menu or the id, so <code>edit und</code> finds Undo.</li>
+      <li>A prefix picks what you are searching: <code>&gt;</code> for commands, which is the default, and <code>:</code> to go to a time.</li>
+      <li>After <code>:</code> the palette reads <code>1:23.5</code>, <code>1:02:03</code>, <code>83s</code>, <code>83</code> (a bare number is seconds), <code>500ms</code>, <code>2m</code>, <code>1h</code>, and <code>+5</code> or <code>-1.5s</code> relative to the playhead. The time is clamped to the video's duration.</li>
+      <li><kbd>↑</kbd> <kbd>↓</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> <kbd>Home</kbd> <kbd>End</kbd> move, <kbd>Enter</kbd> closes the palette and then runs the command, and <kbd>Esc</kbd> or a click outside closes it.</li>
+    </ul>
+    <figure class="uiv" data-shot="palette">
+      <div class="uiv-pic"><img src="/guide/shots/palette.webp" width="930" height="570" alt="The command palette open over the app with a short query typed and the matching commands listed." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="search"><b>Search</b>: type words from a command's title, menu or id, or start with <code>:</code> to go to a time.</li>
+        <li data-r="result"><b>A result</b>: the command that matches; <kbd>Enter</kbd> or a click runs it.</li>
+        <li data-r="binding"><b>Its keys</b>: the binding that runs the same command without the palette, so you can learn it from here.</li>
+      </ol>
+    </figure>
+    <figure class="uiv" data-shot="help">
+      <div class="uiv-pic"><img src="/guide/shots/help.webp" width="1600" height="883" alt="The help overlay open on its Quick start page." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="pages"><b>Quick start</b> and <b>Shortcuts</b>: the overlay's two pages; it opens on the one you picked last.</li>
+        <li data-r="content"><b>Quick start</b>: the short walkthrough from the <a href="/guide/quick-start.html">Quick start</a> page of this guide.</li>
+      </ol>
+    </figure>
+    <figure class="uiv" data-shot="shortcuts">
+      <div class="uiv-pic"><img src="/guide/shots/shortcuts.webp" width="1123" height="824" alt="The help overlay open on its Shortcuts page, with the keys for the current tab on top and every bound command below." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="pages"><b>Shortcuts</b>: the page with every command that has keys.</li>
+        <li data-r="here"><b>Here</b>: the keys that apply right now, for the tab and the thing you are working on, listed on top.</li>
+        <li data-r="list"><b>The list</b>: every bound command by menu; the filter takes a name, an id or key text such as <code>ctrl+z</code>.</li>
+      </ol>
+    </figure>
+
+    <!-- docs/guide/keys.md "Files" -->
+    <h2 id="files">Files</h2>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td><code>file.open</code></td><td>Open a video, a funscript or a <code>.pawproj</code></td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td><code>file.import</code></td><td>Import a funscript into an axis or as a reference ghost</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td><code>file.save</code></td><td>Commit: a named point in the project history, with an optional note</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd></td><td><code>file.publish</code></td><td>Publish: write the funscripts beside the video as the next version (needs points)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td><code>file.saveAs</code></td><td>Save the project as</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td><code>file.export</code></td><td>Export funscripts (needs points)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd></td><td><code>file.close</code></td><td>Close the shown project's tab. It is written first and never asks; a middle-click or the tab's × does the same</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd></td><td><code>tabs.next</code> / <code>tabs.prev</code></td><td>Next or previous open project tab</td></tr>
+        <tr><td>no key</td><td><code>tabs.home</code></td><td>Go to the Projects page</td></tr>
+        <tr><td>no key</td><td><code>file.revert</code></td><td>Revert to saved</td></tr>
+        <tr><td>no key</td><td><code>file.exportPaw</code>, <code>file.exportBean</code>, <code>file.linkBeans</code></td><td>File › Export paw document, Export bean (<code>&lt;video&gt;.bean</code>), and Link beans…, which checks beans against the open video</td></tr>
+        <tr><td>no key</td><td><code>file.pack</code></td><td>File › Pack project…: one <code>.paw</code> with the video, the beans and plain funscripts, which File › Open reads back</td></tr>
+        <tr><td>no key</td><td><code>video.saveFrame</code></td><td>Save the current frame as a PNG</td></tr>
+        <tr><td>no key</td><td><code>video.proxy</code></td><td>Make a playable proxy of a video the player cannot decode</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/keys.md "Transport" -->
+    <h2 id="transport">Transport</h2>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Space</kbd></td><td><code>player.toggle</code></td><td>Play or pause. It fires on release, so holding Space and dragging pans a lane instead</td></tr>
+        <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td><code>player.stepBack</code> / <code>player.stepFwd</code></td><td>One frame; with points selected these nudge instead (see <a href="#nudging">Nudging the selection</a>)</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>Shift</kbd>+<kbd>→</kbd></td><td><code>player.back</code> / <code>player.fwd</code></td><td>Jump by <code>view.seekStepMs</code>, 1 s by default (1000 ms)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>Ctrl</kbd>+<kbd>→</kbd></td><td><code>video.back5s</code> / <code>video.fwd5s</code></td><td>Jump 5 s, only with no points selected</td></tr>
+        <tr><td><kbd>PgUp</kbd> / <kbd>PgDn</kbd></td><td><code>video.back10f</code> / <code>video.fwd10f</code></td><td>10 frames</td></tr>
+        <tr><td><kbd>Home</kbd> / <kbd>End</kbd>,<br><kbd>Shift</kbd>+<kbd>G</kbd></td><td><code>player.start</code> / <code>player.end</code></td><td>Go to the start or the end</td></tr>
+        <tr><td><kbd>J</kbd> / <kbd>K</kbd></td><td><code>video.shuttleBack</code> / <code>video.shuttleStop</code></td><td>Shuttle in reverse (pressed again it goes faster) or stop</td></tr>
+        <tr><td>no key</td><td><code>video.shuttleFwd</code></td><td>Shuttle forward. It has no default key because Space plays and <kbd>]</kbd> speeds up</td></tr>
+        <tr><td><kbd>[</kbd> / <kbd>]</kbd> / <kbd>\</kbd></td><td><code>player.slower</code> / <code>player.faster</code> / <code>player.rate1</code></td><td>Step the speed through 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2 and 3, or go back to 1x</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>Space</kbd></td><td><code>video.playAround</code></td><td>Play around the playhead (preroll)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td><td><code>video.playRange</code></td><td>Play the I/O range</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>M</kbd></td><td><code>video.mute</code></td><td>Mute or unmute</td></tr>
+        <tr><td>no key</td><td><code>video.volumeUp</code> / <code>video.volumeDown</code></td><td>Volume up or down by 0.1</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td><code>nav.goto</code></td><td>The go to time or frame dialog</td></tr>
+        <tr><td>no key</td><td><code>video.goto</code></td><td>Focus the video's time field</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>W</kbd> / <kbd>W</kbd><br>(number-row keymap: <kbd>,</kbd> / <kbd>.</kbd>)</td><td><code>lanes.prevPoint</code> / <code>lanes.nextPoint</code></td><td>Seek to the previous or next point, which pauses. In the Blender keymap <kbd>.</kbd> is the pivot</td></tr>
+      </tbody>
+    </table>
+    <h3 id="markers">Marker navigation</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Shift</kbd>+<kbd>PgUp</kbd> / <kbd>Shift</kbd>+<kbd>PgDn</kbd></td><td><code>timeline.cut.prev</code> / <code>timeline.cut.next</code></td><td>Previous or next scene cut</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></td><td><code>loops.next</code> / <code>loops.prev</code></td><td>Next or previous loop</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>PgUp</kbd> / <kbd>Alt</kbd>+<kbd>PgDn</kbd></td><td><code>timeline.plan.prev</code> / <code>timeline.plan.next</code></td><td>Previous or next plan segment, which selects it and seeks to its start</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/keys.md "Range (I / O)" -->
+    <h2 id="range">Range (I / O)</h2>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>I</kbd></td><td><code>range.in</code></td><td>Range in at the playhead</td></tr>
+        <tr><td><kbd>O</kbd></td><td><code>range.out</code></td><td>Range out at the playhead</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd></td><td><code>edit.selectInRange</code></td><td>Select the points inside the range</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>R</kbd></td><td><code>view.fitRange</code></td><td>Zoom to the range</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>edit.escape</code></td><td>Clear the timeline selection (the pill's ×); pressed again it clears the range</td></tr>
+        <tr><td>no key</td><td><code>range.clear</code>, <code>timeline.range.clear</code></td><td>Clear the range</td></tr>
+        <tr><td>no key</td><td><code>range.set</code></td><td>Set the range's start and end by number</td></tr>
+        <tr><td>no key</td><td><code>range.fromSelection</code></td><td>Range from the selected points</td></tr>
+        <tr><td>no key</td><td><code>range.selectPoints</code></td><td>Select the points in the range (the inspector's version)</td></tr>
+      </tbody>
+    </table>
+    <p>The I/O range is the fallback target for the transforms and for copy, so with nothing selected <code>lanes.copy</code>, <code>lanes.invert</code>, <code>lanes.simplify</code> and the rest act on the range.</p>
+
+    <!-- docs/guide/keys.md "Placing and editing points (the Refine tab's job; the keys work in every tab)" -->
+    <h2 id="points">Placing and editing points</h2>
+    <p>Placing and editing points is the Refine tab's job, but these keys work in every tab. All of them act on the active lane, and a locked lane, or a lane that is not the solo lane, refuses the edit with a toast.</p>
+
+    <h3 id="placing">Placing</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Num0</kbd> … <kbd>Num9</kbd><br>(number-row keymap: <kbd>0</kbd> … <kbd>9</kbd> too)</td><td><code>lanes.point0</code> … <code>lanes.point9</code></td><td>A point at the playhead with pos = key × 10, snapped to the frame while <code>edit.snapFrames</code> is on. A point within half a frame is replaced. In the Blender keymap only the NumPad digits place points, because the number row picks the selection mode; on a keyboard without a NumPad you place points with <kbd>E</kbd>, <kbd>Insert</kbd> or the pointer</td></tr>
+        <tr><td>no key<br>(number-row keymap: <kbd>Shift</kbd>+<kbd>0</kbd>)</td><td><code>lanes.point100</code></td><td>A point at 100</td></tr>
+        <tr><td>no key<br>(number-row keymap: <kbd>Shift</kbd>+<kbd>1</kbd> … <kbd>Shift</kbd>+<kbd>9</kbd>)</td><td><code>lanes.pointHalf1</code> … <code>lanes.pointHalf9</code></td><td>A point at 15, 25 and so on up to 95 (hidden)</td></tr>
+        <tr><td><kbd>Insert</kbd></td><td><code>lanes.addPoint</code></td><td>Add a point on the interpolated line at the playhead (<kbd>A</kbd> used to do this and is now select all or none)</td></tr>
+        <tr><td><kbd>Q</kbd></td><td><code>lanes.repeatStroke</code></td><td>Repeat the last full stroke (down, up, down) at the playhead. Press again to tile on; while paused it seeks to the end of the copy</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td><code>lanes.editPoint</code></td><td>Edit the values of the one selected point in a popover</td></tr>
+        <tr><td><kbd>Delete</kbd>,<br><kbd>Backspace</kbd></td><td><code>lanes.delete</code></td><td>Delete the selection, else the point under the playhead</td></tr>
+      </tbody>
+    </table>
+    <p>The keyboard workflow, with the number-row keymap or the NumPad, is to step with <kbd>←</kbd> <kbd>→</kbd>, press a digit, step again, and press another digit. Points placed from the keyboard are selected, so <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> and <kbd>Delete</kbd> act on them, but <kbd>←</kbd> <kbd>→</kbd> keep stepping frames. A selection made any other way (a click, a box, a paste, <kbd>Ctrl</kbd>+<kbd>A</kbd>) turns <kbd>←</kbd> <kbd>→</kbd> into nudges.</p>
+
+    <h3 id="nudging">Nudging the selection</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>←</kbd> / <kbd>→</kbd>,<br><kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>Ctrl</kbd>+<kbd>→</kbd></td><td><code>lanes.nudgeLeft</code> / <code>lanes.nudgeRight</code></td><td>1 frame earlier or later. Both chords share one guard, a selection that was not placed from the keyboard. With a keyboard-placed selection <kbd>←</kbd> <kbd>→</kbd> step frames and <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd> do nothing, because <code>video.back5s</code> / <code>fwd5s</code> only run with no selection at all</td></tr>
+        <tr><td><kbd>↑</kbd> / <kbd>↓</kbd></td><td><code>lanes.nudgeUp</code> / <code>lanes.nudgeDown</code></td><td>Position up or down by <code>edit.posStep</code>, 5 by default</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>Shift</kbd>+<kbd>↓</kbd></td><td><code>lanes.nudgeUpFine</code> / <code>lanes.nudgeDownFine</code></td><td>Position up or down by 1</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>P</kbd></td><td><code>selection.toPlayhead</code></td><td>Move the selection so its first point sits at the playhead</td></tr>
+        <tr><td>no key</td><td><code>selection.setPos</code>, <code>selection.shift</code></td><td>Set the position, or shift in time, by number</td></tr>
+      </tbody>
+    </table>
+    <p>Nudges within <code>history.coalesceMs</code> of each other (1000 ms by default) merge into one undo step. A nudge that would cross a neighbor is clamped: it moves as far as it can, stopping 1 ms short, and is committed. It only refuses when no movement is possible at all, with "Blocked by a neighbor" in time or "At the limit" in position.</p>
+
+    <h3 id="selection">Selection and clipboard</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> / <kbd>4</kbd><br>(number-row keymap: none)</td><td><code>lanes.mode.point</code> / <code>.segment</code> / <code>.stroke</code> / <code>.cycle</code></td><td>The selection mode, like Blender's vertex, edge and face select. A click takes a <strong>point</strong>, a <strong>segment</strong> (the line between two neighboring points), a <strong>stroke</strong> (a run in one direction, low to high or high to low) or a <strong>cycle</strong> (low, high, low). The same four modes are the buttons in the lane toolbar (setting <code>lanes.selectMode</code>). Hovering lights what a click would take, and <kbd>B</kbd>, <kbd>C</kbd> and <kbd>A</kbd> take whole elements. Switching to a bigger mode keeps only the complete elements; switching to a smaller one keeps every point</td></tr>
+        <tr><td>click / <kbd>Shift</kbd>+click</td><td>none</td><td>Select the element under the pointer, which becomes the active one and is drawn light, or toggle it. The active element stays while the selection grows around it</td></tr>
+        <tr><td><kbd>Alt</kbd>+click, <kbd>Shift</kbd>+<kbd>Alt</kbd>+click</td><td>none</td><td>Loop select. In Point mode a click on a peak takes every peak of the passage, and on a trough every trough; in Segment or Stroke mode it takes every stroke of that direction in the passage, and in Cycle mode every cycle. Shift adds. A passage ends at a hold longer than the local median stroke, or at a stroke over 3x the local median (a slow drift)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+click, <kbd>Shift</kbd>+<kbd>Ctrl</kbd>+click</td><td>none</td><td>Path select: everything from the active element to the clicked one, in the current mode. Shift adds. <kbd>Ctrl</kbd>+drag still keeps a drag to one axis, and <kbd>Alt</kbd>+drag still duplicates</td></tr>
+        <tr><td><kbd>A</kbd></td><td><code>lanes.selectToggle</code></td><td>As in Blender 2.7x: with anything selected it selects none, and with nothing selected it selects every point on the lane</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td><code>edit.selectAll</code></td><td>Select every point on the lane (<code>lanes.selectAll</code> in the Edit menu does the same)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>A</kbd></td><td><code>lanes.selectNone</code></td><td>Select none</td></tr>
+        <tr><td><kbd>B</kbd></td><td><code>timeline.select.box</code></td><td>Box select: a drag adds, a <kbd>Shift</kbd>+drag or a middle drag removes, release applies, and <kbd>Esc</kbd> or a right click cancels. It works in every timeline editor with a multi-selection (points, Modifiers, Plan, shots), on the row under the pointer</td></tr>
+        <tr><td><kbd>C</kbd></td><td><code>timeline.select.circle</code></td><td>Circle (brush) select: a circle follows the pointer, a drag paints in, and a <kbd>Shift</kbd> or middle drag paints out. While it is on, the wheel and <kbd>[</kbd> / <kbd>]</kbd> size it (so the wheel does not zoom), and <kbd>Esc</kbd>, <kbd>Enter</kbd> or a right click end it. The radius is the setting <code>timeline.circleRadius</code>. On interval rows it selects what it touches</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td><code>lanes.invertSelection</code></td><td>Invert the selection</td></tr>
+        <tr><td>no key</td><td><code>lanes.selectConnected</code></td><td>Grow the selection to the strokes (turn to turn) that hold it</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd></td><td><code>lanes.copy</code> / <code>lanes.cut</code></td><td>Copy or cut the selection, else the range</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td><code>lanes.paste</code></td><td>Paste at the playhead, replacing what is under the pasted span</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td><td><code>lanes.pasteMerge</code></td><td>Paste and keep the existing points</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd></td><td><code>lanes.pasteInsert</code></td><td>Paste and ripple everything after it later</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><code>lanes.duplicate</code></td><td>Duplicate the selection right after itself</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>K</kbd></td><td><code>snippet.saveSelection</code></td><td>Save the selection, else the range, as a snippet</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>V</kbd></td><td><code>snippet.pasteLatest</code></td><td>Paste the latest snippet at the playhead</td></tr>
+      </tbody>
+    </table>
+    <p>Points pasted past the end of the video are dropped, and the toast says how many.</p>
+
+    <h3 id="blender-transforms">Blender transforms</h3>
+    <p>These are modal: the key starts the transform, the mouse or a typed number sets it, and you confirm or cancel at the end.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>G</kbd></td><td><code>lanes.grab</code></td><td>Grab: the selection follows the mouse. <kbd>X</kbd> locks it to time and <kbd>Y</kbd> to position, and a typed number is an exact offset (<kbd>G</kbd> <kbd>Y</kbd> <kbd>1</kbd> <kbd>0</kbd> is +10 pos, <kbd>G</kbd> <kbd>X</kbd> <kbd>-</kbd> <kbd>5</kbd> <kbd>0</kbd> is −50 ms)</td></tr>
+        <tr><td><kbd>S</kbd></td><td><code>lanes.scale</code></td><td>Scale time and level about the pivot, by mouse distance or a typed factor. <kbd>X</kbd> scales time only (<kbd>S</kbd> <kbd>X</kbd> <kbd>2</kbd> doubles the duration), <kbd>Y</kbd> level only (<kbd>S</kbd> <kbd>Y</kbd> <kbd>.</kbd> <kbd>5</kbd> halves the height, which is the old level scale), and the same key again frees both. With a bare <kbd>S</kbd> the first 8 px of mouse travel pick the lock (sideways for time, up or down for level), so a slip never rescales the timing; a factor typed before any move scales both. Time never crosses a neighbor or the video's ends, and never merges two points into one</td></tr>
+        <tr><td><kbd>R</kbd><br>(number-row keymap: none)</td><td><code>lanes.rotate</code></td><td>Rotate: the times stay and the levels tilt about the pivot, each in proportion to its time from it, so with the pivot at the start the end rises or falls. The mouse's angle about the pivot sets it, and a typed value is the level change at the far end (<kbd>R</kbd> <kbd>1</kbd> <kbd>0</kbd>)</td></tr>
+        <tr><td><kbd>.</kbd><br>(number-row keymap: none)</td><td><code>lanes.pivotMenu</code></td><td>The pivot, as a menu at the pointer: Start, Middle (the bounding box center), End, Playhead, Active element, and Individual origins (each selected run of points about its own middle). Levels follow the same choice: Start and End use that point's level, Middle the selection's mid level and Playhead the line's level there. It is also in the lane toolbar (setting <code>lanes.pivot</code>) and the lane menu</td></tr>
+        <tr><td>no key</td><td><code>lanes.pivot.start</code> / <code>.middle</code> / <code>.end</code> / <code>.playhead</code> / <code>.active</code> / <code>.individual</code></td><td>Pick one pivot</td></tr>
+        <tr><td><kbd>E</kbd></td><td><code>lanes.extrude</code></td><td>Extrude: a new point comes out of the active point (else the last selected, else the one at or just before the playhead) and follows the pointer as a grab, with <kbd>X</kbd> / <kbd>Y</kbd>, typed values and frame snapping. A click or <kbd>Enter</kbd> keeps it, and <kbd>Esc</kbd> or a right click removes it. The new point is selected and active, so <kbd>E</kbd> again chains. Two points never share a time, so a level-only pull (<kbd>E</kbd> <kbd>Y</kbd> <kbd>2</kbd> <kbd>0</kbd>) lands one frame later</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>D</kbd></td><td><code>lanes.duplicateGrab</code></td><td>Duplicate, then grab</td></tr>
+        <tr><td><kbd>X</kbd></td><td><code>lanes.deleteSelected</code></td><td>Delete the selection (hidden). Not in the Track tab, where <kbd>X</kbd> draws the stroke axis</td></tr>
+      </tbody>
+    </table>
+    <p><kbd>Enter</kbd> or a left click confirms, as one undo step, and <kbd>Esc</kbd> or a right click cancels and puts every point back exactly. Holding the middle button and dragging during <kbd>G</kbd> or <kbd>S</kbd> picks the lock from the direction of the drag, as in Blender. The status bar shows the transform, the lock, the pivot, the value, and how many levels are held at 0 or 100; those points get a warning ring, so nothing is flattened without you seeing it. See <a href="#blender">Blender logic</a>.</p>
+
+    <h3 id="range-transforms">Transforms on the selection or range</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>Op and parameters</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Shift</kbd>+<kbd>I</kbd></td><td><code>lanes.invert</code></td><td><code>invert</code> (100 − pos)</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>S</kbd></td><td><code>lanes.simplify</code></td><td><code>simplify</code>, tolerance <code>lanes.simplifyTol</code> (2 by default)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd></td><td><code>lanes.scaleUp</code> / <code>lanes.scaleDown</code></td><td><code>scale</code> by 1.1 or 1÷1.1, pivot <code>mid</code></td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>→</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd></td><td><code>lanes.stretch</code> / <code>lanes.compress</code></td><td><code>stretch</code> by 1.1 or 1÷1.1, anchor <code>start</code>, collide <code>clamp</code></td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>I</kbd></td><td><code>quick.invert</code></td><td><code>invert</code></td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>S</kbd></td><td><code>quick.simplify</code></td><td><code>simplify</code> with the remembered settings (the catalog tolerance is 2)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>E</kbd></td><td><code>quick.extremes</code></td><td><code>keepExtremes</code></td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>L</kbd></td><td><code>quick.limit</code></td><td><code>capSpeed</code>, with maxSpeed from <code>device.maxSpeed</code>, else 400 pos/s</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>=</kbd> / <kbd>Alt</kbd>+<kbd>-</kbd></td><td><code>quick.scale-up</code> / <code>quick.scale-down</code></td><td><code>scale</code> by 1.1 or 0.9</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>[</kbd> / <kbd>Alt</kbd>+<kbd>]</kbd></td><td><code>quick.shift-back</code> / <code>quick.shift-fwd</code></td><td><code>nudgeTime</code> by −1 or +1 frame</td></tr>
+        <tr><td>no key</td><td><code>quick.smooth</code>, <code>quick.humanize</code></td><td><code>smooth</code>, <code>humanize</code></td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>R</kbd></td><td><code>tool.repeat</code></td><td>Repeat the last transform</td></tr>
+      </tbody>
+    </table>
+    <p>You can change the quick actions (<code>quick.*</code>) in the Quick actions panel, and the keys above are their defaults. Every op in the catalog also exists as two palette commands: <code>tool.&lt;op&gt;</code> ("Transform: …"), which opens it in the Transform tools panel, and <code>tool.&lt;op&gt;.apply</code> ("Apply … (remembered settings)"). The op ids are <code>setPoint</code>, <code>numberKey</code>, <code>delete</code>, <code>move</code>, <code>nudgeTime</code>, <code>nudgePos</code>, <code>setPos</code>, <code>setTime</code>, <code>scale</code>, <code>offset</code>, <code>invert</code>, <code>remapRange</code>, <code>limitRange</code>, <code>normalize</code>, <code>envelope</code>, <code>alignExtremes</code>, <code>extremes</code>, <code>shift</code>, <code>stretch</code>, <code>fitDuration</code>, <code>fitToRange</code>, <code>reverse</code>, <code>rippleInsert</code>, <code>rippleDelete</code>, <code>quantize</code>, <code>equalizeSpacing</code>, <code>simplify</code>, <code>thinMinGap</code>, <code>keepExtremes</code>, <code>removeMicroReversals</code>, <code>addMidpoints</code>, <code>subdivide</code>, <code>smooth</code>, <code>capSpeed</code>, <code>minSpacing</code>, <code>doubleTime</code>, <code>halfTime</code>, <code>changeStrokeRate</code>, <code>repeatLastStroke</code>, <code>repeatSelection</code>, <code>duplicate</code>, <code>jitter</code>, <code>humanize</code>, <code>selectTurns</code>, <code>grow</code>, <code>shrink</code>, <code>everyNth</code>, <code>selectBySpeed</code>, <code>selectSimilar</code> and <code>invertSelection</code>.</p>
+
+    <h3 id="fix-section">Fix a section</h3>
+    <p>These act on the I/O range, else the span of the selected points, and each one is a single undo entry.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd></td><td><code>fix.panel</code></td><td>Show the Fix section panel: the range, the source run, the problems and the recipe picker</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd></td><td><code>fix.retrack</code></td><td>Re-track only the span (press, paint the part, press again) and splice the run in</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd></td><td><code>fix.regenerate</code></td><td>Regenerate the span with the panel's recipe, which splits the plan segment under it</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd></td><td><code>fix.flip</code></td><td>Flip the direction inside the span</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></td><td><code>fix.scale</code></td><td>Scale the depth about the out end (it asks for the factor)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td><code>fix.retime</code></td><td>Shift or stretch inside the span while the seam points keep their times (it asks)</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="undo">Undo</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td><code>edit.undo</code></td><td>Undo</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>,<br><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td><code>edit.redo</code></td><td>Redo</td></tr>
+        <tr><td>no key</td><td><code>history.clear</code></td><td>Clear the history (it asks first)</td></tr>
+      </tbody>
+    </table>
+    <p>Undo restores the selection and the active axis of each step.</p>
+
+    <h3 id="recording">Recording</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>V</kbd><br>(number-row keymap: <kbd>R</kbd>)</td><td><code>lanes.record</code></td><td>Start or stop live recording, with the mouse or the point keys while the video plays</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd></td><td><code>lanes.recordTap</code></td><td>Start or stop tap recording</td></tr>
+        <tr><td><kbd>↑</kbd> / <kbd>↓</kbd></td><td><code>lanes.recTop</code> / <code>lanes.recBottom</code></td><td>While tap recording: tap 100 or tap 0 (hidden)</td></tr>
+        <tr><td>NumPad digits<br>(number-row keymap: <kbd>0</kbd> … <kbd>9</kbd> and <kbd>Shift</kbd>+<kbd>0</kbd> too)</td><td>the <code>lanes.point*</code> keys</td><td>While recording they record that position instead of placing a point</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>lanes.recordCancel</code></td><td>Discard the recording</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="lanes">Lanes (axes)</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd></td><td><code>lanes.nextLane</code> / <code>lanes.prevLane</code></td><td>Cycle the active lane</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> … <kbd>Alt</kbd>+<kbd>9</kbd></td><td><code>lanes.focusLane1</code> … <code>lanes.focusLane9</code></td><td>Focus lane N; not in the Track tab, and 2 to 9 are hidden</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↓</kbd></td><td><code>lanes.moveLaneUp</code> / <code>lanes.moveLaneDown</code></td><td>Reorder the lanes</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td><code>lanes.acceptGhost</code></td><td>Copy the ghost's points into the lane over the selection or the range, replacing what is there. Like any hand edit, it bakes the live shots it covers</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd></td><td><code>lanes.acceptGhostMerge</code></td><td>The same, keeping the existing points</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd></td><td><code>lanes.contextMenu</code></td><td>The lane's right-click menu</td></tr>
+        <tr><td>no key</td><td><code>lanes.addAxis</code>, <code>lanes.removeAxis</code></td><td>Add the next known axis, or remove one (it asks if the axis has points)</td></tr>
+        <tr><td>no key</td><td><code>lanes.toggleLock</code>, <code>lanes.toggleVisible</code>, <code>lanes.toggleCollapse</code>, <code>lanes.toggleSolo</code>, <code>lanes.toggleLaneGhosts</code></td><td>The per-lane flags</td></tr>
+      </tbody>
+    </table>
+    <p><kbd>Ctrl</kbd>+<kbd>Enter</kbd> takes the ghost you last interacted with, else the tracking feature's selected run, else the newest tracker run, else the reference. A tracked shot needs no copy, because its run already plays there live.</p>
+    <p>The mouse on a lane has no commands; <a href="/guide/editing.html">Editing points</a> has the full table. A click selects only that point, <kbd>Shift</kbd>+click (or <kbd>Ctrl</kbd>+click) toggles it, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click extends from the selection. A drag on empty space is a box select in time and position: <kbd>Shift</kbd>+drag adds, <kbd>Ctrl</kbd>+drag subtracts, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag takes every point from one time to another, and <kbd>Alt</kbd>+drag sets the I/O range. <kbd>Shift</kbd>+right-click moves the playhead. A line between two points counts as empty space unless both its ends are selected.</p>
+
+    <h3 id="lane-view">Lane view toggles</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>Setting</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>N</kbd></td><td><code>lanes.toggleSnap</code></td><td><code>edit.snapFrames</code> (on by default)</td></tr>
+        <tr><td>no key</td><td><code>lanes.toggleSnapGhosts</code></td><td><code>lanes.snapGhosts</code> (off by default)</td></tr>
+        <tr><td>no key</td><td><code>lanes.toggleSnapCuts</code></td><td><code>lanes.snapCuts</code> (on by default)</td></tr>
+        <tr><td><kbd>H</kbd></td><td><code>lanes.toggleSpeedColors</code></td><td><code>lanes.speedColors</code> (on by default)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>G</kbd></td><td><code>lanes.toggleGhosts</code></td><td><code>lanes.ghosts</code> (on by default)</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>P</kbd></td><td><code>lanes.togglePush</code></td><td>Push mode for drags, where dragged points push their neighbors</td></tr>
+        <tr><td><kbd>Z</kbd></td><td><code>lanes.zoomSelection</code></td><td>Zoom to the selection or the range</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/keys.md "View and layout" -->
+    <h2 id="view">View and layout</h2>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>=</kbd> / <kbd>-</kbd></td><td><code>view.zoomIn</code> / <code>view.zoomOut</code></td><td>Zoom around the playhead (factor 0.6)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd></td><td><code>view.fit</code></td><td>The whole timeline</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>R</kbd></td><td><code>view.fitRange</code></td><td>Zoom to the range</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td><code>timeline.zoom.scene</code></td><td>Zoom to the scene at the playhead</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Z</kbd></td><td><code>timeline.zoom.segments</code></td><td>Zoom to the selected plan segments</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>F</kbd></td><td><code>view.follow</code></td><td>Follow the playhead on or off</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>1</kbd> / <kbd>Ctrl</kbd>+<kbd>2</kbd> / <kbd>Ctrl</kbd>+<kbd>3</kbd> / <kbd>Ctrl</kbd>+<kbd>4</kbd></td><td><code>mode.scenes</code> / <code>mode.track</code> / <code>mode.refine</code> / <code>mode.review</code></td><td>Switch to the Scenes, Track, Refine or Review tab</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>B</kbd> / <kbd>Ctrl</kbd>+<kbd>J</kbd></td><td><code>layout.toggleLeft</code> / <code>layout.toggleRight</code> / <code>layout.toggleBottom</code></td><td>Toggle a dock, only when the tab has panels there</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd></td><td><code>layout.maximize</code></td><td>Maximize the area under the pointer to the full window, and back again. Blender uses <kbd>Ctrl</kbd>+<kbd>Space</kbd> for this, which is Play range here</td></tr>
+        <tr><td>no key</td><td><code>layout.reset</code></td><td>Reset the layout of this tab</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>D</kbd> / <kbd>Alt</kbd>+<kbd>T</kbd> / <kbd>Alt</kbd>+<kbd>N</kbd> / <kbd>Alt</kbd>+<kbd>H</kbd></td><td><code>inspector.toggle.selection</code> / <code>.tools</code> / <code>.snippets</code> / <code>.history</code></td><td>Toggle the Points, Transform tools, Snippets and History panels</td></tr>
+        <tr><td>no key</td><td><code>inspector.toggle.quick</code></td><td>Toggle the Quick actions panel</td></tr>
+        <tr><td>no key</td><td><code>timeline.view.timeMode</code></td><td>Ruler in timecode or frames</td></tr>
+        <tr><td>no key</td><td><code>timeline.view.repeats</code></td><td>Ruler: show or hide repeated frames</td></tr>
+        <tr><td>no key</td><td><code>timeline.overview.metric</code></td><td>Overview strip: mean or peak speed</td></tr>
+        <tr><td>no key</td><td><code>timeline.toggle.&lt;lane&gt;</code></td><td>Collapse or expand a timeline row</td></tr>
+        <tr><td>no key</td><td><code>view.theme.&lt;id&gt;</code>, <code>view.density.&lt;id&gt;</code></td><td>Theme and density</td></tr>
+        <tr><td>no key</td><td><code>view.machinePreview</code></td><td>A machine preview ghost of the active axis under the device profile</td></tr>
+        <tr><td>no key</td><td><code>view.furry</code></td><td>Furry items: show or hide the animal-specific items (shown by default). Hidden, the paint tool, the scene tags, the tagger tags and the Machine panel offer only the human ones, and projects are unchanged. The <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/keys.md#view-and-layout">full guide on GitHub</a> lists exactly what is hidden</td></tr>
+        <tr><td>no key</td><td><code>help.about</code></td><td>About: the version, the build, the graphics card, and where your data is</td></tr>
+        <tr><td>no key</td><td><code>help.bugReport</code></td><td>Copy a bug report: the build, Windows, the graphics card and the last errors, with no file names. Nothing is sent</td></tr>
+      </tbody>
+    </table>
+    <h3 id="video-pane">Video pane</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>M</kbd></td><td><code>video.sim</code></td><td>The device simulator drawn on the video</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd></td><td><code>video.copyFrame</code></td><td>Copy the frame to the clipboard</td></tr>
+        <tr><td>no key</td><td><code>video.fit</code>, <code>video.fill</code>, <code>video.zoom100</code></td><td>Fit, fill, or pixel-exact</td></tr>
+        <tr><td>no key</td><td><code>video.rotateLeft</code>, <code>video.rotateRight</code>, <code>video.flipH</code>, <code>video.flipV</code></td><td>Orientation</td></tr>
+        <tr><td>no key</td><td><code>video.guides</code></td><td>Cycle the guides: off, thirds, safe, both</td></tr>
+        <tr><td>no key</td><td><code>video.hud</code>, <code>video.timeFormat</code></td><td>The on-video readouts and the time format</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/keys.md "Timeline lanes" -->
+    <h2 id="timeline">Timeline lanes</h2>
+    <p>Some keys are shared with the point editor: the digits, <kbd>Delete</kbd>, <kbd>Enter</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Esc</kbd>, <kbd>S</kbd>, <kbd>Shift</kbd>+<kbd>M</kbd> and <kbd>Ctrl</kbd>+<kbd>D</kbd>. On a timeline lane these only fire while that lane has keyboard focus, which you give it with a click, and it then shows a focus ring. Keys marked <em>anywhere</em> work without focus and give the lane focus.</p>
+
+    <h3 id="loops">Loops</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>L</kbd></td><td><code>loop.mark</code></td><td>Loop in at the playhead; press again at the end of the cycle to create the loop and start looping</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>L</kbd></td><td><code>loop.playToggle</code></td><td>Loop playback on or off, on the loop under the playhead, else the range</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td><code>loops.tile</code></td><td>Tile the loop's points across the range</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></td><td><code>loops.retile</code></td><td>Re-tile the selected loop if it is stale, else every stale loop. A selected loop that is not stale falls through to the stale set</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td><code>loops.open</code></td><td>The loop options popover (loops lane focused, a loop selected)</td></tr>
+        <tr><td><kbd>Delete</kbd>,<br><kbd>Backspace</kbd></td><td><code>loops.delete</code></td><td>Delete the selected loop (loops lane focused)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>→</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd></td><td><code>loops.outPlus</code> / <code>loops.outMinus</code></td><td>Loop out ±1 frame (hidden; loops lane focused)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>→</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd></td><td><code>loops.inPlus</code> / <code>loops.inMinus</code></td><td>Loop in ±1 frame (hidden; loops lane focused)</td></tr>
+        <tr><td>no key</td><td><code>loops.removeTiles</code>, <code>loops.playback</code>, <code>loops.snap</code>, <code>loops.useDetected</code></td><td>Remove the tiles, loop playback on this loop, snap the loop to frames, use the detected period</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="actions">Actions and shots</h3>
+    <p>These work on the Actions and shots row.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td><code>timeline.scene.select</code></td><td>Select the action at the playhead. It does not move the I/O range, and the selection pill names it</td></tr>
+        <tr><td><kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>A</kbd></td><td><code>timeline.scene.selectToggle</code> / <code>selectAll</code> / <code>selectNone</code></td><td>Toggle all or none, select every shot, select none (hidden; scenes lane focused)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td><td><code>timeline.scene.split</code></td><td>Split the action at the playhead</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd></td><td><code>timeline.scene.merge</code></td><td>Merge the action with the next one of the same action</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd></td><td><code>timeline.scene.mergeRange</code></td><td>One action over the range, else over the selected shots</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd></td><td><code>timeline.scene.tag.internal</code></td><td>Toggle the Internal (X-ray) view tag on the selected shot's scene, else the one at the playhead; it replaces Off-screen. Also <strong>Kind › X-ray</strong> in the shot's right-click menu</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td><td><code>timeline.mod.toggle.knotting</code></td><td>The Knotting modifier over the selection, else the range, else the scene at the playhead (pressed again: off)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td><code>timeline.mod.toggle.orgasm</code></td><td>The Orgasm modifier over the selection, else the range, else the scene at the playhead (pressed again: off)</td></tr>
+        <tr><td>no key</td><td><code>timeline.scene.tag.&lt;id&gt;</code></td><td>Toggle any other scene tag or tag alias from the palette: the view tags <code>offscreen</code> and <code>blank</code> (one view at most), the structure tags <code>intro</code>, <code>idle</code>, <code>after</code> and <code>outro</code> (one at most), and the content tags for where and what. An alias toggles the tags it is made of. The <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/keys.md#actions-and-shots-the-actions-and-shots-row">full guide on GitHub</a> lists every content tag id and how the tags depend on each other</td></tr>
+        <tr><td>no key</td><td><code>timeline.scene.tagStart</code> / <code>tagEnd</code> / <code>tagWhole</code></td><td>The tag chip in the quick bar (the lane toolbar) that you last pointed at starts or ends at the playhead, or covers the whole scene again. Also on the chip's right-click menu</td></tr>
+        <tr><td>click</td><td>none</td><td>In the header strip a click selects the action. In the shot band it selects the shot: <kbd>Shift</kbd>+click extends, <kbd>Ctrl</kbd>+click toggles, and <kbd>Alt</kbd>+click or a double-click selects the shots under its action. Selecting never moves the I/O range or selects points; the <strong>selection pill</strong> at the left of the lane toolbar names the selection, and its × (or <kbd>Esc</kbd>) clears it</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="scenes-tab-keys">Single keys in the Scenes tab</h3>
+    <p>There is no point editing in the Scenes tab, so plain letters work on the shot or cut at the playhead, or on the selection, each as one undo step and on frame starts. In Track, Refine and Review these keys keep their usual meanings (<kbd>K</kbd> shuttle stop, <kbd>M</kbd> simulator, <kbd>N</kbd> snap to frames, <kbd>[</kbd> <kbd>]</kbd> speed, <kbd>,</kbd> <kbd>.</kbd> points), and the chords in the table above work in every tab.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>K</kbd></td><td><code>timeline.key.cut</code></td><td>Cut here: split the shot at the playhead</td></tr>
+        <tr><td><kbd>M</kbd> / <kbd>Shift</kbd>+<kbd>M</kbd></td><td><code>timeline.key.mergeNext</code> / <code>mergePrev</code></td><td>Merge with the shot to the right or left, so the cut goes. Across a scene boundary the two scenes become one, keeping the first one's tags and groups and offering the second one's</td></tr>
+        <tr><td><kbd>N</kbd></td><td><code>timeline.acts.new</code></td><td>An action region over the selected shots (else the shot at the playhead) with the last-used action; <kbd>1</kbd> to <kbd>9</kbd> pick a recent action</td></tr>
+        <tr><td><kbd>S</kbd> / <kbd>K</kbd></td><td><code>timeline.acts.split</code></td><td>Split the selected action at the playhead (actions row focused, or the Scenes tab)</td></tr>
+        <tr><td><kbd>M</kbd> / <kbd>Shift</kbd>+<kbd>M</kbd></td><td><code>timeline.acts.mergeKey</code> / <code>mergeKeyPrev</code></td><td>Merge the selected action with the next or previous one of the same action. With an action selected these come before the shot keys</td></tr>
+        <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td><code>timeline.acts.startHere</code> / <code>endHere</code></td><td>The selected action starts or ends at the playhead</td></tr>
+        <tr><td><kbd>E</kbd></td><td><code>timeline.acts.extend</code></td><td>Extend the selected action to the end of the shot; pressed again, past the next cut</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td><code>timeline.acts.enter</code></td><td>Accept a proposed action, else show the action's tag chips</td></tr>
+        <tr><td><kbd>Delete</kbd>,<br><kbd>Backspace</kbd>,<br><kbd>X</kbd></td><td><code>timeline.acts.delete</code></td><td>Delete the selected action, or dismiss a proposal</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>C</kbd></td><td><code>timeline.shot.cutaway</code></td><td>Cutaway on or off. Also <strong>Kind › Cutaway</strong> in the shot's right-click menu; <kbd>C</kbd> is circle select</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>C</kbd></td><td><code>timeline.shot.flow</code></td><td>Continue or Mute for the selected shot with a kind, also in its right-click menu. The kinds are cutaway, filler, intermission, intro, outro and blank; X-ray is the checked row under Action in the same <strong>Kind</strong> submenu</td></tr>
+        <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td><code>timeline.key.prevCut</code> / <code>nextCut</code></td><td>Previous or next cut; after a fade-in, its first clean frame</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>[</kbd> / <kbd>Shift</kbd>+<kbd>]</kbd></td><td><code>timeline.key.prevScene</code> / <code>nextScene</code></td><td>Previous or next action edge (Scenes tab)</td></tr>
+        <tr><td><kbd>,</kbd> / <kbd>.</kbd></td><td><code>timeline.key.nudgeEarlier</code> / <code>nudgeLater</code></td><td>Move the selected cut, else the one nearest the playhead, one frame earlier or later; the playhead follows</td></tr>
+        <tr><td><kbd>Delete</kbd></td><td><code>timeline.scene.delete</code></td><td>On a selected cut (click its grip): merge across it</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>Z</kbd></td><td><code>timeline.zoom.frames</code></td><td>Zoom to the frames around the playhead, with each frame a numbered cell on the ruler, and back (every tab)</td></tr>
+        <tr><td>drag</td><td>none</td><td>A cut's grip (the head on its line) moves the cut. An action box's body or edge in the header strip moves or resizes it; an edge soft-snaps to cuts, and <kbd>Alt</kbd> or <kbd>Shift</kbd> drags it freely. A fade's handle adjusts the fade</td></tr>
+        <tr><td>no key</td><td><code>lanes.toggleHoverScrub</code></td><td>Scrub on hover: the playhead follows the mouse over the lanes (the View options menu on the lane toolbar; on by default)</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="effects">Effects</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Delete</kbd>,<br><kbd>Backspace</kbd>,<br><kbd>X</kbd></td><td><code>timeline.fx.delete</code></td><td>Delete the selected effects (Modifiers row focused)</td></tr>
+        <tr><td><kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd></td><td><code>timeline.fx.selectToggle</code> / <code>selectAll</code> / <code>selectNone</code> / <code>invertSelection</code></td><td>Toggle all or none, select every effect, select none, invert (hidden; Modifiers row focused)</td></tr>
+        <tr><td><kbd>G</kbd></td><td><code>timeline.fx.grab</code></td><td>Grab the selected effects: they follow the mouse in time, frame-snapped (<kbd>Shift</kbd> for free), and typed ms give an exact shift. <kbd>Enter</kbd> or a click confirms, <kbd>Esc</kbd> or a right click cancels</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td><code>timeline.fx.edit</code></td><td>Open the selected effect's curve</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>timeline.fx.escape</code></td><td>Clear the effect selection (hidden)</td></tr>
+        <tr><td><kbd>U</kbd></td><td><code>fx.spurtAtPlayhead</code></td><td>A spurt marker on the playhead's frame; press again for the next one (anywhere). With an Orgasm modifier selected it adds a marker of that modifier, with its spurt shape and its own velocity, and the modifier stays selected; outside the modifier's span the modifier first grows to the playhead (one undo step). Otherwise the new marker follows the spurt before it (in the same scene, else within 10 s) when that one is linked or has its own parameters, taking the same link and the same parameters; inside an Orgasm modifier it is that modifier's marker</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>U</kbd></td><td><code>fx.spurtUnlinked</code></td><td>A spurt marker on the playhead's frame at the default parameters, not joined to the one before it</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>U</kbd></td><td><code>fx.throbAtPlayhead</code></td><td>A throb one-shot: one beat with its dip on the playhead's frame; press again for the next. It follows the throb one-shot before it (in the same scene, else within 10 s) when that one is linked or tuned</td></tr>
+        <tr><td>no key</td><td><code>fx.spurtsFromBalls</code></td><td>Spurt markers on the contraction peaks of a tracked group in the scene at the playhead, as one undo step. It is grayed out with the reason when there is no run, the group is missing or moves too little, or the run is older than v4.6</td></tr>
+        <tr><td>no key</td><td><code>timeline.flatten</code></td><td>Flatten: write what plays (the modifiers and the autorange over the script) into the points as one undo step, and the baked modifiers turn hollow</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>Ctrl</kbd>+<kbd>→</kbd></td><td><code>timeline.fx.nudgeLeft</code> / <code>nudgeRight</code></td><td>Nudge the selected modifiers one frame; rapid presses are one undo step</td></tr>
+        <tr><td>drag, <kbd>Shift</kbd>,<br><kbd>Alt</kbd>+drag, double-click</td><td>none</td><td>On the Modifiers row an edge snaps to stroke turns (<kbd>Shift</kbd> drags freely), <kbd>Alt</kbd>+drag copies, and a double-click fits the span: a Push from turn to turn, the rest to the shot. <strong>Strength over the span</strong> in the curve popover sets how it builds and fades (Flat, Build, Fade, Swell)</td></tr>
+        <tr><td>no key</td><td><code>timeline.fx.unbake</code></td><td>Un-bake the selected effect, so it is live again</td></tr>
+        <tr><td>no key</td><td><code>timeline.mod.add.shape</code></td><td>Add a Reshape over the range, else the scene at the playhead (Refine)</td></tr>
+        <tr><td>no key</td><td><code>timeline.mod.add.push</code> / <code>.pull</code></td><td>A Knotting modifier in Push mode (one slow push to full depth and nothing after it), or a pull out to 100, over the range, else the scene at the playhead. Also <strong>Push</strong> and <strong>Pull</strong> in the Modifiers row's and the shot's right-click menus</td></tr>
+        <tr><td>drag a handle, <kbd>Shift</kbd>, double-click</td><td>none</td><td>A selected modifier's handles on the stroke lane: a drag changes a parameter (one undo step), <kbd>Shift</kbd> drags a tenth as fast, and a double-click puts it back to its default. A Join is the small diamond at the top of each cut</td></tr>
+        <tr><td>no key</td><td><code>timeline.fx.mute</code>, <code>timeline.fx.duplicate</code></td><td>Mute or unmute, or duplicate, the selected effect; a copy stays linked</td></tr>
+        <tr><td><kbd>Shift</kbd>+click, drag</td><td>none</td><td>On the Modifiers row <kbd>Shift</kbd>+click adds an effect to the selection or removes it, and a drag on empty row space box-selects (<kbd>Shift</kbd> adds, <kbd>Ctrl</kbd> subtracts). A click on empty space clears the selection and moves the playhead</td></tr>
+        <tr><td>no key</td><td><code>timeline.fx.link</code> / <code>timeline.fx.unlink</code></td><td>Link the selected effects, so each kind shares one set of parameters (also on the row's right-click menu), or unlink them, so each keeps its own</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td><code>timeline.autorange</code></td><td>Autorange: plan the depth band of every scene from the tags and the motion, as autorange effects. They are a live layer that <code>timeline.flatten</code> writes into the points. It opens the Range row (see <a href="/guide/workflows.html#autorange">Workflows</a>, Autorange)</td></tr>
+        <tr><td>no key</td><td><code>timeline.autorange.gaps</code></td><td>Autorange: accept every gap fill as one undo step. Act scenes with no points get filled, and dead gaps get a tease</td></tr>
+        <tr><td>no key</td><td><code>timeline.autorange.toggle</code></td><td>Show or hide the Range row (View)</td></tr>
+        <tr><td>drag, <kbd>Shift</kbd>,<br><kbd>Esc</kbd>, double-click</td><td>none</td><td>On a Range bar the top edge moves the out end and the bottom edge the deep end, and the body shifts it at half speed (<kbd>Shift</kbd> fine, <kbd>Esc</kbd> cancels, one undo step per release). A double-click puts it back to the policy</td></tr>
+        <tr><td>arrows, <kbd>Shift</kbd>,<br><kbd>PgUp</kbd>/<kbd>PgDn</kbd>,<br><kbd>Home</kbd>/<kbd>End</kbd></td><td>none</td><td>On a focused curve handle: 5 steps, 1 step, 20 steps, the minimum or maximum. The key-up is the undo step</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="plan">Plan</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Shift</kbd>+<kbd>N</kbd></td><td><code>timeline.plan.add</code></td><td>Add a segment at the playhead over the range if set, else the gap between cuts (anywhere)</td></tr>
+        <tr><td><kbd>P</kbd></td><td><code>timeline.plan.selectAtPlayhead</code></td><td>Select the segment under the playhead (anywhere)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>PgUp</kbd> / <kbd>Alt</kbd>+<kbd>PgDn</kbd></td><td><code>timeline.plan.prev</code> / <code>timeline.plan.next</code></td><td>Step through the segments (anywhere)</td></tr>
+        <tr><td><kbd>S</kbd></td><td><code>timeline.plan.split</code></td><td>Split at the playhead (plan lane focused)</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>M</kbd></td><td><code>timeline.plan.merge</code></td><td>Merge the selected neighboring segments</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><code>timeline.plan.duplicate</code></td><td>Duplicate the selection after itself</td></tr>
+        <tr><td><kbd>Delete</kbd>,<br><kbd>Backspace</kbd>,<br><kbd>X</kbd></td><td><code>timeline.plan.delete</code></td><td>Delete the selected segments</td></tr>
+        <tr><td><kbd>A</kbd></td><td><code>timeline.plan.selectToggle</code></td><td>Toggle all or none (hidden)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td><code>timeline.plan.selectAll</code></td><td>Select all segments</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd></td><td><code>timeline.plan.selectNone</code> / <code>invertSelection</code></td><td>Select none or invert (hidden)</td></tr>
+        <tr><td><kbd>G</kbd></td><td><code>timeline.plan.grab</code></td><td>Grab the selected segments in time, clamped at the neighbors and always in whole frames; type ms for an exact shift. <kbd>Enter</kbd> or a click confirms, <kbd>Esc</kbd> or a right click cancels</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td><code>timeline.plan.edit</code></td><td>The segment inspector popover</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>timeline.plan.escape</code></td><td>Close the inspector, then clear the segment selection (hidden)</td></tr>
+        <tr><td><kbd>1</kbd> … <kbd>9</kbd>,<br><kbd>0</kbd> (and with <kbd>Shift</kbd>)</td><td><code>timeline.plan.kind.&lt;kind&gt;</code></td><td>Set the kind of the selected segments: <kbd>1</kbd> fade-in, <kbd>8</kbd> afterglow, <kbd>9</kbd> offscreen and <kbd>0</kbd> idle, with <kbd>2</kbd> to <kbd>7</kbd> for the act kinds, which the <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/keys.md#plan">full guide on GitHub</a> lists. <code>outro</code> and <code>custom</code> have no key</td></tr>
+        <tr><td>no key</td><td><code>timeline.plan.arm.&lt;kind&gt;</code></td><td>Arm a kind for drawing new segments</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd></td><td><code>timeline.plan.generate</code></td><td>Generate the new and stale segments, or the selection if the plan lane is focused with one</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd></td><td><code>timeline.plan.generateAll</code></td><td>Generate the whole plan</td></tr>
+        <tr><td>no key</td><td><code>timeline.plan.generateSelected</code>, <code>timeline.plan.detach</code></td><td>Generate the selection, or detach it and keep its points</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></td><td><code>timeline.plan.lock</code></td><td>Lock or unlock the selected segments</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd></td><td><code>timeline.plan.preview</code></td><td>Plan preview on or off</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd></td><td><code>timeline.plan.inspect</code></td><td>Open the plan inspector</td></tr>
+        <tr><td>no key</td><td><code>timeline.plan.import</code>, <code>timeline.plan.importMerge</code></td><td>Import a director timeline JSON or spans, replacing the plan or filling its gaps</td></tr>
+        <tr><td>no key</td><td><code>timeline.plan.exportDirector</code>, <code>timeline.plan.exportSpans</code></td><td>Export the plan as director JSON or as tracking spans</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>timeline.drag.cancel</code></td><td>While dragging on any timeline lane: cancel the gesture (hidden)</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/keys.md "Track tab" -->
+    <h2 id="track">Track tab</h2>
+    <p>Only the rows marked <em>Track tab</em> need the Track tab (<kbd>Ctrl</kbd>+<kbd>2</kbd>); the rest fire in any tab when their own condition holds. The scene commands (<code>track.detectScenes</code>, <code>track.describeAll</code> and the rest) are the Scenes tab's work, but they fire anywhere.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>T</kbd></td><td><code>track.gridFrame</code></td><td>Track the I/O range with a point grid over the whole frame, and the painted groups ride along (Track tab; the primary Track button). A range over an off-screen scene leaves that scene out and tracks the pieces around it. With the Groups tool on a modifier's seed, or a modifier selected in the focused Modifiers row, <kbd>T</kbd> tracks that modifier</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>T</kbd></td><td><code>track.run</code></td><td>Track ROI: one painted part over the selected range, tracked through its cuts, else over its take (its shot and the camera moves joined to it), with SAM by default. With several parts painted, a menu at the pointer asks which one, and its last row tracks every painted part with the tracker you pick (Track tab; the secondary button)</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>T</kbd></td><td><code>track.plan</code></td><td>Track tagged scenes…: the plan from the scene tags, which skips off-screen scenes, uses the SAM area on internal views and takes continuing scenes as one item; Run tracks it (a video open)</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>track.cancel</code></td><td>Cancel the running tracker job</td></tr>
+        <tr><td><kbd>X</kbd></td><td><code>tracking.axisDraw</code></td><td>Draw the stroke axis on the video (Track tab, a video open, the graph not focused). While the tool is active, <kbd>Esc</kbd> cancels (<code>tracking.axisCancel</code>) and <kbd>Delete</kbd> removes a drawn axis (<code>tracking.axisDelete</code>); both are hidden</td></tr>
+        <tr><td><kbd>Tab</kbd></td><td><code>tracking.groups</code></td><td>Open and close the Groups tool, where you paint the groups the point trackers pin, on the scene's seed frame (Track tab, a video open). A held <kbd>Tab</kbd> toggles once, and <kbd>G</kbd> is always move and never opens it. With keyboard navigation on, <kbd>Tab</kbd> moves the focus, so open the tool from the Track menu or the palette. The tool's own keys are in the next table</td></tr>
+        <tr><td>no key</td><td><code>tracking.axisClear</code></td><td>Clear the stroke axis</td></tr>
+        <tr><td><kbd>X</kbd></td><td><code>tracking.markerDelete</code></td><td>Delete the spurt marker nearest the playhead, within 300 ms, in the Orgasm modifier under it (Track tab, stroke lane focused; hidden). It comes before the axis tool's <kbd>X</kbd></td></tr>
+        <tr><td><kbd>Delete</kbd>,<br><kbd>Backspace</kbd></td><td><code>tracking.knotDelete</code></td><td>Delete the baseline knot you last clicked on the stroke lane while the lane has focus (Track tab; hidden). Elsewhere <kbd>Delete</kbd> stays the point delete</td></tr>
+        <tr><td><kbd>F</kbd></td><td><code>track.flipAtPlayhead</code></td><td>Flip the direction of the scene at the playhead in the selected run (Track tab)</td></tr>
+        <tr><td>no key</td><td><code>track.flipRun</code></td><td>Flip the whole selected run</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>0</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> / <kbd>Alt</kbd>+<kbd>M</kbd></td><td><code>tracking.anchorIn</code> / <code>anchorOut</code> / <code>anchorMid</code></td><td>An anchor at pos 0, 100 or 50 on the frame at the playhead, in the shot under it; the same key again removes it. Each section of the shot is solved on its own, so a section without anchors keeps the automatic result</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>B</kbd></td><td><code>tracking.bake</code></td><td>Bake: make the live points permanent for the selected shots, else the I/O range, else the shot under the playhead, as one undo step. A tracked shot plays its run live until then, and a hand edit bakes the shot it touches</td></tr>
+        <tr><td>no key</td><td><code>tracking.bakeRun</code>, <code>tracking.bakeAll</code></td><td>Bake every shot the selected run plays live, or the whole script</td></tr>
+        <tr><td>no key</td><td><code>tracking.unbake</code></td><td>Unbake, so the run plays live again (same scope as Bake)</td></tr>
+        <tr><td>no key</td><td><code>track.beside</code></td><td>Track as a new run and keep the earlier run of that shot beside it. A plain re-track replaces the earlier run and keeps its settings</td></tr>
+        <tr><td>no key</td><td><code>tracking.retrack</code></td><td>Re-track the range (a video open)</td></tr>
+        <tr><td>no key</td><td><code>tracking.checkCamera</code></td><td>Check the camera motion of the selected run</td></tr>
+        <tr><td>no key</td><td><code>track.export</code></td><td>Export the selected run to a funscript</td></tr>
+        <tr><td>no key</td><td><code>track.detectScenes</code>, <code>track.describeAll</code>, <code>track.rangeToScene</code></td><td>Detect scenes (a video open and the trackers listed), describe all (scenes exist), set the range to the scene at the playhead (scenes exist)</td></tr>
+        <tr><td>no key</td><td><code>track.listTrackers</code></td><td>Reload the tracker list</td></tr>
+      </tbody>
+    </table>
+    <h3 id="groups-tool">Inside the Groups tool</h3>
+    <p>While the Groups tool is open its keys come first, and all of these are hidden except where a row says it is in the menu.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td>hold <kbd>Space</kbd> and move the mouse</td><td>none</td><td>Scrub around the frame sideways, with <kbd>←</kbd> / <kbd>→</kbd> for one frame and <kbd>Shift</kbd> finer. This is the one exception to Space playing and pausing: inside the tool Space never plays</td></tr>
+        <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td><code>tracking.groupsSmaller</code> / <code>tracking.groupsBigger</code></td><td>Brush size</td></tr>
+        <tr><td><kbd>Delete</kbd>,<br><kbd>Backspace</kbd></td><td><code>tracking.groupsDelete</code></td><td>Delete the active group</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>tracking.groupsClose</code></td><td>Cancel a stroke, else close the tool</td></tr>
+        <tr><td><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> / <kbd>4</kbd></td><td><code>tracking.groupsWho1</code> … <code>tracking.groupsWho4</code></td><td>Paint Bottom, Top, Toy or Tentacle; pressed again, the next one of that kind</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td><code>tracking.groupsConfirm</code></td><td>Accept the take's suggestions and re-found groups, or keep a grab or scale</td></tr>
+        <tr><td>no key</td><td><code>tracking.groupsSuggest</code></td><td>Suggest (menu only)</td></tr>
+        <tr><td>no key</td><td><code>tracking.groupsSwap</code></td><td>Swap Bottom and Top (menu only)</td></tr>
+        <tr><td>no key</td><td><code>tracking.groupsRetrain</code></td><td>Retrain the seeder from the painted groups (menu only)</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/keys.md "Review tab" -->
+    <h2 id="review">Review tab</h2>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>F8</kbd> / <kbd>Shift</kbd>+<kbd>F8</kbd></td><td><code>review.nextProblem</code> / <code>review.prevProblem</code></td><td>Step through the problems</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>F8</kbd></td><td><code>review.fixProblem</code></td><td>Fix this problem and go to the next</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd></td><td><code>review.fixAllOfKind</code></td><td>Fix every problem of this kind</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>F8</kbd></td><td><code>review.ignoreProblem</code></td><td>Ignore this problem and go to the next</td></tr>
+        <tr><td>no key</td><td><code>review.ignoreKind</code>, <code>review.recheck</code></td><td>Ignore this kind, or check again now</td></tr>
+        <tr><td><kbd>F9</kbd></td><td><code>review.playFromPrevious</code></td><td>Play from before the previous problem</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>F9</kbd></td><td><code>review.loopProblem</code></td><td>Loop around the current problem</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>F9</kbd></td><td><code>review.stepWhilePlaying</code></td><td>Step through the problems while playing</td></tr>
+        <tr><td>no key</td><td><code>review.limitSpeed</code>, <code>review.nextProfile</code>, <code>review.allAxes</code></td><td>Limit the speed to the device maximum, go to the next device profile, check all axes or the active one</td></tr>
+        <tr><td>no key</td><td><code>review.copyStats</code></td><td>Copy the statistics as text (the range, else the whole script)</td></tr>
+        <tr><td>no key</td><td><code>review.compareAdoptRange</code>, <code>review.compareClear</code></td><td>Adopt the ghost over the range, or clear the difference markers</td></tr>
+        <tr><td>no key</td><td><code>review.open</code></td><td>Go to the Review tab</td></tr>
+      </tbody>
+    </table>
+    <!-- docs/guide/keys.md "Device" -->
+    <h3 id="device">Device</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd></td><td><code>playback.toggle</code></td><td>Device playback on or off; it follows the video</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd></td><td><code>playback.preview</code></td><td>Play the I/O range, or the span of the selected points, on the device</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>Esc</kbd>,<br><kbd>Pause</kbd></td><td><code>playback.panic</code></td><td>Panic stop: pause, playback off, StopAll, and PAUSE on a connected Valence hub. It works from text fields too</td></tr>
+        <tr><td>no key</td><td><code>playback.connect</code></td><td>Connect or disconnect the embedded Buttplug server</td></tr>
+        <tr><td>no key</td><td><code>playback.scan</code></td><td>Scan for devices (while connected)</td></tr>
+        <tr><td>no key</td><td><code>playback.valence</code></td><td>Connect or disconnect the Valence hub; its address and port are in the Device panel</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/keys.md "Graph editor" -->
+    <h2 id="graph">Graph editor</h2>
+    <p><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> (<code>graph.show</code>) opens the panel. Everything else only fires while the graph has focus, and most keys are the same letters the lanes use, so click the graph first. The <a href="/guide/graph.html">Node graph</a> page explains the panel itself.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>Command</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Shift</kbd>+<kbd>A</kbd>,<br><kbd>Shift</kbd>+<kbd>F10</kbd>,<br><kbd>ContextMenu</kbd></td><td><code>graph.add</code></td><td>Add a node, appended to the focused node</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd></td><td><code>graph.insertBefore</code></td><td>Insert a node before the focused node</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td><code>graph.editParam</code></td><td>Edit the focused card's first parameter (hidden)</td></tr>
+        <tr><td><kbd>C</kbd></td><td><code>graph.connect</code></td><td>Connect: pick a compatible socket</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>→</kbd> / <kbd>Alt</kbd>+<kbd>←</kbd></td><td><code>graph.followDown</code> / <code>graph.followUp</code></td><td>Follow the wire downstream or upstream (hidden)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>Alt</kbd>+<kbd>↓</kbd></td><td><code>graph.siblingPrev</code> / <code>graph.siblingNext</code></td><td>Previous or next sibling (hidden)</td></tr>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td><code>graph.move&lt;Dir&gt;</code></td><td>Move the selection 20 px (hidden)</td></tr>
+        <tr><td><kbd>Shift</kbd>+arrows</td><td><code>graph.move&lt;Dir&gt;Far</code></td><td>Move it 100 px (hidden)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+arrows</td><td><code>graph.walk&lt;Dir&gt;</code></td><td>Go to the node in that direction (hidden)</td></tr>
+        <tr><td><kbd>Delete</kbd>,<br><kbd>Backspace</kbd></td><td><code>graph.delete</code></td><td>Delete the selection or the wire</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Delete</kbd>,<br><kbd>Ctrl</kbd>+<kbd>Backspace</kbd></td><td><code>graph.dissolve</code></td><td>Delete and keep the wires running through</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><code>graph.duplicate</code></td><td>Duplicate</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td><code>graph.copy</code> / <code>graph.cut</code> / <code>graph.paste</code></td><td>Clipboard</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td><code>graph.selectAll</code></td><td>Select all</td></tr>
+        <tr><td><kbd>M</kbd></td><td><code>graph.mute</code></td><td>Bypass or mute</td></tr>
+        <tr><td><kbd>H</kbd></td><td><code>graph.collapse</code></td><td>Collapse or expand</td></tr>
+        <tr><td><kbd>P</kbd> / <kbd>Shift</kbd>+<kbd>P</kbd></td><td><code>graph.probe</code> / <code>graph.probeCycle</code></td><td>Probe the node in the timeline, or probe its next output</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>B</kbd> / <kbd>X</kbd></td><td><code>graph.pinA</code> / <code>graph.pinB</code> / <code>graph.swapAB</code></td><td>Pin as A or B, or swap them</td></tr>
+        <tr><td><kbd>S</kbd></td><td><code>graph.snapshot</code></td><td>Snapshot the node's output to a ghost</td></tr>
+        <tr><td><kbd>D</kbd></td><td><code>graph.diff</code></td><td>Show what the node changed</td></tr>
+        <tr><td><kbd>F</kbd> / <kbd>Home</kbd></td><td><code>graph.frameSelection</code> / <code>graph.fit</code></td><td>Frame the selection, or fit everything</td></tr>
+        <tr><td><kbd>F8</kbd> / <kbd>Shift</kbd>+<kbd>F8</kbd></td><td><code>graph.nextProblem</code> / <code>graph.prevProblem</code></td><td>Step through the graph's problems</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd></td><td><code>graph.bake</code> / <code>graph.bakeAll</code></td><td>Bake the selected outputs (all of them when none is selected), or bake every output</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>,<br><kbd>Ctrl</kbd>+<kbd>Y</kbd>,<br><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td><code>graph.undo</code> / <code>graph.redo</code></td><td>Graph-local undo and redo (hidden; only when the graph's undo mode is local)</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>graph.escape</code></td><td>Cancel, close or deselect (hidden)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td><code>graph.group</code></td><td>Group the selection in a frame</td></tr>
+        <tr><td><kbd>N</kbd></td><td><code>graph.note</code></td><td>A sticky note</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>L</kbd></td><td><code>graph.arrange</code></td><td>Auto-arrange the selection, or everything</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td><code>graph.inspector</code></td><td>Show or hide the node inspector</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd></td><td><code>graph.maximize</code></td><td>Maximize or restore the panel</td></tr>
+        <tr><td><kbd>F2</kbd></td><td><code>graph.rename</code></td><td>Rename the node</td></tr>
+        <tr><td>no key</td><td><code>graph.new</code>, <code>graph.align&lt;Edge&gt;</code>, <code>graph.distributeH</code>, <code>graph.distributeV</code>, <code>graph.savePreset</code></td><td>A new graph, align (2 or more nodes), distribute (3 or more), save the selection as a preset</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/keys.md "Blender logic" -->
+    <h2 id="blender">Blender logic</h2>
+    <p>Pawscript follows Blender wherever a key maps one to one and no existing key is taken.</p>
+    <table>
+      <thead><tr><th>Blender</th><th>Pawscript</th><th>Where</th></tr></thead>
+      <tbody>
+        <tr><td>Click / <kbd>Shift</kbd>+click / drag on empty</td><td>Select, toggle, box select (Shift adds, Ctrl subtracts)</td><td>Axis lanes</td></tr>
+        <tr><td><kbd>A</kbd> (toggle all or none) / <kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd></td><td>Select all or none, none, invert</td><td>Axis lanes</td></tr>
+        <tr><td><kbd>B</kbd>,<br><kbd>C</kbd></td><td>Box select, circle (brush) select</td><td>Axis lanes, the Modifiers row, the plan lane, shots (the row under the pointer)</td></tr>
+        <tr><td><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> (vertex, edge, face select)</td><td><kbd>1</kbd> Point, <kbd>2</kbd> Segment, <kbd>3</kbd> Stroke, <kbd>4</kbd> Cycle select</td><td>Axis lanes (Blender keymap)</td></tr>
+        <tr><td><kbd>Alt</kbd>+click (loop), <kbd>Ctrl</kbd>+click (shortest path), the active element</td><td>Loop through the passage, a path from the active element, the last one clicked drawn light</td><td>Axis lanes</td></tr>
+        <tr><td><kbd>G</kbd>,<br><kbd>S</kbd>,<br><kbd>R</kbd>,<br><kbd>Shift</kbd>+<kbd>D</kbd>,<br><kbd>X</kbd></td><td>Grab, scale (time and level), rotate (the levels tilt and time stays), duplicate and grab, delete; <kbd>X</kbd> / <kbd>Y</kbd> constrain, a middle drag picks, typed values, <kbd>Enter</kbd> / <kbd>Esc</kbd></td><td>Axis lanes</td></tr>
+        <tr><td><kbd>.</kbd> (pivot pie)</td><td>The pivot menu at the pointer: start, middle, end, playhead, active element, individual origins</td><td>Axis lanes (Blender keymap)</td></tr>
+        <tr><td><kbd>E</kbd> (extrude)</td><td><kbd>E</kbd> pulls a new point out of the active one and grabs it, and <kbd>E</kbd> again chains</td><td>Axis lanes</td></tr>
+        <tr><td><kbd>Shift</kbd>+right-click (3D cursor)</td><td>Move the playhead</td><td>Axis lanes</td></tr>
+        <tr><td><kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd></td><td>Toggle all or none, none, invert (<kbd>Ctrl</kbd>+<kbd>A</kbd> all)</td><td>The Modifiers row and the plan lane; in the shot band <kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>A</kbd>, each when it has the keyboard</td></tr>
+        <tr><td>Drag on empty, Shift adds, Ctrl subtracts</td><td>Box select in time</td><td>The Modifiers row</td></tr>
+        <tr><td><kbd>G</kbd> (typed ms, <kbd>Enter</kbd> / <kbd>Esc</kbd>)</td><td>Grab in time</td><td>The Modifiers row, the plan lane</td></tr>
+        <tr><td><kbd>X</kbd></td><td>Delete</td><td>The Modifiers row, the plan lane (next to Delete)</td></tr>
+      </tbody>
+    </table>
+    <p>The Blender keys belong to the axis lanes unless another editor holds the keyboard, such as a timeline row you clicked or the graph canvas; then that editor's own bindings get them.</p>
+    <p>Some timeline rows are not mapped. A drag on empty plan space still draws a new segment, so the plan lane's box select is <kbd>B</kbd>, and <kbd>Ctrl</kbd>+click and <kbd>Shift</kbd>+click still multi-select there. Action regions, loops and cuts select one at a time, so they have no <kbd>A</kbd>, <kbd>B</kbd> or <kbd>C</kbd>. The Range row's corners and keys multi-select by <kbd>Shift</kbd>+click only, <kbd>S</kbd> stays split on the plan lane, and the loops are unchanged. Inside the Groups tool its own keys win (<kbd>A</kbd> assigns by clicking, <kbd>Shift</kbd>+<kbd>A</kbd> by typing, <kbd>C</kbd> copies from a frame), so there are no select modes there, and in the node graph <kbd>C</kbd> stays connect.</p>
+    <p>Some keys stayed as they were even though Blender would differ. <kbd>L</kbd> (select linked in Blender) stays <code>loop.mark</code>, and select connected is <code>lanes.selectConnected</code> with no key, because <kbd>Ctrl</kbd>+<kbd>L</kbd> is <code>loops.tile</code>. <kbd>Shift</kbd>+<kbd>A</kbd> adds a node in the graph only. <kbd>Space</kbd>, the arrows, <kbd>Home</kbd> / <kbd>End</kbd>, <kbd>I</kbd> / <kbd>O</kbd> and <kbd>F</kbd> keep their meaning; the digits are the selection modes in the Blender keymap and place points in the number-row keymap. <kbd>Ctrl</kbd>+<kbd>D</kbd> stays duplicate in place next to <kbd>Shift</kbd>+<kbd>D</kbd>, and <kbd>Insert</kbd> still adds a point on the line, which <kbd>A</kbd> used to do as well.</p>
+
+    <!-- docs/guide/keys.md "Precedence and shared keys" -->
+    <h2 id="precedence">Precedence and shared keys</h2>
+    <p>When a key is bound to several commands, the first command in registration order whose condition is true runs. The registration order is <code>palette</code>, <code>tracking</code>, <code>timeline</code>, <code>review</code>, <code>inspector</code>, <code>graph</code>, <code>video</code>, <code>lanes</code>, any other feature in alphabetical order, then the File commands, then the shell core. So the contextual commands (an overlay open, a job running, a lane focused) beat the broad editors, and every feature beats the core.</p>
+    <p>These pairs share a key by design, and when both apply the earlier registration wins.</p>
+    <table>
+      <thead><tr><th>Key</th><th>First</th><th>Second</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td><code>lanes.nudgeLeft/Right</code> (a click or box selection)</td><td><code>player.stepBack/Fwd</code></td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>Ctrl</kbd>+<kbd>→</kbd></td><td><code>video.back5s/fwd5s</code> (nothing selected)</td><td><code>lanes.nudgeLeft/Right</code></td></tr>
+        <tr><td><kbd>↑</kbd> / <kbd>↓</kbd></td><td><code>lanes.recTop/recBottom</code> (tap recording)</td><td><code>lanes.nudgeUp/Down</code></td></tr>
+        <tr><td>Digits, <kbd>Shift</kbd>+digits</td><td><code>timeline.plan.kind.*</code> (plan lane focused, a segment selected), the <code>timeline.acts.*</code> recent actions (shots, Scenes tab)</td><td><code>lanes.mode.*</code> 1 to 4 (Blender keymap) or <code>lanes.point*</code> (number-row keymap)</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>Alt</kbd>+<kbd>→</kbd></td><td><code>loops.outMinus/outPlus</code> (loops lane focused)</td><td><code>graph.followUp/Down</code> (graph focused)</td></tr>
+        <tr><td><kbd>P</kbd></td><td><code>timeline.plan.selectAtPlayhead</code> (a segment under the playhead)</td><td><code>graph.probe</code> (graph focused)</td></tr>
+        <tr><td><kbd>S</kbd></td><td><code>timeline.plan.split</code> (plan lane focused)</td><td><code>graph.snapshot</code> (graph focused)</td></tr>
+        <tr><td><kbd>F</kbd></td><td><code>track.flipAtPlayhead</code></td><td><code>graph.frameSelection</code> (graph focused)</td></tr>
+        <tr><td><kbd>E</kbd></td><td><code>tracking.groupsGrow</code> (Groups tool open), <code>timeline.acts.extend</code> (an action region under the playhead, in the Scenes tab or with the row focused)</td><td><code>lanes.extrude</code></td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><code>timeline.plan.duplicate</code> (plan focused)</td><td><code>graph.duplicate</code> (graph focused), then <code>lanes.duplicate</code></td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td><code>nav.goto</code> (it yields while <code>graph.group</code> applies)</td><td><code>graph.group</code></td></tr>
+        <tr><td><kbd>F8</kbd> / <kbd>Shift</kbd>+<kbd>F8</kbd></td><td><code>review.nextProblem/prevProblem</code></td><td><code>graph.nextProblem/prevProblem</code></td></tr>
+        <tr><td><kbd>X</kbd></td><td><code>tracking.markerDelete</code> (stroke lane focused, a spurt marker near the playhead), then <code>tracking.axisDraw</code> (it yields while the graph has focus)</td><td><code>graph.swapAB</code>, then <code>lanes.deleteSelected</code> (an axis selection, not in the Track tab)</td></tr>
+        <tr><td><kbd>Tab</kbd></td><td><code>tracking.groups</code> (Track tab; inside a text field Tab stays the field's, and with keyboard navigation on Tab moves the focus)</td><td>nothing else</td></tr>
+        <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td><code>tracking.groupsSmaller</code> / <code>groupsBigger</code> (Groups tool open)</td><td><code>player.slower</code> / <code>player.faster</code></td></tr>
+        <tr><td><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> / <kbd>4</kbd></td><td><code>tracking.groupsWho1</code> … <code>groupsWho4</code> (Groups tool open: Bottom, Top, Toy, Tentacle; pressed again, the next of that kind)</td><td><code>lanes.mode.point</code> / <code>.segment</code> / <code>.stroke</code> (Blender keymap)</td></tr>
+        <tr><td><kbd>W</kbd>,<br><kbd>V</kbd></td><td><code>tracking.groupsCircle</code>, <code>tracking.groupsIgnore</code> (Groups tool open)</td><td><code>lanes.nextPoint</code>, <code>lanes.record</code> (Blender keymap)</td></tr>
+        <tr><td><kbd>G</kbd>,<br><kbd>S</kbd>,<br><kbd>Shift</kbd>+<kbd>D</kbd>,<br><kbd>A</kbd>,<br><kbd>Alt</kbd>+<kbd>A</kbd>,<br><kbd>Ctrl</kbd>+<kbd>I</kbd>,<br><kbd>X</kbd></td><td>The focused timeline row's own command (<code>timeline.plan.*</code>, <code>timeline.fx.*</code>, <code>timeline.scene.*</code>) or the graph's</td><td><code>lanes.grab</code>, <code>lanes.scale</code>, <code>lanes.duplicateGrab</code>, <code>lanes.selectToggle</code>, <code>lanes.selectNone</code>, <code>lanes.invertSelection</code> (when no other editor holds the keyboard)</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td><code>palette.close</code>, <code>track.cancel</code>, <code>tracking.axisCancel</code> (stroke-axis tool active), <code>timeline.drag.cancel</code>, <code>timeline.plan.escape</code>, <code>graph.escape</code>, <code>lanes.recordCancel</code></td><td><code>edit.escape</code> (the selection, then the range)</td></tr>
+        <tr><td><kbd>Delete</kbd>,<br><kbd>Backspace</kbd></td><td><code>tracking.axisDelete</code> (stroke-axis tool active with an axis drawn; Delete only), <code>tracking.knotDelete</code> (a baseline knot clicked, stroke lane focused), then <code>timeline.plan.delete</code>, <code>loops.delete</code>, <code>graph.delete</code> (each needs its lane or panel focused)</td><td><code>lanes.delete</code></td></tr>
+        <tr><td><kbd>Enter</kbd></td><td><code>timeline.plan.edit</code>, <code>loops.open</code>, <code>graph.editParam</code></td><td><code>lanes.editPoint</code></td></tr>
+      </tbody>
+    </table>
+    <p><kbd>Space</kbd> fires on key release, and not at all if a pointer went down while it was held, because Space-drag pans a lane.</p>
+
+    <!-- docs/guide/keys.md "Keymaps" (the second keymap is named after another funscript editor; the page leaves its name out) -->
+    <h2 id="keymaps">The two keymaps</h2>
+    <p>The setting <code>keys.preset</code> (Settings › Keyboard › Keymap, and the header of the Shortcuts editor) picks the default keys of the lane editor. <strong>Blender</strong> is the default, and it keeps the editing keys around the left hand so the right hand stays on the mouse. The other choice is the <strong>number-row keymap</strong> for people coming from another funscript editor, which places points from the number row the way that editor does. Only the commands below differ, and everything else is the same in both. Your own rebound keys (<code>keys.overrides</code>) win over either preset and are kept when you switch, and an old settings file without a preset opens as Blender with every stored override intact.</p>
+    <table>
+      <thead><tr><th>Command</th><th>Blender</th><th>Number row</th></tr></thead>
+      <tbody>
+        <tr><td><code>lanes.mode.point</code> / <code>segment</code> / <code>stroke</code> / <code>cycle</code></td><td><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> / <kbd>4</kbd></td><td>none</td></tr>
+        <tr><td><code>lanes.point0</code> … <code>lanes.point9</code></td><td>NumPad <kbd>0</kbd> … <kbd>9</kbd></td><td><kbd>0</kbd> … <kbd>9</kbd> and NumPad <kbd>0</kbd> … <kbd>9</kbd></td></tr>
+        <tr><td><code>lanes.point100</code>, <code>lanes.pointHalf1</code> … <code>9</code></td><td>none</td><td><kbd>Shift</kbd>+<kbd>0</kbd>, <kbd>Shift</kbd>+<kbd>1</kbd> … <kbd>Shift</kbd>+<kbd>9</kbd></td></tr>
+        <tr><td><code>lanes.rotate</code></td><td><kbd>R</kbd></td><td>none</td></tr>
+        <tr><td><code>lanes.record</code></td><td><kbd>V</kbd></td><td><kbd>R</kbd></td></tr>
+        <tr><td><code>lanes.pivotMenu</code></td><td><kbd>.</kbd></td><td>none</td></tr>
+        <tr><td><code>lanes.prevPoint</code> / <code>lanes.nextPoint</code></td><td><kbd>Shift</kbd>+<kbd>W</kbd> / <kbd>W</kbd></td><td><kbd>,</kbd> / <kbd>.</kbd></td></tr>
+        <tr><td><code>lanes.extrude</code></td><td><kbd>E</kbd></td><td>the same</td></tr>
+      </tbody>
+    </table>
+    <p>Both keep <kbd>G</kbd> grab, <kbd>S</kbd> scale, <kbd>Shift</kbd>+<kbd>D</kbd> duplicate, <kbd>X</kbd> delete, <kbd>A</kbd> / <kbd>B</kbd> / <kbd>C</kbd> select (the number row's placement no longer collides with them), <kbd>Insert</kbd> to add a point on the line, <kbd>Q</kbd> to repeat the last stroke, <kbd>Space</kbd> to play and pause, the right click for the menu, <kbd>I</kbd> / <kbd>O</kbd> for the range and <kbd>Tab</kbd> for the Groups tool.</p>
+
+    <!-- docs/guide/keys.md "Changing bindings" -->
+    <h2 id="rebind">Changing bindings</h2>
+    <ol class="steps">
+      <li><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> opens the Shortcuts editor with the search focused.</li>
+      <li>Search by title, id or key text, or use <strong>Find by key</strong> and press a chord to list what it runs. The filters are All, Changed and Conflicts.</li>
+      <li>Click a binding (or <strong>+</strong>) and press a chord, or up to three chords for a sequence such as <kbd>G</kbd> <kbd>G</kbd>. <kbd>Enter</kbd> or leaving the cell saves, <kbd>Esc</kbd> cancels, and <kbd>Backspace</kbd> clears what you typed; with nothing typed it removes that binding. Plain <kbd>Esc</kbd>, <kbd>Enter</kbd> and <kbd>Backspace</kbd> cannot be captured as bindings, but with a modifier they can.</li>
+      <li><strong>×</strong> removes a binding, and the row's undo button resets it. <strong>Reset all</strong> asks first.</li>
+    </ol>
+    <p>Conflicts show live while you capture: the same chord on an unguarded command, or a prefix clash such as <kbd>G</kbd> against <kbd>G</kbd> <kbd>G</kbd>. A key shared only between guarded commands is listed as <em>shared</em> and not as a conflict, and the <kbd>?</kbd> overlay says which of them runs in the current context. Your overrides are stored in the <code>keys.overrides</code> setting.</p>
+    <figure class="uiv" data-shot="keys-rebind">
+      <div class="uiv-pic"><img src="/guide/shots/keys-rebind.webp" width="1600" height="1086" alt="The Shortcuts editor with its search field, a list of commands and their bindings, and the keymap picker in its header." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="search"><b>Search commands or keys</b>: find a command by title, id or key text; <b>Find by key</b> beside it lists what a pressed chord runs.</li>
+        <li data-r="binding"><b>A binding</b>: click it and press the new chord, or click <b>+</b> to add another.</li>
+        <li data-r="keymap"><b>Keymap</b>: Blender or the number-row keymap; your own bindings stay when you switch.</li>
+        <li data-r="conflict"><b>Conflicts</b>: a chord that would run two unguarded commands, or a prefix of a sequence; shown live while you capture a chord.</li>
+      </ol>
+    </figure>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/graph.html"><span>Previous</span>Node graph</a><a href="/guide/workflows.html"><span>Next</span>Workflows</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#reading">Reading the tables</a>
+    <a href="#space-tab-arrows">Space, Tab and the arrows</a>
+    <a href="#palette">Command palette and help</a>
+    <a href="#files">Files</a>
+    <a href="#transport">Transport</a>
+    <a class="sub" href="#markers">Marker navigation</a>
+    <a href="#range">Range (I / O)</a>
+    <a href="#points">Placing and editing points</a>
+    <a class="sub" href="#placing">Placing</a>
+    <a class="sub" href="#nudging">Nudging the selection</a>
+    <a class="sub" href="#selection">Selection and clipboard</a>
+    <a class="sub" href="#blender-transforms">Blender transforms</a>
+    <a class="sub" href="#range-transforms">Transforms on the selection or range</a>
+    <a class="sub" href="#fix-section">Fix a section</a>
+    <a class="sub" href="#undo">Undo</a>
+    <a class="sub" href="#recording">Recording</a>
+    <a class="sub" href="#lanes">Lanes (axes)</a>
+    <a class="sub" href="#lane-view">Lane view toggles</a>
+    <a href="#view">View and layout</a>
+    <a class="sub" href="#video-pane">Video pane</a>
+    <a href="#timeline">Timeline lanes</a>
+    <a class="sub" href="#loops">Loops</a>
+    <a class="sub" href="#actions">Actions and shots</a>
+    <a class="sub" href="#scenes-tab-keys">Single keys in the Scenes tab</a>
+    <a class="sub" href="#effects">Effects</a>
+    <a class="sub" href="#plan">Plan</a>
+    <a href="#track">Track tab</a>
+    <a class="sub" href="#groups-tool">Inside the Groups tool</a>
+    <a href="#review">Review tab</a>
+    <a class="sub" href="#device">Device</a>
+    <a href="#graph">Graph editor</a>
+    <a href="#blender">Blender logic</a>
+    <a href="#precedence">Precedence and shared keys</a>
+    <a href="#keymaps">The two keymaps</a>
+    <a href="#rebind">Changing bindings</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review: Pawscript guide</title>
+<meta name="description" content="How to check a script against a device profile in Pawscript, fix the problems it finds, read its statistics and compare it with a reference script.">
+<link rel="canonical" href="https://pawscript.app/guide/review.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/review.md in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/review.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Review: Pawscript guide">
+<meta property="og:description" content="How to check a script against a device profile in Pawscript, fix the problems it finds, read its statistics and compare it with a reference script.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html" aria-current="page">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Review</p>
+    <h1>Review</h1>
+    <p class="lede">The Review tab checks a script, finished or half done, against the device it will play on, fixes what the device cannot follow, gives you the numbers and compares the script with a reference.</p>
+
+    <!-- docs/guide/review.md intro -->
+    <p>Open it with <kbd>Ctrl</kbd>+<kbd>4</kbd>, or with the command <code>review.open</code> in the View menu. Four panels dock on the right: <b>Problems</b>, <b>Statistics</b>, <b>Compare</b> and <b>Device and heatmap</b>. Positions follow the app's convention throughout, where 0 is the deepest position (fully in) and 100 is out.</p>
+
+    <!-- docs/guide/review.md "Problems" -->
+    <h2 id="problems">Problems</h2>
+    <p>The problem finder checks the active axis, or every axis (see <a href="#filter">scope</a>), against the active <a href="#profiles">device profile</a>. It reruns about 140 ms after any edit, and on a long script it only re-checks the neighborhood of the change, so it keeps up while you work.</p>
+
+    <!-- catalogue shot review-tab; regions from docs/guide/review.md "Problems", "Walk the list", "Heatmap" -->
+    <figure class="uiv" data-shot="review-tab">
+      <div class="uiv-pic"><img src="/guide/shots/review-tab.webp" width="1600" height="900" alt="The Review tab with the Problems panel on the right listing problems in the script." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="problems"><b>Problems</b>: the list of everything the finder found on the active axis, with the search, severity toggles and Kind select at its head and the counts and profile name in its footer.</li>
+        <li data-r="problem"><b>A problem row</b>: click it to seek to the problem, select its points and scroll the view to it, the same as <kbd>F8</kbd> for that row.</li>
+        <li data-r="fix"><b>Fix</b>: shows on a hovered or selected row and applies that problem's fix as one undo step; <b>Ignore</b> sits beside it.</li>
+        <li data-r="heatmap"><b>The heatmap</b>: the overview strip colored by speed, with a tick under the bars wherever there is a problem, so you can see where the script is fast and where the trouble is.</li>
+      </ol>
+    </figure>
+
+    <!-- docs/guide/review.md "Walk the list" -->
+    <h3 id="walk">Walk the list</h3>
+    <table>
+      <thead><tr><th>Key</th><th>Command</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>F8</kbd></td><td><code>review.nextProblem</code></td><td>Jumps to the next problem after the playhead: seeks there, selects its points and scrolls the view.</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>F8</kbd></td><td><code>review.prevProblem</code></td><td>Jumps to the previous problem.</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>F8</kbd></td><td><code>review.fixProblem</code></td><td>Applies the problem's fix as one undo step, then selects the next problem without moving the playhead.</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd></td><td><code>review.fixAllOfKind</code></td><td>Runs the kind's fix over the whole of every in-scope axis that has a non-ignored problem of that kind, as one undo step.</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>F8</kbd></td><td><code>review.ignoreProblem</code></td><td>Ignores this problem and moves to the next.</td></tr>
+        <tr><td>none</td><td><code>review.ignoreKind</code></td><td>Ignores every problem of this kind.</td></tr>
+        <tr><td>none</td><td><code>review.recheck</code></td><td>Runs the finder again now.</td></tr>
+      </tbody>
+    </table>
+    <p>"This problem" is the selected one; with nothing selected it is the first problem at or after the playhead, and failing that the first in the list. The list wraps at both ends. Clicking a row does the same as <kbd>F8</kbd> for that row, and hovering or selecting a row shows its <b>Fix</b> and <b>Ignore</b> buttons.</p>
+    <div class="note warn"><b>Fix all reaches ignored problems</b>Fix all runs the fix over the whole axis, so ignored problems of that kind on those axes get fixed too. Only the count in the toast leaves them out.</div>
+
+    <!-- docs/guide/review.md "Hear it" -->
+    <h3 id="hear">Hear it</h3>
+    <table>
+      <thead><tr><th>Key</th><th>Command</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>F9</kbd></td><td><code>review.playFromPrevious</code></td><td>Seeks to 1.5 s before the previous problem and plays.</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>F9</kbd></td><td><code>review.loopProblem</code></td><td>Loops from 1.5 s before to 1 s after the current problem (or the nearest next one). Press it again to release the loop.</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>F9</kbd></td><td><code>review.stepWhilePlaying</code></td><td>While playing, once the playhead is 1 s past the selected problem, jumps to 1.5 s before the next one and keeps playing. If paused, it starts from the next problem. Press it again to stop.</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/review.md "Filter, sort, scope" -->
+    <h3 id="filter">Filter, sort, scope</h3>
+    <p>The head of the panel has a search field that matches the message, the kind and the axis, three severity toggles with their counts (<b>Errors</b>, <b>Warnings</b>, <b>Notes</b>), a <b>Kind</b> select and a menu button. The menu holds the sort (<b>By time</b>, <b>By severity</b>, <b>By kind</b>, <b>By length</b>, plus <b>Reverse order</b>) and the scope, <b>Active axis</b> or <b>All axes</b>. The scope is also the command <code>review.allAxes</code> and the setting <code>review.scope</code>, and with All axes each row shows its axis.</p>
+    <p>The footer has the total count, the ignored count and the profile name, which opens Device and heatmap when you click it. <b>Fix all (n)</b> and <b>Ignore kind</b> act on the selected kind, which is the selected problem's kind, or else the one kind picked in the Kind select; with neither, they are hidden. Once anything is ignored, an <b>Ignored</b> toggle appears that lists the ignored problems as well.</p>
+
+    <!-- docs/guide/review.md "Ignore rules" -->
+    <h3 id="ignore">Ignore rules</h3>
+    <p>Ignored problems and kinds are saved in the project (the <code>review</code> block of the <code>.pawproj</code>), so they survive reopening. An ignored problem that no longer matches anything is dropped on the next recheck while the scope is All axes; with Active axis it stays in the block. With <b>Ignored</b> on, an ignored row shows struck through, and its eye button un-ignores it.</p>
+
+    <!-- docs/guide/review.md "What it finds" -->
+    <h3 id="kinds">What it finds</h3>
+    <p>Every problem is an error, a warning or a note (info). The Fix column is what <kbd>Ctrl</kbd>+<kbd>F8</kbd> does; a kind without one has to be fixed by hand. Of the 16 kinds, 13 have a fix.</p>
+    <table>
+      <thead><tr><th>Kind</th><th>Severity</th><th>When it shows</th><th>Fix</th></tr></thead>
+      <tbody>
+        <tr><td><code>invalid-action</code><br><code>out-of-order</code><br><code>duplicate-time</code><br><code>negative-time</code><br><code>invalid-position</code></td><td>error</td><td>An imported file that is not normalized.</td><td><b>Clean up</b>: normalizes the file.</td></tr>
+        <tr><td><code>speed-limit</code></td><td>error above 1.5x the limit, else warning</td><td>A segment faster than the profile's max speed.</td><td><b>Slow to limit</b>: shortens the stroke to the profile's max speed and keeps the times.</td></tr>
+        <tr><td><code>too-close</code></td><td>warning</td><td>Two moving points closer together than the profile's min interval.</td><td><b>Merge close points</b>: thins the cluster to the profile's min interval, keeping whichever point reaches furthest from the point kept before it.</td></tr>
+        <tr><td><code>kinematic-limit</code></td><td>error if the device falls more than 20 % short, else warning</td><td>Only on profiles with kinematics: a stroke the device cannot finish in time under its velocity, acceleration and jerk limits.</td><td><b>Slow to limit</b>: delays the points and slides the rest of the script along. It is an approximation.</td></tr>
+        <tr><td><code>long-gap</code></td><td>warning</td><td>5 s or more without points, with at least 2 reversals in the 10 s on both sides.</td><td>none</td></tr>
+        <tr><td><code>redundant</code></td><td>note</td><td>Points in the middle of a flat hold.</td><td><b>Remove redundant points</b>: simplifies at tolerance 0.</td></tr>
+        <tr><td><code>out-of-range</code></td><td>warning</td><td>Positions outside the profile's range, checked only when that range is narrower than 0 to 100.</td><td><b>Clamp to range</b>: cuts the positions that fall outside.</td></tr>
+        <tr><td><code>jitter</code></td><td>note</td><td>3 or more alternating reversals of at most 2 units.</td><td><b>Remove jitter</b>: removes wobbles smaller than 3 units.</td></tr>
+        <tr><td><code>micro</code></td><td>note</td><td>A micro glitch left by a join: a blip, back-step or stall under 6 units in under 60 ms (the <a href="/guide/editing.html#clean-joins">Clean joins</a> thresholds).</td><td><b>Clean micro glitch</b></td></tr>
+        <tr><td><code>past-media</code></td><td>error</td><td>Points after the end of the video.</td><td><b>Trim to media</b>: deletes the points after the end.</td></tr>
+        <tr><td><code>chapter-jump</code></td><td>warning</td><td>The position moves 50 units or more across a chapter start (150 ms either side).</td><td>none; check the sync</td></tr>
+        <tr><td><code>empty-chapter</code></td><td>warning</td><td>A chapter of 3 s or more with fewer than 2 reversals.</td><td>none</td></tr>
+      </tbody>
+    </table>
+    <p>A reversal counts when it has 10 units of prominence, or 3 for the kinematic check. The thresholds are the finder's defaults, and there is no setting to change them. The finder also knows two scene-cut kinds, <code>cut-jump</code> and <code>cut-sync</code>, but the Problems panel never gives it the scene cuts, so they do not appear in the app.</p>
+
+    <!-- docs/guide/review.md "Planner devices: overspeed is a signal, not a blocker" -->
+    <h3 id="planner">Planner devices</h3>
+    <p>A profile whose limits are set to <code>planner</code> (the built-in one is Nucleus Capstan) is a device that runs its own motion planner and reshapes anything it cannot follow. Overspeed on it is something to know about and not something to fix, so <code>speed-limit</code>, <code>too-close</code> and <code>kinematic-limit</code> are reported as notes with the prefix "The planner will reshape this", and <code>kinematic-limit</code> is renamed <code>planner-reshaped</code>. They have no fix, so <kbd>Ctrl</kbd>+<kbd>F8</kbd> and Fix all skip them, and the panel counts them under Notes with everything else of info severity. A <code>planner-reshaped</code> stroke that falls short by less than 1 unit of position is not reported at all, whereas <code>speed-limit</code> and <code>too-close</code> are reported as usual.</p>
+    <p>The planner never gives up time. A point it cannot reach is moved toward the previous position it achieved, by the least amount needed, so input over the limit comes out shallower (the peaks and valleys cut) and not late. The <a href="#machine-preview">Machine preview</a> shows exactly what it will do.</p>
+
+    <!-- docs/guide/review.md "Device profiles" -->
+    <h2 id="profiles">Device profiles</h2>
+    <p>The profile lives in the <b>Device and heatmap</b> panel, and it drives the problem checks, the heatmap's top of scale (by default), the simulator's over-limit readout and the Limit speed action. Its setting is <code>review.profile</code>, and <code>review.nextProfile</code> cycles through them.</p>
+    <table>
+      <thead><tr><th>Field</th><th>Unit</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td>Max speed</td><td>u/s, position units per second, where 1 unit is 1 % of the stroke</td><td>The fastest segment the device follows.</td></tr>
+        <tr><td>Min interval</td><td>ms</td><td>The shortest gap between two moving points.</td></tr>
+        <tr><td>Range low / high</td><td>0 to 100</td><td>The usable position window.</td></tr>
+        <tr><td>Latency offset</td><td>ms</td><td>Informational only; the player's sync offset is a separate setting.</td></tr>
+      </tbody>
+    </table>
+    <p>Every figure in the built-in profiles except Nucleus Capstan's is an unverified guess, so edit them to match your device.</p>
+    <table>
+      <thead><tr><th>Profile</th><th>id</th><th>Max speed</th><th>Min interval</th><th>Range</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Generic stroker (conservative)</td><td><code>generic</code></td><td>250</td><td>80</td><td>0..100</td><td>The default.</td></tr>
+        <tr><td>Generic stroker (fast)</td><td><code>generic-fast</code></td><td>400</td><td>50</td><td>0..100</td><td>Optimistic.</td></tr>
+        <tr><td>The Handy</td><td><code>handy</code></td><td>360</td><td>60</td><td>0..100</td><td></td></tr>
+        <tr><td>Kiiroo Keon</td><td><code>keon</code></td><td>300</td><td>80</td><td>0..100</td><td></td></tr>
+        <tr><td>Fleshlight Launch</td><td><code>launch</code></td><td>200</td><td>100</td><td>0..100</td><td></td></tr>
+        <tr><td>OSR2 / SR6 (DIY)</td><td><code>osr2</code></td><td>330</td><td>60</td><td>0..100</td><td>Depends on the servos.</td></tr>
+        <tr><td>Nucleus Capstan</td><td><code>nucleus-capstan</code></td><td>derived (600 at 200 mm)</td><td>20</td><td>0..100</td><td>Planner; velocity, acceleration and jerk limits from its maker.</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/review.md "Device profiles" (editing, Limit speed) -->
+    <h3 id="edit-profile">Edit a profile</h3>
+    <p>The built-in profiles are read-only, so you edit a copy:</p>
+    <ol class="steps">
+      <li>Click <b>Duplicate</b> to copy the current profile (it is named <code>&lt;name&gt; copy</code>), or <b>New</b> for a copy of the generic profile named Custom.</li>
+      <li>Type into the fields. The Name saves as you type, and the numeric fields save on commit, when you press <kbd>Enter</kbd> or leave the field. Nothing saves while any field shows an error. Custom profiles are kept in the setting <code>review.profiles</code>.</li>
+      <li>To remove a custom profile, click <b>Delete</b>; the active profile falls back to generic.</li>
+    </ol>
+    <p><b>Limit speed to N u/s</b> (<code>review.limitSpeed</code>) lowers the amplitudes on the active axis so that no segment is faster than the profile's max speed, as one undo step. It is the <code>speed-limit</code> fix applied to the whole axis.</p>
+
+    <!-- docs/guide/review.md "Nucleus Capstan and the stroke window" -->
+    <h3 id="stroke-window">Nucleus Capstan and the stroke window</h3>
+    <p>This profile carries its kinematic limits in millimeters: vMax 1200 mm/s, aMax 100 000 mm/s² and jMax 20 000 000 mm/s³. Position units map to millimeters through the length of rail you actually run, so the panel shows a <b>Stroke window</b> slider from 100 to 300 mm in 5 mm steps (default 200 mm, kept per profile in the setting <code>review.strokeMm</code>).</p>
+    <ul>
+      <li>A longer window makes every position unit longer, so the same script needs more mm/s. The max speed in u/s drops (1200 mm/s over 300 mm is 400 u/s, and over 100 mm it is 1200 u/s), and more strokes get flagged as planner-reshaped.</li>
+      <li>Moving the slider reruns the problem check and the Machine preview, so you can find the window at which a script starts to get reshaped.</li>
+      <li>Typing a Max speed into a duplicated copy stops it being derived from the window.</li>
+    </ul>
+
+    <!-- docs/guide/review.md "Heatmap" -->
+    <h2 id="heatmap">Heatmap</h2>
+    <p>The overview strip on the timeline colors the active axis by speed. The lanes color the line the same way when you turn it on with <kbd>H</kbd> (<code>lanes.toggleSpeedColors</code>), and so does the piston of the simulator on the video. All three use one pair of settings:</p>
+    <table>
+      <thead><tr><th>Control</th><th>Setting</th><th>Default</th></tr></thead>
+      <tbody>
+        <tr><td>Color scale: Heat, Viridis, Cividis or Gray</td><td><code>review.heatmapScale</code></td><td><code>heat</code></td></tr>
+        <tr><td><b>Follow the device speed limit</b> (a switch)</td><td><code>review.heatmapMax</code> = 0</td><td>on</td></tr>
+        <tr><td>Top of scale, 50 to 2000 u/s</td><td><code>review.heatmapMax</code></td><td>the profile's max speed</td></tr>
+      </tbody>
+    </table>
+    <p>The legend bar under the scale runs from 0 to the top of scale, with a tick at the device limit, and a color at or beyond the top means "at least this fast". The overview bars draw the mean speed per column by default; <code>timeline.overview.metric</code> in the View menu switches them to the peak. The bars are scaled so the top of scale sits at mid height, and a hairline across them marks it: that is the device limit while <b>Follow the device speed limit</b> is on, and your custom top otherwise.</p>
+    <p>Hovering the overview reads the speed, the chapter and any problem under the pointer. The problem ticks sit under the bars and show the worst severity in each column, and the selected problem gets a full-height line.</p>
+
+    <!-- docs/guide/review.md "Statistics" -->
+    <h2 id="statistics">Statistics</h2>
+    <p>The <b>Statistics</b> panel recomputes live, about 160 ms after an edit. Its scope is <b>Whole</b>, <b>Range</b> (the I/O range), <b>Selection</b> (it needs 2 or more selected points on the active axis) or <b>Chapter</b> (you pick one). A scope that is not set falls back to the whole script, and the panel says so.</p>
+
+    <!-- catalogue shot statistics; regions from docs/guide/review.md "Statistics" -->
+    <figure class="uiv" data-shot="statistics">
+      <div class="uiv-pic"><img src="/guide/shots/statistics.webp" width="1600" height="900" alt="The Statistics panel with the script's numbers above its charts." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="stats"><b>Statistics</b>: the numbers for the chosen scope, from duration and strokes per minute to the share of segments over the profile's speed limit.</li>
+        <li data-r="chart"><b>The charts</b>: where the script spends its time and how fast it moves, with the profile's limit marked on the speed distribution.</li>
+      </ol>
+    </figure>
+
+    <p>The numbers are the duration, the number of actions, strokes per minute (and active strokes per minute, which leaves out rest), the stroke count in full cycles, the average, median, 90th percentile and peak speed, the share of segments over the profile's speed limit, the mean amplitude, the typical range (p5 to p95), the time at rest, the longest gap, the mean move duration, and the up versus down speed.</p>
+    <p>The charts are:</p>
+    <ul>
+      <li>A position histogram, the share of time in each 5-unit band. Tall bars at the ends mean the stroke sits at its limits.</li>
+      <li>A speed distribution in 24 bins, with the bars beyond the profile limit in red and the limit marked.</li>
+      <li>Strokes per minute over time, and mean amplitude over time, in 40 bins each.</li>
+    </ul>
+    <p>When the project has chapters, a chapters table gives each one's length, strokes per minute, average and p90 speed and share over the limit. Click a row to jump there and switch the scope to that chapter.</p>
+    <p><b>Copy as text</b> copies the numbers and the chapter table, tab separated. From anywhere in the app, <code>review.copyStats</code> copies the active axis over the range, or over the whole script without one.</p>
+
+    <!-- docs/guide/review.md "Compare" -->
+    <h2 id="compare">Compare</h2>
+    <p>The <b>Compare</b> panel compares the active axis with a ghost, a reference script drawn on the lane. A ghost comes from one of three places:</p>
+    <ul>
+      <li>Importing a funscript (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>) onto an axis that already has points and choosing <b>Add as reference ghost</b>. On an empty axis the import replaces the axis without asking.</li>
+      <li>Opening a video with funscripts beside it and choosing <b>Use as reference only</b>.</li>
+      <li>A tracker run (see <a href="/guide/tracking.html#runs">Tracking</a>).</li>
+    </ul>
+    <p>Pick the ghost and the span to compare over: <b>Whole script</b>, <b>Selected range</b> or a chapter.</p>
+
+    <!-- catalogue shot compare; regions from docs/guide/review.md "Compare" -->
+    <figure class="uiv" data-shot="compare">
+      <div class="uiv-pic"><img src="/guide/shots/compare.webp" width="1600" height="900" alt="A script compared against a reference ghost, with the Compare panel showing the agreement score." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="ghost"><b>The ghost</b>: the reference script drawn over your own on the lane, so you can see where the two part ways.</li>
+        <li data-r="compare-panel"><b>Compare</b>: the ghost and span pickers, the agreement score and its numbers, and the list of differences.</li>
+      </ol>
+    </figure>
+
+    <!-- docs/guide/review.md "Agreement" -->
+    <h3 id="agreement">Agreement</h3>
+    <p>The headline number is the turning-point F1, the harmonic mean of precision and recall. Precision is the share of your extremes that have a matching reference extreme within 150 ms, of the same kind, matched one to one; recall is the share of the reference extremes you matched. It colors green at 80 % and above, amber from 55 %, and red below that.</p>
+    <div class="note"><b>The hint is loose</b>The panel's hint describes the headline as a share. The number is the F1.</div>
+    <p>The quick numbers are computed in the app and show at once: matched, extra and missing extremes, precision, recall, the timing error (median and 90th percentile), the timing bias (above 0 means your extremes are late), the best lag, and the position and velocity correlation at 100 Hz.</p>
+    <p><b>Run</b> under <b>Full score</b> asks the tracker for the exact scorer. It gives sign detection (whether the script was flipped), the lag, and, when the span covers more than one chapter, a per-scene table with F1 and lag per chapter; click a row to view that chapter. It needs the tracker running, and without it the button is disabled.</p>
+
+    <!-- docs/guide/review.md "Differences" -->
+    <h3 id="differences">Differences</h3>
+    <p>Two tabs list the differences, and both are also drawn as markers on the overview:</p>
+    <ul>
+      <li><b>Regions</b>: 2 s windows where the mean position difference is 8 units or more, worst first (up to 25), with the mean and peak error. Click a row to view it; <kbd>Enter</kbd> or the row's import button adopts the ghost over that window.</li>
+      <li><b>Extremes</b>: the turning points that did not match, marked "only in yours" or "missing in yours".</li>
+    </ul>
+
+    <!-- docs/guide/review.md "Adopt"; live-shot behaviour from docs/guide/editing.md "Editing a live shot" and src/app/app.svelte.js edit() (review.md still says it bakes) -->
+    <h3 id="adopt">Adopt</h3>
+    <table>
+      <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>review.compareAdoptRange</code></td><td>Replaces your script with the ghost over the I/O range, as one undo step. The <b>Adopt in range</b> button does the same.</td></tr>
+        <tr><td><code>review.compareClear</code></td><td>Removes the difference markers from the overview; it is the <b>Clear markers</b> button.</td></tr>
+      </tbody>
+    </table>
+    <div class="note"><b>Adopting over a live shot</b>Adopting is a hand edit like any other. While Edits as modifiers is on, which is the default, it lands on a live shot as a Patch and the shot stays live; with the setting off, it bakes the live shots it covers (see <a href="/guide/editing.html#nudge-patch">Editing a live shot</a>).</div>
+    <p><b>Copy as text</b> copies the score rows (the tracker's result if there is one, else the quick numbers) and the scene table.</p>
+
+    <!-- docs/guide/review.md "Machine preview" -->
+    <h2 id="machine-preview">Machine preview</h2>
+    <p>The Machine preview shows what the device will actually do with the active axis. Turn it on with <code>view.machinePreview</code>, which is "Machine preview (device kinematics)" in the View menu and the setting of the same name. It needs a profile with kinematics, which is Nucleus Capstan or a copy of it.</p>
+    <ul>
+      <li>A yellow ghost named "Machine preview (&lt;profile&gt;, &lt;engine&gt;)" appears on the lane for the visible range plus one view width either side. It follows as you pan, and it is never saved.</li>
+      <li>The piston, trail and look-ahead of the simulator on the video follow the machine, and the raw script shows as a dashed line with a hollow marker.</li>
+      <li>The engine is <code>kinetic</code>, the device's own Kinetic2 planner, which is bundled with the app. When the planner cannot load, the preview falls back to <code>scurve</code>, an analytic model that trims and lags slightly differently on dense, fast runs.</li>
+      <li>Where the ghost falls short of your points is where the planner reshapes, and those are the same strokes the Problems panel lists as planner-reshaped. Change the <a href="#stroke-window">stroke window</a> to see the preview move.</li>
+    </ul>
+
+    <!-- docs/guide/review.md "The Machine panel" (summarized for a safe-for-work page: the controls only; the body model, tuning and readouts are in the full guide) -->
+    <h2 id="machine-panel">The Machine panel</h2>
+    <p>The <b>Machine</b> panel is a 3D simulation of a device playing the active axis, for planning scripts and scenes. A <b>Machine | Stroker</b> switch at the top picks the device: Machine is a thrust machine with the toy you pick on its carriage, and Stroker is a sleeve stroker, with sleeve presets or a sleeve imported from a picture. In Machine mode the toy is simulated as soft silicone, so it compresses and lags behind the carriage.</p>
+    <p>The simulation is a model with plausible dynamics for planning scripts and scenes. It is not a measurement of any body or of sensation, and it is not guidance on what is safe for a person.</p>
+
+    <!-- catalogue shot machine; regions from docs/guide/review.md "The Machine panel" -->
+
+    <!-- docs/guide/review.md "The Machine panel" (view, Readouts, stroke window, hilt) -->
+    <h3 id="machine-view">The view and the stroke window</h3>
+    <ul>
+      <li>Drag empty space to orbit, <kbd>Shift</kbd>+drag to pan, use the wheel to zoom to the pointer, and double-click to frame the model. The view presets are in the <b>View</b> item of the <b>...</b> menu at the end of the top bar.</li>
+      <li>The same <b>...</b> menu turns or flips the toy (kept per toy; double-click the toy for its default), picks its colorway, and imports a toy from a picture.</li>
+      <li><b>Readouts</b> folds the event strip and the readout rows away, and the panel remembers it. Folded, the 3D view takes nearly the whole panel; the view only changes size when you fold or unfold it.</li>
+      <li>Set the <b>stroke window</b> by dragging an end or the middle. Double-click resets it, and holding <kbd>Shift</kbd> while dragging turns off the snap.</li>
+      <li>In Stroker mode, two markers on the rail set where the sleeve's entrance is at position 0 and at position 100. Cross them to invert.</li>
+      <li>The stroke window's readout shows <b>H+20</b> when the deepest point is 20 mm past the hilt, the point where the toy's shaft turns into its base. The hilt is found from the toy's model; if it is not where you would put it, <kbd>Alt</kbd>+drag the hilt mark on the stroke window (saved for that toy as a share of its length, so it holds at every size), and <kbd>Alt</kbd>+double-click it to go back to the model's.</li>
+    </ul>
+
+    <!-- docs/guide/review.md "The Machine panel" (Knot events on the timeline, Depth from video) -->
+    <h3 id="machine-timeline">On the timeline and from the video</h3>
+    <p><b>Knot events on the timeline</b>, in the panel's <b>...</b> menu and off by default, draws what the simulation predicts over the stroke lane while the panel is open. Dots, crosses and triangles mark the predicted events, each with a thin line back to the stroke that caused it, and a quiet bar marks where the machine sat at its force limit. It follows the final script and the panel's toy, settings and stroke window, it goes away when the panel closes, and the lane's ghost toggle hides it too.</p>
+    <p>When a tracker run has measured depth from the video (a group with its depth glyph on), the stroke window gets an <b>S / V / S+V</b> header. <b>S</b> plays the script. <b>V</b> plays the video's depth where the reading is confident, and the script elsewhere. <b>S+V</b> plays the script and shows the video's depth as an orange bar on the stroke window and a dashed outline in the view, and the readouts then say how far the script is from the video. Where the reading is not confident nothing is shown for the video, and the device always gets the script.</p>
+    <p>The characters, the body model and its layers, the tuning settings and the depth readouts are described in <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/review.md#the-machine-panel">the full Machine panel guide on GitHub</a>.</p>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/generators.html"><span>Previous</span>Generators and the plan</a><a href="/guide/playback.html"><span>Next</span>Device playback</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#problems">Problems</a>
+    <a class="sub" href="#walk">Walk the list</a>
+    <a class="sub" href="#hear">Hear it</a>
+    <a class="sub" href="#filter">Filter, sort, scope</a>
+    <a class="sub" href="#ignore">Ignore rules</a>
+    <a class="sub" href="#kinds">What it finds</a>
+    <a class="sub" href="#planner">Planner devices</a>
+    <a href="#profiles">Device profiles</a>
+    <a class="sub" href="#edit-profile">Edit a profile</a>
+    <a class="sub" href="#stroke-window">Nucleus Capstan and the stroke window</a>
+    <a href="#heatmap">Heatmap</a>
+    <a href="#statistics">Statistics</a>
+    <a href="#compare">Compare</a>
+    <a class="sub" href="#agreement">Agreement</a>
+    <a class="sub" href="#differences">Differences</a>
+    <a class="sub" href="#adopt">Adopt</a>
+    <a href="#machine-preview">Machine preview</a>
+    <a href="#machine-panel">The Machine panel</a>
+    <a class="sub" href="#machine-view">The view and the stroke window</a>
+    <a class="sub" href="#machine-timeline">On the timeline and from the video</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

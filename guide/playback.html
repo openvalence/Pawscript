@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device playback: Pawscript guide</title>
+<meta name="description" content="How to play a script on a Buttplug toy or a Valence hub in sync with the video in Pawscript, and how to stop it.">
+<link rel="canonical" href="https://pawscript.app/guide/playback.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/playback.md in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/playback.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Device playback: Pawscript guide">
+<meta property="og:description" content="How to play a script on a Buttplug toy or a Valence hub in sync with the video in Pawscript, and how to stop it.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html" aria-current="page">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Device playback</p>
+    <h1>Device playback</h1>
+    <p class="lede">The Device panel plays the stroke axis on a toy or a machine in sync with the video, through the built-in Buttplug server or a Valence hub. The panic stop is <kbd>Shift</kbd>+<kbd>Esc</kbd>, and it works from anywhere in the app.</p>
+
+    <!-- docs/guide/playback.md intro -->
+    <h2 id="outputs">Turning it on</h2>
+    <p>The Device panel is the <code>Device</code> tab in the right dock. The playhead drives the device, so it follows seeks and rate changes, and pausing the video stops it.</p>
+    <p>There are two outputs. A toy plays through the built-in Buttplug server, in the <code>Device</code> section, and a Valence hub plays through the <code>Valence hub</code> section. When a Valence hub is live and you have control of it, Pawscript uses the hub ahead of a Buttplug device.</p>
+    <p>Nothing moves until you connect <em>and</em> turn on <b>Play on device with the video</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd>). Pawscript remembers neither across launches, so every launch starts with nothing connected and playback off.</p>
+
+    <!-- docs/guide/playback.md intro ("Shift+Esc (or Pause) is the panic stop from anywhere, text fields included"); "Valence hub" > "Safety" -->
+    <div class="note"><b>Panic stop.</b> <kbd>Shift</kbd>+<kbd>Esc</kbd> or <kbd>Pause</kbd> stops the device from anywhere in the app, text fields included. On a Valence hub it also pauses the hub.</div>
+
+    <figure class="uiv" data-shot="device">
+      <div class="uiv-pic"><img src="/guide/shots/device.webp" width="700" height="1447" alt="The Pawscript window with the Device panel open in the right dock and no device connected." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="connect"><b>Connect</b>: starts the Buttplug server and scans for toys. Press it first when you play on a toy.</li>
+        <li data-r="scan"><b>Scan</b>: looks for devices.</li>
+        <li data-r="valence"><b>Valence hub</b>: the hub's address and port and its own <b>Connect</b>, for playing on a Valence hub instead of a toy.</li>
+        <li data-r="playback"><b>Playback</b>: the <b>Play on device with the video</b> switch and the settings that apply to both outputs.</li>
+        <li data-r="latency"><b>Latency offset</b>: moves the device later (<code>+</code>) or earlier, to trim the sync by eye.</li>
+        <li data-r="profile"><b>Profile</b>: the device profile, which holds the speed and message gap that Buttplug moves are held to.</li>
+      </ol>
+      <figcaption>The Device panel before anything is connected.</figcaption>
+    </figure>
+
+    <!-- docs/guide/playback.md intro ("The Playback section applies to both"); "Valence hub" > "What is sent" (Invert), "Timing" (Latency offset) -->
+    <h2 id="playback-settings">Playback settings</h2>
+    <p>The <code>Playback</code> section applies to both outputs.</p>
+    <table>
+      <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><b>Play on device with the video</b></td><td>Turns playback on and off (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd>). It is off at every launch.</td></tr>
+        <tr><td><b>Latency offset</b></td><td>Shifts the device in time against the video; <code>+</code> means the machine moves later. Use it to trim the sync by eye.</td></tr>
+        <tr><td><b>Range</b></td><td>The share of the device's stroke the script uses.</td></tr>
+        <tr><td><b>Invert</b></td><td>Flips the stroke, for a machine mounted the other way.</td></tr>
+        <tr><td><b>Follow scrubbing while paused</b></td><td>With the video paused, the device follows the playhead while you scrub.</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/playback.md "Buttplug" -->
+    <h2 id="buttplug">Buttplug</h2>
+    <p><b>Connect</b> starts the Buttplug server inside the app and scans Bluetooth LE, serial and HID. Pick a device that has a position axis; the device list marks it <code>position</code>.</p>
+    <div class="note">Close Intiface Central before you connect. A device that Intiface Central holds is invisible to Pawscript.</div>
+    <p>Pawscript holds every move to the speed and message gap of the device profile you pick in the <code>Profile</code> section. The planner profile <code>nucleus-capstan</code> is not speed-limited, because the machine's own planner reshapes fast moves.</p>
+
+    <!-- docs/guide/playback.md "Valence hub" -->
+    <h2 id="valence">Valence hub</h2>
+    <p>Valence is the OpenValence hub-and-spoke protocol for machines such as <a href="https://openvalence.org/nucleus/">Nucleus</a> and its simulator twin, <code>neutrino-sim</code>. Pawscript is a Valence client, so it connects to the hub over WebSocket, takes on the hub's catalog and safety state, and streams the script as timed segments that the hub plans itself.</p>
+
+    <!-- docs/guide/playback.md "Valence hub", steps 1 to 3 -->
+    <h3 id="valence-connect">Connecting</h3>
+    <ol class="steps">
+      <li>Type the hub's address and port in the <code>Valence hub</code> section (Nucleus listens on port <code>82</code>) and press <b>Connect</b>. <b>Connect Valence hub / disconnect</b> in the Play menu does the same. <code>Link</code> reads <code>Connecting…</code>, then <code>Syncing…</code> while it reads the hub's catalog, then <code>Live</code>. Pawscript remembers the address and port.</li>
+      <li><code>Access</code> starts at <code>watch</code>, which means you can see the machine but not drive it. Press <b>Request control</b>, then approve the request in the hub's own app; if the hub is in a push-to-pair window, pressing its pair control grants control at once. Pawscript remembers the token for that address and port, so the next connect goes straight to <code>control</code>.</li>
+      <li>Turn on <b>Play on device with the video</b> and play the video. <code>Stream</code> shows the granted rate and the lead, and the status bar chip reads <code>Valence · playing</code>.</li>
+    </ol>
+
+    <!-- docs/guide/playback.md "Valence hub" > "Safety" -->
+    <h3 id="valence-safety">Safety</h3>
+    <ul>
+      <li><b>Pause</b> and <b>Resume</b> are one button. Pause latches the hub's PAUSE, so the machine stops and holds, and any session may pause it. Resume clears it. Pawscript never resumes on its own.</li>
+      <li>The stop button reads <b>E-Stop</b> on a hub that cuts motor power and <b>Halt</b> on a hub that brakes. A press latches it and the button reads <b>Halted</b>. To release it, hold it for 3 s; the hub then lands in PAUSE, so press Resume to carry on.</li>
+      <li>The panic stop (<kbd>Shift</kbd>+<kbd>Esc</kbd>) also pauses the hub.</li>
+      <li>When you pause the video, Pawscript sends one short stop segment and then nothing, and the hub settles and releases the rail after half a second.</li>
+    </ul>
+    <div class="note">If the link drops, playback turns off and the hub settles on its own. The link reconnects by itself but never restarts motion, so turn playback on again when you want the machine to move.</div>
+
+    <!-- docs/guide/playback.md "Valence hub" > "What is sent" -->
+    <h3 id="valence-sent">What is sent</h3>
+    <p>Each span between two points goes to the hub as one segment of target, duration and end velocity, on the hub's motion segments stream, which Pawscript finds in the hub's catalog by its role.</p>
+    <p>The target is <code>pos / 100</code> after the Range and Invert settings, so pos 0 plays at the window's 0 end (<code>window.min</code>, the home end) and pos 100 plays at the far end. That is the convention common funscript players use too. If your machine is mounted the other way, use <b>Invert</b> or the hub's own flip.</p>
+    <p>Where the script carries on in the same direction through a point, the end velocity is the script's smooth tangent through that point. At a reversal, a hold, a gap over 0.5 s or the end of the script, the end velocity is zero, so the machine comes to rest there.</p>
+    <p>The hub handles the kinematics and clamps the motion to its window and to its speed, acceleration and jerk limits, so Pawscript limits nothing itself on this path.</p>
+
+    <!-- docs/guide/playback.md "Valence hub" > "Timing" -->
+    <h3 id="valence-timing">Timing</h3>
+    <p>Pawscript stamps each segment 100 ms ahead of the hub's clock plus the hub's declared scheduling latency. That sum is the lead, and the script goes out that much early so the machine moves on the frame. Use <b>Latency offset</b> to trim it by eye.</p>
+
+    <!-- docs/guide/playback.md "Valence hub" > "What is shown is the hub's word" -->
+    <h3 id="valence-shown">What the panel shows</h3>
+    <p>Everything the panel shows about the machine is what the hub reports. <code>Position</code> and the thin mark in the Live meter are the machine's reported position against its reported window, and they dim once the report is more than a second old. A <code>–</code> means the hub sent nothing. <code>Refused</code> shows the hub's last refusal, for example <code>SOURCE_CONFLICT</code> when something else owns the rail.</p>
+
+    <!-- docs/guide/playback.md "Valence hub", last paragraph ("Not supported yet") -->
+    <h3 id="valence-unsupported">Not supported yet</h3>
+    <ul>
+      <li>Hub discovery, so type the hub's address.</li>
+      <li>PIN pairing.</li>
+      <li>The samples stream.</li>
+      <li>The oscillator axes, <code>V8</code> and <code>V9</code>.</li>
+      <li>Multi-axis playback.</li>
+    </ul>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/review.html"><span>Previous</span>Review</a><a href="/guide/graph.html"><span>Next</span>Node graph</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#outputs">Turning it on</a>
+    <a href="#playback-settings">Playback settings</a>
+    <a href="#buttplug">Buttplug</a>
+    <a href="#valence">Valence hub</a>
+    <a class="sub" href="#valence-connect">Connecting</a>
+    <a class="sub" href="#valence-safety">Safety</a>
+    <a class="sub" href="#valence-sent">What is sent</a>
+    <a class="sub" href="#valence-timing">Timing</a>
+    <a class="sub" href="#valence-shown">What the panel shows</a>
+    <a class="sub" href="#valence-unsupported">Not supported yet</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editing points: Pawscript guide</title>
+<meta name="description" content="How to place, move, select and reshape funscript points in Pawscript, with every key, transform and tool and its defaults.">
+<link rel="canonical" href="https://pawscript.app/guide/editing.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/editing.md in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/editing.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Editing points: Pawscript guide">
+<meta property="og:description" content="How to place, move, select and reshape funscript points in Pawscript, with every key, transform and tool and its defaults.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html" aria-current="page">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Editing points</p>
+    <h1>Editing points</h1>
+    <p class="lede">Everything you can do to the points on an axis lane: place them, move them, select them, delete them, and rework a whole stretch at once with the transforms and the Transform tools.</p>
+
+    <!-- docs/guide/editing.md intro; docs/ui-inventory.md "Script lane" (toolbar: axis chips, Snap menu, push, clean joins) -->
+    <h2 id="basics">The basics</h2>
+    <p>Positions run from 0 to 100, where 0 is the bottom of the stroke (the deepest point) and 100 is the top. Times are whole milliseconds, and two points on one axis can never share a time.</p>
+    <p>Every edit on this page acts on the <strong>active axis</strong>, which is the lane that has the focus. Click a lane, or press <kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd>, to change it. A locked lane, or any lane other than the solo one while a lane is soloed, refuses the edit and says so in a toast.</p>
+
+    <figure class="uiv" data-shot="refine-tab">
+      <div class="uiv-pic"><img src="/guide/shots/refine-tab.webp" width="1600" height="900" alt="The Refine tab with a script lane, a few points selected on it, and the Points, Transform tools and History panels open." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="script-lane"><b>The script lane</b>: one axis of the script. Click it to make it the active axis; every point edit lands here.</li>
+        <li data-r="selection"><b>Selected points</b>: what the next edit acts on. The active point, the one you clicked last, is drawn light.</li>
+        <li data-r="lane-toolbar"><b>Lane toolbar</b>: the four selection modes and the pivot (at 1300 px wide and up), push mode and the Clean joins wand.</li>
+        <li data-r="axis-chips"><b>Axis chips</b>: one chip per axis; pick the one you want to edit.</li>
+        <li data-r="snap"><b>Snap</b>: what a placed or dragged point snaps to. <b>Snap to frames</b> is on by default and <kbd>N</kbd> toggles it.</li>
+        <li data-r="points-panel"><b>Points</b>: the selected points as numbers you can edit, or the axis statistics when nothing is selected (<kbd>Alt+D</kbd>).</li>
+        <li data-r="transform-panel"><b>Transform tools</b>: every tool in the reference below, as a form with a live preview (<kbd>Alt+T</kbd>).</li>
+        <li data-r="history"><b>History</b>: the undo list; click an entry to jump back or forward to it (<kbd>Alt+H</kbd>).</li>
+      </ol>
+      <figcaption>The Refine tab with part of the script selected.</figcaption>
+    </figure>
+
+    <!-- docs/guide/editing.md "Placing points" -->
+    <h2 id="placing">Placing points</h2>
+    <p>The point keys put a point at the playhead. In the <strong>Blender</strong> keymap, which is the default, they are the NumPad digits, because the number row picks the selection mode (see <a href="#modes">Selection modes</a>). The other keymap, the second choice of Settings › Keyboard › Keymap (setting <code>keys.preset</code>), places points with the number row as well, and with <kbd>Shift</kbd> for the in-between values.</p>
+
+    <h3 id="placing-keys">Keys</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>What it does</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td>NumPad <kbd>0</kbd>–<kbd>9</kbd></td><td>A point at pos = key × 10 at the playhead. In the number-row keymap the number row does the same.</td><td><code>lanes.point0</code> … <code>lanes.point9</code></td></tr>
+        <tr><td><kbd>Shift+0</kbd> (number-row keymap)</td><td>A point at pos 100.</td><td><code>lanes.point100</code></td></tr>
+        <tr><td><kbd>Shift+1</kbd>–<kbd>Shift+9</kbd> (number-row keymap)</td><td>A point at pos 15, 25 … 95.</td><td><code>lanes.pointHalf1</code> … <code>9</code></td></tr>
+        <tr><td><kbd>Insert</kbd></td><td>A point on the current line at the playhead, at the line's interpolated pos.</td><td><code>lanes.addPoint</code></td></tr>
+        <tr><td><kbd>Q</kbd></td><td>Copies the last complete down-up-down cycle before the playhead so that it starts at the playhead. While paused the playhead then jumps to the copy's end, so <kbd>Q</kbd> again tiles the next one on.</td><td><code>lanes.repeatStroke</code></td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>A numeric popover for the one selected point, with Time, Frame and Position. <kbd>Enter</kbd> applies it and <kbd>Esc</kbd> closes it.</td><td><code>lanes.editPoint</code></td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>A point already within half a frame of the playhead is replaced, so a second press never makes a duplicate.</li>
+      <li>The point takes the time where the playhead rests. Scrubbing is smooth, so that can be between two frames, and the point keeps that time. With <strong>Snap to frames</strong> on (<kbd>N</kbd>, <code>lanes.toggleSnap</code>, on by default) it goes on the nearest frame start instead, and while the video plays the lane's latency setting is subtracted from it.</li>
+      <li>A point past the end of the video is dropped.</li>
+      <li>A point placed from the keyboard is selected, but <kbd>←</kbd> / <kbd>→</kbd> keep stepping frames, so the loop is step, key, step, key. <kbd>↑</kbd> / <kbd>↓</kbd> and <kbd>Delete</kbd> act on the new point.</li>
+    </ul>
+
+    <h3 id="placing-mouse">Mouse</h3>
+    <table>
+      <thead><tr><th>Action</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>Double-click empty space</td><td>Adds a point at the pointer, snapped to the frame.</td></tr>
+        <tr><td>Double-click a segment</td><td>Adds a point on the line at that time. Hold <kbd>Alt</kbd> to use the pointer's pos instead of the line's.</td></tr>
+        <tr><td>Double-click a point</td><td>Opens the numeric popover.</td></tr>
+        <tr><td>Right-click</td><td>The lane menu: <b>Add point here</b> with the pos, <b>Move playhead here</b>, then the edit menu. <kbd>Shift+F10</kbd> opens it from the keyboard.</td></tr>
+        <tr><td><kbd>Shift</kbd>+right-click</td><td>Moves the playhead there. In Blender <kbd>Shift</kbd>+right-click places the cursor, and here the playhead is the cursor.</td></tr>
+        <tr><td>Click empty space</td><td>Clears the selection and moves the playhead there.</td></tr>
+      </tbody>
+    </table>
+
+    <figure class="uiv" data-shot="lane-menu">
+      <div class="uiv-pic"><img src="/guide/shots/lane-menu.webp" width="641" height="1037" alt="The script lane's right-click menu, with point edits, a Transform submenu, selection commands and the Lane submenu." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="point-edits"><b>Copy</b>, <b>Cut</b>, <b>Paste</b>, <b>Duplicate</b>, <b>Delete</b>: the clipboard and delete on the selection, with <b>Paste special</b> for the merge and insert pastes.</li>
+        <li data-r="transform"><b>Transform</b>: the keyboard transforms (Invert, Simplify, Scale up and down, Stretch, Compress) and Grab, Scale, Rotate and Extrude, for when you would rather click than remember the key.</li>
+        <li data-r="select"><b>Select all</b>, <b>Invert selection</b>, <b>Select connected</b>: the selection commands that have no mouse gesture of their own.</li>
+        <li data-r="lane"><b>Lane</b>: the lane itself, to lock it, hide it, solo it, show its ghosts, move it or remove it.</li>
+      </ol>
+      <figcaption>Right-click anywhere on a lane. The point under the pointer is selected first if it was not.</figcaption>
+    </figure>
+
+    <!-- docs/guide/editing.md "Moving points" -->
+    <h2 id="moving">Moving points</h2>
+
+    <h3 id="nudges">Nudges</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>What it does</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>↑</kbd> / <kbd>↓</kbd></td><td>Pos up or down by the <code>edit.posStep</code> setting (default 5).</td><td><code>lanes.nudgeUp</code> / <code>Down</code></td></tr>
+        <tr><td><kbd>Shift+↑</kbd> / <kbd>Shift+↓</kbd></td><td>Pos up or down by 1.</td><td><code>lanes.nudgeUpFine</code> / <code>DownFine</code></td></tr>
+        <tr><td><kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl+←</kbd> / <kbd>Ctrl+→</kbd></td><td>One frame earlier or later. All four do this only when the selection was not placed by a key; after a key-placed point, <kbd>←</kbd> / <kbd>→</kbd> step frames and <kbd>Ctrl+←</kbd> / <kbd>Ctrl+→</kbd> do nothing.</td><td><code>lanes.nudgeLeft</code> / <code>Right</code></td></tr>
+        <tr><td><kbd>Alt+[</kbd> / <kbd>Alt+]</kbd></td><td>The Nudge time tool, one frame back or forward.</td><td><code>quick.shift-back</code> / <code>shift-fwd</code></td></tr>
+        <tr><td><kbd>Alt+P</kbd></td><td>Shifts the selection so its first point lands on the playhead.</td><td><code>selection.toPlayhead</code></td></tr>
+        <tr><td>no key</td><td>A dialog to shift by milliseconds or frames: <code>+250</code>, <code>-33</code>, <code>f2</code>.</td><td><code>selection.shift</code></td></tr>
+        <tr><td>no key</td><td>A dialog to set the pos of every selected point.</td><td><code>selection.setPos</code></td></tr>
+      </tbody>
+    </table>
+    <p>A nudge stops when a neighboring point is in the way, with the message "Blocked by a neighbor", and a held key makes one undo entry, however many steps it repeats.</p>
+
+    <h3 id="transforms">Transforms: G, S, R and E</h3>
+    <p>These work as they do in Blender: you press the key with no mouse button held and move the mouse, and the status bar shows what is happening.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>What it does</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>G</kbd></td><td><strong>Grab</strong>: the selection follows the mouse. <kbd>X</kbd> locks it to time and <kbd>Y</kbd> to position; the same key again frees it. Type a number for an exact offset along the lock, or along time with no lock: <kbd>G</kbd> <kbd>Y</kbd> <kbd>1</kbd> <kbd>0</kbd> is +10 pos, <kbd>G</kbd> <kbd>X</kbd> <kbd>-</kbd> <kbd>5</kbd> <kbd>0</kbd> is −50 ms.</td><td><code>lanes.grab</code></td></tr>
+        <tr><td><kbd>S</kbd></td><td><strong>Scale</strong>: time and level scale about the <strong>pivot</strong>, by the mouse's distance to it. <kbd>X</kbd> scales time only (<kbd>S</kbd> <kbd>X</kbd> <kbd>2</kbd> doubles the duration), <kbd>Y</kbd> level only (<kbd>S</kbd> <kbd>Y</kbd> <kbd>.</kbd> <kbd>5</kbd> halves the height), and the same key again frees both. A bare <kbd>S</kbd> waits for the first 8 px of mouse travel and locks to the direction: sideways locks time, up or down locks level, so a slip of the hand never rescales a script's timing. A factor typed first (<kbd>S</kbd> <kbd>2</kbd>) scales both, as in Blender. Time stops at the neighbors and at the ends of the video, and two points are never merged.</td><td><code>lanes.scale</code></td></tr>
+        <tr><td><kbd>R</kbd> (not in the number-row keymap)</td><td><strong>Rotate</strong>: the levels tilt about the pivot while the times stay put. Each point moves in proportion to its time from the pivot, so with the pivot at the start the end rises or falls, and with it at the end the start does. The mouse's angle about the pivot sets the tilt, or type the level change at the far end: <kbd>R</kbd> <kbd>1</kbd> <kbd>0</kbd>.</td><td><code>lanes.rotate</code></td></tr>
+        <tr><td><kbd>.</kbd> (not in the number-row keymap)</td><td>The <strong>pivot menu</strong> at the pointer: <b>Start</b>, <b>Middle</b> (the center of the bounding box, the default), <b>End</b>, <b>Playhead</b>, <b>Active element</b>, and <b>Individual origins</b>, where each run of consecutive selected points scales about its own middle. The level follows the same choice: Start and End use that point's level, Middle the selection's mid level, Playhead the line's level there. The lane toolbar shows the pivot and picks it too (setting <code>lanes.pivot</code>).</td><td><code>lanes.pivotMenu</code></td></tr>
+        <tr><td><kbd>E</kbd></td><td><strong>Extrude</strong>: a new point comes out of the active point (else the last selected one, else the one at or just before the playhead) and follows the pointer as a grab in progress, with <kbd>X</kbd> / <kbd>Y</kbd>, typed values and frame snapping. A click or <kbd>Enter</kbd> keeps it; <kbd>Esc</kbd> or a right click removes it. The new point becomes the selected, active point, so <kbd>E</kbd> again chains the next one. A level-only pull (<kbd>E</kbd> <kbd>Y</kbd> <kbd>2</kbd> <kbd>0</kbd>) lands one frame later, because two points never share a time. The Groups tool keeps its own <kbd>E</kbd> (grow), and so does an action region (extend).</td><td><code>lanes.extrude</code></td></tr>
+        <tr><td><kbd>Shift+D</kbd></td><td>Duplicates the selection, then grabs the copies.</td><td><code>lanes.duplicateGrab</code></td></tr>
+        <tr><td><kbd>X</kbd></td><td>Deletes the selection. The Track tab keeps <kbd>X</kbd> for the stroke axis tool.</td><td><code>lanes.deleteSelected</code></td></tr>
+      </tbody>
+    </table>
+    <p>While a transform runs:</p>
+    <ul>
+      <li><kbd>Enter</kbd> or a left click confirms it as one undo step, and <kbd>Esc</kbd> or a right click puts everything back exactly as it was.</li>
+      <li><kbd>Backspace</kbd> edits the typed number and <kbd>-</kbd> flips its sign.</li>
+      <li>Holding the middle button and dragging picks the lock from the direction of the drag, as in Blender, and it never pans the lane while a transform runs.</li>
+      <li>The status bar shows the transform, its lock, the pivot and the value. A level that Scale or Rotate would push past 0 or 100 is held there with a warning ring and counted in the status line, and <kbd>Esc</kbd> brings the shape back as it was.</li>
+      <li>Grab stops at the neighbors the way a drag does, and snaps to frames while snapping is on; hold <kbd>Shift</kbd> while moving to turn the snapping off.</li>
+      <li>Every other key is held back until the transform ends, so the digits type values instead of placing points.</li>
+    </ul>
+
+    <h3 id="dragging">Dragging</h3>
+    <ul>
+      <li>Drag a point, or a segment (the line between two points), to move the selection as a block. The block keeps its shape and stops at the unselected neighbors; that is the <strong>clamp</strong>.</li>
+      <li><kbd>Ctrl</kbd>+drag keeps the move to the dominant axis, so time only or pos only.</li>
+      <li><kbd>Alt</kbd>+drag <strong>duplicates</strong>: the copies move and the originals stay.</li>
+      <li><strong>Push mode</strong> (<kbd>Shift+P</kbd>, <code>lanes.togglePush</code>, or hold <kbd>Meta</kbd> while dragging) moves everything in the direction of travel along with the block, so nothing is ever crossed.</li>
+      <li><kbd>Shift</kbd> while dragging turns frame snapping off for that drag.</li>
+      <li>Besides frames, a drag can snap to the ghost's extremes (<code>lanes.toggleSnapGhosts</code>, off by default) and to scene cuts and chapter and loop edges (<code>lanes.toggleSnapCuts</code>, on by default). A guide line shows when the drag locks onto one.</li>
+      <li>The tip beside the drag shows the time, frame and pos, and the change in ms, frames and pos.</li>
+      <li><strong>Scrub while dragging</strong> (<code>lanes.toggleDragScrub</code>, on by default) shows the video frame at the dragged point's time on every move of a horizontal drag. It uses the frames the hover scrubber has already decoded instead of seeking on each move, and on release one real seek lands there. A drag that is only vertical never moves the video.</li>
+    </ul>
+
+    <h3 id="transform-box">Transform box</h3>
+    <p>With two or more points selected the lane draws a box with eight handles around them. Drag the <code>e</code> or <code>w</code> handle to stretch or compress time (it snaps to frames), the <code>n</code> or <code>s</code> handle to scale the amplitude (drag the top below the bottom to invert it), or a corner for both. <kbd>Alt</kbd> scales about the center. The box cannot cross unselected points and never merges two selected ones, and the edit goes in the history as <em>Transform points</em>.</p>
+
+    <h3 id="depth-handles">Depth handles</h3>
+    <p>With three or more points selected, the lane draws two horizontal bars across the span at the selection's highest and lowest pos, with the value in a tab on the left. A click on a scene selects that scene's points, and when the I/O range holds the selection the bars span the whole range, so the whole scene.</p>
+    <ul>
+      <li>Drag the top bar to set the top while the bottom stays and the shape is kept; the bottom bar works the same way.</li>
+      <li><kbd>Shift</kbd>+drag moves both bars and keeps the range between them; <kbd>Alt</kbd>+drag scales about the center.</li>
+      <li>Grab a bar by its tab, or anywhere along it that is not a point.</li>
+    </ul>
+    <p>Positions stay whole numbers clamped to 0–100, the bars never cross, and the edit is one undo entry called <em>Scene depth</em>.</p>
+
+    <!-- docs/guide/editing.md "Deleting points" -->
+    <h2 id="deleting">Deleting points</h2>
+    <table>
+      <thead><tr><th>Keys</th><th>What it does</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Delete</kbd>, <kbd>Backspace</kbd></td><td>Deletes the selection, else the point at the playhead (within half a frame).</td><td><code>lanes.delete</code></td></tr>
+        <tr><td><kbd>Ctrl+X</kbd></td><td>Copies, then deletes: the selection, else the I/O range.</td><td><code>lanes.cut</code></td></tr>
+        <tr><td>no key</td><td>Deletes the time span and closes the gap.</td><td><code>tool.rippleDelete</code></td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/editing.md "Selection" -->
+    <h2 id="selection">Selection</h2>
+
+    <h3 id="modes">Selection modes</h3>
+    <p>The selection mode decides what a click, <kbd>B</kbd>, <kbd>C</kbd> and <kbd>A</kbd> take. In the Blender keymap <kbd>1</kbd> to <kbd>4</kbd> pick it (<code>lanes.mode.point</code>, <code>segment</code>, <code>stroke</code>, <code>cycle</code>):</p>
+    <ol>
+      <li><strong>Point</strong>: single points.</li>
+      <li><strong>Segment</strong>: the line between two neighboring points.</li>
+      <li><strong>Stroke</strong>: a run in one direction, from a low to the next high or from a high to the next low. A hold belongs to no stroke.</li>
+      <li><strong>Cycle</strong>: low, high, low, so an up stroke and the down stroke after it.</li>
+    </ol>
+    <p>The lane toolbar's four mode buttons do the same; they and the pivot show when the toolbar is at least 1300 px wide, and on a narrower window the keys, the Edit menu and the lane menu pick the mode. Underneath, the selection is always points, so every edit works in every mode, and an element counts as selected when all of its points are. Switching up toward Cycle keeps only the complete elements, and switching down keeps every point.</p>
+
+    <h3 id="select-mouse">Clicking and dragging</h3>
+    <table>
+      <thead><tr><th>Action</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>Click</td><td>Selects the point under the pointer (in modes 2–4, the element), and it becomes the <strong>active</strong> one, drawn light. Hovering lights up what a click would take.</td></tr>
+        <tr><td><kbd>Shift</kbd>+click</td><td>Toggles this point or element, as in Blender. Added, it becomes the active one, and a drag that starts there moves the extended selection.</td></tr>
+        <tr><td><kbd>Alt</kbd>+click (<kbd>Shift+Alt</kbd> adds)</td><td><strong>Loop</strong> select. In Point mode on a peak it takes every peak of the passage, and on a trough every trough; in Segment and Stroke mode, every stroke of that direction in the passage; in Cycle mode, every cycle of it. A passage ends where a hold lasts longer than half the local period (the local median stroke), or where a stroke lasts more than 3× the local median, which is a slow drift between sections. The local median is taken over the 7 strokes around.</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+click (<kbd>Shift+Ctrl</kbd> adds)</td><td><strong>Path</strong> select: every point or element from the active one to this one.</td></tr>
+        <tr><td>Drag on empty space</td><td>Box select, over time and pos. A line between points counts as empty space unless both of its ends are selected, in which case the drag moves them.</td></tr>
+        <tr><td><kbd>Shift</kbd>+drag / <kbd>Ctrl</kbd>+drag on empty space</td><td>Box adds / box subtracts, as in Blender.</td></tr>
+        <tr><td><kbd>Ctrl+Shift</kbd>+drag on empty space</td><td>Selects every point from one time to another; the box spans the full height of the lane.</td></tr>
+        <tr><td><kbd>Alt</kbd>+drag on empty space</td><td>Sets the I/O range instead of selecting.</td></tr>
+        <tr><td>Click a segment</td><td>Selects its two end points; <kbd>Shift</kbd> or <kbd>Ctrl</kbd> adds them.</td></tr>
+      </tbody>
+    </table>
+    <p>Points, the transform box handles, the depth handles and the playhead keep their own hit areas, so a drag that starts on one of them moves, scales or scrubs instead of selecting.</p>
+
+    <h3 id="select-keys">Selection keys</h3>
+    <table>
+      <thead><tr><th>Keys</th><th>What it does</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>A</kbd></td><td>As in Blender 2.7x: with anything selected it selects nothing, and with nothing selected it selects every point of the axis.</td><td><code>lanes.selectToggle</code></td></tr>
+        <tr><td><kbd>Ctrl+A</kbd></td><td>Every point of the axis.</td><td><code>edit.selectAll</code></td></tr>
+        <tr><td><kbd>Alt+A</kbd></td><td>Selects nothing.</td><td><code>lanes.selectNone</code></td></tr>
+        <tr><td><kbd>B</kbd></td><td>Box select: a drag adds, and <kbd>Shift</kbd> or a middle-button drag removes. The box can start anywhere, on a point too, and <kbd>Esc</kbd> or a right click cancels it. In modes 2–4 it takes the elements whose center (the mid time, on the line) is inside, like Blender's face centers.</td><td><code>timeline.select.box</code></td></tr>
+        <tr><td><kbd>C</kbd></td><td>Circle (brush) select: a drag paints in, and <kbd>Shift</kbd> or a middle-button drag paints out. The wheel or <kbd>[</kbd> <kbd>]</kbd> size the brush, and <kbd>Esc</kbd>, <kbd>Enter</kbd> or a right click end it. In modes 2–4 it takes the elements whose center it covers.</td><td><code>timeline.select.circle</code></td></tr>
+        <tr><td><kbd>Ctrl+Shift+A</kbd></td><td>Every point inside the I/O range.</td><td><code>edit.selectInRange</code></td></tr>
+        <tr><td><kbd>Ctrl+I</kbd></td><td>Inverts the selection.</td><td><code>lanes.invertSelection</code></td></tr>
+        <tr><td>no key</td><td>Grows the selection to the whole strokes, turn to turn, that hold it (Blender's select linked; <kbd>L</kbd> stays loop mark).</td><td><code>lanes.selectConnected</code></td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Clears the selection; a second <kbd>Esc</kbd> clears the range.</td><td><code>edit.escape</code></td></tr>
+        <tr><td><kbd>I</kbd> / <kbd>O</kbd></td><td>Range start / end at the playhead.</td><td><code>range.in</code> / <code>range.out</code></td></tr>
+        <tr><td>no key</td><td>A dialog with the range's start and end times.</td><td><code>range.set</code></td></tr>
+        <tr><td>no key</td><td>Sets the range from the first to the last selected point.</td><td><code>range.fromSelection</code></td></tr>
+        <tr><td>no key</td><td>Selects the points in the range.</td><td><code>range.selectPoints</code></td></tr>
+        <tr><td><kbd>Z</kbd></td><td>Fits the view to the selection, or to the range.</td><td><code>lanes.zoomSelection</code></td></tr>
+        <tr><td><kbd>Shift+W</kbd> / <kbd>W</kbd> (number-row keymap: <kbd>,</kbd> / <kbd>.</kbd>)</td><td>Seeks to the previous / next point and leaves the selection as it is.</td><td><code>lanes.prevPoint</code> / <code>nextPoint</code></td></tr>
+      </tbody>
+    </table>
+    <p>The <code>lanes.*</code> keyboard transforms work on the <strong>selection, else the I/O range</strong>, whereas the <code>quick.*</code> keys use the inspector's Scope (see <a href="#keyboard-transforms">Keyboard transforms</a>). The <a href="#tools-select">select group</a> of the Transform tools refines a selection without changing the script. After any transform, the selection is the points the edit produced or kept.</p>
+
+    <!-- docs/guide/editing.md "Clipboard" -->
+    <h2 id="clipboard">Clipboard</h2>
+    <table>
+      <thead><tr><th>Keys</th><th>What it does</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Ctrl+C</kbd></td><td>Copies the selection or the range.</td><td><code>lanes.copy</code></td></tr>
+        <tr><td><kbd>Ctrl+V</kbd></td><td><strong>Replace</strong>: clears the pasted span first.</td><td><code>lanes.paste</code></td></tr>
+        <tr><td><kbd>Ctrl+Shift+V</kbd></td><td><strong>Merge</strong>: the pasted points win ties and the rest stays.</td><td><code>lanes.pasteMerge</code></td></tr>
+        <tr><td><kbd>Ctrl+Alt+V</kbd></td><td><strong>Insert</strong>: everything at or after the playhead moves later by the snippet's length (a ripple).</td><td><code>lanes.pasteInsert</code></td></tr>
+        <tr><td><kbd>Ctrl+D</kbd></td><td>Copies the selection right after itself, with the same spacing.</td><td><code>lanes.duplicate</code></td></tr>
+      </tbody>
+    </table>
+    <p>A paste lands at the playhead. A copy of the range keeps the range's origin and length, so pasting an exact span back reproduces it.</p>
+    <p><strong>Snippets</strong> are a named clipboard kept across sessions, in the Snippets panel (<kbd>Alt+N</kbd>). <kbd>Alt+K</kbd> (<code>snippet.saveSelection</code>) saves the selection or range, and <kbd>Alt+V</kbd> (<code>snippet.pasteLatest</code>) pastes the newest one at the playhead. The panel's paste options are <em>Time</em> (10–400 %, which scales the snippet's duration), <em>Position</em> (0–200 %, which scales pos about 50), <em>Fit to range</em> (stretches it to the I/O range and overrides <em>Time</em>) and the paste mode.</p>
+
+    <!-- docs/guide/editing.md "Undo / redo" -->
+    <h2 id="undo">Undo and redo</h2>
+    <table>
+      <thead><tr><th>Keys</th><th>What it does</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Ctrl+Z</kbd></td><td>Undo.</td><td><code>edit.undo</code></td></tr>
+        <tr><td><kbd>Ctrl+Y</kbd>, <kbd>Ctrl+Shift+Z</kbd></td><td>Redo.</td><td><code>edit.redo</code></td></tr>
+        <tr><td><kbd>Alt+H</kbd></td><td>The History panel; click any entry to jump to it.</td><td><code>inspector.toggle.history</code></td></tr>
+        <tr><td>no key</td><td>Clears the history.</td><td><code>history.clear</code></td></tr>
+      </tbody>
+    </table>
+    <p>One gesture is one entry: a drag, a held arrow key, a scrubbed slider, or a transform over several axes. Undo also brings back the selection that went with the edit. Ghosts and lane flags are not undo steps.</p>
+
+    <!-- docs/guide/editing.md "Snapping and quantize" -->
+    <h2 id="snapping">Snapping and quantize</h2>
+    <ul>
+      <li><kbd>N</kbd> toggles frame snapping for placing and dragging points, and <kbd>Shift</kbd> overrides it for one drag.</li>
+      <li>Scrubbing is smooth on the ruler, the axis lane's playhead, the Scenes tab's filmstrip and the hover scrub. The playhead follows the pointer and rests where you let go, between frames if that is where it is, and the video shows the frame that contains it. <kbd>Shift</kbd> while scrubbing puts it on frame starts, and the frame step keys always land on frame starts.</li>
+      <li>Structure always lands on frames, whatever <kbd>N</kbd> says: cuts, scene and shot edges, cutaways, loops, fades, the I/O range and modifier spans, whether made at the playhead or dragged. They go on the start of the frame on screen, or the one under the pointer, and <kbd>Shift</kbd> only drops the snapping to other marks.</li>
+      <li><code>tool.quantize</code> moves points that are already placed onto the frame grid, with <code>frameMs</code> (default the video's frame length) and <code>origin</code> (the grid's offset in ms). Points that land on the same frame collapse into one, and the later one wins.</li>
+      <li><code>tool.nudgeTime</code> moves by whole frames with its own <code>frameMs</code>.</li>
+      <li><code>tool.setPoint</code> and <code>tool.move</code> snap their result when given a <code>frameMs</code> above 0.</li>
+    </ul>
+
+    <!-- docs/guide/editing.md "Editing a live shot: Nudge and Patch"; docs/guide/tracking.md "Modifiers: handles, the library, joins and hand edits" (the Modifiers library panel, Refine tab) -->
+    <h2 id="nudge-patch">Editing a live shot: Nudge and Patch</h2>
+    <p>A shot that plays a tracker run is <strong>live</strong>, which means its points come from the run and not from you. Everything on this page works on a live shot all the same, and you never have to turn it into hand-made points first. With the setting <strong>Edits as modifiers</strong> on (the default, in Settings › Timeline &amp; lanes), a point edit inside a live shot does not bake the shot; it becomes a modifier instead:</p>
+    <ul>
+      <li><strong>Nudge</strong> is one turn moved, by dragging it. It stores the turn's time and how far it moved, and it moves whichever turn is nearest that time, so a re-track that shifts the strokes a little keeps the correction on the same turn.</li>
+      <li><strong>Patch</strong> is anything bigger. It stores the edited points between the two unchanged points either side, tied to video time, and a re-track replays them there.</li>
+    </ul>
+    <p>Repeated edits merge, so a nudge on a nudged turn adds to it and an edit over a patch grows the one patch. Both play inside the script, so a point you drag stays where you drop it. They sit on the Modifiers row in the kind group <strong>By hand</strong>, where you can select, mute or delete them, and <strong>Flatten</strong> writes them into the points. With the setting off, a hand edit bakes the whole shot it touches, edit included, in the same undo step. Edits on a shot that is already baked are ordinary point edits.</p>
+
+    <figure class="uiv" data-shot="modifier">
+      <div class="uiv-pic"><img src="/guide/shots/modifier.webp" width="1600" height="900" alt="A modifier span selected on the Modifiers row, with its curve in the Inspector and the Modifiers library on the left." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="modifiers-strip"><b>Modifiers</b> row: where Nudge and Patch land next to the other modifiers, each as a span over the time it covers.</li>
+        <li data-r="span"><b>A modifier span</b>: click it to select it, then mute or delete it like any other modifier.</li>
+        <li data-r="library"><b>Modifiers</b> library: every modifier kind as a tile, with Nudge and Patch in the <b>By hand</b> group.</li>
+      </ol>
+      <figcaption>The Tracking guide's <a href="/guide/tracking.html#modifiers">Modifiers</a> section covers the curve and its handles.</figcaption>
+    </figure>
+
+    <!-- docs/guide/editing.md "Clean joins" -->
+    <h2 id="clean-joins">Clean joins</h2>
+    <p>Wherever two pieces of a script meet, a tiny wiggle can be left behind: two points about 30 ms apart with a small step against the stroke, a blip in the middle of a slope. Pawscript removes these automatically within 300 ms of each join edge, at every join:</p>
+    <ul>
+      <li>a tracker run's stitches at scene cuts;</li>
+      <li>Accept (<kbd>Shift+A</kbd>, replace or merge) and Accept bridge;</li>
+      <li>an effects bake;</li>
+      <li>the lanes' Accept ghost (<kbd>Ctrl+Enter</kbd> / <kbd>Ctrl+Shift+Enter</kbd>).</li>
+    </ul>
+    <p>A merge cleans its whole span, and at a cut between shots the <strong>Join</strong> modifier does the same job live (see the Tracking guide, <a href="/guide/tracking.html#modifiers">Modifiers</a>).</p>
+    <p>A wiggle is removed when its points are closer than <strong>60 ms</strong> and it is smaller than <strong>6</strong> position units. A blip goes entirely; a back-step or stall on a slope loses the point furthest off the slope; a shoulder at a turn loses the less extreme point. Bigger or slower turns are real and stay, the first and last points always stay, a live effect's own span is never touched, and removing a point never makes a segment faster.</p>
+    <p>The wand toggle in the lane toolbar turns this off (setting <code>edit.cleanMicro</code>, labelled <strong>Clean joins</strong>). While it is on, its two pills scrub the thresholds (<code>edit.cleanMicroMs</code> and <code>edit.cleanMicroPos</code>). Tracker output away from the joins and the live ghosts are not cleaned. For an older script, Review lists the remaining wiggles as <strong>Micro glitch</strong> problems, and <strong>Clean micro glitch</strong> fixes one or all of them.</p>
+
+    <!-- docs/guide/editing.md "Keyboard transforms" -->
+    <h2 id="keyboard-transforms">Keyboard transforms</h2>
+    <p>These are quick versions of common tools. The <code>lanes.*</code> rows use the selection, else the I/O range. The <code>quick.*</code> keys and <code>tool.repeat</code> use the inspector's <a href="#scope">Scope</a> instead: with scope <code>selection</code> and nothing selected they stop with "no points selected" rather than falling back to the range, and with <code>axis</code> or <code>all</code> they act on the whole axis or on every axis.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>What it does</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Shift+I</kbd></td><td>Inverts: pos becomes 100 − pos.</td><td><code>lanes.invert</code></td></tr>
+        <tr><td><kbd>Shift+S</kbd></td><td>Simplifies (RDP) with the tolerance from <code>lanes.simplifyTol</code> (default 2).</td><td><code>lanes.simplify</code></td></tr>
+        <tr><td><kbd>Ctrl+↑</kbd> / <kbd>Ctrl+↓</kbd></td><td>Amplitude × 1.1 / ÷ 1.1 about the selection's middle.</td><td><code>lanes.scaleUp</code> / <code>Down</code></td></tr>
+        <tr><td><kbd>Ctrl+Shift+→</kbd> / <kbd>Ctrl+Shift+←</kbd></td><td>Time × 1.1 / ÷ 1.1 from the start, clamped to the neighbors.</td><td><code>lanes.stretch</code> / <code>compress</code></td></tr>
+        <tr><td><kbd>Alt+I</kbd></td><td>Invert.</td><td><code>quick.invert</code></td></tr>
+        <tr><td><kbd>Alt+S</kbd></td><td>Simplify with the remembered settings.</td><td><code>quick.simplify</code></td></tr>
+        <tr><td><kbd>Alt+E</kbd></td><td>Keep extremes only.</td><td><code>quick.extremes</code></td></tr>
+        <tr><td><kbd>Alt+L</kbd></td><td>Cap speed; <code>maxSpeed</code> follows <code>device.maxSpeed</code> when that is set.</td><td><code>quick.limit</code></td></tr>
+        <tr><td><kbd>Alt+=</kbd> / <kbd>Alt+-</kbd></td><td>Scale the amplitude by 1.1 / 0.9.</td><td><code>quick.scale-up</code> / <code>scale-down</code></td></tr>
+        <tr><td><kbd>Alt+R</kbd></td><td>Repeats the last transform with the same settings and scope.</td><td><code>tool.repeat</code></td></tr>
+      </tbody>
+    </table>
+    <p>You can edit the <code>quick.*</code> actions in the Quick actions panel, and add any tool there with pinned settings, from the panel itself or with the bolt button in the Transform tools panel. Only the ten default quick actions have <code>quick.&lt;id&gt;</code> commands, so only those can be rebound in the keybinding editor (<kbd>Ctrl+Alt+K</kbd>); a quick action you added runs from the panel only.</p>
+
+    <!-- docs/guide/editing.md "Fix a section" -->
+    <h2 id="fix-section">Fix a section</h2>
+    <p>When one stretch of an otherwise good script is wrong, redo only that stretch. Every fix works on the I/O range, else on the first to the last selected point, writes only inside it, and is <strong>one undo entry</strong>. Points outside never move. At both edges, the new points nearest the seam are dropped until the step across it is at least the device profile's minimum interval, and Regenerate also keeps it under the profile's max speed.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>What it does</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Alt+Shift+X</kbd></td><td>The <strong>Fix section</strong> panel in the right dock: the span; where it came from (the plan segment and the run it follows, else the run that tracked it); the problems found inside it; the recipe picker; and the five fixes.</td><td><code>fix.panel</code></td></tr>
+        <tr><td><kbd>Alt+Shift+T</kbd></td><td><strong>Re-track</strong>. The first press opens the Track tab with the range preset. Paint the part with Groups (<kbd>Tab</kbd>; <kbd>X</kbd> for the stroke axis, whose bounds are the region), then press again; if a part is already painted in the range, the first press tracks. The current tracker tracks only the span and its points replace the span, the run stays as a ghost to compare against, and you are back in the mode you came from.</td><td><code>fix.retrack</code></td></tr>
+        <tr><td><kbd>Alt+Shift+G</kbd></td><td><strong>Regenerate</strong> the span from the recipe picked in the panel; if the panel is not in view, the first press shows it with the picker focused. Over plan segments, the plan is split at the span's edges, the span becomes its own segment (keeping the run link) and only it is generated, and trimmed neighbors that were up to date stay up to date. With no plan there it is generated straight into the span and the plan is left alone. The first move goes away from where the script is at the span's start.</td><td><code>fix.regenerate</code></td></tr>
+        <tr><td><kbd>Alt+Shift+F</kbd></td><td><strong>Flip</strong>: pos becomes 100 − pos inside the span.</td><td><code>fix.flip</code></td></tr>
+        <tr><td><kbd>Alt+Shift+D</kbd></td><td><strong>Scale</strong> the depth by a factor about the top (pos 100). It asks for the factor; below 1, such as 0.8, is shallower.</td><td><code>fix.scale</code></td></tr>
+        <tr><td><kbd>Alt+Shift+E</kbd></td><td><strong>Retime</strong>. It asks for a shift (ms, or <code>f2</code> for frames) and a stretch factor. The inner points move while the first and last points of the span keep their times, and nothing crosses them.</td><td><code>fix.retime</code></td></tr>
+      </tbody>
+    </table>
+    <p>The plan and its recipes are on the <a href="/guide/generators.html">Generators and the plan</a> page.</p>
+
+    <!-- docs/guide/editing.md "The inspector" -->
+    <h2 id="inspector">The inspector</h2>
+    <p>The inspector has five panels, and the View menu toggles each one.</p>
+    <table>
+      <thead><tr><th>Keys</th><th>Panel</th><th>What is in it</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Alt+D</kbd></td><td>Points (<code>inspector.toggle.selection</code>)</td><td>What is selected, with fields to edit it.</td></tr>
+        <tr><td><kbd>Alt+T</kbd></td><td>Transform tools (<code>inspector.toggle.tools</code>)</td><td>Every tool in the <a href="#tools">reference</a>, as a form.</td></tr>
+        <tr><td>no key</td><td>Quick actions (<code>inspector.toggle.quick</code>)</td><td>One-click presets.</td></tr>
+        <tr><td><kbd>Alt+N</kbd></td><td>Snippets (<code>inspector.toggle.snippets</code>)</td><td>Saved clips.</td></tr>
+        <tr><td><kbd>Alt+H</kbd></td><td>History (<code>inspector.toggle.history</code>)</td><td>The undo list.</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="points-panel">Points panel</h3>
+    <p>What it shows depends on the selection:</p>
+    <ul>
+      <li><strong>One point</strong>: Time (ms); Timecode, which takes <code>1:23.456</code>, <code>83.4s</code> or <code>f120</code>, and <kbd>Esc</kbd> reverts a bad entry; Frame; a Position slider; previous and next point buttons; and the speed in and out, in red when it is above <code>device.maxSpeed</code>.</li>
+      <li><strong>Several points, or a range</strong>: the count, From, To and Span, strokes per minute, the position range, the mean position and the peak speed, plus the <strong>Batch edit</strong> rows. These are <em>Set position</em> (0–100), <em>Offset position</em> (−100 to 100), <em>Scale position</em> (0–300 %, about the selection's mean), <em>Shift time</em> (−5000 to 5000 ms) and <em>Scale time</em> (10–400 %, about the first selected point). Scrubbing a row draws a ghost preview, and <kbd>Enter</kbd> or the row's button applies it.</li>
+      <li><strong>Nothing selected</strong>: the axis statistics (length, strokes per minute, position range, mean, peak speed and where it is) and the playhead section, with the distance to the nearest point.</li>
+    </ul>
+
+    <h3 id="tools-panel">Transform tools panel</h3>
+    <p>The panel has a search box at the top, its groups collapse, and pinned tools sit first. Open a tool with <code>tool.&lt;id&gt;</code> in the palette, or by clicking it, then edit its parameters and watch the ghost preview. The <em>Live preview</em> switch turns the preview on and off and shows the point count and max speed before and after. <strong>Apply</strong> (<kbd>Ctrl+Enter</kbd>) applies it, and <strong>Apply, keep open</strong> (<kbd>Ctrl+Shift+Enter</kbd>) applies it and leaves the form open. <em>Reset</em> drops your remembered values, <em>Pin</em> keeps the tool at the top, and the bolt button turns the current settings into a quick action. <code>tool.&lt;id&gt;.apply</code> in the palette applies a tool with its remembered settings and no form.</p>
+
+    <figure class="uiv" data-shot="transform">
+      <div class="uiv-pic"><img src="/guide/shots/transform.webp" width="700" height="987" alt="The Transform tools panel with one tool open, its parameters filled in and the Apply buttons under them." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="tools"><b>Transform tools</b>: the tool list, searchable and grouped, with pinned tools first.</li>
+        <li data-r="params"><b>Parameters</b>: the open tool's settings. They are remembered per tool, and the ghost on the lane previews them as you change them.</li>
+        <li data-r="apply"><b>Apply</b> and <b>Apply, keep open</b>: write the result to the script as one undo step, and either close the form or keep it for another go.</li>
+      </ol>
+    </figure>
+
+    <p>Parameters you set are remembered per tool across sessions. Three parameters follow the app instead of their catalog default until you set them yourself:</p>
+    <ul>
+      <li><code>frameMs</code> follows the video's frame length, but only where the catalog default is above 0, which is <code>nudgeTime</code> and <code>quantize</code>. <code>setPoint</code>, <code>numberKey</code> and <code>move</code> keep 0, which means no snapping.</li>
+      <li><code>maxSpeed</code> follows <code>device.maxSpeed</code>.</li>
+      <li>The playhead parameter of the tools marked <em>playhead</em> in the reference follows the playhead.</li>
+    </ul>
+
+    <h3 id="scope">Scope</h3>
+    <p><strong>Scope</strong> (<em>Apply to</em>, at the top of the Transform tools and Quick actions panels) decides which points a tool acts on. Both panels share it, and so do the <code>tool.*.apply</code> commands and the <code>quick.*</code> keys.</p>
+    <table>
+      <thead><tr><th>Scope</th><th>Acts on</th></tr></thead>
+      <tbody>
+        <tr><td><code>selection</code></td><td>The selected points.</td></tr>
+        <tr><td><code>range</code></td><td>The points inside the I/O range.</td></tr>
+        <tr><td><code>chapter</code></td><td>The chapter at the playhead.</td></tr>
+        <tr><td><code>axis</code></td><td>Every point of the active axis.</td></tr>
+        <tr><td><code>all</code></td><td>Every axis, as one undo entry.</td></tr>
+      </tbody>
+    </table>
+    <p>Tools that need a span use the real range for <code>range</code> and <code>chapter</code>, and the first to the last selected point for <code>selection</code>.</p>
+
+    <!-- docs/guide/editing.md "Transform tools reference" (50 tools in 8 groups) -->
+    <h2 id="tools">Transform tools reference</h2>
+    <p>Every tool is listed by its id, which you open with <code>tool.&lt;id&gt;</code>, with its parameters and their defaults in brackets. A tool marked <em>playhead</em> has a time parameter that follows the playhead until you set it. A few parameters come up in many tools and mean the same in all of them:</p>
+    <table>
+      <thead><tr><th>Parameter</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td><code>collide</code></td><td>What happens when a moved point lands on an unselected one. <code>moved</code> (default): the moved point wins and may pass others. <code>clamp</code>: the selected points stay strictly between their unselected neighbors and nothing is lost.</td></tr>
+        <tr><td><code>pivot</code></td><td>The pos that stays fixed when scaling: <code>center</code> (50), <code>top</code> (100), <code>bottom</code> (0), <code>mean</code> (the selection's mean), <code>mid</code> (the middle of the selection's min to max), or <code>custom</code> (<code>value</code>, default 50).</td></tr>
+        <tr><td><code>minProminence</code></td><td>How far the curve must retrace, in pos units, before a reversal counts as a turning point. 0 counts every reversal.</td></tr>
+        <tr><td><code>mode</code></td><td>For tools that write a span: <code>replace</code> clears it first, <code>merge</code> keeps what is there (the pasted points win ties), and <code>insert</code> ripples the rest later.</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="tools-points">Points</h3>
+    <table>
+      <thead><tr><th>Tool</th><th>What it does</th><th>Parameters (default)</th></tr></thead>
+      <tbody>
+        <tr><td><code>setPoint</code> <em>playhead</em></td><td>Places one point numerically.</td><td><code>at</code> ms (playhead); <code>pos</code> 0–100 (50); <code>tolerance</code> ms (0), replaces points this close; <code>frameMs</code> (0, no snap)</td></tr>
+        <tr><td><code>numberKey</code> <em>playhead</em></td><td>The number key action with a custom tolerance.</td><td><code>key</code> 0–10 (5); <code>at</code> (playhead); <code>tolerance</code> (40); <code>frameMs</code> (0)</td></tr>
+        <tr><td><code>delete</code></td><td>Deletes the scope.</td><td>none</td></tr>
+        <tr><td><code>move</code></td><td>Moves by exact amounts.</td><td><code>dt</code> ms (0); <code>dpos</code> (0); <code>collide</code> (moved); <code>frameMs</code> (0)</td></tr>
+        <tr><td><code>nudgeTime</code></td><td>Moves by whole frames.</td><td><code>frames</code> (1); <code>frameMs</code> (33.333); <code>collide</code> (clamp)</td></tr>
+        <tr><td><code>nudgePos</code></td><td>Pos up or down by the amount.</td><td><code>amount</code> (1)</td></tr>
+        <tr><td><code>setPos</code></td><td>Flattens the scope to one pos.</td><td><code>pos</code> (50)</td></tr>
+        <tr><td><code>setTime</code> <em>playhead</em></td><td>Moves the block so its first point is at <code>at</code>.</td><td><code>at</code> (playhead); <code>collide</code> (moved)</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="tools-amplitude">Amplitude</h3>
+    <table>
+      <thead><tr><th>Tool</th><th>What it does</th><th>Parameters (default)</th></tr></thead>
+      <tbody>
+        <tr><td><code>scale</code></td><td>Makes the strokes bigger or smaller.</td><td><code>factor</code> 0–5 (1); <code>pivot</code> (center); <code>value</code> (50)</td></tr>
+        <tr><td><code>offset</code></td><td>Shifts everything up or down.</td><td><code>amount</code> −100 to 100 (0)</td></tr>
+        <tr><td><code>invert</code></td><td>Pos becomes 100 − pos, which swaps the two ends of the stroke.</td><td>none</td></tr>
+        <tr><td><code>remapRange</code></td><td>Maps the scope's own min to max onto <code>lo</code> to <code>hi</code>. <code>trim</code> ignores that share of outliers at each end before measuring.</td><td><code>lo</code> (0); <code>hi</code> (100); <code>trim</code> % (0)</td></tr>
+        <tr><td><code>limitRange</code></td><td><code>clamp</code> cuts the values outside <code>lo</code> to <code>hi</code>; <code>compress</code> squeezes the full 0–100 scale into it.</td><td><code>lo</code> (0); <code>hi</code> (100); <code>mode</code> clamp | compress (clamp)</td></tr>
+        <tr><td><code>normalize</code></td><td>Remaps the scope to 0–100.</td><td><code>trim</code> % (0)</td></tr>
+        <tr><td><code>envelope</code></td><td>Fades the amplitude from the start gain to the end gain across the scope.</td><td><code>from</code> (1); <code>to</code> (0.5); <code>curve</code> linear | easeIn | easeOut | easeInOut | sine (linear); <code>pivot</code>; <code>value</code></td></tr>
+        <tr><td><code>alignExtremes</code></td><td>Levels the turning points onto a value or onto their mean; a <code>strength</code> below 1 only goes part of the way.</td><td><code>which</code> both | tops | bottoms (both); <code>to</code> value | mean (value); <code>topValue</code> (100); <code>bottomValue</code> (0); <code>strength</code> 0–1 (1); <code>minProminence</code> (0)</td></tr>
+        <tr><td><code>extremes</code></td><td>Pushes the tops up and the bottoms down by <code>amount</code>; a negative amount softens them. <code>relative</code> makes the amount a percentage of the headroom left to 100 or 0.</td><td><code>amount</code> −50 to 50 (5); <code>which</code> (both); <code>relative</code> on / off (off); <code>minProminence</code> (0)</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="tools-time">Time</h3>
+    <table>
+      <thead><tr><th>Tool</th><th>What it does</th><th>Parameters (default)</th></tr></thead>
+      <tbody>
+        <tr><td><code>shift</code></td><td>Slides the scope in time.</td><td><code>dt</code> ms (0); <code>collide</code> (moved)</td></tr>
+        <tr><td><code>stretch</code> <em>playhead</em></td><td>Changes the speed about a fixed point; a <code>factor</code> above 1 is slower.</td><td><code>factor</code> 0.05–20 (1); <code>anchor</code> start | end | center | playhead (start); <code>at</code> (playhead, for the playhead anchor); <code>collide</code></td></tr>
+        <tr><td><code>fitDuration</code></td><td>Makes the span exactly this long.</td><td><code>duration</code> ms (1000); <code>anchor</code> start | end | center (start); <code>collide</code></td></tr>
+        <tr><td><code>fitToRange</code></td><td>Maps the span onto <code>t0</code> to <code>t1</code>.</td><td><code>t0</code> (0); <code>t1</code> (1000); <code>collide</code></td></tr>
+        <tr><td><code>reverse</code></td><td>Mirrors the span in time about its middle.</td><td>none</td></tr>
+        <tr><td><code>rippleInsert</code> <em>playhead</em></td><td>Opens a gap: everything at or after <code>at</code> moves later.</td><td><code>at</code> (playhead); <code>duration</code> ms (1000)</td></tr>
+        <tr><td><code>rippleDelete</code></td><td>Removes the span and its points and closes the gap.</td><td>none</td></tr>
+        <tr><td><code>quantize</code></td><td>Snaps the times to the frame grid.</td><td><code>frameMs</code> (33.333); <code>origin</code> ms (0)</td></tr>
+        <tr><td><code>equalizeSpacing</code></td><td>Spaces the points evenly between the first and the last, which stay.</td><td><code>collide</code> (moved)</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="tools-density">Density</h3>
+    <p>The density tools work on each contiguous run of selected points, and the unselected neighbors are not touched.</p>
+    <table>
+      <thead><tr><th>Tool</th><th>What it does</th><th>Parameters (default)</th></tr></thead>
+      <tbody>
+        <tr><td><code>simplify</code></td><td>RDP: drops the points the player would interpolate anyway. A tolerance of 0 removes only collinear points. <code>keepTurns</code> protects the reversals with a prominence of at least <code>keepProminence</code>.</td><td><code>tolerance</code> pos (2); <code>metric</code> vertical | perpendicular (vertical); <code>timeScale</code> pos/ms (0.1, perpendicular only); <code>keepTurns</code> on / off (off); <code>keepProminence</code> (0)</td></tr>
+        <tr><td><code>thinMinGap</code></td><td>Drops points closer together than the gap. <code>extreme</code> keeps the one furthest from the previous kept point.</td><td><code>minGapMs</code> (100); <code>keep</code> first | extreme (first)</td></tr>
+        <tr><td><code>keepExtremes</code></td><td>Keeps only the turning points.</td><td><code>minProminence</code> (0); <code>keepEnds</code> on / off (on)</td></tr>
+        <tr><td><code>removeMicroReversals</code></td><td>Removes wobbles smaller than the threshold.</td><td><code>threshold</code> pos, 1–50 (3)</td></tr>
+        <tr><td><code>addMidpoints</code></td><td>Inserts evenly spaced points on the straight line between neighbors.</td><td><code>count</code> per segment (1); <code>minSegmentMs</code> (0)</td></tr>
+        <tr><td><code>subdivide</code></td><td>Replaces straight segments with an eased curve of <code>steps</code> points. twoSpeed travels the first <code>split</code> of the time <code>ratio</code> times faster.</td><td><code>steps</code> (3); <code>shape</code> linear | sine | easeIn | easeOut | easeInOut | twoSpeed (sine); <code>ratio</code> (2) and <code>split</code> (0.5) for twoSpeed; <code>stepMs</code> (0, use <code>steps</code>)</td></tr>
+        <tr><td><code>smooth</code></td><td>Resamples and smooths, then either keeps the same points at the smoothed values (<code>times</code>) or replaces the run with an RDP fit of the smoothed curve (<code>simplify</code>).</td><td><code>method</code> moving | savgol (moving); <code>window</code> ms (200); <code>order</code> 1–5 (2, savgol); <code>step</code> ms (20, resample); <code>refit</code> times | simplify (times); <code>tolerance</code> (1, simplify refit); <code>pinEnds</code> on / off (on)</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="tools-speed">Speed</h3>
+    <table>
+      <thead><tr><th>Tool</th><th>What it does</th><th>Parameters (default)</th></tr></thead>
+      <tbody>
+        <tr><td><code>capSpeed</code></td><td><code>pull</code> shortens the stroke and keeps the times; <code>retime</code> delays points and keeps the pos. <code>ripple</code> slides the rest of the script after a retime.</td><td><code>maxSpeed</code> pos/s (400, or <code>device.maxSpeed</code>); <code>method</code> pull | retime (pull); <code>ripple</code> on / off (off)</td></tr>
+        <tr><td><code>minSpacing</code></td><td><code>push</code> delays the later points to open the gap; <code>drop</code> removes the ones too close.</td><td><code>minGapMs</code> (50); <code>method</code> push | drop (push); <code>ripple</code> (off); <code>keep</code> first | extreme (first)</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="tools-rhythm">Rhythm</h3>
+    <table>
+      <thead><tr><th>Tool</th><th>What it does</th><th>Parameters (default)</th></tr></thead>
+      <tbody>
+        <tr><td><code>doubleTime</code></td><td>Each full cycle (bottom, top, bottom) becomes <code>factor</code> shorter copies, and the total length stays the same.</td><td><code>factor</code> 2–8 (2); <code>minProminence</code> (0)</td></tr>
+        <tr><td><code>halfTime</code></td><td>Each group of <code>factor</code> cycles keeps one, stretched over the group.</td><td><code>factor</code> 2–8 (2); <code>keep</code> first | last (first); <code>minProminence</code> (0)</td></tr>
+        <tr><td><code>changeStrokeRate</code></td><td>Retimes and keeps the amplitude; a <code>factor</code> of 2 is twice as fast. Then <code>repeat</code> tiles the result over the old span, <code>ripple</code> pulls the rest of the script along, and <code>none</code> leaves the gap or overlap.</td><td><code>factor</code> 0.1–8 (2); <code>fill</code> repeat | ripple | none (repeat); <code>seam</code> next | prev | mean (next)</td></tr>
+        <tr><td><code>repeatLastStroke</code> <em>playhead</em></td><td>The <kbd>Q</kbd> key with options; <code>stroke</code> copies a single up or down instead of the pair.</td><td><code>at</code> (playhead); <code>count</code> (1); <code>shape</code> cycle | stroke (cycle); <code>mode</code> (replace); <code>minProminence</code> (0)</td></tr>
+        <tr><td><code>repeatSelection</code> <em>playhead: <code>until</code></em></td><td>Tiles the selection. A longer <code>period</code> leaves holds and a shorter one overlaps; <code>until</code> cuts the last copy at that time.</td><td><code>count</code> extra copies (1); <code>until</code> ms (0, off); <code>period</code> ms (0, the span); <code>seam</code> (next); <code>mode</code> (replace)</td></tr>
+        <tr><td><code>duplicate</code></td><td>Copies right after the selection; <kbd>Ctrl+D</kbd> uses replace.</td><td><code>count</code> (1); <code>mode</code> merge | replace | insert (merge)</td></tr>
+      </tbody>
+    </table>
+    <p><code>seam</code> decides what happens when the last point of one copy and the first point of the next share a time: keep <code>next</code>, <code>prev</code>, or their <code>mean</code>. <code>doubleTime</code> and <code>halfTime</code> leave partial cycles at the start and the end alone.</p>
+
+    <h3 id="tools-variation">Variation</h3>
+    <table>
+      <thead><tr><th>Tool</th><th>What it does</th><th>Parameters (default)</th></tr></thead>
+      <tbody>
+        <tr><td><code>jitter</code></td><td>Random offsets, the same every time for one seed. A point's offset does not depend on what else is selected.</td><td><code>timeMs</code> ± (10); <code>amp</code> ± pos (2); <code>seed</code> (1); <code>distribution</code> uniform | gaussian (uniform); <code>collide</code> clamp | moved (clamp); <code>keepEnds</code> on / off (off)</td></tr>
+        <tr><td><code>humanize</code></td><td>Preset gaussian jitter that keeps the points in order.</td><td><code>preset</code> subtle | natural | loose (natural); <code>amount</code> 0–3 (1); <code>seed</code> (1); <code>keepEnds</code> (on)</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="tools-select">Select</h3>
+    <p>These change the selection and leave the script as it is.</p>
+    <table>
+      <thead><tr><th>Tool</th><th>What it does</th><th>Parameters (default)</th></tr></thead>
+      <tbody>
+        <tr><td><code>selectTurns</code></td><td>Selects the turning points inside the scope.</td><td><code>which</code> both | tops | bottoms (both); <code>minProminence</code> (0)</td></tr>
+        <tr><td><code>grow</code></td><td>Adds neighbors.</td><td><code>count</code> (1); <code>side</code> both | before | after (both)</td></tr>
+        <tr><td><code>shrink</code></td><td>Drops points from the ends.</td><td><code>count</code> (1); <code>side</code> (both)</td></tr>
+        <tr><td><code>everyNth</code></td><td>Keeps every n-th selected point.</td><td><code>n</code> (2); <code>offset</code> (0)</td></tr>
+        <tr><td><code>selectBySpeed</code></td><td>Selects the points whose adjacent segment speed is in the band.</td><td><code>above</code> pos/s (0); <code>below</code> (5000); <code>basis</code> max | in | out (max)</td></tr>
+        <tr><td><code>selectSimilar</code></td><td>Selects every stroke like the first full stroke in the selection: the same direction, with amplitude and duration within the tolerances.</td><td><code>ampTol</code> pos (10); <code>durTolPct</code> % (25)</td></tr>
+        <tr><td><code>invertSelection</code></td><td>Inverts the selection (<kbd>Ctrl+I</kbd>).</td><td>none</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/editing.md "Dialogs" -->
+    <h2 id="dialogs">Dialogs</h2>
+    <table>
+      <thead><tr><th>Command</th><th>Keys</th><th>Fields</th></tr></thead>
+      <tbody>
+        <tr><td><code>nav.goto</code></td><td><kbd>Ctrl+G</kbd></td><td>A time or frame: <code>1:23.456</code>, <code>83456</code>, <code>2.5s</code> or <code>f120</code>. A <code>+</code> or <code>−</code> prefix makes it relative to the playhead.</td></tr>
+        <tr><td><code>range.set</code></td><td>no key</td><td>Start and end.</td></tr>
+        <tr><td><code>selection.setPos</code></td><td>no key</td><td>A position from 0 to 100.</td></tr>
+        <tr><td><code>selection.shift</code></td><td>no key</td><td>Milliseconds or frames, signed.</td></tr>
+      </tbody>
+    </table>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/tracking.html"><span>Previous</span>Tracking</a><a href="/guide/generators.html"><span>Next</span>Generators and the plan</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#basics">The basics</a>
+    <a href="#placing">Placing points</a>
+    <a class="sub" href="#placing-keys">Keys</a>
+    <a class="sub" href="#placing-mouse">Mouse</a>
+    <a href="#moving">Moving points</a>
+    <a class="sub" href="#nudges">Nudges</a>
+    <a class="sub" href="#transforms">Transforms</a>
+    <a class="sub" href="#dragging">Dragging</a>
+    <a class="sub" href="#transform-box">Transform box</a>
+    <a class="sub" href="#depth-handles">Depth handles</a>
+    <a href="#deleting">Deleting points</a>
+    <a href="#selection">Selection</a>
+    <a class="sub" href="#modes">Selection modes</a>
+    <a class="sub" href="#select-mouse">Clicking and dragging</a>
+    <a class="sub" href="#select-keys">Selection keys</a>
+    <a href="#clipboard">Clipboard</a>
+    <a href="#undo">Undo and redo</a>
+    <a href="#snapping">Snapping and quantize</a>
+    <a href="#nudge-patch">Nudge and Patch</a>
+    <a href="#clean-joins">Clean joins</a>
+    <a href="#keyboard-transforms">Keyboard transforms</a>
+    <a href="#fix-section">Fix a section</a>
+    <a href="#inspector">The inspector</a>
+    <a class="sub" href="#points-panel">Points panel</a>
+    <a class="sub" href="#tools-panel">Transform tools panel</a>
+    <a class="sub" href="#scope">Scope</a>
+    <a href="#tools">Transform tools reference</a>
+    <a class="sub" href="#tools-points">Points</a>
+    <a class="sub" href="#tools-amplitude">Amplitude</a>
+    <a class="sub" href="#tools-time">Time</a>
+    <a class="sub" href="#tools-density">Density</a>
+    <a class="sub" href="#tools-speed">Speed</a>
+    <a class="sub" href="#tools-rhythm">Rhythm</a>
+    <a class="sub" href="#tools-variation">Variation</a>
+    <a class="sub" href="#tools-select">Select</a>
+    <a href="#dialogs">Dialogs</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

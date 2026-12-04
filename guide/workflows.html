@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workflows: Pawscript guide</title>
+<meta name="description" content="Ten end-to-end recipes for Pawscript, from scripting a short loop by hand to tracking a long multi-scene video and fixing it for a device.">
+<link rel="canonical" href="https://pawscript.app/guide/workflows.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/workflows.md in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/workflows.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Workflows: Pawscript guide">
+<meta property="og:description" content="Ten end-to-end recipes for Pawscript, from scripting a short loop by hand to tracking a long multi-scene video and fixing it for a device.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html" aria-current="page">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Workflows</p>
+    <h1>Workflows</h1>
+    <p class="lede">Ten recipes that take one job from start to finish. Each names the keys and commands it uses, and each step links to the part of the guide that explains it.</p>
+
+    <!-- docs/guide/workflows.md intro and "Basics that every recipe assumes" -->
+    <h2 id="basics">Before you start</h2>
+    <p>Every command in these recipes is also in the command palette (<kbd>Ctrl+K</kbd>) and the top-bar menus, and <kbd>?</kbd> shows which command a key runs where you are. The recipes all assume the following:</p>
+    <ul>
+      <li>Position 0 is fully in and 100 is fully out. The point keys follow that, so NumPad <kbd>0</kbd> places a point at 0. In the number-row keymap (Settings › Keyboard › Keymap, setting <code>keys.preset</code>) <kbd>0</kbd> places 0 and <kbd>Shift+0</kbd> places 100 from the number row too. See <a href="/guide/keys.html#keymaps">Keymaps</a>.</li>
+      <li>The four tabs are the stages of the job: <kbd>Ctrl+1</kbd> Scenes (scenes, cuts, shots, loops), <kbd>Ctrl+2</kbd> Track, <kbd>Ctrl+3</kbd> Refine (editing by hand) and <kbd>Ctrl+4</kbd> Review. Most tracker keys only work in the Track tab.</li>
+      <li>A range is set with <kbd>I</kbd> (in) and <kbd>O</kbd> (out) at the playhead. <kbd>Esc</kbd> clears the selection first, then the range; the blue pill at the left of the lane toolbar names the selection, and its × clears it the same way. Selecting a shot or an action does not move the range. Track, the modifier commands and the transforms act on the selection, else on the range.</li>
+      <li><kbd>Ctrl+Z</kbd> undoes and <kbd>Ctrl+Y</kbd> redoes, and every step below is one undo entry.</li>
+      <li>The project saves itself. <kbd>Ctrl+S</kbd> commits, which names a point you can come back to, and <kbd>Ctrl+Alt+S</kbd> publishes the <code>.funscript</code> beside the video. See <a href="/guide/getting-started.html#save">Save, commit, publish</a>.</li>
+      <li>A tracked shot plays its run at once (it is live), so there is no Accept step. <kbd>Shift+B</kbd> bakes a shot's points for good, and a hand edit bakes the shot it touches. See <a href="/guide/tracking.html#bake">From run to script</a>.</li>
+    </ul>
+
+    <!-- docs/guide/workflows.md "1. Script a short loop" (loop-lane keys checked against src/features/timeline/commands-loops.js) -->
+    <h2 id="short-loop">1. Script a short loop</h2>
+    <p>This is for a clip that repeats one cycle, such as a looping animation. You script one cycle by hand and tile it across the rest.</p>
+    <ol class="steps">
+      <li>Open the video with <kbd>Ctrl+O</kbd>. Find the start of one full cycle with <kbd>←</kbd> / <kbd>→</kbd> (one frame) and <kbd>Shift+←</kbd> / <kbd>Shift+→</kbd> (1 s). See <a href="/guide/getting-started.html#open">Open a video</a> and <a href="/guide/keys.html#transport">Transport</a>.</li>
+      <li>Press <kbd>L</kbd> at the start of the cycle, play or step to its end, and press <kbd>L</kbd> again. The second press creates the loop and starts loop playback, <kbd>Shift+L</kbd> stops it, and the toast shows the loop's length in frames. If the scene has a loop result (from the loop search or the Actions panel's <b>Loop</b> button; Detect scenes alone gives none), the loops lane draws its detected period as an outline: click it to make the loop, or run <code>loops.useDetected</code> to snap an existing loop to it. See <a href="/guide/tracking.html#scenes">Scenes, describe, loop</a>.</li>
+      <li>Script the cycle inside the loop with the point keys: the NumPad digits, and the number row too in the number-row keymap. Step with <kbd>→</kbd> and press a digit at each extreme, <kbd>0</kbd> for fully in, <kbd>9</kbd> for nearly out and <kbd>5</kbd> for the middle (in the number-row keymap <kbd>Shift+0</kbd> is out and <kbd>Shift+1</kbd>..<kbd>Shift+9</kbd> give 15..95). A point placed from the keyboard stays selected, but <kbd>←</kbd> / <kbd>→</kbd> keep stepping frames, so the rhythm is step, key, step, key. <kbd>Insert</kbd> adds a point on the current line at the playhead, and <kbd>Q</kbd> repeats the last full stroke at the playhead. <kbd>N</kbd> toggles frame snapping (on by default), and <kbd>Shift+W</kbd> / <kbd>W</kbd> jump to the previous / next point (<kbd>,</kbd> / <kbd>.</kbd> in the number-row keymap). See <a href="/guide/editing.html#placing">Placing points</a> and <a href="/guide/editing.html#snapping">Snapping and quantize</a>.</li>
+      <li>Close the join, so that the loop's last point lands where the first one starts. Select a point and nudge it with <kbd>↑</kbd> / <kbd>↓</kbd> (±5) or <kbd>Shift+↑</kbd> / <kbd>Shift+↓</kbd> (±1). See <a href="/guide/editing.html#moving">Moving points</a>.</li>
+      <li>Tile it with <kbd>Ctrl+L</kbd> (<code>loops.tile</code>). The tiles run to the end of the range if one is set, else to the end of the scene, else a dialog asks how far: 4 more cycles, 16 more cycles, up to the next loop, or to the end. If a seam jumps, a warning toast says so, and its <b>Close join</b> action sets the loop's join option to <code>meet</code>. See <a href="/guide/keys.html#loops">Loops</a>.</li>
+      <li>Edit later. Changing any point of the source cycle makes its tiles stale, and <kbd>Ctrl+Shift+L</kbd> re-tiles the selected loop if it is stale, otherwise every stale loop, in one undo entry.</li>
+    </ol>
+    <p>The tiles are capped at the active device profile's maximum speed (see <a href="#overspeed">recipe 4</a>).</p>
+
+    <h3 id="loop-keys">Loop keys</h3>
+    <p>The keys marked "lane focus" need the loops lane focused, so click it or arrive with <kbd>Ctrl+Alt+L</kbd>.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Command</th><th>Does</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>L</kbd>, <kbd>L</kbd></td><td><code>loop.mark</code></td><td>Mark the loop in, then the out; the second press starts loop playback.</td></tr>
+        <tr><td><kbd>Shift+L</kbd></td><td><code>loop.playToggle</code></td><td>Loop playback on / off: the loop under the playhead, else the range.</td></tr>
+        <tr><td><kbd>Ctrl+L</kbd></td><td><code>loops.tile</code></td><td>Tile the loop across the range or the scene.</td></tr>
+        <tr><td><kbd>Ctrl+Shift+L</kbd></td><td><code>loops.retile</code></td><td>Re-tile the selected loop if it is stale, else every stale loop.</td></tr>
+        <tr><td><kbd>Ctrl+Alt+L</kbd> / <kbd>Ctrl+Alt+Shift+L</kbd></td><td><code>loops.next</code> / <code>loops.prev</code></td><td>Go to the next / previous loop and focus the lane.</td></tr>
+        <tr><td><kbd>Enter</kbd> (lane focus)</td><td><code>loops.open</code></td><td>Loop options: join <code>keep</code> / <code>meet</code>, and variation.</td></tr>
+        <tr><td><kbd>Alt+Shift+←</kbd> / <kbd>Alt+Shift+→</kbd> (lane focus)</td><td><code>loops.outMinus</code> / <code>loops.outPlus</code></td><td>Loop out ±1 frame.</td></tr>
+        <tr><td><kbd>Ctrl+Alt+Shift+←</kbd> / <kbd>Ctrl+Alt+Shift+→</kbd> (lane focus)</td><td><code>loops.inMinus</code> / <code>loops.inPlus</code></td><td>Loop in ±1 frame.</td></tr>
+        <tr><td><kbd>Delete</kbd> (lane focus)</td><td><code>loops.delete</code></td><td>Delete the loop; its tiles stay in the script.</td></tr>
+        <tr><td>unbound</td><td><code>loops.removeTiles</code></td><td>Remove the tiles and keep the loop.</td></tr>
+        <tr><td>unbound</td><td><code>loops.snap</code></td><td>Snap the loop's edges to frames.</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/workflows.md "2. Script a long multi-scene video" -->
+    <h2 id="multi-scene">2. Script a long multi-scene video</h2>
+    <p>Split the video into scenes, tag them, track each shot, then correct what the tracker got wrong.</p>
+
+    <!-- docs/guide/workflows.md "2" / "First pass" -->
+    <h3 id="first-pass">First pass</h3>
+    <ol class="steps">
+      <li>Open the video and use the Track menu's <b>Runs, ranges and scenes</b> group. The video starts as one shot, and <b>Detect scenes</b> (<code>track.detectScenes</code>) splits it at the cuts in one undo entry (for live-action footage, turn on <b>Live action</b> first; see <a href="/guide/tracking.html#scenes">Scenes, describe, loop</a>). <b>Describe all scenes</b> (<code>track.describeAll</code>, which needs the <code>describe</code> extra) tags them, and <b>Look for loops in every shot without one</b> (<code>track.searchLoops</code>) finds the shots that loop.</li>
+      <li>In the Track tab (<kbd>Ctrl+2</kbd>), track each shot. <kbd>T</kbd> (<code>track.gridFrame</code>) tracks a point grid over the selected shot or range, and its run plays there at once. See <a href="/guide/tracking.html#track-a-range">Track a range</a>.</li>
+      <li>Commit with <kbd>Ctrl+S</kbd> to name this point, and publish with <kbd>Ctrl+Alt+S</kbd> when the script is ready for players.</li>
+    </ol>
+
+    <!-- docs/guide/workflows.md "2" / "Corrections" -->
+    <h3 id="corrections">Corrections</h3>
+    <p>Fix the scene cuts first, then the plan, then the direction, then the points.</p>
+
+    <!-- docs/guide/workflows.md "Corrections" / "Cuts and actions" -->
+    <h4 id="cuts-and-actions">Cuts and actions</h4>
+    <p>An action is a plain time range and is not bound to the cuts. A cut is drawn as a thin line, solid for a cut and dotted for a camera move. In the Scenes tab, <kbd>K</kbd> cuts at the playhead and <kbd>M</kbd> / <kbd>Shift+M</kbd> merge shots. <kbd>Alt+Shift+S</kbd> selects the action at the playhead (it does not move the I / O range), <kbd>Alt+Shift+K</kbd> splits it, <kbd>Alt+Shift+M</kbd> merges it with the next one of the same action, and <kbd>Alt+Shift+J</kbd> puts one action over the range or the selected shots. <kbd>Shift+PgUp</kbd> / <kbd>Shift+PgDn</kbd> jump between cuts. An action's edge soft-snaps to cuts while you drag it, and holding <kbd>Alt</kbd> or <kbd>Shift</kbd> drags it freely. See <a href="/guide/keys.html#actions">Actions and shots</a>.</p>
+
+    <!-- docs/guide/workflows.md "Corrections" / "Cutaways (the action goes on behind them)" and the paragraph on the Bridges and holds ghost -->
+    <h4 id="cutaways">Cutaways</h4>
+    <p>A cut away from the action gives three shots: the action, a wide (or reaction) shot, and the action again. Select the middle shot and pick <b>Kind › Cutaway</b> in its right-click menu (or press <kbd>Alt+C</kbd>), and the action carries on under it: the script continues through the shot, bridged from the shots around it, and the shot is not tracked. The other kinds, <b>Filler</b> (nothing happening), <b>Intermission</b>, <b>Intro</b>, <b>Outro</b> and <b>Blank</b>, are muted by default; pick <b>Continue</b> or <b>Mute</b> on the shot to change that (<kbd>Shift+C</kbd>). Where a shot continues, <b>Timing from this shot</b> takes the bridge's turn times from the shot's own tracked motion.</p>
+    <p>Select several shots and <b>One action, cutaways between</b> makes the first and last shots one action, with the shots between them as cutaways in it. Where the same footage shows on both sides of a different shot, a dashed card proposes a cutaway, and <b>Take the proposed cutaway</b> accepts it.</p>
+    <p>While a cutaway has no linked run and no points on the active axis, the lanes show a dashed <b>Bridges and holds</b> ghost there. It carries <code>follow</code> strokes at the rate of the turns within 10 s on both sides, its depth is their median top / bottom, and it is timed to land on the first stroke after the cutaway. It follows the neighbors' points (the script in those scenes) and plays live where the cutaway has no baked points. Right-click the cutaway and pick <b>Bake</b>, or use <b>Bake</b> on the quick bar, to make it permanent in one undo step.</p>
+
+    <!-- docs/guide/workflows.md "Corrections" / "Intro, idle, after, outro (structure)" -->
+    <h4 id="structure">Intro, idle, after, outro</h4>
+    <p>A fifth tag group, the structure, says where a scene with nothing happening sits in the story. A scene has at most one, and they use the old plan kinds' colors:</p>
+    <ul>
+      <li><b>intro</b> (blue): titles, an establishing shot before the first act.</li>
+      <li><b>idle</b> (gray): talking, posing.</li>
+      <li><b>after</b> (violet): the quiet stretch after the climax.</li>
+      <li><b>outro</b> (gray): credits, an end card.</li>
+    </ul>
+    <p>They fill themselves. The quiet scenes before the first scene with an act are intro: a still from Detect scenes, or a scene the describe found no act in. A blank among them stays only blank, and a scene not described yet stops the run. Behind the last act, a still or a scene with nobody in frame is outro, and a quiet scene with people in it is after (outro when the video has no act at all). Idle is never detected, so you set it yourself. Change them like any tag, with the quick bar's Structure chips, the shot's <b>Kind</b> menu, or <code>timeline.scene.tag.intro</code> / <code>idle</code> / <code>after</code> / <code>outro</code>.</p>
+    <p>These scenes are never tracked (the reason reads <i>intro: nothing to track, generated</i>). Instead the lanes show a generated ghost, the same <b>Bridges and holds</b> ghost as the bridges: intro holds at rest (pos 100) and eases into the first point of the next scene, idle holds at rest, outro eases from the last point to rest and holds, and after plays slow, shallow strokes easing out over up to 30 s and holds where they end. They play live where the scene has no baked points. Right-click the scene and pick <b>Bake</b> to make them permanent in one undo step, which is never required.</p>
+
+    <!-- docs/guide/workflows.md "Corrections" / "Scene tags" (summarized for a safe-for-work page; camera, timing, storage and editing facts kept) -->
+    <h4 id="scene-tags">Scene tags</h4>
+    <p>A scene carries tags in four groups, <b>view</b>, <b>where</b>, <b>what</b> and <b>modifiers</b>, plus a <b>camera</b> tag, and several at once. The describe fills them from the shot tagger's labels. Some tags change what Track does with a scene, and a few produce a generated pattern instead of a track. The full list of tags, how the describe maps onto them, their aliases and what each one implies are in <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/workflows.md#2-script-a-long-multi-scene-video">the full guide on GitHub</a>. With View › Furry items off, the tags that only apply to furry characters are not offered, and a scene that already has one keeps it.</p>
+    <p>The <b>camera</b> tag (at most one) comes from Detect scenes, as the camera kind that covers most of the scene:</p>
+    <ul>
+      <li><b>static</b></li>
+      <li><b>rides the stroke</b>: the camera bobs with the stroke, so its path carries the stroke; there is no camera removal, and <code>cam x</code> / <code>cam y</code> are stroke candidates.</li>
+      <li><b>pan</b> (tilts too)</li>
+      <li><b>zoom</b></li>
+      <li><b>turntable</b>: the camera orbits the action; camera removal is off and the stroke axis rolls.</li>
+      <li><b>handheld</b></li>
+    </ul>
+    <p>Pan, zoom, turntable and handheld draw a small glyph at the scene's left end, and the camera tag picks the scene's default signal (see <a href="/guide/tracking.html#trackers">Trackers</a>). To set it yourself, click a chip in the quick bar's Camera group, use the right-click menu, or run <code>timeline.scene.tag.&lt;id&gt;</code>; your pick replaces the detected one and survives a re-detect.</p>
+    <p>A where, what or modifier tag covers the whole scene unless you move its start or end: right-click its chip, or point at the chip and run <i>Tag starts at playhead</i> / <i>Tag ends at playhead</i>. Such a tag draws as a thin band under the scene (a modifier draws as a line with its marker at its start; three rows, then +n). Edit the tags with the quick bar chips, the right-click menu or the <code>timeline.scene.tag.&lt;id&gt;</code> commands. Your changes are stored as a difference from the describe, so a tag you removed stays removed after a re-describe, and <b>Reset to describe</b> in the right-click menu drops them. The Actions header strip names the act in words (underlined when changed by hand), with a marker per whole-scene modifier at the scene's right end. Projects from before tags open with their old overrides turned into tags.</p>
+
+    <!-- docs/guide/workflows.md "Corrections" / "Fill a scene from its neighbors." -->
+    <h4 id="fill">Fill a scene from its neighbors</h4>
+    <p>Often the action in a scene goes on from the scene before, or leads into the scene after, and tracking it is not worth it. Select the scene (<kbd>Shift</kbd>+click for several, which fill as one span) and click <b>← before</b>, <b>both</b> or <b>after →</b> in the quick bar's <b>Fill</b> group. The same items are in the scene's right-click menu, and the commands <code>timeline.scene.fill.before</code> / <code>after</code> / <code>both</code> / <code>timing</code> / <code>off</code> are in Shortcuts and the palette, unbound; they act on the selected shots, else on the scene at the playhead.</p>
+    <p>To fill one cut and not the whole scene, select one or more shots of a multi-shot scene in the shot band. The right-click menu then also has <b>Fill this shot</b> / <b>Fill N shots</b>, and the Shot chip's popover a <b>Fill shot</b> row, with the same choices. Only those shots are filled (and not tracked), and the rest of the scene stays as it is. Their sides are the shots before and after them in time, in the same scene or the next one, and a filled shot shows "fill ↔" after its number in the shot band.</p>
+    <p>The lime <b>Bridges and holds</b> ghost shows the fill over the scene at once, read live from the script around it: the active axis's points in the neighboring scene, else its linked run, else a visible run ghost covering it, using the turns within 10 s of the scene.</p>
+    <ul>
+      <li><b>← before</b>: the strokes of the scene before go on through this one at their rate and depth, in phase with its last stroke.</li>
+      <li><b>after →</b>: the strokes of the scene after run backward from its first stroke at their rate and depth, so the fill arrives in phase on it.</li>
+      <li><b>both</b>: from the last stroke before to the first stroke after; the rate and the depth change smoothly from one side's to the other's across the span, and it lands in phase on the stroke after.</li>
+    </ul>
+    <p>A side needs at least three turns. When it has fewer, or there is no scene there, the quick bar says so in plain words (<i>Cannot fill: scene 4 has too few strokes</i>) and no ghost is drawn. The fill plays at once where the scene has no baked points, and <b>Bake</b> on the quick bar (or right-click, <b>Bake</b>) makes it permanent in one undo step.</p>
+    <div class="note"><b>Baked points win</b>A scene with baked points keeps them, so Unbake it first to let the fill play.</div>
+    <p>The fill stays on the scene: it is saved in the project, undoable, and the Actions and shots row shows <i>fill ←</i> / <i>fill →</i> / <i>fill ↔</i>. Track tagged scenes and a manual Track skip it (<i>filled from before</i>). Click the same Fill button again, or <b>No fill</b>, to make the scene trackable again. A fill wins over a bridge, hold or generated ghost on the same scene.</p>
+
+    <!-- docs/guide/workflows.md "Corrections" / "Plan." (the kind list and finale are left to the generators page and the full guide) -->
+    <h4 id="plan">Plan</h4>
+    <p>The plan lane only takes digits, <kbd>Delete</kbd>, <kbd>Enter</kbd>, <kbd>S</kbd>, <kbd>Shift+M</kbd>, <kbd>Ctrl+D</kbd>, <kbd>Ctrl+A</kbd> and <kbd>Esc</kbd> while it has keyboard focus, which it shows with a focus ring and a "PLAN · KEYS" tag. <kbd>P</kbd>, <kbd>Shift+N</kbd> and <kbd>Alt+PgUp</kbd> / <kbd>Alt+PgDn</kbd> work from anywhere and focus it. See <a href="/guide/generators.html#plan-lane">Plan lane</a>.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Command</th><th>Does</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>P</kbd></td><td><code>timeline.plan.selectAtPlayhead</code></td><td>Select the segment under the playhead.</td></tr>
+        <tr><td><kbd>Alt+PgDn</kbd> / <kbd>Alt+PgUp</kbd></td><td><code>timeline.plan.next</code> / <code>.prev</code></td><td>Next / previous segment, seeking to it.</td></tr>
+        <tr><td><kbd>1</kbd>..<kbd>9</kbd>, <kbd>0</kbd></td><td><code>timeline.plan.kind.*</code></td><td>Set the segment's kind; the digit for each kind is listed under <a href="/guide/generators.html#kinds">Kinds</a>.</td></tr>
+        <tr><td><kbd>S</kbd></td><td><code>timeline.plan.split</code></td><td>Split at the playhead.</td></tr>
+        <tr><td><kbd>Shift+M</kbd></td><td><code>timeline.plan.merge</code></td><td>Merge the selected neighbors.</td></tr>
+        <tr><td><kbd>Shift+N</kbd></td><td><code>timeline.plan.add</code></td><td>Add a segment at the playhead: over the range, else the gap between cuts.</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td><code>timeline.plan.edit</code></td><td>The segment inspector: name, recipe, parameters, lock.</td></tr>
+        <tr><td><kbd>Ctrl+Alt+I</kbd></td><td><code>timeline.plan.inspect</code></td><td>The plan inspector.</td></tr>
+        <tr><td><kbd>Alt+Shift+L</kbd></td><td><code>timeline.plan.lock</code></td><td>Lock / unlock; a locked segment is never regenerated.</td></tr>
+        <tr><td><kbd>Ctrl+Shift+G</kbd></td><td><code>timeline.plan.generate</code></td><td>Generate the new and stale segments, or the selection when the lane is focused.</td></tr>
+        <tr><td><kbd>Ctrl+Alt+G</kbd></td><td><code>timeline.plan.generateAll</code></td><td>Generate the whole plan.</td></tr>
+        <tr><td>unbound</td><td><code>timeline.plan.detach</code></td><td>Keep the points and forget the segment.</td></tr>
+        <tr><td><kbd>Ctrl+Alt+P</kbd></td><td><code>timeline.plan.preview</code></td><td>Plan preview ghost on / off.</td></tr>
+      </tbody>
+    </table>
+    <p>Each kind has a default recipe, and segment parameters are sparse overrides of that recipe. A segment is <code>new</code>, <code>fresh</code>, <code>stale</code> (edited since it was generated) or <code>locked</code>, and Generate only touches new and stale segments unless you ask for all. The kinds, their default recipes and the three segments of the finale are in <a href="/guide/generators.html#recipes">Recipes</a> and <a href="/guide/generators.html#generate">Generate, states and locks</a>.</p>
+
+    <!-- docs/guide/workflows.md "Corrections" / "Direction.", "Weak scenes.", "Points.", "Review." -->
+    <h4 id="direction">Direction</h4>
+    <p>The tracker cannot tell in from out. In the Track tab, <kbd>F</kbd> (<code>track.flipAtPlayhead</code>) flips the selected run's scene at the playhead, and <code>track.flipRun</code> flips the whole run. See <a href="/guide/tracking.html#direction">Direction: flips</a>.</p>
+
+    <h4 id="weak-scenes">Weak scenes</h4>
+    <p>Where the grid track is poor, track that scene again with a region and an axis (<a href="#axis-tool">recipe 5</a>), and its run plays there at once. Then <kbd>Ctrl+Shift+G</kbd> regenerates the plan segments over it, because their timing comes from the run that covers them.</p>
+
+    <h4 id="points">Points</h4>
+    <p>Everything from <a href="#short-loop">recipe 1</a> applies. These transforms work on the selection or the range: <kbd>Shift+I</kbd> inverts, <kbd>Shift+S</kbd> simplifies (tolerance 2), <kbd>Ctrl+↑</kbd> / <kbd>Ctrl+↓</kbd> scale the amplitude ×1.1, and <kbd>Ctrl+Shift+→</kbd> / <kbd>Ctrl+Shift+←</kbd> stretch / compress time ×1.1. <kbd>Alt+T</kbd> opens the transform tools with their parameters, and <kbd>Alt+R</kbd> repeats the last one. See <a href="/guide/editing.html#keyboard-transforms">Keyboard transforms</a>.</p>
+
+    <h4 id="then-review">Review</h4>
+    <p>Press <kbd>Ctrl+4</kbd> and follow <a href="#overspeed">recipe 4</a>.</p>
+
+    <!-- docs/guide/workflows.md "3. A knot scene" (retitled and described in neutral terms for a safe-for-work page; recipe ids, keys and parameter values kept) -->
+    <h2 id="catch-pattern">3. A catch-and-release pattern</h2>
+    <p>Three plan recipes generate a stroke that catches at a point and releases past it: <code>knot-pop-stroke</code>, <code>knot-pop-held</code> and <code>knot-tied</code>, over two generators. The <code>knotting</code> kind only picks the default recipe, and the segment inspector lists every recipe for any kind. See <a href="/guide/generators.html#gen-knot-stroke">knot-stroke</a> and <a href="/guide/generators.html#gen-knot">knot</a>.</p>
+    <ul>
+      <li><code>knot-pop-stroke</code>, "Knot on every stroke", the kind's default: every stroke passes the catch point. From full depth it makes a slow pull to <code>knotOut</code>, a near-instant release out to <code>popTo</code>, goes up to the top and back down to <code>knotIn</code>, makes a slow press to <code>press</code>, then a near-instant release back in. The releases may go over the device speed cap, up to <code>popSpeed</code>.</li>
+      <li><code>knot-pop-held</code>, "Knot pop (held back)": shallow bumps held at <code>knotLevel</code>, then every <code>between</code> bumps a press, a resisted push through to full depth, a dwell with grind, a resisted pull and a release out. <code>knot-tied</code> is the same with <code>tied: true</code>, so after <code>popsBeforeTie</code> releases it stays deep with small motion for the rest of the segment.</li>
+    </ul>
+    <ol class="steps">
+      <li>Set the range to the scene, with <kbd>Alt+Shift+S</kbd> on the scene or with <kbd>I</kbd> / <kbd>O</kbd>.</li>
+      <li>Track it with a region on the moving part and a drawn axis (<a href="#axis-tool">recipe 5</a>). Without a run the recipe uses its <code>rate</code> instead of the footage.</li>
+      <li><kbd>Shift+N</kbd> adds a plan segment over the range (or <kbd>P</kbd> selects the segment under the playhead), and <kbd>5</kbd> sets its kind to <code>knotting</code>. See <a href="/guide/generators.html#plan-lane">Plan lane</a>.</li>
+      <li><kbd>Enter</kbd> opens the segment, where you pick the recipe and adjust it. See <a href="/guide/generators.html#inspector">Inspector</a>. The parameters worth touching are:
+        <table>
+          <thead><tr><th>Param</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>knot-pop-stroke</code> <code>lo</code> / <code>hi</code></td><td>0 / 80</td><td>Full depth / the top of the stroke.</td></tr>
+            <tr><td><code>knotOut</code></td><td>17</td><td>Where the stroke catches on the way out.</td></tr>
+            <tr><td><code>popTo</code></td><td>64</td><td>Where the release out lands.</td></tr>
+            <tr><td><code>knotIn</code></td><td>30</td><td>Where the stroke catches on the way in.</td></tr>
+            <tr><td><code>press</code></td><td>20</td><td>How far the press goes before the release in.</td></tr>
+            <tr><td><code>popSpeed</code></td><td>600 pos/s</td><td>The speed allowance for the releases (0 = the global cap).</td></tr>
+            <tr><td><code>variation</code></td><td>1</td><td>0 = clean, 1 = as measured.</td></tr>
+            <tr><td><code>timing</code></td><td>auto</td><td><code>follow</code> the tracked run, <code>rate</code> (1.85 turns/s), or <code>auto</code>, which follows when a run covers the segment.</td></tr>
+            <tr><td><code>knot-pop-held</code> <code>knotLevel</code></td><td>30</td><td>The held-back level.</td></tr>
+            <tr><td><code>between</code></td><td>4</td><td>Bumps between releases (3 for <code>knot-tied</code>).</td></tr>
+            <tr><td><code>pressMs</code> / <code>pushMs</code> / <code>dwellMs</code> / <code>pullMs</code> / <code>popMs</code></td><td>160 / 650 / 450 / 260 / 140 ms</td><td>The phases of one release.</td></tr>
+            <tr><td><code>grind</code></td><td>3</td><td>Motion at depth during the dwell.</td></tr>
+            <tr><td><code>tied</code>, <code>popsBeforeTie</code></td><td>false, 2</td><td>Stays deep after that many releases (<code>knot-tied</code>: true, 1).</td></tr>
+            <tr><td><code>tiedAmp</code>, <code>tiedRate</code></td><td>10, 2 turns/s</td><td>The motion while it stays deep.</td></tr>
+          </tbody>
+        </table>
+      </li>
+      <li><kbd>Ctrl+Shift+G</kbd> generates. If you would rather look first, <kbd>Ctrl+Alt+P</kbd> shows the preview ghost before you commit.</li>
+      <li>Review it with <kbd>Ctrl+4</kbd>. On a hard-limit profile the releases show as <code>speed-limit</code> findings, and you can leave them, ignore the kind (<code>review.ignoreKind</code>) or lower <code>popSpeed</code>. The Nucleus Capstan profile keeps them as <code>speed-limit</code> but informational, with the message "The planner will reshape this: ...". See <a href="/guide/review.html#planner">Planner devices</a>.</li>
+    </ol>
+
+    <!-- docs/guide/workflows.md "4. Fix an overspeed script for a device" -->
+    <h2 id="overspeed">4. Fix an overspeed script for a device</h2>
+    <p>The device profile tells the problem finder what the device can follow, and it never changes a script by itself.</p>
+    <ol class="steps">
+      <li>Open the Review tab with <kbd>Ctrl+4</kbd>. Pick the profile in the <b>Device and heatmap</b> panel, or cycle through them with <code>review.nextProfile</code>. See <a href="/guide/review.html#profiles">Device profiles</a>.
+        <table>
+          <thead><tr><th>Profile</th><th>maxSpeed (pos/s)</th><th>minIntervalMs</th><th>Limits</th></tr></thead>
+          <tbody>
+            <tr><td>Generic stroker (conservative)</td><td>250</td><td>80</td><td>hard</td></tr>
+            <tr><td>Generic stroker (fast)</td><td>400</td><td>50</td><td>hard</td></tr>
+            <tr><td>The Handy</td><td>360</td><td>60</td><td>hard</td></tr>
+            <tr><td>Kiiroo Keon</td><td>300</td><td>80</td><td>hard</td></tr>
+            <tr><td>Fleshlight Launch</td><td>200</td><td>100</td><td>hard</td></tr>
+            <tr><td>OSR2 / SR6 (DIY)</td><td>330</td><td>60</td><td>hard</td></tr>
+            <tr><td>Nucleus Capstan</td><td>600 (derived: 1200 mm/s over 200 mm)</td><td>20</td><td>planner</td></tr>
+          </tbody>
+        </table>
+        <p>Every named figure except the Capstan's velocity, acceleration and jerk is marked unverified, so edit the numbers or add your own profile in the panel (stored in the setting <code>review.profiles</code>). The Capstan has a stroke-length slider (100–300 mm, default 200), and its maxSpeed follows it. Its <code>planner</code> limit mode makes the <code>speed-limit</code>, <code>too-close</code> and <code>kinematic-limit</code> findings informational, because the device's planner reshapes that motion itself. <code>speed-limit</code> and <code>too-close</code> keep their kind names with a "The planner will reshape this: ..." message, and <code>kinematic-limit</code> becomes <code>planner-reshaped</code>. None of them is an error, so their fix is left out of fix-all and offered as an optional fix instead. See <a href="/guide/review.html#stroke-window">Nucleus Capstan and the stroke window</a>.</p>
+      </li>
+      <li>Walk the problems with <kbd>F8</kbd> (next) and <kbd>Shift+F8</kbd> (previous). See <a href="/guide/review.html#walk">Walk the list</a> and <a href="/guide/review.html#kinds">What it finds</a>. The kinds and their fixes are:
+        <table>
+          <thead><tr><th>Kind</th><th>Severity</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr><td><code>speed-limit</code></td><td>warn; error above 1.5 × maxSpeed</td><td><code>capSpeed</code>: pulls positions toward the previous point and keeps the times.</td></tr>
+            <tr><td><code>too-close</code></td><td>warn</td><td><code>thinMinGap</code>, keeping the extremes.</td></tr>
+            <tr><td><code>kinematic-limit</code></td><td>warn / error</td><td><code>capSpeed</code> retime with ripple (profiles with kinematics).</td></tr>
+            <tr><td><code>long-gap</code></td><td>warn</td><td>None: a hole of over 5 s inside an active section.</td></tr>
+            <tr><td><code>redundant</code></td><td>info</td><td><code>simplify</code> with tolerance 0.</td></tr>
+            <tr><td><code>out-of-range</code></td><td>warn</td><td><code>limitRange</code>, a clamp to the profile's range.</td></tr>
+            <tr><td><code>jitter</code></td><td>info</td><td><code>removeMicroReversals</code>.</td></tr>
+            <tr><td><code>micro</code></td><td>info</td><td><code>cleanMicro</code>.</td></tr>
+            <tr><td><code>past-media</code></td><td>error</td><td><code>deletePoints</code> after the end of the video.</td></tr>
+            <tr><td><code>cut-sync</code></td><td>info</td><td>None.</td></tr>
+          </tbody>
+        </table>
+      </li>
+      <li>Fix them:
+        <ul>
+          <li><kbd>Ctrl+F8</kbd> (<code>review.fixProblem</code>) fixes the current problem and selects the next.</li>
+          <li><kbd>Ctrl+Shift+F8</kbd> (<code>review.fixAllOfKind</code>) fixes every problem of that kind on the scope's axes as one undo entry.</li>
+          <li><code>review.limitSpeed</code> caps the whole active axis at the profile's maxSpeed (<code>capSpeed</code>, method pull).</li>
+          <li><kbd>Alt+L</kbd> (<code>quick.limit</code>) is the inspector's quick version on the selection: <code>capSpeed</code> with maxSpeed 400, unless the setting <code>device.maxSpeed</code> is set. <kbd>Alt+T</kbd> opens the tool so you can choose the <code>method</code>, <code>pull</code> or <code>retime</code>, and <code>ripple</code>.</li>
+          <li><kbd>Alt+F8</kbd> ignores one problem and <code>review.ignoreKind</code> a whole kind; <code>review.allAxes</code> switches between the active axis and all axes.</li>
+        </ul>
+      </li>
+      <li>Listen. <kbd>F9</kbd> plays from just before the previous problem, <kbd>Shift+F9</kbd> loops around the current one, and <kbd>Ctrl+F9</kbd> steps through the problems while playing. See <a href="/guide/review.html#hear">Hear it</a>.</li>
+      <li>See what the device would do. <code>view.machinePreview</code> draws the kinematic preview ghost of the active axis under the active profile, and <kbd>M</kbd> is the drawn simulator. <kbd>Ctrl+Alt+D</kbd> (<code>playback.toggle</code>) drives a real device in sync with the video, once you have connected one in the Device panel (or a Valence hub; see <a href="/guide/playback.html">Device playback</a>). <kbd>Ctrl+Shift+Space</kbd> plays the selected points' span on it, and <kbd>Shift+Esc</kbd> is the panic stop. See <a href="/guide/review.html#machine-preview">Machine preview</a>.</li>
+      <li><kbd>Ctrl+E</kbd> exports the funscripts. A <code>.funscript</code> that Pawscript did not write is never overwritten without a backup first.</li>
+    </ol>
+    <figure class="uiv" data-shot="review-tab">
+      <div class="uiv-pic"><img src="/guide/shots/review-tab.webp" width="1600" height="900" alt="The Review tab with the Problems panel listing problems found in the script." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="problems"><b>Problems</b>: every problem found against the active device profile; <kbd>F8</kbd> and <kbd>Shift+F8</kbd> walk it.</li>
+        <li data-r="problem"><b>A problem</b>: one row of the list; a click seeks there and selects its points, the same as <kbd>F8</kbd>.</li>
+        <li data-r="fix"><b>Fix</b>: shows when you hover or select a row and applies that problem's fix, the same as <kbd>Ctrl+F8</kbd>.</li>
+        <li data-r="heatmap"><b>Heatmap</b>: the active axis colored by speed, so the fast stretches stand out.</li>
+      </ol>
+    </figure>
+
+    <!-- docs/guide/workflows.md "5. Tracking assisted with the axis tool" -->
+    <h2 id="axis-tool">5. Track one scene with the axis tool</h2>
+    <p>For one scene you paint the moving part, draw an arrow for the stroke direction, and get a run that plays in the lane at once.</p>
+    <ol class="steps">
+      <li>Open the Track tab with <kbd>Ctrl+2</kbd>. Set the range with <kbd>Alt+Shift+S</kbd> on the scene, <code>track.rangeToScene</code>, or <kbd>I</kbd> / <kbd>O</kbd>, and <kbd>Shift+R</kbd> zooms to it. See <a href="/guide/tracking.html#selection">Selection, and what Track runs on</a>.</li>
+      <li>Pick the tracker in the Tracking panel (<code>track.listTrackers</code> reloads the list). See <a href="/guide/tracking.html#trackers">Trackers</a>.
+        <table>
+          <thead><tr><th>Tracker</th><th>Region</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td><code>lk_box</code> Optical flow (box)</td><td>box</td><td>Fast, no ML. No custom axis: it gets the nearer of vertical / horizontal.</td></tr>
+            <tr><td><code>template</code> Template match (box)</td><td>box</td><td>As above.</td></tr>
+            <tr><td><code>lk_two_point</code> Optical flow (distance between 2 points)</td><td>2 clicks</td><td>The distance between two bodies.</td></tr>
+            <tr><td><code>cotracker_points</code> CoTracker3 points (<a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/cotracker.md">not included</a>)</td><td>clicks or box</td><td>Custom axis; <code>proj</code> = the centroid projected on the axis.</td></tr>
+            <tr><td><code>tapnext_points</code> TAPNext++ points</td><td>clicks or box</td><td>The same channels as CoTracker.</td></tr>
+            <tr><td><code>sam2_mask</code> SAM 2.1 mask</td><td>box or clicks</td><td>Needs the <code>sam2</code> extra; <code>len_over_width</code> is the primary signal (shorter = deeper).</td></tr>
+          </tbody>
+        </table>
+      </li>
+      <li>Paint the moving part with Groups (<kbd>Tab</kbd>) on a good frame of the scene. Nothing is drawn on the video: the painting is the region, so SAM takes it as its seed mask and a box tracker gets its bounds. See <a href="/guide/tracking.html#groups">Groups</a>.</li>
+      <li>Draw the axis with <kbd>X</kbd> (<code>tracking.axisDraw</code>): press at the OUT end and release at the IN end, or click twice. The ends are draggable, <kbd>Esc</kbd> cancels, <kbd>Delete</kbd> removes it and <code>tracking.axisClear</code> clears it. The Axis row offers <code>auto</code> / <code>vertical</code> / <code>horizontal</code> / the drawn arrow, and drawing selects custom. The arrow is stored per video and in the project, and toward IN means a lower pos. See <a href="/guide/tracking.html#stroke-axis">The stroke axis</a>.</li>
+      <li><kbd>Ctrl+T</kbd> (<code>track.run</code>, the <b>Track ROI</b> button) tracks that one part over its shot; with several parts painted, a menu at the pointer asks which (see <a href="/guide/tracking.html#track-roi">Track just one part</a>). <kbd>T</kbd>, the primary <b>Track</b> button, tracks a point grid over the whole frame instead, with the painted parts riding along. <kbd>Esc</kbd> cancels a running job. The run becomes a ghost "#n &lt;tracker&gt;" on the lane and a row in the panel, the stroke lane shows its trace and direction marks, and its shots play it at once.</li>
+      <li>Read the checks on the run. "almost no motion: x px" means the raw signal moved under 3 px, so the region or the axis is wrong. "tracks the camera: 0.91" means the region moves with the whole frame, and <code>tracking.checkCamera</code> runs that check on demand. See <a href="/guide/tracking.html#runs">Runs and ghosts</a>.</li>
+      <li>Fix the direction: <kbd>F</kbd> flips the scene at the playhead and <code>track.flipRun</code> the whole run.</li>
+      <li>Bake when it is right, if you want to. <kbd>Shift+B</kbd> (<code>tracking.bake</code>) makes the selected shots' points permanent (else the range, else the shot at the playhead), a hand edit bakes the shot it touches, and <b>Unbake</b> (Track › Bake and export) gives a shot back to its run. In the Refine tab, the lane's <kbd>Ctrl+Enter</kbd> / <kbd>Ctrl+Shift+Enter</kbd> (<code>lanes.acceptGhost</code> / <code>lanes.acceptGhostMerge</code>) copy the last ghost you interacted with onto the selection or range (replace / merge), baking what they cover. See <a href="/guide/tracking.html#bake">From run to script</a>.</li>
+      <li>Re-run a part. <kbd>Ctrl+T</kbd> again replaces its run, and <code>tracking.retrack</code> sets the range for a re-track. See <a href="/guide/tracking.html#retrack">Re-track a range</a>.</li>
+      <li>Tag the scenes, not the spans. The tracker's activity gate learns what each stretch is from the scene tags: Track derives the span labels, so intro / idle / after / outro and a blank hold, an off-screen cutaway carries the rhythm, and the climax keeps its fast strokes. See <a href="/guide/tracking.html#span-labels">Span labels</a>.</li>
+    </ol>
+
+    <!-- docs/guide/workflows.md "6. Fix a goofed section" -->
+    <h2 id="goofed-section">6. Fix a goofed section</h2>
+    <p>The script is good except for one stretch: the tracker followed a hand, a generated pattern went the wrong way, or a span is a few frames late. Redo only that stretch, and everything else stays as it is. See <a href="/guide/editing.html#fix-section">Fix a section</a>.</p>
+    <ol class="steps">
+      <li>Mark it with <kbd>I</kbd> / <kbd>O</kbd> at its edges, or select its points. <kbd>Alt+Shift+X</kbd> (<code>fix.panel</code>) shows the <b>Fix section</b> panel: the span, where it came from (the plan segment and the run it follows, or the run that tracked it) and the problems found inside it.</li>
+      <li>Pick the fix. Each is one undo entry, the points outside never move, and the seams keep at least the device profile's minimum interval.
+        <ul>
+          <li>It tracked the wrong thing: <kbd>Alt+Shift+T</kbd> (<code>fix.retrack</code>) puts you in the Track tab with the span as the range. Paint the part with Groups (<kbd>Tab</kbd>; <kbd>X</kbd> for a new stroke axis, whose bounds are the region) and press <kbd>Alt+Shift+T</kbd> again. Only the span is tracked, with the current tracker, and its points replace the span; the run stays as a ghost so you can compare, and you are back in the mode you started from.</li>
+          <li>The pattern is wrong: pick a recipe in the panel and press <kbd>Alt+Shift+G</kbd> (<code>fix.regenerate</code>). Over plan segments the plan is split at the span's edges and only the new segment is generated, so the plan lane stays the source of truth. With no plan there, the span is generated straight in, under the profile's speed cap.</li>
+          <li>In and out are swapped: <kbd>Alt+Shift+F</kbd> (<code>fix.flip</code>).</li>
+          <li>It is too shallow or too deep: <kbd>Alt+Shift+D</kbd> (<code>fix.scale</code>) scales by a factor about the out end.</li>
+          <li>It is late or early: <kbd>Alt+Shift+E</kbd> (<code>fix.retime</code>) takes a shift (<code>+40</code>, <code>-f2</code>) and a stretch, and the span's first and last points keep their times.</li>
+        </ul>
+      </li>
+      <li>If it is not better, <kbd>Ctrl+Z</kbd> undoes the whole fix in one step, and you can try another fix or recipe.</li>
+    </ol>
+
+    <!-- docs/guide/workflows.md "7. Track tagged scenes" (the Internal view row described in neutral terms) -->
+    <h2 id="tagged-scenes">7. Track tagged scenes</h2>
+    <p>Once the scenes are tagged, the tags decide what gets tracked. Off-screen scenes and the scenes the action continues across are not tracked one by one; the plan reads the tags and runs only what needs a tracker.</p>
+    <ol class="steps">
+      <li>In the Scenes tab (<kbd>Ctrl+1</kbd>), run Detect scenes and Describe all (from the Actions panel, or <code>track.detectScenes</code> / <code>track.describeAll</code>), and fix the tags in the panel's rows or the quick bar in the lane toolbar. Put <b>Off-screen</b> on cutaways, <b>Internal</b> on x-ray and cross-section views, and <b>Continues previous action</b> on the scene after a cutaway, or accept the proposed brackets. Camera splits from Detect scenes already continue. A scene with no tags at all is still tracked, so tags are not required. See <a href="/guide/tracking.html#scenes">Scenes, describe, loop</a>.</li>
+      <li>Open the Track tab with <kbd>Ctrl+2</kbd>. Pick the tracker for the action scenes in the Tracking panel and set its params (TAPNext points 512 / 1024 and so on), then paint the parts on a good frame of an action scene.</li>
+      <li>Press <kbd>Shift+T</kbd> (<code>track.plan</code>, menu Track › <b>Track tagged scenes…</b>). The dialog lists one row per item: the scenes and their tags, in–out, what will happen, the tracker · ROI · default signal, and why.
+        <table>
+          <thead><tr><th>Scene</th><th>Row</th><th>What happens</th></tr></thead>
+          <tbody>
+            <tr><td>Filled (quick bar <b>Fill</b>)</td><td><b>Skip</b> (<i>filled from before</i> / <i>after</i> / <i>both sides</i>)</td><td>Not tracked; the fill plays there from the scenes around it, and it wins over every tag.</td></tr>
+            <tr><td>Off-screen</td><td><b>Skip</b></td><td>Not tracked; no run spans it, so the <b>Bridges and holds</b> ghost fills it from the scenes around it.</td></tr>
+            <tr><td>Blank</td><td><b>Skip</b> (<i>blank: hold</i>)</td><td>Not tracked; the ghost holds the level before it and eases into the next scene.</td></tr>
+            <tr><td>Intro / idle / after / outro</td><td><b>Skip</b> (<i>…: nothing to track, generated</i>)</td><td>Not tracked; the ghost holds at rest (intro eases into the first action, outro eases to rest, after plays its slow easing-out strokes).</td></tr>
+            <tr><td>Internal view</td><td><b>Track</b> with SAM · area</td><td>The bounds of a part painted on that scene, else the describe box on the moving part; with neither, the whole-frame grid with the panel's point tracker, and the row asks you to paint the moving part for SAM area. A part painted on an internal view is used only there.</td></tr>
+            <tr><td>Continuing pieces (A, cutaway, A′; camera splits)</td><td><b>Track</b>, one row</td><td>The panel's tracker over each piece. The cutaways and internal views between them are never inside a request, and the cuts inside a piece still re-seed and normalize per scene (camera splits do not).</td></tr>
+            <tr><td>Camera tag</td><td>(on the row)</td><td>The default signal it picks once tracked: pan / zoom / handheld → <code>proj_cam</code>, rides the stroke → <code>proj</code>, turntable → <code>who_pair_proj</code> (Bottom ↔ Top) / fused.</td></tr>
+            <tr><td>Anything else</td><td><b>Track</b></td><td>The panel's tracker and params. With no box it uses the <b>whole-frame grid</b> (the Grid button's points, setting <code>tracking.gridPoints</code>); <b>Needs a box</b> shows only for a tracker that takes clicks and not a box.</td></tr>
+            <tr><td>Already has a run</td><td><b>Done</b></td><td>Linked to a run, or wholly covered by one; <b>Force re-track</b> tracks it again.</td></tr>
+          </tbody>
+        </table>
+      </li>
+      <li><b>Run</b> tracks the Track rows one after another, one request per piece, and the resident tracker keeps the model loaded between them. The status bar shows one task, such as <i>Track tagged scenes · scene 4/19 · S7 · 43 % · 1:20 left</i>. Each run is linked to its scenes on its camera signal, so the bridges over the skipped cutaways appear as soon as the runs on both sides exist. Press <kbd>Esc</kbd> once and it stops after the running piece, keeping that run; press it again to kill the piece. A failed piece stops the batch, and the finished runs stay.</li>
+      <li>When it ends, a toast sums it up (<i>2 runs · 3 skipped · 1 needs a box · 9 done</i>). If rows still need a box, the dialog comes back: <b>Go there</b> puts the range on that scene, the playhead on its middle frame and the Tracking panel up (an internal view picks SAM by itself). Paint the part, press <kbd>Shift+T</kbd> again and <b>Run</b>, and the done rows are left alone.</li>
+      <li>The runs play at once, and so do the bridges over the cutaways. Bake what you want fixed: select the shots and press <kbd>Shift+B</kbd>.</li>
+    </ol>
+    <p>Pressing <kbd>T</kbd> (or <kbd>Ctrl+T</kbd>) yourself over a range that spans an off-screen scene does the same split: the off-screen scene is left out, a toast names it, and the pieces around it run one by one with the panel's tracker. With the panel's Scenes setting on <b>one</b>, the range is tracked as drawn.</p>
+
+    <!-- docs/guide/workflows.md "8. Autorange: how much of the range each scene uses" (the intro and the act ladders described in neutral terms) -->
+    <h2 id="autorange">8. Autorange: how much of the range each scene uses</h2>
+    <p>For a stroker or a machine, the depth is most of the script: shallow while an act starts, deeper as it builds, the bottom kept in reserve when a section is mostly knot releases, the deepest band at the climax, and rest after it. Autorange plans that for every scene at once, from the scene tags and the tracked motion, as a layer you can see and drag. See <a href="/guide/tracking.html#range-row">The Range row</a>.</p>
+    <ol class="steps">
+      <li>Track as usual (<a href="#tagged-scenes">recipe 7</a>), so the stroke axis has the motion, live or baked.</li>
+      <li>Press <kbd>Ctrl+Alt+R</kbd> (<code>timeline.autorange</code>, Edit › Modifiers › <b>Autorange on / off</b>). The <b>Range</b> row is always there on the Track tab, with <b>● live / ○ off</b> in its header cell as the same switch. It shows under the modifiers, and the stroke plays (and publishes and exports) through the bands at once, because Autorange is a live layer over the points and nothing is baked. <kbd>Ctrl+Alt+R</kbd> again turns it off, and the points play as they are while the bands are kept. The settings icon in the row's header cell opens the policy curves, and <b>gaps N</b> lists the fills for empty scenes.</li>
+      <li>The Range row draws the target band as an envelope over time, with the top at 100 (out) and the bottom at 0 (fully in). It is drawn piece by piece: a piece is a scene, or a stretch of one where a reason splits it (a shot with its own stroke depth, a modifier span, a knot or its tie, a split of yours), and hovering a piece shows its reason. Every piece has four corner handles:
+        <ul>
+          <li>Drag a corner up or down to set its level, or sideways to move that side in time.</li>
+          <li>Drag the top or bottom edge to move both corners of that edge (between two keys, just those two).</li>
+          <li>Click an edge to add a <b>key</b> there, an extra handle on that edge, then drag the key in time and level.</li>
+          <li>Drag a side to move the piece's start or end in time, taking the neighbor's shared boundary along (<kbd>Alt</kbd> detaches it).</li>
+          <li>Drag the body to move the whole piece in level (<kbd>Alt</kbd>: only its end, the slope; <kbd>Ctrl</kbd>: the piece's strength).</li>
+          <li>Double-click a corner or the piece to put it back to auto, or a key to delete it.</li>
+        </ul>
+        <p>Dragging snaps in time to frames, cuts, span ends and markers, and in level to the neighbor's touching corner and round levels; <kbd>Shift</kbd> drags without snapping. Each gesture is one undo step, and the stroke lane follows while you drag.</p>
+      </li>
+      <li>A click selects a handle and <kbd>Shift</kbd>+click adds to the selection. With the Range row focused, <kbd>G</kbd> moves the selection, <kbd>S</kbd> scales it, <kbd>X</kbd> / <kbd>Delete</kbd> delete keys and put corners back to auto, <kbd>Shift+D</kbd> duplicates keys, <kbd>Esc</kbd> selects none, and <kbd>K</kbd> splits the band at the playhead (not while playing, when <kbd>K</kbd> stops the video).</li>
+      <li>Right-click a piece for <b>Split band here</b>, <b>Split by shots</b>, <b>Split by modifier spans</b>, <b>Merge with the piece before</b> / <b>after</b>, <b>Strength back to the policy's</b>, <b>Leave this piece as it is</b> (and <b>Range this piece again</b>), <b>Back to auto</b> for this piece, this scene or everything, and <b>Flatten this piece</b>, which writes its result into the points. On a key the menu has <b>Hold</b>, <b>Linear</b> or <b>Smooth</b> to the next handle, and <b>Delete key</b>. Over a fade it has the soft start or stop (<b>Ramp the range over the fade</b> / <b>Remove the fade envelope</b>, back to the default). <b>Accept gap fill</b> shows when the scene has one.</li>
+      <li>The strip at the row's left holds the <b>policy</b> button (with its summary: stroker or machine, build-up, knot reserve; see <a href="#policy">The policy</a>), <b>live</b> / <b>off</b> (the same as <kbd>Ctrl+Alt+R</kbd>) and <b>gaps N</b>. <b>Flatten</b> (<code>timeline.flatten</code>, Edit › Modifiers) writes what plays into the points, and <b>Range: everything back to auto</b> (<code>timeline.range.resetAll</code>) drops every hand edit.</li>
+      <li><b>gaps N</b> lists what has nothing to range. An act scene with no points is offered a fill from its act's recipe, placed in the scene's band. <b>Dead gaps</b> get a <b>tease</b> by default (<i>gap: S12 (no act), tease at 80–100</i>): a scene with no act and no points (untagged, or intro / idle / after without an act), a scene whose tracked run barely moved (the tracker's <i>almost no motion</i>), and a span of over 5 s with no points inside a tracked scene. The tease (recipe <code>tease-top</code>, see <a href="/guide/generators.html#gen-tease-top">tease-top</a>) is slow, shallow, eased strokes at the top of the scene's band: the top 20 % by default, a stroke every ~3 s, each stroke's length and depth varied a little, and now and then a stroke held at the top. Every fill shows as the orange ghost, and you <b>accept</b> one scene or <b>accept all</b> in one undo step (<code>timeline.autorange.gaps</code> in the palette). Nothing is filled by itself, and a scene teased whole is marked (no act, no band) and not offered again.</li>
+    </ol>
+    <figure class="uiv" data-shot="range-row">
+      <div class="uiv-pic"><img src="/guide/shots/range-row.webp" width="1600" height="206" alt="The Range row on the Track tab, with one band piece and the live and policy buttons at its left." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="band"><b>Range</b> band: the depth each piece of the script plays through; drag its corners, edges and body.</li>
+        <li data-r="policy"><b>policy</b>: opens the policy curves that decide the automatic bands.</li>
+        <li data-r="live"><b>live</b> / <b>off</b>: turns Autorange on and off, the same as <kbd>Ctrl+Alt+R</kbd>.</li>
+      </ol>
+    </figure>
+
+    <!-- docs/guide/workflows.md "8" / "The policy" (act family names left to the full guide) -->
+    <h3 id="policy">The policy</h3>
+    <p>Every handle in the policy is a drag, each release is one undo step, and the stroke follows live. The project keeps its own policy in its <code>timeline</code> block, so planning the same project again gives the same plan, and a new project starts from the last policy you used.</p>
+    <ul>
+      <li><b>Stroker</b> | <b>Machine</b>, and the act family buttons, which pick the family whose ladder the curve edits. <b>defaults</b> puts every handle back, keeping the device and the floor.</li>
+      <li>The curve has x = progress through an act run (the orgasm band at the right end) and y = depth. Each act family has one band in its color, the picked one solid and the others faint. For the picked family there is the <b>start</b> band (its out end and deep end pills at the left, where the first scene of a run begins), the <b>full</b> band (at the end of the run), and <b>full depth at …</b>: further left is a faster build-up, all the way left is none, and the default is 60 % per family.</li>
+      <li>The <b>orgasm</b> band has its ceiling and deep end pills at the right (default 0–45).</li>
+      <li>The <b>knot reserve</b> pill, and <b>tie</b>: after a single knot the tie holds from the bottom up to this level (default = the knot reserve).</li>
+      <li><b>offset</b>, the dot in the middle, slides every act band up (shallower) or down (deeper).</li>
+      <li>On <b>Machine</b> there is a <b>floor</b> pill.</li>
+      <li>The strip under the curve holds <b>band ×</b> (every act band's amplitude, ×0.5–1.2, shrinking from the deep end), <b>ease</b> between runs (0–2 strokes, so a new run slides in from the band before it instead of jumping), and the <b>tease</b>: how far down from the top it reaches (10–40 % of the band) and its pace (1.5–5 s a stroke).</li>
+    </ul>
+    <p>The bands remap each scene's own tracked turns from their own min..max onto the band, so the cadence and the shape of every stroke stay the video's; every point goes through the same map. Your other effects stack on top, with Autorange acting first in a scene. A Knotting effect's span is left out of the band, so the knot keeps its full depth, and after a <b>One knot</b> the tie holds deep (0 to the knot reserve). Markers ride on the band untouched.</p>
+
+    <!-- docs/guide/workflows.md "8" / the policy table and the per-scene list -->
+    <h3 id="policy-rules">The policy rules</h3>
+    <p>The first rule that matches wins (pos 0 is fully in):</p>
+    <table>
+      <thead><tr><th>Rule</th><th>When</th><th>Band</th></tr></thead>
+      <tbody>
+        <tr><td>manual</td><td>You dragged the bar (stored on the scene).</td><td>Yours.</td></tr>
+        <tr><td>inherit</td><td>Off-screen / blank.</td><td>None: the bridge or hold decides.</td></tr>
+        <tr><td>rest-after</td><td>After / outro.</td><td>From where the scene before ended, easing to 100 over the scene.</td></tr>
+        <tr><td>rest</td><td>Intro / idle.</td><td>100, held.</td></tr>
+        <tr><td>orgasm</td><td>The <code>orgasm</code> modifier tag.</td><td>0–45 (the policy's orgasm band): the deepest band of the run.</td></tr>
+        <tr><td>exposed</td><td>The <code>exposed</code> tag (no act yet).</td><td>An 85–100 rest band with no stroke narrowing; a Throb effect rides on top at rest. Intro / idle still win with 100.</td></tr>
+        <tr><td>build-up</td><td>An act run: the same act in a row. Cutaways are transparent, a continuing scene rejoins its run, and a structure scene or an orgasm ends one.</td><td>A ladder of bands per act family, climbing to full depth; the deepest family runs 65–100 → 40–95 → 10–90 → 0–100, and every family's ladder is in <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/workflows.md#8-autorange-how-much-of-the-range-each-scene-uses">the full guide</a>. The policy's start / full bands move every rung and keep the ladder's shape. Progress = scene <i>n</i> of <i>k</i> plus the time inside it, reaching full depth at <i>build-up</i> (default 60 %, per family) of the run. Untagged scenes with points use the deepest family's ladder.</td></tr>
+      </tbody>
+    </table>
+    <p>Then, per scene:</p>
+    <ul>
+      <li><b>Knot density</b> is the share of the run's time spent in knot releases (Knotting effects, <i>cycles</i> in full, a <i>One knot</i> its own span, and knotting tag spans with no single knot). Under 10 % there is no reserve, and the knot goes to 0 like everything else. Over 40 % the run gets the full <i>knot reserve</i> (default 15), so the ordinary strokes in that run stay at reserve + 5 (20) or shallower and each release reads deeper. In between, the run gets a share.</li>
+      <li><b>Small strokes</b>: when a scene's median stroke is under 60 % of its run's, the band narrows (to ×0.4 at most), keeping the out end. Then the policy's <b>band ×</b> and <b>offset</b> apply.</li>
+      <li><b>Ease between runs</b>, when set: the first scene of a run slides from where the band before ended to its own band over that many of its strokes.</li>
+      <li><b>Fast strokes</b>: the band is no wider than the speed cap (<code>lanes.speedMax</code>) covers in one half-stroke.</li>
+      <li><b>Device</b>: <i>Stroker</i> uses 0–100. <i>Machine</i> squeezes every band into floor..100 (the floor pill, default 20, or the device profile's minimum position if that is higher), scales the bands ×0.85, and reaches full depth 1.5× later in the build-up. A profile with <code>device: 'machine'</code> or <code>'stroker'</code> sets the toggle.</li>
+    </ul>
+
+    <!-- docs/guide/workflows.md "9. Fix it without touching a point" -->
+    <h2 id="no-touch">9. Fix it without touching a point</h2>
+    <p>Everything is a parameter, and you never have to touch a point. A tracked shot is live, so the fixes are modifiers on top of it.</p>
+    <ol class="steps">
+      <li><b>A turn is off.</b> Drag it on the stroke lane. With the setting <b>Edits as modifiers</b> on (the default), the shot stays live: a one-turn move becomes a <b>Nudge</b> and a bigger edit a <b>Patch</b>, both tied to video time, so a re-track keeps them. Undo takes the edit back in one step. See <a href="/guide/editing.html#nudge-patch">Editing a live shot</a>.</li>
+      <li><b>A stretch needs a different feel.</b> Open the <b>Modifiers</b> library (Refine tab, left dock) and drag a tile onto the stroke. It previews live on the shot under the pointer and lands on release; <kbd>Shift</kbd> puts it over the whole scene and <kbd>Alt</kbd> over 2 s. Select it and drag its handles on the stroke lane (<kbd>Shift</kbd> for fine moves, a double-click puts it back to the default). See <a href="/guide/tracking.html#modifiers">Modifiers</a>.</li>
+      <li><b>A cut jumps.</b> Every cut has a <b>Join</b>, the diamond at the top of the cut. Select it and drag its handles to set how the two shots' depths meet, the fades, and whether a gap is bridged.</li>
+      <li><b>The depth is wrong.</b> Use the Range row (<a href="#autorange">recipe 8</a>) instead of scaling points.</li>
+      <li><b>Done.</b> Nothing is baked until you say so. <b>Flatten</b> (in the palette) writes what plays into the points in one undo step, and <kbd>Shift+B</kbd> bakes a shot. Export bakes the joins into the channels it writes, and the paw document carries each modifier as a layer a player can tune.</li>
+    </ol>
+
+    <!-- docs/guide/workflows.md "10. A fast first pass with Flow field" -->
+    <h2 id="flow-field">10. A fast first pass with Flow field</h2>
+    <p>This is for a whole video you only want a rough script of. See <a href="/guide/tracking.html#flow-field">Flow field</a>.</p>
+    <ol class="steps">
+      <li>In the Track tab, pick the tracker <b>Flow field (no ML)</b> from the cog after <b>Track ROI</b>.</li>
+      <li>Select nothing and press <kbd>T</kbd>. There are no parts to paint and no stroke axis to draw.</li>
+      <li>Each scene gets a confidence, so open the low ones first. In a bad scene, try the tracker's <b>Motion pattern</b> <code>second</code>, <b>Motion reading</b> <code>as is</code>, or <b>Center weight</b> at about 0.35 (each has a tooltip), or track that shot again with a points tracker.</li>
+      <li>Flip a scene with <kbd>F</kbd> if the direction is wrong. Motion alone cannot tell in from out, so that is one keypress per scene.</li>
+    </ol>
+    <figure class="uiv" data-shot="track-menu">
+      <div class="uiv-pic"><img src="/guide/shots/track-menu.webp" width="847" height="534" alt="The tracker settings menu open beside the Track button in the Track tab." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="tracker"><b>Tracker</b>: pick <b>Flow field (no ML)</b> here for a fast rough pass.</li>
+        <li data-r="params"><b>Params</b>: the tracker's settings, such as <b>Motion pattern</b>, <b>Motion reading</b> and <b>Center weight</b> for Flow field.</li>
+      </ol>
+    </figure>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/keys.html"><span>Previous</span>Keys</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#basics">Before you start</a>
+    <a href="#short-loop">1. Script a short loop</a>
+    <a class="sub" href="#loop-keys">Loop keys</a>
+    <a href="#multi-scene">2. Script a long multi-scene video</a>
+    <a class="sub" href="#first-pass">First pass</a>
+    <a class="sub" href="#corrections">Corrections</a>
+    <a href="#catch-pattern">3. A catch-and-release pattern</a>
+    <a href="#overspeed">4. Fix an overspeed script</a>
+    <a href="#axis-tool">5. Track one scene with the axis tool</a>
+    <a href="#goofed-section">6. Fix a goofed section</a>
+    <a href="#tagged-scenes">7. Track tagged scenes</a>
+    <a href="#autorange">8. Autorange</a>
+    <a class="sub" href="#policy">The policy</a>
+    <a class="sub" href="#policy-rules">The policy rules</a>
+    <a href="#no-touch">9. Fix it without touching a point</a>
+    <a href="#flow-field">10. A fast first pass with Flow field</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

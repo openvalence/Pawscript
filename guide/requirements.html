@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requirements and troubleshooting: Pawscript guide</title>
+<meta name="description" content="What your PC needs to run Pawscript, how much graphics memory each tracker setting uses, and what to do when something does not work.">
+<link rel="canonical" href="https://pawscript.app/guide/requirements.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/requirements.md and docs/guide/cotracker.md in the Pawscript repository. Same look as
+     index.html; guide.js places the numbered labels on the screenshots (shots/, real views of the app with a Big Buck
+     Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/requirements.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Requirements and troubleshooting: Pawscript guide">
+<meta property="og:description" content="What your PC needs to run Pawscript, how much graphics memory each tracker setting uses, and what to do when something does not work.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a href="/guide/requirements.html" aria-current="page">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Requirements and troubleshooting</p>
+    <h1>Requirements and troubleshooting</h1>
+    <p class="lede">What the portable build of Pawscript needs to run, how much graphics memory each tracker setting asks for, and what to do when something does not work.</p>
+
+    <!-- docs/guide/requirements.md "Requirements and troubleshooting"; AMD: docs/BUILDING.md (runtime-rocm), src/features/models/logic.js RUNTIME_WORDS, as index.html "s-req" -->
+    <p>This release is a portable folder for 64-bit Windows. The trackers that need a graphics card run on an NVIDIA card, or on one of the AMD cards listed below, and the editor, playback and the CPU trackers run without one.</p>
+
+    <!-- docs/guide/requirements.md "What you need"; AMD row: docs/BUILDING.md (runtime-rocm), dev/share/runtime/runtime-rocm-2026-11-19.txt "GPUs", as index.html "s-req" -->
+    <h2 id="need">What you need</h2>
+    <table>
+      <tr><th>What</th><th>Needs</th></tr>
+      <tr><td>System</td><td>Windows 10 or 11, 64-bit. There is no installer, and it needs no admin rights and no Python or CUDA install.</td></tr>
+      <tr><td>WebView2</td><td>Microsoft Edge WebView2 draws the window. Windows 11 has it; on Windows 10, if the window stays blank, install the Evergreen WebView2 Runtime from Microsoft.</td></tr>
+      <tr><td>NVIDIA</td><td>A GTX 16xx or RTX 20xx or newer, with driver 580 or newer, for the ML trackers (TAPNext++ and SAM 2.1) and the taggers. The bundled PyTorch 2.12.1 on CUDA 13.0 covers Turing (GTX 16xx, RTX 20xx) up to Blackwell, so the RTX 5060 to 5090 are supported.</td></tr>
+      <tr><td>AMD</td><td>Radeon RX 9000 and RX 7000, and the integrated Radeon 780M and 760M, on a PyTorch ROCm runtime with Adrenalin 26.11.2 or newer. RX 6000 and older are not covered.</td></tr>
+      <tr><td>Older NVIDIA cards</td><td>GTX 9xx, GTX 10xx and the Titan V are not covered. The tracker tests your card at start, and when it cannot use it, a note at the top of the Tracking panel says so and the GPU trackers are grayed out. The editor, playback and the CPU trackers still work, the same as on a PC with no NVIDIA card.</td></tr>
+      <tr><td>No supported card</td><td>The app starts, and the editor, playback and the CPU trackers work: <b>Flow field (no ML)</b>, <b>Optical flow (box)</b>, <b>Template match (box)</b> and <b>Optical flow (distance between 2 points)</b>. TAPNext++, SAM 2.1 and the taggers need the card. TAPNext++ can run on 4 CPU threads, but at about 0.7 frames a second, which is some 45 minutes for a minute of video.</td></tr>
+      <tr><td>CoTracker3</td><td>Not included, because its license is non-commercial only. TAPNext++ is the point tracker; see <a href="#cotracker">CoTracker3</a> below.</td></tr>
+      <tr><td>Disk</td><td>About 10 GB to copy, plus about 5 GB that the first start unpacks beside it, so about 15 GB in all. The media cache (proxies, stills and scrub frames) takes up to 2 GiB more in <code>%LOCALAPPDATA%\app.pawscript.portable</code>.</td></tr>
+      <tr><td>Folder</td><td>A local drive you can write to, with a short path of under about 100 characters, such as <code>C:\Pawscript</code>. On a network share, or inside OneDrive, Dropbox, Google Drive or iCloud, the app refuses to start and says so, and on many PCs Desktop and Documents are inside OneDrive.</td></tr>
+      <tr><td>RAM and CPU</td><td>No minimum is measured yet.</td></tr>
+    </table>
+
+    <!-- docs/guide/requirements.md "Graphics memory per tracker setting"; chunk sizes: docs/guide/tracking.md tracker parameters (tapnext_points chunk 8, sam2_mask chunk_frames 150) -->
+    <h3 id="vram">Graphics memory per tracker setting</h3>
+    <p>These are the figures the tracker asks the card for. Each is the tracker's own estimate, which is the measured peak plus 15 % plus 0.5 GB, with TAPNext++ at its default chunk of 8 frames per call. The app caps itself at what the card has and never spills into system memory, so when a run does not fit, it says so.</p>
+    <table>
+      <tr><th>Graphics memory</th><th>Setting</th></tr>
+      <tr><td>about 3.8 GB</td><td>TAPNext++ model 256, 512 points (this is the default Track, <kbd>T</kbd>)</td></tr>
+      <tr><td>about 4.5 GB</td><td>TAPNext++ model 256, 1024 points</td></tr>
+      <tr><td>about 8 GB</td><td>TAPNext++ model 512, 512 points</td></tr>
+      <tr><td>about 8.7 GB</td><td>TAPNext++ model 512, 1024 points</td></tr>
+      <tr><td>about 3 GB</td><td>SAM 2.1 mask, default chunk of 150 frames</td></tr>
+      <tr><td>about 2 to 3 GB</td><td>Describe and Suggest (the tagger)</td></tr>
+    </table>
+    <p>The model setting defaults to <b>auto</b>. Auto picks 256, or 512 for a shot whose smallest painted part is under about 2.7 % of the frame across, but only when 512 fits on the card; otherwise it uses 256 and Run details says why. A 6 GB card is enough for the 256 model, and the 512 model wants about 8 GB or more.</p>
+
+    <!-- docs/guide/requirements.md "When something goes wrong" -->
+    <h2 id="trouble">When something goes wrong</h2>
+    <!-- docs/guide/requirements.md "When something goes wrong": Windows protected your PC, Copy this folder, first start, blank window -->
+    <h3 id="start">Starting the app</h3>
+    <h4 id="smartscreen">"Windows protected your PC"</h4>
+    <p>The exe is not code-signed, so Windows stops it the first time. Click <b>More info</b>, then <b>Run anyway</b>.</p>
+    <h4 id="synced">"Copy this folder to your own drive first", or a refusal about OneDrive or Dropbox</h4>
+    <p>Move the whole Pawscript folder to a local folder outside the synced ones, such as <code>C:\Pawscript</code>, and start it again.</p>
+    <h4 id="first-start">The first start fails or stops</h4>
+    <p>Start it again, because the setup carries on and cleans up after a failed try. The window shows the error after "Details:". If Windows Security's Controlled folder access or an antivirus blocks <code>Pawscript.exe</code>, allow it there.</p>
+    <h4 id="blank">The window stays blank</h4>
+    <p>Install the Evergreen WebView2 Runtime from Microsoft, because WebView2 is what draws the window.</p>
+
+    <!-- docs/guide/requirements.md "When something goes wrong": graphics card cannot be used, no graphics card found, driver error, does not fit, No NVIDIA card -->
+    <h3 id="gpu">The graphics card</h3>
+    <figure class="uiv" data-shot="track-tab">
+      <div class="uiv-pic"><img src="/guide/shots/track-tab.webp" width="1600" height="900" alt="The Track tab after a tracking run on one shot, with the Tracking panel on the side and the Track button above it." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="tracking-panel"><b>Tracking</b>: the panel where a note at the top says when the tracker cannot use your graphics card, or found none.</li>
+        <li data-r="track-button"><b>Track</b>: runs the tracker on the range or shot, the same as <kbd>T</kbd>. When it cannot run, its tooltip says why.</li>
+      </ol>
+    </figure>
+    <h4 id="gpu-unusable">The Tracking panel says the graphics card cannot be used</h4>
+    <p>At start the tracker tried a few small GPU operations, and this build cannot run them on your card (see Older NVIDIA cards in <a href="#need">What you need</a>). The GPU trackers are grayed out, so use the CPU trackers or another PC, and report it with Help &gt; <b>Copy bug report</b>.</p>
+    <h4 id="gpu-missing">The Tracking panel says no graphics card was found, and you have an NVIDIA card</h4>
+    <p>This build's PyTorch (CUDA 13.0) does not see the card with a driver older than 580, so update the NVIDIA driver to 580 or newer and start Pawscript again.</p>
+    <h4 id="driver-error">"The graphics driver reported an error"</h4>
+    <p>That job failed, and the next one starts a fresh tracker. If it keeps happening, lower the points or the TAPNext++ model, or update the driver.</p>
+    <h4 id="no-fit">A run says it does not fit on the card</h4>
+    <p>Use the default TAPNext++ model (256) or fewer points, or close whatever else is using the GPU, such as games or other ML tools. The first run of a session also takes a few seconds longer, because it loads the model.</p>
+    <h4 id="no-nvidia">No NVIDIA card</h4>
+    <p>For a rough pass over the whole video, pick <b>Flow field (no ML)</b>, which runs on the CPU and needs no painting and no stroke axis. To track one part, use <b>Optical flow (box)</b>: paint the moving part with Groups (<kbd>Tab</kbd>) and press <kbd>Ctrl</kbd>+<kbd>T</kbd> (Track ROI), and with no GPU it follows the part's bounds on the CPU.</p>
+
+    <!-- docs/guide/requirements.md "When something goes wrong": video does not play, T does nothing -->
+    <h3 id="video">Video and tracking</h3>
+    <h4 id="playback">A video does not play, or stutters</h4>
+    <p>Make a proxy with the film button under the video, or File &gt; <b>Make a proxy of this video</b>; 480p is the smoothest. The tracker still reads the original. Pawscript opens mp4, m4v, mkv, webm, mov and avi.</p>
+    <h4 id="t-nothing"><kbd>T</kbd> does nothing</h4>
+    <p><kbd>T</kbd> works in the Track tab (<kbd>Ctrl</kbd>+<kbd>2</kbd>) when a point tracker is listed and no job is running. When it cannot run, the Track button's tooltip says why.</p>
+
+    <!-- docs/guide/requirements.md "When something goes wrong": upside down, funscript did not change, reporting, where my files are -->
+    <h3 id="files">Your script and your files</h3>
+    <h4 id="flipped">The script is upside down, or the depth is off</h4>
+    <p>Step 5 of the <a href="/guide/quick-start.html#fix">quick start</a>, Check the script and fix it, covers this: <kbd>F</kbd> flips the direction, and <kbd>Alt</kbd>+<kbd>0</kbd> and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> anchor the depth fully in and fully out.</p>
+    <h4 id="not-written">The .funscript did not change</h4>
+    <p>The project saves itself, but the <code>.funscript</code> beside the video is only written by Publish (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd>) or Export (<kbd>Ctrl</kbd>+<kbd>E</kbd>), and <kbd>Ctrl</kbd>+<kbd>S</kbd> only commits inside the project. Tracked shots go into it as they play, so nothing needs accepting or baking first.</p>
+    <h4 id="report">Reporting a problem</h4>
+    <p>Help &gt; <b>Copy bug report</b> copies the build, your Windows version, your graphics card and what went wrong, with no file names, and nothing is sent by itself. Help &gt; <b>About Pawscript</b> shows the version and build.</p>
+    <h4 id="where">Where your files are</h4>
+    <ul>
+      <li>Settings and recent files are in <code>%APPDATA%pp.pawscript.portable</code>.</li>
+      <li>Autosave snapshots, backups, the media cache and a daily usage log (local only) are in <code>%LOCALAPPDATA%pp.pawscript.portable</code>.</li>
+      <li>Projects and funscripts sit beside your videos.</li>
+    </ul>
+    <p>Help &gt; About shows the real paths. Nothing goes online unless you press Download (Settings &gt; Models) or Check for updates (Help).</p>
+
+    <!-- docs/guide/cotracker.md "CoTracker3 (not included)" -->
+    <h2 id="cotracker">CoTracker3</h2>
+    <p>CoTracker3 is a point tracker from Meta, and it is not part of Pawscript. Its code and its weights are licensed <a href="https://github.com/facebookresearch/co-tracker/blob/main/LICENSE.md">CC BY-NC 4.0</a>, which allows non-commercial use only, and that license cannot ship inside Pawscript, which is GPL-3.0. This version of Pawscript cannot use it, and support for it as a separate add-on may come later.</p>
+    <p>You do not need it, because TAPNext++ is the point tracker and it did as well or better in our tests.</p>
+    <ul>
+      <li>A project or setting that used CoTracker3 tracks with TAPNext++ instead, and one note says so. On a PC without an NVIDIA card it tracks with Optical flow (box).</li>
+      <li>Runs already tracked with CoTracker3 still load and play.</li>
+    </ul>
+
+    <!-- docs/guide/cotracker.md "License" -->
+    <h3 id="cotracker-own">Adding it yourself</h3>
+    <p>A developer can add CoTracker3 to their own Python environment (a venv, with <code>--extra cotracker</code>). Pawscript then lists it as a tracker marked <b>Non-commercial only</b> and shows a note when you pick it.</p>
+    <p class="note warn"><b>License</b>Scripts made with CoTracker3 cannot be used commercially, because its code and weights are <a href="https://github.com/facebookresearch/co-tracker/blob/main/LICENSE.md">CC BY-NC 4.0</a>. Installing it and keeping to its license is your part.</p>
+
+    <p class="links">This page follows the guide in the repository: <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/requirements.md">requirements.md</a> and <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/cotracker.md">cotracker.md</a> on GitHub.</p>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/quick-start.html"><span>Previous</span>Quick start</a><a href="/guide/getting-started.html"><span>Next</span>Getting started</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#need">What you need</a>
+    <a class="sub" href="#vram">Graphics memory</a>
+    <a href="#trouble">When something goes wrong</a>
+    <a class="sub" href="#start">Starting the app</a>
+    <a class="sub" href="#gpu">The graphics card</a>
+    <a class="sub" href="#video">Video and tracking</a>
+    <a class="sub" href="#files">Your script and your files</a>
+    <a href="#cotracker">CoTracker3</a>
+    <a class="sub" href="#cotracker-own">Adding it yourself</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>
