@@ -103,7 +103,7 @@ code { font: .86em var(--mono); background: var(--bg-sunken); border: 1px solid 
 .sub { margin-top: 10px; font: 700 clamp(12px, 1.6vw, 17px) / 1.2 var(--head); font-stretch: 118%; letter-spacing: .22em; text-transform: uppercase; color: var(--tx-mut); }
 .lede { margin: 28px auto 0; max-width: 62ch; font-size: 19px; color: var(--tx); }
 .hero p + p { margin: 12px auto 0; max-width: 64ch; color: var(--tx-val); }
-.hero .fine { font-size: 14px; color: var(--tx-mut); }
+.hero .fine { max-width: none; font-size: 14px; color: var(--tx-mut); }
 .btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 32px; }
 .hint { margin-top: 26px; font: 500 10.5px / 1.6 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--tx-ghost); }
 .hint b { color: var(--highlight); font-weight: 500; }

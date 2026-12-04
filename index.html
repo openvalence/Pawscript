@@ -55,17 +55,17 @@
     <div class="wrap">
       <div class="tags"><span class="tag on">v0.1.0</span><span class="tag">pre-release</span><span class="tag">Windows 10 / 11</span><span class="tag">GPL-3.0-or-later</span></div>
       <h1 class="wm" aria-label="Pawscript"><span style="--i:0" aria-hidden="true">P</span><span style="--i:1" aria-hidden="true">a</span><span style="--i:2" aria-hidden="true">w</span><span style="--i:3" aria-hidden="true">s</span><span style="--i:4" aria-hidden="true">c</span><span style="--i:5" aria-hidden="true">r</span><span style="--i:6" aria-hidden="true">i</span><span style="--i:7" aria-hidden="true">p</span><span style="--i:8" aria-hidden="true">t</span></h1>
-      <p class="sub">Funscript generator and editor</p>
+      <p class="sub">Free funscript generator and editor</p>
       <!-- Pawscript README.md "Pawscript", "State of the project", "Privacy", "Licensing"; docs/guide/README.md -->
-      <p class="lede">Pawscript is a funscript generator and editor for Windows. You paint the moving parts on one frame, a tracker follows them through the shot, and fusion mixes their motion into one stroke, which becomes the funscript. The editor has a lane for each axis and a problem finder, and it plays the script on Buttplug toys and Valence hubs in sync with the video.</p>
-      <p>I built it as one Svelte 5 and Tauri 2 app, with a small Rust backend and a Python tracker. The tracking runs on your own graphics card. There is no telemetry, and the app only goes online to download models and check for an update, so your videos never leave your PC. It is free software under <span class="nb">GPL-3.0-or-later</span>.</p>
-      <p class="fine">It is a pre-release and Windows only. It is made for explicit content, so it is for adults only (18+).</p>
+      <p class="lede">Paint the moving parts on one frame, and Pawscript tracks them through the shot and fuses their motion into one stroke. Edit each axis on its own lane, check it against your device with the problem finder, and play it on Buttplug toys and Valence hubs.</p>
+      <p>Built as one Svelte 5 and Tauri 2 app with a Rust backend and a Python tracker. Tracking runs on your own GPU and there is no telemetry; the app only goes online to download models and check for updates, so your videos never leave your PC.</p>
+      <p class="fine">Windows-only pre-release under <span class="nb">GPL-3.0-or-later</span>. Made for explicit content, so adults only (18+).</p>
       <div class="btns">
         <a class="btn go" href="#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
         <a class="btn" href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">Guide</a>
         <a class="btn" href="https://github.com/openvalence/Pawscript">Source on GitHub</a>
       </div>
-      <p class="hint">The lane below is the sample project's stroke script, colored by speed. Drag it to scrub.<span class="side-hint"> The rail on the right plays the same script as a stroker's position.</span></p>
+      <p class="hint">The sample project's stroke script, colored by speed. Drag the lane to scrub.</p>
     </div>
 
     <figure class="stage">
@@ -75,9 +75,9 @@
 
     <!-- Facts from the session brief (2026-12-03): flow tracker turn F1, dense flow cost, test count; TAPNext++ fps: docs/guide/tracking.md "GPU notes" -->
     <div class="wrap stats">
-      <div class="card"><span class="big ramp">0.70</span><p>Turn F1 of the Flow field tracker against hand-made scripts, on videos it was not tuned on. A turn is where the stroke changes direction, and it counts as found within 150 ms of the hand-made one.</p></div>
-      <div class="card"><span class="big ramp">0.145<small>ms</small></span><p>GPU time per frame pair for the dense optical flow that the Flow field tracker reads.</p></div>
-      <div class="card"><span class="big ramp">25<small>fps</small></span><p>TAPNext++, the point tracker, at 1080p on an RTX 4090.</p></div>
+      <div class="card"><span class="big ramp">0.70</span><p>Turn F1 of the Flow field tracker on videos it was not tuned on, scored against hand-made scripts with a 150 ms window for each direction change.</p></div>
+      <div class="card"><span class="big ramp">0.145<small>ms</small></span><p>GPU time per frame pair for the Flow field tracker's dense optical flow.</p></div>
+      <div class="card"><span class="big ramp">25<small>fps</small></span><p>TAPNext++ point tracking at 1080p on an RTX 4090.</p></div>
       <div class="card"><span class="big ramp">≈4,000</span><p>Automated tests in the repository.</p></div>
     </div>
   </section>
