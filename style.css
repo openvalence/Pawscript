@@ -257,3 +257,16 @@ p + p { margin-top: 12px; }
 }
 @media (max-width: 1320px) { .side-hint { display: none; } }
 .dl h2 { font-size: clamp(36px, 4.6vw, 60px); }
+
+/* long-form text: the privacy page */
+.doc { max-width: 76ch; padding-top: 80px; }
+.doc h1 { color: var(--tx-hi); font: 900 clamp(40px, 7vw, 88px) / .95 var(--head); font-stretch: 125%; letter-spacing: -.03em; }
+.doc .date { margin-top: 14px; font: 500 12px / 1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--tx-mut); }
+.doc .lead { margin-top: 24px; font-size: 19px; color: var(--tx-hi); }
+.doc h2 { font-size: clamp(30px, 4.4vw, 48px); margin: 64px 0 18px; }
+.doc h3 { margin: 32px 0 10px; }
+.doc p, .doc li { font-size: 16px; color: var(--tx-val); }
+.doc ul { padding-left: 1.2em; margin: 12px 0; }
+.doc li + li { margin-top: 8px; }
+.doc li b { color: var(--tx-hi); }
+.doc code { overflow-wrap: anywhere; }
