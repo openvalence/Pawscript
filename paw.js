@@ -1,7 +1,7 @@
 // paw.js: the moving parts of pawscript.app. All of it runs off the sample project's published stroke script
-// (sample/Pawscript sample.funscript, CC0, 86 points over 36 s) and one clock: the hero lane, the wordmark, the fusion
-// illustration, the rail on the right and the status bar. Dragging the hero lane scrubs the clock. Reduced motion holds it
-// still (scrubbing still works). The drawing pad is a demo on this page; the app's Smart stroke is separate code.
+// (sample/Pawscript sample.funscript, CC0, 86 points over 36 s) and one clock: the hero lane, the wordmark, the rail on
+// the right and the status bar. Dragging the hero lane scrubs the clock. Reduced motion holds it still (scrubbing still
+// works). fusion.js draws the fusion showcase with the lane helpers this file hands it (pawDraw). The drawing pad is a demo on this page; the app's Smart stroke is separate code.
 // No storage, no network.
 (() => {
   const ACTS = [[0,65],[539,84],[1353,0],[2183,91],[2930,10],[3683,93],[4429,7],[5162,96],[5884,5],[6592,97],[7290,3],[7981,99],[8656,2],[9325,100],[9981,1],[10604,100],[11265,0],[11906,100],[12518,0],[13033,94],[13481,11],[14007,94],[14511,5],[15008,98],[15512,5],[16009,100],[16531,0],[16591,0],[17015,75],[17104,75],[17819,38],[18492,77],[18603,77],[19076,0],[19592,100],[20064,2],[20528,97],[20982,5],[21426,95],[21860,7],[22283,93],[22699,9],[23102,92],[23498,10],[23884,91],[24264,4],[24630,95],[25033,1],[25328,97],[25609,6],[25682,1],[26016,100],[26341,2],[26666,100],[26977,0],[27285,99],[27585,0],[27879,94],[28165,0],[28257,15],[28350,34],[28442,49],[28532,30],[28621,19],[28711,0],[28806,10],[28901,30],[28996,40],[29099,27],[29202,22],[29351,28],[29423,0],[29473,10],[29873,24],[30360,18],[30589,11],[31176,44],[31605,45],[31975,34],[32752,64],[32890,58],[33485,36],[34247,62],[35057,32],[35768,67],[35967,52]];
@@ -15,7 +15,6 @@
     const [t0, p0] = A[lo], [t1, p1] = A[hi];
     return [(p0 + (p1 - p0) * (t - t0) / (t1 - t0)) / 100, Math.abs(p1 - p0) / (t1 - t0) * 1000];
   };
-  const wobble = (t, s) => 0.06 * Math.sin(t / 190 + s * 1.7) + 0.04 * Math.sin(t / 61 + s * 4.1) + 0.03 * Math.sin(t / 23 + s);
   const clock = (ms) => `${Math.floor(ms / 60000)}:${(ms / 1000 % 60).toFixed(1).padStart(4, '0')}`;
 
   const root = document.documentElement, still = matchMedia('(prefers-reduced-motion: reduce)'), light = matchMedia('(prefers-color-scheme: light)');
@@ -62,25 +61,18 @@
     if (y !== undefined) { g.fillStyle = color('--highlight'); g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
   };
 
-  // lanes: <canvas data-lane> with data-follow (seconds shown around a fixed playhead) or data-secs (a fixed window),
-  // data-ink (one token; default the speed ramp), data-amp, data-noise, data-seed, data-gap="0.38,0.66", data-points
+  // lanes: <canvas data-lane> with data-follow (seconds shown around a fixed playhead), data-points (the script's points)
   const lanes = [...document.querySelectorAll('canvas[data-lane]')].map((el) => ({ el, g: el.getContext('2d'), d: el.dataset, seen: false }));
   function lane(L, t) {
     const { g, W, H, d } = L;
     if (!W) return;
     g.clearRect(0, 0, W, H);
-    const follow = +d.follow || 0, win = (follow || +d.secs || 20) * 1000, amp = d.amp ? +d.amp : 1, nz = +d.noise || 0, seed = +d.seed || 0;
-    const [g0, g1] = (d.gap || '2,2').split(',').map(Number), m = Math.max(8, Math.min(22, H * 0.12)), Y = (p) => m + (1 - p) * (H - 2 * m);
-    const t0 = follow ? t - win / 2 : 0, play = follow ? t : loop(t) % win;
-    const f = (u) => { const [p, v] = at(ACTS, loop(u)); return [cl(0.5 + amp * (p - 0.5) + nz * wobble(u, seed)), amp * v]; };
+    const win = (+d.follow || 12) * 1000, m = Math.max(8, Math.min(22, H * 0.12)), Y = (p) => m + (1 - p) * (H - 2 * m), t0 = t - win / 2;
+    const f = (u) => at(ACTS, loop(u));
     guides(g, W, Y);
     const pts = [];
-    for (let x = 0; x <= W + 2; x += 2) {
-      const xn = x / W, u = t0 + xn * win;
-      if (xn > g0 && xn < g1) { pts.push([null]); continue; }
-      const [p, v] = f(u); pts.push([x, Y(p), v]);
-    }
-    runs(g, pts, d.ink ? () => color(d.ink) : ramp);
+    for (let x = 0; x <= W + 2; x += 2) { const [p, v] = f(t0 + (x / W) * win); pts.push([x, Y(p), v]); }
+    runs(g, pts, ramp);
     if (d.points !== undefined) {
       g.lineWidth = 1.5; g.strokeStyle = color('--tx-hi'); g.fillStyle = color('--bg');
       for (const k of [-1, 0, 1]) for (const [ta, pa] of ACTS) {
@@ -89,9 +81,10 @@
         g.beginPath(); g.arc(x, Y(pa / 100), 3.2, 0, 7); g.fill(); g.stroke();
       }
     }
-    const px = follow ? W / 2 : play / win * W;
-    head(g, px, H, follow || !(px / W > g0 && px / W < g1) ? Y(f(t0 + px / W * win)[0]) : undefined);
+    head(g, W / 2, H, Y(f(t)[0]));
   }
+
+  globalThis.pawDraw = { runs, guides, head, color, ramp };
 
   // the wordmark letters ride the script, each 90 ms behind the one before
   const letters = [...document.querySelectorAll('.wm span')];

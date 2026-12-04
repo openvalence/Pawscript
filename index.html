@@ -8,9 +8,9 @@
 <link rel="canonical" href="https://pawscript.app/">
 <meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
-<!-- Pawscript's colors and fonts (src/ui/kit/theme.css, src/fonts/) with Archivo headings. paw.js draws everything that
-     moves from the sample project's CC0 stroke script. Nothing loads from openvalence.org but the stats script. No cookies,
-     no storage. -->
+<!-- Pawscript's colors and fonts (src/ui/kit/theme.css, src/fonts/) with Archivo headings. paw.js draws the lanes and the
+     wordmark from the sample project's CC0 stroke script, fusion.js the fusion showcase from its clip and tracker run.
+     Nothing loads from openvalence.org but the stats script. No cookies, no storage. -->
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icons/icon-256.png" type="image/png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -18,6 +18,7 @@
 <link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script src="/paw.js" defer></script>
+<script src="/fusion.js" defer></script>
 <script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://pawscript.app/">
@@ -89,23 +90,36 @@
     <p class="eyebrow">01 · Features</p>
     <h2 id="s-features">Features</h2>
 
-    <div class="split">
-      <figure class="panel card">
-        <div class="head"><span class="caps">fusion</span><span class="r">illustration · 20 s</span></div>
-        <div class="rows" role="img" aria-label="Illustration: three tracked part signals above one fused stroke. Part 2 leaves the frame for a span and its lane goes empty; the fused stroke continues without a break.">
-          <div><span class="caps">part 1</span><div class="lane"><canvas data-lane data-ink="--series-sky" data-amp=".8" data-noise=".8" data-seed="1" data-secs="20"></canvas></div></div>
-          <div><span class="caps">part 2</span><div class="lane"><canvas data-lane data-ink="--series-orange" data-amp=".6" data-noise="1.2" data-seed="2" data-gap=".38,.66" data-secs="20"></canvas></div></div>
-          <div><span class="caps">part 3</span><div class="lane"><canvas data-lane data-ink="--series-green" data-amp=".5" data-noise="1.6" data-seed="3" data-secs="20"></canvas></div></div>
-          <div class="fused"><span class="caps">fused</span><div class="lane"><canvas data-lane data-secs="20"></canvas></div></div>
-        </div>
-      </figure>
-      <div>
+    <!-- The fusion showcase: fusion.js draws the app's tracker view (blobs.js, fusion-view.js) over the sample project's video
+         from its real TAPNext++ run (fusion/sample.json, baked by the app's own modules). Facts: src/lib/fusion.js header
+         steps 4-5 and FUSE (WIN_MS 2000, HOP_MS 500, PRIMARY); docs/guide/tracking.md "The fused signal: every tracked part at
+         once", "Smart stroke and Strokes", "Fusion view" -->
+    <div class="show">
+      <div class="show-copy">
         <h3 id="fusion">Fusion</h3>
-        <!-- src/lib/fusion.js header steps 4-5 and FUSE (WIN_MS 2000, HOP_MS 500); docs/guide/tracking.md "The fused signal: every tracked part at once", "Smart stroke and Strokes", "Fusion view" -->
         <p>A single tracked part loses the stroke whenever it leaves the frame, stalls or moves on its own, so Pawscript tracks several parts and fusion mixes them into one stroke.</p>
+      </div>
+      <figure class="panel card fz" data-fusion data-still="26000">
+        <div class="head"><span class="caps">fusion</span><span class="r">Pawscript sample · TAPNext++ · 128-point grid · CC0</span><button class="fz-play" type="button" data-fusion-play aria-label="Play the video"></button></div>
+        <div class="fz-stage">
+          <video muted loop playsinline preload="none" poster="/video/sample-poster.webp" width="1280" height="720" aria-label="The sample project's clip, an abstract animation of two round bodies joined by a rod and a ring, with the tracker's points, the three painted parts and fusion's rings and arrows drawn over it."><source src="/video/sample.mp4" type="video/mp4"></video>
+          <canvas data-fusion-overlay aria-hidden="true"></canvas>
+        </div>
+        <div class="rows" role="img" aria-label="Lanes under the video: the motion of Top hips, Top shaft and Bottom hips along the stroke, the fused signal colored by speed, and each part's share of it over time, with a playhead at the video's time.">
+          <div><span class="caps" style="--c:#fc8d48">Top hips</span><div class="lane"><canvas data-fusion-lane="0"></canvas></div></div>
+          <div><span class="caps" style="--c:#e86f09">Top shaft</span><div class="lane"><canvas data-fusion-lane="1"></canvas></div></div>
+          <div><span class="caps" style="--c:#81b8fd">Bottom hips</span><div class="lane"><canvas data-fusion-lane="2"></canvas></div></div>
+          <div class="fused"><span class="caps">fused</span><div class="lane"><canvas data-fusion-lane="fused"></canvas></div></div>
+          <div class="share"><span class="caps">share</span><div class="lane"><canvas data-fusion-lane="share"></canvas></div></div>
+        </div>
+        <figcaption>This is the sample project that ships with the app, an abstract clip I generated so its true stroke is known. TAPNext++ tracked it on a 128-point grid with three painted parts pinned, and the overlay is the Track tab's drawing code, copied from the app and drawn from that run. Each part gets a ring sized by its weight in the fused signal, its share in percent and an arrow for its motion along the stroke, and a dashed line joins the two parts of each pair fusion uses, thicker for more say. The orange dot on the short bar is the fused value from 0 to 1. Under the video, the lanes show each part's motion along the stroke, the fused signal colored by speed, and the three parts' shares stacked. The gap above the shares is the tracker's own whole-frame signal, which fusion weighs by the same rules as the parts.</figcaption>
+      </figure>
+      <div class="show-more">
         <p>Fusion groups each character's parts into a body and reads the motion between them, such as one body against the other or a part against a body. It scores each of those signals on how periodic it is, its signal over noise, how much of the time it is seen and the tracker's fit, and the best of them build a reference stroke. Every half second, over a 2 s window, each signal is weighted by how well it agrees with that reference, so a part that leaves the frame drops in weight there and the stroke carries on from the parts still moving.</p>
-        <p>Smart stroke then turns the fused signal into points. It places a point at each turn, where the signal turns back, and times the turn to a fraction of a frame from the parts that agree best at that moment. It is on by default for every new run that can fuse.</p>
-        <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md#the-fused-signal-every-tracked-part-at-once">Fusion in the tracking guide</a></p>
+        <div>
+          <p>Smart stroke then turns the fused signal into points. It places a point at each turn, where the signal turns back, and times the turn to a fraction of a frame from the parts that agree best at that moment. It is on by default for every new run that can fuse.</p>
+          <p class="links"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/tracking.md#the-fused-signal-every-tracked-part-at-once">Fusion in the tracking guide</a></p>
+        </div>
       </div>
     </div>
 
@@ -223,7 +237,7 @@
     <a href="/privacy.html">Privacy</a>
     <span>© 2026 AtlanticTM</span>
     <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
-    <span class="fine">For adults only (18+). This site never hosts binaries, so downloads are on GitHub releases. The moving script is the sample project's stroke script (CC0). Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+    <span class="fine">For adults only (18+). This site never hosts binaries, so downloads are on GitHub releases. The moving script and the fusion clip are from the sample project (CC0). Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
   </div>
 </footer>
 
