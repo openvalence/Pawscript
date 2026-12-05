@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation, start to finish: Pawscript guide</title>
+<meta name="description" content="A Pawscript tutorial for animated video: cuts, actions, painting the parts, tracking, checking, shaping and publishing a funscript.">
+<link rel="canonical" href="https://pawscript.app/guide/quick-start-animation.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/quick-start.md and the pages and code each section names in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/quick-start-animation.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Animation, start to finish: Pawscript guide">
+<meta property="og:description" content="A Pawscript tutorial for animated video: cuts, actions, painting the parts, tracking, checking, shaping and publishing a funscript.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a class="ov" href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a class="ch" href="/guide/quick-start-setup.html">Setup</a>
+    <a class="ch" href="/guide/quick-start-animation.html" aria-current="page">Animation</a>
+    <a class="ch" href="/guide/quick-start-live-action.html">Live action</a>
+    <a class="ch" href="/guide/quick-start-acts.html">Acts and layers</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Animation, start to finish</p>
+    <h1>Animation, start to finish</h1>
+    <p class="lede">From an animated video to a published funscript. The pictures use a clip of Big Buck Bunny, a 3D animated short, so the body in them is a bunny.</p>
+
+    <!-- docs/guide/quick-start.md "1. Open a video"; src/features/video/health.js (Dropping frames), Transport.svelte (proxy menu) -->
+    <h2 id="open">1. Open the video</h2>
+    <p>Click <b>Open video or project…</b> on the Projects page (<kbd>Ctrl</kbd>+<kbd>O</kbd>), or drop the file on the window. The project, <code>clip.pawproj</code> beside the video, writes itself about a second after every change, so there is no Save.</p>
+    <figure class="uiv" data-shot="projects">
+      <div class="uiv-pic"><img src="/guide/shots/projects.webp" width="1600" height="611" alt="The Projects page with the open button." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="open"><b>Open video or project…</b>: the video opens in a new tab, on the Scenes tab.</li>
+      </ol>
+    </figure>
+    <figure class="pair">
+      <div class="pair-side problem">
+        <div class="uiv-pic pending" data-shot="qs-stutter" data-alt="The status bar warning Dropping frames, with a Make a proxy button." style="aspect-ratio: 1000 / 420"><span class="pair-tag">! Problem</span><span>shot pending: qs-stutter</span></div>
+        <p class="pair-cap"><b>Problem.</b> The decoder cannot keep up: the status bar says Dropping frames and playback stutters.</p>
+      </div>
+      <div class="pair-side fix">
+        <div class="uiv-pic pending" data-shot="qs-proxy" data-alt="The film button's menu under the video: play the original or a proxy, and make a proxy at 480p." style="aspect-ratio: 1000 / 420"><span class="pair-tag">✓ Fix</span><span>shot pending: qs-proxy</span></div>
+        <p class="pair-cap"><b>Fix.</b> The film button under the video makes a 480p proxy, which plays smoothly. Tracking still reads the original.</p>
+      </div>
+    </figure>
+
+    <!-- docs/guide/quick-start.md "2. Check the cuts"; tracking.md "Scenes, describe, loop" (Detect: camera moves, blank, dissolve, still; loop search) -->
+    <h2 id="cuts">2. Find the cuts</h2>
+    <p>A video starts as one shot. Press <b>Detect</b> in the Actions panel, and it splits the video at every cut, keeps a camera move inside its scene, turns a fade to black into a Blank shot and marks a still of 2 s or more.</p>
+    <figure class="uiv" data-shot="scenes-tab">
+      <div class="uiv-pic"><img src="/guide/shots/scenes-tab.webp" width="1600" height="900" alt="The Scenes tab after Detect, with the clip split into numbered shots." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="detect"><b>Detect</b>: finds the cuts. A second Detect only adds cuts and keeps yours.</li>
+        <li data-r="live-action"><b>Live action</b>: leave it off for animation.</li>
+        <li data-r="shots-strip"><b>Actions and shots</b>: the numbered shots.</li>
+        <li data-r="video"><b>Video</b>: play through here to check each cut.</li>
+      </ol>
+    </figure>
+    <p>Play through and fix what Detect got wrong: <kbd>K</kbd> cuts at the playhead, <kbd>M</kbd> merges a false cut away (<kbd>Shift</kbd>+<kbd>M</kbd> with the shot before), and <kbd>,</kbd> and <kbd>.</kbd> move the nearest cut one frame.</p>
+    <figure class="pair">
+      <div class="pair-side wrong">
+        <div class="uiv-pic pending" data-shot="qs-cut-missed" data-alt="Two different shots of the clip under one numbered shot on the Actions and shots row, the playhead on the first frame of the second." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-cut-missed</span></div>
+        <p class="pair-cap"><b>Wrong.</b> A missed cut: the tracker only starts over at a cut, so here its points carry on into a different picture.</p>
+      </div>
+      <div class="pair-side right">
+        <div class="uiv-pic pending" data-shot="qs-cut-fixed" data-alt="The same place after K: a solid cut line at the playhead and two numbered shots." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✓ Right</span><span>shot pending: qs-cut-fixed</span></div>
+        <p class="pair-cap"><b>Right.</b> <kbd>K</kbd> on the first frame of the new shot: two shots, each tracked from its own frame.</p>
+      </div>
+    </figure>
+    <figure class="pair">
+      <div class="pair-side wrong">
+        <div class="uiv-pic pending" data-shot="qs-pan-as-cut" data-alt="A solid cut line where the camera pans, with its right-click menu open." style="aspect-ratio: 1600 / 300"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-pan-as-cut</span></div>
+        <p class="pair-cap"><b>Wrong.</b> A pan left as a cut: the solid line makes the tracker start over, so the script jumps there.</p>
+      </div>
+      <div class="pair-side right">
+        <div class="uiv-pic pending" data-shot="qs-pan-move" data-alt="The same place with Camera move ticked: the cut line is dotted." style="aspect-ratio: 1600 / 300"><span class="pair-tag">✓ Right</span><span>shot pending: qs-pan-move</span></div>
+        <p class="pair-cap"><b>Right.</b> Right-click the cut and tick Camera move. The line turns dotted, and the run goes on through it.</p>
+      </div>
+    </figure>
+
+    <!-- src/features/timeline/commands-acts.js (N, 1-9, Enter), ScenesLane.svelte (drag on the empty header strip), RegionChips.svelte; tracking.md "Shot kinds"; workflows.md "Cutaways"; commands-acts.js acts.propose -->
+    <h2 id="actions">3. Mark the actions</h2>
+    <p>An action says what is happening, as a time range on the Actions and shots row. Select the shots it covers and press <kbd>N</kbd> (the action you used last), or drag along the empty header strip; double-click it, or press <kbd>Enter</kbd>, for its chips.</p>
+    <figure class="uiv" data-shot="qs-act-chips" style="--w: 900px">
+      <div class="uiv-pic pending" data-shot="qs-act-chips" data-alt="An action's tag chips open over it: its kind, where, what, the recent actions and Delete." style="aspect-ratio: 900 / 420"><span>shot pending: qs-act-chips</span></div>
+      <ol class="uiv-keys">
+        <li data-r="kind"><b>action · positioning · idle · rest · after</b>: what kind of stretch it is.</li>
+        <li data-r="where"><b>Where</b>: the receiving part (anal, vaginal, oral ...).</li>
+        <li data-r="what"><b>What</b>: the act (penetration, licking, handjob ...). A pair with a name of its own, such as fellatio, is one chip.</li>
+        <li data-r="recent"><b>Recent actions</b>: the same as the keys 1 to 9.</li>
+        <li data-r="delete"><b>Delete</b>: removes the action, never the shots.</li>
+      </ol>
+    </figure>
+    <p>When the act changes, the action changes with it; <a href="/guide/quick-start-acts.html#change">Acts and layers</a> shows how, and how to mark two acts at once.</p>
+    <figure class="pair">
+      <div class="pair-side wrong">
+        <div class="uiv-pic pending" data-shot="qs-cutaway-wrong" data-alt="A cutaway shot in the middle of an action, with a tracked run over it on the stroke lane." style="aspect-ratio: 1600 / 900"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-cutaway-wrong</span></div>
+        <p class="pair-cap"><b>Wrong.</b> A shot of something else left as an action shot: it gets tracked, and its motion lands in the script.</p>
+      </div>
+      <div class="pair-side right">
+        <div class="uiv-pic pending" data-shot="qs-cutaway-right" data-alt="The same shot marked as a cutaway, with the dashed bridge ghost over it on the stroke lane." style="aspect-ratio: 1600 / 900"><span class="pair-tag">✓ Right</span><span>shot pending: qs-cutaway-right</span></div>
+        <p class="pair-cap"><b>Right.</b> <kbd>Alt</kbd>+<kbd>C</kbd> makes it a cutaway. It is not tracked, and the script carries on through it, bridged from the shots either side.</p>
+      </div>
+    </figure>
+    <div class="note"><b>With Hydra</b><b>Describe all</b> tags every shot, and the palette's <b>Propose action regions from the shot descriptions</b> turns those tags into dashed proposals; <b>Accept</b> in the Actions panel keeps them.</div>
+
+    <!-- docs/guide/quick-start.md "3. Paint the parts on one frame"; tracking.md "Paint on the best frame", "Groups (Tab)" (unassigned groups not tracked, character colors); src/features/tracking/groups.js PARTS, RETIRED (hips is the torso since taxonomy v3) -->
+    <h2 id="paint">4. Paint the parts on one frame</h2>
+    <p><kbd>Ctrl</kbd>+<kbd>2</kbd> opens the Track tab. Click the shot and park on a frame where every part is in full view, because the tracker lays its points on the frame you paint and tracks both ways from it.</p>
+    <figure class="pair">
+      <div class="pair-side wrong">
+        <div class="uiv-pic pending" data-shot="qs-seed-bad" data-alt="Parts painted on a frame where the bunny is cut off by the edge of the picture." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-seed-bad</span></div>
+        <p class="pair-cap"><b>Wrong.</b> Painted on a frame where the body runs off the edge: the points start on half of it.</p>
+      </div>
+      <div class="pair-side right">
+        <div class="uiv-pic pending" data-shot="qs-seed-good" data-alt="Parts painted on a frame where the whole bunny is in view." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✓ Right</span><span>shot pending: qs-seed-good</span></div>
+        <p class="pair-cap"><b>Right.</b> Painted where every part is in view.</p>
+      </div>
+    </figure>
+    <p><kbd>Tab</kbd> opens the Groups tool. Drag on the video to paint a part, and a stroke away from it starts the next one; <kbd>Shift</kbd>+drag erases, and <kbd>[</kbd> and <kbd>]</kbd> change the brush.</p>
+    <figure class="uiv" data-shot="groups">
+      <div class="uiv-pic"><img src="/guide/shots/groups.webp" width="1200" height="508" alt="The Track tab with the Groups tool open and parts painted on the bunny." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="groups-dock"><b>Groups</b>: the tool's bar, opened with <kbd>Tab</kbd>.</li>
+        <li data-r="part"><b>A painted part</b>: the tracker pins points on it.</li>
+        <li data-r="part-label"><b>Its name</b>: who it belongs to and which part it is.</li>
+        <li data-r="tools"><b>The brush</b>: <kbd>[</kbd> and <kbd>]</kbd> change its size.</li>
+      </ol>
+    </figure>
+    <p>Name every part: point at it, press <kbd>Shift</kbd>+<kbd>A</kbd>, then <kbd>1</kbd> for Bottom (the one receiving) or <kbd>2</kbd> for Top (the one giving), type the first letters of the part and press <kbd>Enter</kbd>.</p>
+    <figure class="pair">
+      <div class="pair-side wrong">
+        <div class="uiv-pic pending" data-shot="qs-parts-unnamed" data-alt="Two painted parts drawn dashed and neutral, labeled ? 1 and ? 2." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-parts-unnamed</span></div>
+        <p class="pair-cap"><b>Wrong.</b> <code>? 1</code> and <code>? 2</code> are unnamed, and Track leaves unnamed parts out.</p>
+      </div>
+      <div class="pair-side right">
+        <div class="uiv-pic pending" data-shot="qs-parts-named" data-alt="The same parts named, each labeled with its character and part in its character's color." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✓ Right</span><span>shot pending: qs-parts-named</span></div>
+        <p class="pair-cap"><b>Right.</b> Named parts take their character's color, blues for Bottom and oranges for Top.</p>
+      </div>
+    </figure>
+    <p>The parts that matter most are the Top's penis, which the depth is read from, the Top's torso for the thrust, and the Bottom's part the penis moves against: the anus or slit, the torso, or the head for oral.</p>
+
+    <!-- docs/guide/quick-start.md "4. Track"; tracking.md "Selection, and what Track runs on" -->
+    <h2 id="track">5. Track the shot</h2>
+    <p>With the shot selected, press <kbd>T</kbd>. The status bar shows the progress and <kbd>Esc</kbd> cancels; the first run of a session takes a few seconds longer, because it loads the model.</p>
+    <figure class="uiv" data-shot="track-tab">
+      <div class="uiv-pic"><img src="/guide/shots/track-tab.webp" width="1600" height="900" alt="The Track tab after a run on one shot, with the stroke lane below the video." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="track-button"><b>Track</b>: the same as <kbd>T</kbd>.</li>
+        <li data-r="shots-strip"><b>Actions and shots</b>: click the shot here first.</li>
+        <li data-r="stroke-lane"><b>Stroke lane</b>: the run, playing as the script.</li>
+        <li data-r="tracking-panel"><b>Tracking</b>: the runs, one per tracked shot.</li>
+      </ol>
+    </figure>
+    <figure class="pair">
+      <div class="pair-side wrong">
+        <div class="uiv-pic pending" data-shot="qs-track-all" data-alt="A track running over the whole video, its progress sweeping the full Actions and shots row." style="aspect-ratio: 1600 / 900"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-track-all</span></div>
+        <p class="pair-cap"><b>Wrong.</b> Nothing selected: <kbd>T</kbd> tracks the whole video.</p>
+      </div>
+      <div class="pair-side right">
+        <div class="uiv-pic pending" data-shot="qs-track-shot" data-alt="The blue selection pill naming one shot, and the track running over that shot only." style="aspect-ratio: 1600 / 900"><span class="pair-tag">✓ Right</span><span>shot pending: qs-track-shot</span></div>
+        <p class="pair-cap"><b>Right.</b> The blue pill names the selected shot, and Track runs on that shot only.</p>
+      </div>
+    </figure>
+
+    <!-- docs/guide/quick-start.md "5. Check the script and fix it"; tracking.md "Anchors", "The fused signal", "Direction: flips"; workflows.md 10 (one keypress per scene) -->
+    <h2 id="check">6. Check the direction and the depth</h2>
+    <p>The run comes back as one stroke fused from every named part, and it is your script straight away: the stroke lane draws it, the machine preview plays it and Publish writes it. Motion alone cannot tell in from out, so the direction is one keypress per shot.</p>
+    <figure class="pair">
+      <div class="pair-side wrong">
+        <div class="uiv-pic pending" data-shot="qs-flip-wrong" data-alt="A tracked shot whose stroke runs the wrong way, the run strip showing its direction." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-flip-wrong</span></div>
+        <p class="pair-cap"><b>Wrong.</b> Upside down: the script is out where the picture is deep.</p>
+      </div>
+      <div class="pair-side right">
+        <div class="uiv-pic pending" data-shot="qs-flip-right" data-alt="The same shot after F: the stroke mirrored." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✓ Right</span><span>shot pending: qs-flip-right</span></div>
+        <p class="pair-cap"><b>Right.</b> <kbd>F</kbd> flips the shot at the playhead.</p>
+      </div>
+    </figure>
+    <p>Where the depth or the timing is off, park on a frame in that stretch and press <kbd>Alt</kbd>+<kbd>0</kbd> where it is fully in, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> where it is fully out, or <kbd>Alt</kbd>+<kbd>M</kbd> where it is half way. The same key on the same frame takes the anchor away.</p>
+    <figure class="pair">
+      <div class="pair-side wrong">
+        <div class="uiv-pic pending" data-shot="qs-anchor-bad" data-alt="Anchors placed on a stretch the script already follows, and the toast saying they change nothing." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-anchor-bad</span></div>
+        <p class="pair-cap"><b>Wrong.</b> Anchors on frames that were already right change nothing, and the toast says so.</p>
+      </div>
+      <div class="pair-side right">
+        <div class="uiv-pic pending" data-shot="qs-anchor-good" data-alt="Anchors placed inside the stretch that was wrong, and the stroke there solved again to meet them." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✓ Right</span><span>shot pending: qs-anchor-good</span></div>
+        <p class="pair-cap"><b>Right.</b> Two or three anchors inside the bad stretch: that section is solved again to meet them, and the rest stays as it was.</p>
+      </div>
+    </figure>
+    <figure class="pair">
+      <div class="pair-side wrong">
+        <div class="uiv-pic pending" data-shot="qs-source-wrong" data-alt="The source chip under the stroke lane set to one hand, the stroke following it." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-source-wrong</span></div>
+        <p class="pair-cap"><b>Wrong.</b> One part leads, here a hand that moves on its own, so the stroke follows the hand.</p>
+      </div>
+      <div class="pair-side right">
+        <div class="uiv-pic pending" data-shot="qs-source-right" data-alt="The source picker open with Fused picked, the stroke following every part." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✓ Right</span><span>shot pending: qs-source-right</span></div>
+        <p class="pair-cap"><b>Right.</b> The source chip back on Fused, which weighs every part by how well it agrees with the others.</p>
+      </div>
+    </figure>
+
+    <!-- docs/guide/quick-start.md "6. Bake when it is right"; tracking.md "Modifiers: handles ..." (Nudge, Patch) -->
+    <h2 id="bake">7. Bake, or leave it live</h2>
+    <p><kbd>Shift</kbd>+<kbd>B</kbd> bakes the selected shot, which makes its points permanent so a re-track no longer moves them. You never have to: a live shot plays and publishes the same, and your hand edits on it stay as Nudge and Patch modifiers that a re-track keeps.</p>
+    <figure class="pair">
+      <div class="pair-side before">
+        <div class="uiv-pic pending" data-shot="qs-live" data-alt="A live shot on the Actions and shots row, a dashed line along its bottom." style="aspect-ratio: 1000 / 240"><span class="pair-tag">Before</span><span>shot pending: qs-live</span></div>
+        <p class="pair-cap"><b>Before.</b> Live: the line under the shot is dashed.</p>
+      </div>
+      <div class="pair-side after">
+        <div class="uiv-pic pending" data-shot="qs-baked" data-alt="The same shot baked, a solid line along its bottom." style="aspect-ratio: 1000 / 240"><span class="pair-tag">After</span><span>shot pending: qs-baked</span></div>
+        <p class="pair-cap"><b>After.</b> Baked: the line is solid. Track › Unbake gives the shot back to its run.</p>
+      </div>
+    </figure>
+
+    <!-- docs/guide/quick-start.md "7. Next shot"; tracking.md "Groups" step 1 (repeated frames, filling an empty take) -->
+    <h2 id="next-shot">8. The next shot</h2>
+    <p>Click the next shot and paint, track and check again. Inside one scene the parts carry over a cut by name and show dotted with a <code>?</code>; check them and press <kbd>Enter</kbd> in the Groups tool to keep them, or press <kbd>C</kbd> to copy the parts from a similar frame.</p>
+    <figure class="pair">
+      <div class="pair-side wrong">
+        <div class="uiv-pic pending" data-shot="qs-carried-wrong" data-alt="Parts carried over a cut, drawn dotted with a question mark, sitting off the bunny." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-carried-wrong</span></div>
+        <p class="pair-cap"><b>Wrong.</b> Parts carried into a new scene where the bodies changed place: the outlines sit on the wrong things.</p>
+      </div>
+      <div class="pair-side right">
+        <div class="uiv-pic pending" data-shot="qs-carried-right" data-alt="The parts painted again on the new scene, on the bunny." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✓ Right</span><span>shot pending: qs-carried-right</span></div>
+        <p class="pair-cap"><b>Right.</b> Painted again on a frame of the new scene.</p>
+      </div>
+    </figure>
+    <p>In animation the same drawing often comes back. When the frame you painted on shows up again, exactly, in other takes, the notes card offers <b>Copy groups to N repeats</b>, and a take without parts fills itself from such a repeat.</p>
+
+    <!-- tracking.md shared params held_retime, loop_fold; "Scenes, describe, loop" (Loop result); workflows.md 1 (L, L, Ctrl+L) and "Fill a scene from its neighbors" -->
+    <h2 id="animation">9. Held drawings, loops and fills</h2>
+    <p>Animation drawn on twos or threes holds each drawing for two or three frames, so the tracker takes one sample per drawing and interpolates between them. Detect also looks for a loop in each shot, and the Actions panel shows the result on its row, such as <code>exact loop: 24 f / 1000 ms, conf 0.93, 5 cycles · drawn on 2s</code>.</p>
+    <p>For a looping shot you can script one cycle and tile it: <kbd>L</kbd> at the start of the cycle, <kbd>L</kbd> at its end, script it, then <kbd>Ctrl</kbd>+<kbd>L</kbd> tiles it across the shot.</p>
+    <figure class="uiv solo" style="--w: 1600px">
+      <div class="uiv-pic pending" data-shot="qs-loop" data-alt="The loops lane with one marked loop and its tiles repeated after it across the shot." style="aspect-ratio: 1600 / 300"><span>shot pending: qs-loop</span></div>
+      <figcaption>A loop marked with <kbd>L</kbd> <kbd>L</kbd> and tiled with <kbd>Ctrl</kbd>+<kbd>L</kbd>.</figcaption>
+    </figure>
+    <p>A scene that is not worth tracking can take its strokes from the scenes around it: the quick bar's <b>Fill</b> group picks ← before, both or after →, and the lime ghost plays it at once. The Shot chip's <b>Fill shot</b> row does the same for one shot.</p>
+    <figure class="uiv solo" style="--w: 1600px">
+      <div class="uiv-pic pending" data-shot="qs-fill" data-alt="The scene quick bar with its Fill group, and the lime fill ghost over the scene on the stroke lane." style="aspect-ratio: 1600 / 560"><span>shot pending: qs-fill</span></div>
+      <figcaption>Fill from the scene before: the lime ghost carries its strokes through.</figcaption>
+    </figure>
+
+    <!-- tracking.md "Modifiers: handles, the library ..."; workflows.md 8 (Autorange), 9 -->
+    <h2 id="refine">10. Shape it</h2>
+    <p>The Refine tab (<kbd>Ctrl</kbd>+<kbd>3</kbd>) is where you shape the draft without touching points. Drag a tile from the Modifiers library onto the stroke lane, and it previews on the shot under the pointer; select it and drag its handles on the lane.</p>
+    <figure class="uiv" data-shot="modifier">
+      <div class="uiv-pic"><img src="/guide/shots/modifier.webp" width="1600" height="900" alt="The Refine tab with a Reshape modifier over shot 2, its curve and handles in the Inspector." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="library"><b>Modifiers</b>: every modifier as a tile; drag one onto the lane.</li>
+        <li data-r="span"><b>The modifier</b>: over the shot it landed on.</li>
+        <li data-r="handle"><b>A handle</b>: drag it, and the script follows.</li>
+      </ol>
+    </figure>
+    <p>The Range row sets how much of 0 to 100 each stretch uses, from the actions you marked: tip only at the start of an act, deeper as it goes on, and the deepest band at the orgasm. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> turns it on.</p>
+    <figure class="uiv" data-shot="range-row">
+      <div class="uiv-pic"><img src="/guide/shots/range-row.webp" width="1600" height="206" alt="The Range row on the Refine tab: the depth band over shot 2 and the row's header cell." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="band"><b>The band</b>: drag a corner or an edge to change it.</li>
+        <li data-r="live"><b>● live / ○ off</b>: the same as <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>.</li>
+        <li data-r="policy"><b>The policy</b>: the bands for each kind of act.</li>
+      </ol>
+    </figure>
+
+    <!-- docs/guide/quick-start.md "8. Preview"; workflows.md 4 (Review, F8, Ctrl+F8) -->
+    <h2 id="preview">11. Preview and review</h2>
+    <p><kbd>Space</kbd> plays, and the machine preview beside the video moves the way the device will; <kbd>M</kbd> shows or hides it. Watch it at full speed, because the lines on the lane do not show what a device can follow.</p>
+    <figure class="uiv" data-shot="qs-machine" style="--w: 1600px">
+      <div class="uiv-pic pending" data-shot="qs-machine" data-alt="The video playing with the machine preview beside it and the stroke lane below." style="aspect-ratio: 1600 / 900"><span>shot pending: qs-machine</span></div>
+      <ol class="uiv-keys">
+        <li data-r="machine"><b>Machine preview</b>: the device's motion, live shots included. <kbd>M</kbd> shows or hides it.</li>
+        <li data-r="video"><b>Video</b>: compare the two at full speed.</li>
+      </ol>
+    </figure>
+    <p>The Review tab (<kbd>Ctrl</kbd>+<kbd>4</kbd>) lists what your device cannot follow. Pick its profile, then <kbd>F8</kbd> goes to the next problem and <kbd>Ctrl</kbd>+<kbd>F8</kbd> fixes it.</p>
+    <figure class="uiv" data-shot="review-tab">
+      <div class="uiv-pic"><img src="/guide/shots/review-tab.webp" width="1600" height="900" alt="The Review tab listing speed-limit problems for a device profile." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="problems"><b>Problems</b>: what the device cannot follow.</li>
+        <li data-r="fix"><b>Fix</b>: fixes the selected one.</li>
+        <li data-r="fix-all"><b>Fix all</b>: every problem of that kind, in one undo step.</li>
+      </ol>
+    </figure>
+
+    <!-- docs/guide/quick-start.md "9. Write the funscript"; getting-started.md "Save, commit, publish"; src/features/history/PublishChip.svelte -->
+    <h2 id="publish">12. Publish, and come back</h2>
+    <p><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> publishes <code>clip.funscript</code> beside the video, as v1. A funscript there that Pawscript did not write is kept as <code>clip.funscript.bak</code> first, and the status bar then says <b>v1 published</b> and counts your edits since.</p>
+    <figure class="uiv solo" style="--w: 1600px">
+      <div class="uiv-pic pending" data-shot="qs-published" data-alt="The status bar reading v1 published, 2 edits since." style="aspect-ratio: 1600 / 60"><span>shot pending: qs-published</span></div>
+      <figcaption>The status bar after publishing and two more edits.</figcaption>
+    </figure>
+    <p>The project stays live. Open it again any time, fix a shot, re-track one or add a modifier, and publish again for v2. <kbd>Ctrl</kbd>+<kbd>S</kbd> commits, which is a named point with a note that you can go back to.</p>
+    <figure class="uiv" data-shot="commit">
+      <div class="uiv-pic"><img src="/guide/shots/commit.webp" width="720" height="442" alt="The commit dialog with a note typed." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="note"><b>Note</b>: what this point is, for when you come back.</li>
+        <li data-r="commit-button"><b>Commit</b>: nothing beside the video changes; only Publish writes the funscript.</li>
+      </ol>
+    </figure>
+    <div class="note warn"><b>Usual mistake</b>Sharing the <code>.pawproj</code>. Players read the <code>.funscript</code>, and it only changes when you publish.</div>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/quick-start-setup.html"><span>Previous</span>Setup</a><a href="/guide/quick-start-live-action.html"><span>Next</span>Live action</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#open">Open the video</a>
+    <a href="#cuts">Find the cuts</a>
+    <a href="#actions">Mark the actions</a>
+    <a href="#paint">Paint the parts on one frame</a>
+    <a href="#track">Track the shot</a>
+    <a href="#check">Check the direction and the depth</a>
+    <a href="#bake">Bake, or leave it live</a>
+    <a href="#next-shot">The next shot</a>
+    <a href="#animation">Held drawings, loops and fills</a>
+    <a href="#refine">Shape it</a>
+    <a href="#preview">Preview and review</a>
+    <a href="#publish">Publish, and come back</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

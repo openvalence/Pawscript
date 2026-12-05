@@ -2,9 +2,10 @@
 // whose items name regions of it (<li data-r="key">); shots/manifest.json gives each region's box as fractions of the
 // picture, so a numbered pin goes on the region, and pointing at the key, the pin or the box lights all three. A click
 // (or Enter on the focused picture) opens it at full size; Esc or a click closes it. Without the manifest the list
-// still reads in order. No cookies, no storage.
+// still reads in order. A <figure class="pair"> (two pictures, Wrong / Right and the like) gets the click-to-enlarge on
+// each picture. No cookies, no storage.
 (() => {
-  const figs = [...document.querySelectorAll('figure.uiv')];
+  const figs = [...document.querySelectorAll('figure.uiv, figure.pair')];
   if (!figs.length) return;
 
   // the lightbox: one <dialog> for the page; showModal gives Esc, the backdrop and the focus trap
@@ -13,10 +14,10 @@
   let from = null;
   lb.addEventListener('click', () => lb.close());
   lb.addEventListener('close', () => from?.focus());
-  for (const f of figs) {
-    const pic = f.querySelector('.uiv-pic'), img = pic?.querySelector('img');
+  for (const pic of figs.flatMap((f) => [...f.querySelectorAll('.uiv-pic')])) {
+    const img = pic.querySelector('img'), f = pic.closest('figure');
     if (!img) continue;
-    if (img.getAttribute('width')) f.style.setProperty('--w', `${img.getAttribute('width')}px`);   // never wider than its own pixels
+    if (f.matches('.uiv') && img.getAttribute('width')) f.style.setProperty('--w', `${img.getAttribute('width')}px`);   // never wider than its own pixels
     pic.tabIndex = 0; pic.setAttribute('role', 'button'); pic.setAttribute('aria-label', img.alt);
     const open = () => { from = pic; big.src = img.currentSrc || img.src; big.alt = img.alt; lb.setAttribute('aria-label', img.alt); lb.showModal(); };
     pic.addEventListener('click', open);
@@ -24,7 +25,7 @@
   }
 
   fetch('/guide/shots/manifest.json').then((r) => r.json()).then((M) => {
-    for (const f of figs) {
+    for (const f of figs.filter((f) => f.matches('.uiv'))) {
       const S = M[f.dataset.shot], pic = f.querySelector('.uiv-pic');
       if (!S || !pic) continue;
       [...f.querySelectorAll('.uiv-keys li[data-r]')].forEach((li, n) => {

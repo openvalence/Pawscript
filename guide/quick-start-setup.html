@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup: Pawscript guide</title>
+<meta name="description" content="Install Pawscript, download its models in Settings › Models, and see what works without Hydra, taggerine, TAPNext++, SAM 2.1 or a GPU.">
+<link rel="canonical" href="https://pawscript.app/guide/quick-start-setup.html">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<!-- The guide, from docs/guide/quick-start.md and the pages and code each section names in the Pawscript repository. Same look as index.html; guide.js places the
+     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide/guide.css">
+<script src="/guide/guide.js" defer></script>
+<script src="https://stats.openvalence.org/stats.js" data-website-id="686ef328-490a-4ed2-b9df-1ce896b92dc3" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://pawscript.app/guide/quick-start-setup.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Setup: Pawscript guide">
+<meta property="og:description" content="Install Pawscript, download its models in Settings › Models, and see what works without Hydra, taggerine, TAPNext++, SAM 2.1 or a GPU.">
+<meta property="og:image" content="https://pawscript.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
+    <nav class="nav" aria-label="Site">
+      <a href="/#s-features">Features</a>
+      <a href="/#s-req">Requirements</a>
+      <a href="/guide/">Guide</a>
+      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+      <a class="ov" href="https://openvalence.org/">OpenValence</a>
+    </nav>
+    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
+  </div>
+</header>
+
+<div class="wrap gd">
+  <nav class="gd-nav" aria-label="Guide pages">
+    <p>Start</p>
+    <a href="/guide/">Overview</a>
+    <a href="/guide/quick-start.html">Quick start</a>
+    <a class="ch" href="/guide/quick-start-setup.html" aria-current="page">Setup</a>
+    <a class="ch" href="/guide/quick-start-animation.html">Animation</a>
+    <a class="ch" href="/guide/quick-start-live-action.html">Live action</a>
+    <a class="ch" href="/guide/quick-start-acts.html">Acts and layers</a>
+    <a href="/guide/requirements.html">Requirements</a>
+    <a href="/guide/getting-started.html">Getting started</a>
+    <p>The work</p>
+    <a href="/guide/tracking.html">Tracking</a>
+    <a href="/guide/editing.html">Editing points</a>
+    <a href="/guide/generators.html">Generators and the plan</a>
+    <a href="/guide/review.html">Review</a>
+    <a href="/guide/playback.html">Device playback</a>
+    <a href="/guide/graph.html">Node graph</a>
+    <p>Reference</p>
+    <a href="/guide/keys.html">Keys</a>
+    <a href="/guide/workflows.html">Workflows</a>
+  </nav>
+
+  <main class="doc">
+    <p class="eyebrow">Guide · Setup</p>
+    <h1>Setup</h1>
+    <p class="lede">Install Pawscript, download the models it needs, and know what each optional model adds before you open your first video.</p>
+
+    <!-- index.html "Download" steps; dev/share/README.txt "GETTING IT"; docs/guide/requirements.md "Folder", "Windows protected your PC" -->
+    <h2 id="install">Install</h2>
+    <ol class="steps">
+      <li>Download <code>Pawscript.zip</code> from the <a href="https://github.com/openvalence/Pawscript/releases/latest">latest release on GitHub</a>.</li>
+      <li>Extract it into a folder of its own on a local drive with a short path, such as <code>C:\Pawscript</code>. The app refuses to start inside OneDrive, Dropbox, Google Drive or iCloud, and on many PCs Desktop and Documents are OneDrive.</li>
+      <li>Start <code>Pawscript.exe</code>. The exe is not code-signed, so if Windows says "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>.</li>
+      <li>The first start asks which models you want, then downloads the runtime (2.3 GB: Python, PyTorch and ffmpeg) and those models, and checks every file. An interrupted download carries on where it stopped.</li>
+    </ol>
+    <figure class="uiv solo" style="--w: 1600px">
+      <div class="uiv-pic pending" data-shot="qs-first-start" data-alt="The first-start screen: the runtime and the models listed with their sizes, the needed ones ticked, and one Download button." style="aspect-ratio: 1600 / 900"><span>shot pending: qs-first-start</span></div>
+      <figcaption>The first start. The needed models are ticked already; tick the optional ones you want.</figcaption>
+    </figure>
+    <div class="note"><b>No internet on that PC?</b>The full folder has the runtime and the models inside and downloads nothing. It comes in parts, because the biggest files are over 2 GB; keep every part beside <code>Pawscript.exe</code>.</div>
+
+    <!-- docs/guide/requirements.md "What you need"; dev/share/README.txt "WHAT YOU NEED" (6 GB floor); src/features/models/manifest.json runtime-rocm -->
+    <h2 id="needs">What your PC needs</h2>
+    <table>
+      <thead><tr><th></th><th></th></tr></thead>
+      <tbody>
+        <tr><td>System</td><td>Windows 10 or 11, 64-bit. No installer, no admin rights, no Python or CUDA install.</td></tr>
+        <tr><td>NVIDIA</td><td>A GTX 16xx / RTX 20xx or newer, RTX 50xx included, with driver 580 or newer. About 6 GB of video memory is the floor for the default settings.</td></tr>
+        <tr><td>AMD</td><td>A Radeon RX 7000 or RX 9000 runs the trackers on the AMD runtime, a separate download of 3.6 GB.</td></tr>
+        <tr><td>No GPU</td><td>The editor, playback and the CPU trackers work. See <a href="#no-gpu">No GPU</a> below.</td></tr>
+        <tr><td>Disk</td><td>About 15 GB: the folder, plus what its first start unpacks.</td></tr>
+      </tbody>
+    </table>
+    <p>Older cards, problems at the first start and every fix are on <a href="/guide/requirements.html">Requirements</a>.</p>
+
+    <!-- docs/BUILDING.md "Models"; src/features/models/ModelsList.svelte, manifest.json (title, "for", vramGb, bytes, required), commands.js (Settings > Models) -->
+    <h2 id="models">Settings › Models</h2>
+    <p>Settings (<kbd>Ctrl</kbd>+<kbd>,</kbd>) has a <b>Models</b> group, which lists every model with its size, how much video memory it uses, its license and a Download button. Nothing is downloaded until you press Download, and every file is checked against the checksum built into the app.</p>
+    <figure class="uiv" data-shot="qs-models" style="--w: 700px">
+      <div class="uiv-pic pending" data-shot="qs-models" data-alt="The Models group of the Settings panel: the models folder, the runtime, and a row per model with its size, video memory, license and a Download or Remove button." style="aspect-ratio: 700 / 1200"><span>shot pending: qs-models</span></div>
+      <ol class="uiv-keys">
+        <li data-r="folder"><b>Models folder</b>: next to the app by default; <b>Choose folder…</b> keeps the models elsewhere.</li>
+        <li data-r="runtime"><b>Runtime</b>: NVIDIA (CUDA) or AMD (ROCm), picked for the card it found.</li>
+        <li data-r="needed"><b>needed</b>: TAPNext++ 256 and SAM 2.1 tiny and small. The first start always downloads them.</li>
+        <li data-r="hydra"><b>Hydra 3.5 tagger</b>: optional. Scene tags and part suggestions.</li>
+        <li data-r="taggerine"><b>taggerine</b>: optional and not hosted. <b>Download page</b> opens its own page, and <b>Choose files…</b> brings the files in.</li>
+        <li data-r="download"><b>Download</b>: the size it will fetch. A downloaded model has <b>Remove</b> instead.</li>
+      </ol>
+    </figure>
+    <table>
+      <thead><tr><th>Model</th><th>Size</th><th>Video memory</th><th>What it is for</th></tr></thead>
+      <tbody>
+        <tr><td>TAPNext++ 256</td><td>2.5 GB</td><td>about 4 GB</td><td>The point tracker behind Track (<kbd>T</kbd>). Needed.</td></tr>
+        <tr><td>SAM 2.1 tiny</td><td>0.16 GB</td><td>about 1 GB</td><td>Finds the parts you point at in the Groups tool. Needed.</td></tr>
+        <tr><td>SAM 2.1 small</td><td>0.18 GB</td><td>about 2 GB</td><td>The mask tracker, behind Track ROI (<kbd>Ctrl</kbd>+<kbd>T</kbd>) and X-ray views. Needed.</td></tr>
+        <tr><td>TAPNext++ 512</td><td>2.5 GB</td><td>about 9 GB</td><td>The point tracker for small parts. Auto picks it when it fits the card.</td></tr>
+        <tr><td>SAM 2.1 base+ / large</td><td>0.32 / 0.90 GB</td><td>about 3 / 4 GB</td><td>Larger mask tracker sizes you can pick.</td></tr>
+        <tr><td>Hydra 3.5 tagger</td><td>1.1 GB</td><td>about 3 GB</td><td>Scene tags and part suggestions (Describe, Suggest).</td></tr>
+        <tr><td>taggerine</td><td>5.3 GB</td><td>about 4 GB</td><td>Extra picture features for the learned seeder. You bring it yourself.</td></tr>
+      </tbody>
+    </table>
+
+    <!-- docs/guide/tracking.md "Scenes, describe, loop" (Describe), "Groups" step 7 (Suggest, seeder), "Runs and ghosts" (seeded groups), "Groups across a hard cut", "Detect cumshots"; workflows.md "Scene tags" (camera from Detect scenes); src/features/tracking/ScenesPanel.svelte -->
+    <h3 id="hydra">Without Hydra</h3>
+    <p>Hydra is the shot tagger: it looks at the picture and says what it sees. Without it, the Actions panel says <b>Describe is not installed</b> and you tag the actions and paint the parts yourself.</p>
+    <figure class="pair">
+      <div class="pair-side before">
+        <div class="uiv-pic pending" data-shot="qs-no-hydra" data-alt="The Actions panel without Hydra, its note saying Describe is not installed and the shot rows without tags." style="aspect-ratio: 700 / 640"><span class="pair-tag">Before</span><span>shot pending: qs-no-hydra</span></div>
+        <p class="pair-cap"><b>Before.</b> No Hydra: Describe is not installed, and the shots carry no tags.</p>
+      </div>
+      <div class="pair-side after">
+        <div class="uiv-pic pending" data-shot="qs-hydra" data-alt="The Actions panel after Describe all, each shot row with its tags and the tagger's three strongest labels." style="aspect-ratio: 700 / 640"><span class="pair-tag">After</span><span>shot pending: qs-hydra</span></div>
+        <p class="pair-cap"><b>After.</b> With Hydra: Describe all tags every shot, with the tagger's strongest labels and their scores on its row.</p>
+      </div>
+    </figure>
+    <p>These need Hydra:</p>
+    <ul>
+      <li><b>Describe</b> and <b>Describe all</b>, which tag each shot from what the tagger sees, and the proposed actions made from those tags.</li>
+      <li><b>Suggest</b> in the Groups tool, which proposes the parts on the frame on screen.</li>
+      <li>The <b>seeded</b> penis, balls and hips groups a run pins when you painted nothing. Parts you paint replace those groups anyway.</li>
+      <li>Finding your painted parts again after a hard cut inside a scene. Paint them there, or copy them from a similar frame with <kbd>C</kbd>.</li>
+      <li><b>Detect cumshots</b>.</li>
+    </ul>
+    <p>These work without it: Detect, which finds the cuts and gives each shot its camera tag on the CPU, painting the parts by hand, Track, fusion, and everything you do after tracking.</p>
+    <figure class="uiv solo" style="--w: 1200px">
+      <div class="uiv-pic pending" data-shot="qs-suggest" data-alt="The Groups tool after Suggest on a frame of the clip: the proposed parts drawn dotted, each with its name and a confidence bar." style="aspect-ratio: 1200 / 508"><span>shot pending: qs-suggest</span></div>
+      <figcaption>Suggest proposes the parts with a confidence each; ✓ keeps one, and Enter keeps them all.</figcaption>
+    </figure>
+
+    <!-- docs/BUILDING.md "Models" (taggerine row), "Models and the runtime on R2" (never uploaded); trackers/pawtrack/seeder.py (feature source, CUDA); src/features/tracking/GroupsOverlay.svelte (59 % vs 51 %), seed-score.js ("Train to use it") -->
+    <h3 id="taggerine">taggerine</h3>
+    <p>taggerine is optional, and Pawscript does not host it. It gives the learned seeder, the part of Suggest that learns from the parts you paint, other picture features to learn from than Hydra's. On 52 labeled pictures it found the right part 59 % of the time against 51 % for Hydra, which is probably better but not proven. It needs a CUDA GPU, and nothing else in the app uses it.</p>
+    <ol class="steps">
+      <li>In Settings › Models, press <b>Download page</b> on the taggerine row, which opens its page on Hugging Face.</li>
+      <li>Get <code>tagger_proto.safetensors</code> and <code>tagger_vocab.json</code> there, and read both licenses: the model card is Apache-2.0, and its base model is under the DINOv3 license.</li>
+      <li>Press <b>Choose files…</b> on the row, or drop the two files on it.</li>
+      <li>Retrain the seeder, with ↻ <b>Retrain the seeder now</b> in the Groups tool or the palette's <b>Groups: retrain the seeder from my painted groups</b>, so it learns from the new features.</li>
+    </ol>
+    <p>Without taggerine nothing changes, because the seeder learns from Hydra's features.</p>
+
+    <!-- docs/guide/requirements.md "No NVIDIA GPU", "T does nothing"; tracking.md "Track just one part", "Flow field (no ML)"; workflows.md 10 -->
+    <h3 id="tapnext-sam">Without TAPNext++ or SAM 2.1</h3>
+    <p>Both are marked needed, so the first start downloads them and you cannot untick them there. If you remove TAPNext++ later, <kbd>T</kbd> does nothing, and the Track button's tooltip says why; Flow field (no ML) still works, because it needs no model.</p>
+
+    <h3 id="no-gpu">No GPU</h3>
+    <p>The app starts, and the editor, playback and the CPU trackers work: <b>Flow field (no ML)</b>, <b>Optical flow (box)</b>, <b>Template match (box)</b> and <b>Optical flow (distance between 2 points)</b>. TAPNext++, SAM 2.1 and Hydra need the card; TAPNext++ on the CPU runs about 0.7 frames a second, some 45 minutes for a minute of video.</p>
+    <ol class="steps">
+      <li>For a rough pass of the whole video, pick <b>Flow field (no ML)</b> in the tracker settings (the cog after Track ROI), select nothing and press <kbd>T</kbd>. It needs no painted parts, and each scene gets a confidence, so you check the low ones first.</li>
+      <li>For one part, paint it with the Groups tool (<kbd>Tab</kbd>) and press <kbd>Ctrl</kbd>+<kbd>T</kbd>. With no GPU, Track ROI follows the part's bounds with Optical flow (box).</li>
+    </ol>
+    <figure class="uiv solo" style="--w: 900px">
+      <div class="uiv-pic pending" data-shot="qs-tracker-pick" data-alt="The tracker settings menu open from the cog after Track ROI, listing the trackers: TAPNext++ points, SAM 2.1 mask, Flow field (no ML), Optical flow (box) and the others." style="aspect-ratio: 900 / 560"><span>shot pending: qs-tracker-pick</span></div>
+      <figcaption>The tracker settings, the cog after Track ROI. The CPU trackers are the ones without a model.</figcaption>
+    </figure>
+
+    <!-- src/features/onboard/commands.js (help.sample: "A generated clip, tracked and published") -->
+    <h2 id="sample">Look around first</h2>
+    <p>The Projects page has <b>Open the sample project</b>, a generated clip that is already tracked and published, so you can click through the four tabs before you open your own video.</p>
+    <figure class="uiv" data-shot="projects">
+      <div class="uiv-pic"><img src="/guide/shots/projects.webp" width="1600" height="611" alt="The Projects page of a fresh install, with the open button, the first-steps card and the sample project button." loading="lazy"></div>
+      <ol class="uiv-keys">
+        <li data-r="sample"><b>Open the sample project</b>: a short clip, tracked and published.</li>
+        <li data-r="open"><b>Open video or project…</b> (<kbd>Ctrl</kbd>+<kbd>O</kbd>): your own video, in a new tab.</li>
+      </ol>
+    </figure>
+
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/quick-start.html"><span>Previous</span>Quick start</a><a href="/guide/quick-start-animation.html"><span>Next</span>Animation</a></nav>
+  </main>
+
+  <nav class="gd-toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#install">Install</a>
+    <a href="#needs">What your PC needs</a>
+    <a href="#models">Settings › Models</a>
+    <a class="sub" href="#hydra">Without Hydra</a>
+    <a class="sub" href="#taggerine">taggerine</a>
+    <a class="sub" href="#tapnext-sam">Without TAPNext++ or SAM 2.1</a>
+    <a class="sub" href="#no-gpu">No GPU</a>
+    <a href="#sample">Look around first</a>
+  </nav>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
+    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
+    <a href="/privacy.html">Privacy</a>
+    <span>© 2026 AtlanticTM</span>
+    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
+    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

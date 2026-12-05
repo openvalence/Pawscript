@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quick start: Pawscript guide</title>
-<meta name="description" content="The nine steps in Pawscript from a video to a written funscript, with the key for each step and the mistake people usually make there.">
+<meta name="description" content="From a video to a published funscript with Pawscript: what you will do, which path to take, and the words the chapters use.">
 <link rel="canonical" href="https://pawscript.app/guide/quick-start.html">
 <meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
-<!-- The guide, from docs/guide/quick-start.md in the Pawscript repository. Same look as index.html; guide.js places the
+<!-- The guide, from docs/guide/quick-start.md and the pages and code each section names in the Pawscript repository. Same look as index.html; guide.js places the
      numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icons/icon-256.png" type="image/png">
@@ -23,7 +23,7 @@
 <meta property="og:url" content="https://pawscript.app/guide/quick-start.html">
 <meta property="og:site_name" content="Pawscript">
 <meta property="og:title" content="Quick start: Pawscript guide">
-<meta property="og:description" content="The nine steps in Pawscript from a video to a written funscript, with the key for each step and the mistake people usually make there.">
+<meta property="og:description" content="From a video to a published funscript with Pawscript: what you will do, which path to take, and the words the chapters use.">
 <meta property="og:image" content="https://pawscript.app/og.png">
 <meta name="twitter:card" content="summary_large_image">
 </head>
@@ -49,6 +49,10 @@
     <p>Start</p>
     <a href="/guide/">Overview</a>
     <a href="/guide/quick-start.html" aria-current="page">Quick start</a>
+    <a class="ch" href="/guide/quick-start-setup.html">Setup</a>
+    <a class="ch" href="/guide/quick-start-animation.html">Animation</a>
+    <a class="ch" href="/guide/quick-start-live-action.html">Live action</a>
+    <a class="ch" href="/guide/quick-start-acts.html">Acts and layers</a>
     <a href="/guide/requirements.html">Requirements</a>
     <a href="/guide/getting-started.html">Getting started</a>
     <p>The work</p>
@@ -66,146 +70,75 @@
   <main class="doc">
     <p class="eyebrow">Guide · Quick start</p>
     <h1>Quick start</h1>
-    <p class="lede">Start here. Nine steps take you from a video to a written <code>.funscript</code>, and each one gives you the key that does it and the mistake people usually make at that step.</p>
+    <p class="lede">Pawscript turns a video into a draft script, and you shape the draft into the script you publish. These chapters take you from installing it to a published funscript, with a picture for every step.</p>
 
-    <!-- docs/guide/quick-start.md intro -->
-    <p>If you script by hand today, the change is that the tracker follows the bodies and you check and fix what it gives you. In a script, position 0 is the deepest point of a stroke and 100 is fully out. <kbd>F1</kbd> opens this same page inside the app.</p>
+    <!-- index.html lede; docs/guide/tracking.md "From run to script: live and Bake"; getting-started.md "Save, commit, publish" -->
+    <p>The tracker follows the parts you paint and fuses their motion into one stroke, which is the draft. You check it against the video, fix what it got wrong with a key or a drag, and publish. The project keeps every run and every edit beside the video, so you can come back later, refine it and publish the next version.</p>
 
-    <!-- docs/guide/quick-start.md "1. Open a video"; "Make a proxy of this video" in the File menu: requirements.md; the first-steps card: ui-inventory.md "First-run hint" -->
-    <h2 id="open">1. Open a video</h2>
-    <p>On the Projects page, click <strong>Open video or project…</strong> (<kbd>Ctrl</kbd>+<kbd>O</kbd>) or drop the file on the window. Each project opens in its own tab. The project is <code>clip.pawproj</code> beside the video, and it saves itself about a second after every change, so there is no Save for it and closing never asks.</p>
-    <figure class="uiv" data-shot="projects">
-      <div class="uiv-pic"><img src="/guide/shots/projects.webp" width="1600" height="611" alt="The Projects page of a fresh install, with the open button, the first-steps card and the recent projects." loading="lazy"></div>
+    <!-- docs/guide/README.md "The tabs are the stages of the job"; a new project opens on Scenes: Pawscript commit 9d6cf599 -->
+    <h2 id="stages">Four tabs, in the order you use them</h2>
+    <figure class="uiv" data-shot="window">
+      <div class="uiv-pic"><img src="/guide/shots/window.webp" width="1600" height="900" alt="The whole Pawscript window: the menus and stage tabs on top, the video, the Actions and shots row, the stroke lane and the status bar." loading="lazy"></div>
       <ol class="uiv-keys">
-        <li data-r="open"><b>Open video or project…</b>: opens a video, or a project you saved before, in a new tab.</li>
-        <li data-r="first-steps"><b>First steps</b>: the five-step card a fresh profile shows; its × hides it.</li>
+        <li data-r="stage-tabs"><b>Scenes · Track · Refine · Review</b>: the stages of the job, <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>4</kbd>. A new project opens on Scenes.</li>
+        <li data-r="video"><b>Video</b>: where you check every step against the picture.</li>
+        <li data-r="scenes-row"><b>Actions and shots</b>: the shots between the cuts, and the actions that say what happens when.</li>
+        <li data-r="script-lane"><b>Stroke lane</b>: the script. A tracked shot plays here as soon as its run finishes.</li>
+        <li data-r="status-bar"><b>Status bar</b>: the progress of a job, and which version is published.</li>
       </ol>
     </figure>
-    <div class="note"><b>Usual mistake</b>A video that stutters or will not play. Use the film button under the video and pick <strong>Make a proxy</strong> (also in the File menu as <strong>Make a proxy of this video</strong>). The 480p proxy plays smoothly, and the tracker still reads the original.</div>
-
-    <!-- docs/guide/quick-start.md "2. Check the cuts"; Live action is the switch under Detect: tracking.md "Scenes, describe, loop" -->
-    <h2 id="cuts">2. Check the cuts</h2>
-    <p><kbd>Ctrl</kbd>+<kbd>1</kbd> opens the Scenes tab. A video starts as one shot, and <strong>Detect</strong> in the Actions panel finds the cuts. For live footage from a real camera, turn on <strong>Live action</strong> (the switch under Detect) before you press Detect.</p>
-    <p>Then play through and fix what Detect got wrong:</p>
-    <table>
-      <thead><tr><th>Key</th><th>What it does</th></tr></thead>
-      <tbody>
-        <tr><td><kbd>K</kbd></td><td>Cuts at the playhead, where a cut was missed.</td></tr>
-        <tr><td><kbd>M</kbd></td><td>Merges a false cut away, joining the shot with the one after it.</td></tr>
-        <tr><td><kbd>Shift</kbd>+<kbd>M</kbd></td><td>Merges with the shot before instead.</td></tr>
-        <tr><td><kbd>,</kbd> / <kbd>.</kbd></td><td>Moves the nearest cut one frame earlier or later.</td></tr>
-        <tr><td><kbd>Alt</kbd>+<kbd>C</kbd></td><td>Marks the shot a cutaway, so it is not tracked.</td></tr>
-      </tbody>
-    </table>
-    <p>On the timeline a solid line is a cut and a dotted line is a camera move. The <strong>Actions and shots</strong> row holds the shots, numbered, with the actions as boxes under them. Click a shot to select it, or click an action's name strip to select that action. A blue pill at the left of the lane toolbar names what is selected, and its × (or <kbd>Esc</kbd>) clears the selection.</p>
-    <figure class="uiv" data-shot="scenes-tab">
-      <div class="uiv-pic"><img src="/guide/shots/scenes-tab.webp" width="1600" height="900" alt="The Scenes tab after scene detection, with the clip split into numbered shots on the timeline." loading="lazy"></div>
-      <ol class="uiv-keys">
-        <li data-r="scenes-panel"><b>Actions</b>: the panel that holds Detect and the Live action switch.</li>
-        <li data-r="detect"><b>Detect</b>: finds the cuts in the whole video. A second Detect only adds cuts and keeps the ones already there.</li>
-        <li data-r="shots-strip"><b>Actions and shots</b>: the numbered shots; click one to select it before you track it.</li>
-        <li data-r="video"><b>Video</b>: play through here to check each cut.</li>
-      </ol>
-    </figure>
-    <div class="note"><b>Usual mistake</b>A pan or a zoom left as a cut. The tracker starts over at a cut, so the script jumps there. Right-click the cut and tick <strong>Camera move</strong>. A shot of something else, like a face or the room, is a cutaway instead: <kbd>Alt</kbd>+<kbd>C</kbd>.</div>
-
-    <!-- docs/guide/quick-start.md "3. Paint the parts on one frame" (the list of parts that matter is summarized for SFW) -->
-    <h2 id="paint">3. Paint the parts on one frame</h2>
-    <p><kbd>Ctrl</kbd>+<kbd>2</kbd> opens the Track tab. The painting is done with the Groups tool:</p>
     <ol class="steps">
-      <li>Click the shot on the timeline and park on a frame where every part is in view.</li>
-      <li>Press <kbd>Tab</kbd> to open the tool (<kbd>Tab</kbd> again closes it).</li>
-      <li>Drag on the video to paint a part. A stroke away from it starts the next part. <kbd>Shift</kbd>+drag erases, and an erased bit stays erased until you paint that part over it again. <kbd>[</kbd> and <kbd>]</kbd> make the brush smaller and bigger.</li>
-      <li>Name each part. Hold the pointer over it, press <kbd>Shift</kbd>+<kbd>A</kbd>, then <kbd>1</kbd> for <strong>Bottom</strong> (the one receiving) or <kbd>2</kbd> for <strong>Top</strong> (the one giving), type the first letters of the part and press <kbd>Enter</kbd>. Or press <kbd>A</kbd> over it and click the part on the figure (<kbd>A</kbd> again closes the figure).</li>
+      <li><b>Scenes</b> (<kbd>Ctrl</kbd>+<kbd>1</kbd>): find the cuts and mark the actions.</li>
+      <li><b>Track</b> (<kbd>Ctrl</kbd>+<kbd>2</kbd>): paint the parts on one frame, track the shot, then flip and anchor it where it is wrong.</li>
+      <li><b>Refine</b> (<kbd>Ctrl</kbd>+<kbd>3</kbd>): shape the draft with modifiers, and by hand where you want to.</li>
+      <li><b>Review</b> (<kbd>Ctrl</kbd>+<kbd>4</kbd>): check it against your device, then publish with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd>.</li>
     </ol>
-    <p>Three parts matter most: the Top's part that the depth is read from, the Top's hips for the thrust, and the Bottom's part that the Top's part moves against. The <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/quick-start.md#3-paint-the-parts-on-one-frame">full guide on GitHub</a> names them. <kbd>K</kbd> paints a knot as a section inside a part (<kbd>Shift</kbd> erases it), and <kbd>Esc</kbd> closes the tool.</p>
-    <figure class="uiv" data-shot="groups">
-      <div class="uiv-pic"><img src="/guide/shots/groups.webp" width="1200" height="508" alt="The Track tab with the Groups tool open and parts painted on the bunny." loading="lazy"></div>
-      <ol class="uiv-keys">
-        <li data-r="groups-dock"><b>Groups</b>: the list of painted parts, opened with <kbd>Tab</kbd>.</li>
-        <li data-r="part"><b>A painted part</b>: one region you dragged on the video; the tracker follows it.</li>
-        <li data-r="part-label"><b>The part's label</b>: who it belongs to and what it is. An unnamed part shows <code>? 1</code>, <code>? 2</code> and is not tracked.</li>
-        <li data-r="tools"><b>Tools</b>: the brush and the eraser; <kbd>[</kbd> and <kbd>]</kbd> change the brush size.</li>
-      </ol>
-    </figure>
-    <div class="note"><b>Usual mistake</b>Unnamed parts, shown as <code>? 1</code>, <code>? 2</code>, are not tracked. And if Bottom and Top are swapped, the script moves the wrong way.</div>
 
-    <!-- docs/guide/quick-start.md "4. Track" -->
-    <h2 id="track">4. Track</h2>
-    <p>With the shot selected, press <kbd>T</kbd>. The status bar shows the progress and <kbd>Esc</kbd> cancels. The first run takes a few seconds longer because it loads the model. <kbd>T</kbd> again on the same shot replaces its run and keeps its settings.</p>
-    <p>Track runs on what is selected; with nothing selected it runs on the range you set with <kbd>I</kbd> and <kbd>O</kbd>, and with no range it runs on the whole video.</p>
-    <p>Tracking the painted parts with <kbd>T</kbd> needs an NVIDIA card. Without one, paint the moving part as in step 3 and press <kbd>Ctrl</kbd>+<kbd>T</kbd> (Track ROI); with no GPU it uses <strong>Optical flow (box)</strong>, which follows the part's bounds on the CPU.</p>
-    <p>A quick rough pass of a whole video needs no painted parts at all. Pick <strong>Flow field (no ML)</strong> in the tracker settings (the cog after Track ROI): it reads the motion of the whole picture on the CPU and gives each scene a confidence, so you check the low ones first. For every tracker and its settings, see <a href="/guide/tracking.html">Tracking</a>.</p>
-    <figure class="uiv" data-shot="track-tab">
-      <div class="uiv-pic"><img src="/guide/shots/track-tab.webp" width="1600" height="900" alt="The Track tab after a run on one shot, with the tracked overlay on the video and the stroke lane below." loading="lazy"></div>
-      <ol class="uiv-keys">
-        <li data-r="track-button"><b>Track</b>: runs the tracker on the selection, the same as <kbd>T</kbd>.</li>
-        <li data-r="shots-strip"><b>Actions and shots</b>: select the shot here first, so Track does not run on the whole video.</li>
-        <li data-r="tracking-panel"><b>Tracking</b>: the runs, one per tracked shot.</li>
-        <li data-r="stroke-lane"><b>Stroke lane</b>: the script the run gave, drawn over the tracked signal (the faint line).</li>
-        <li data-r="inspector-band"><b>The band under the stroke lane</b>, folded to one line in this picture. Unfolded, it holds the source chip, where you pick which part leads (step 5).</li>
-      </ol>
-    </figure>
-    <div class="note"><b>Usual mistake</b>Nothing selected. Then <kbd>T</kbd> tracks the whole video.</div>
-
-    <!-- docs/guide/quick-start.md "5. Check the script and fix it" -->
-    <h2 id="fix">5. Check the script and fix it</h2>
-    <p>The run comes back as one script fused from every named part (Smart stroke), and it is your script straight away, which is what live means here. The stroke lane draws it with the tracked signal faint under it, the machine preview plays it and Publish writes it, so every fix below changes all three.</p>
+    <h2 id="path">Pick your path</h2>
+    <p>Set up once, then follow the tutorial for your footage. Both tutorials end with a published funscript, and the chapter on acts and layers applies to either.</p>
+    <div class="gd-cards">
+      <a href="/guide/quick-start-setup.html"><b>Setup</b><span>Install, the first start, Settings › Models, and what works without each model or a GPU.</span></a>
+      <a href="/guide/quick-start-animation.html"><b>Animation</b><span>A 2D or 3D animated video, from the cuts to a published funscript.</span></a>
+      <a href="/guide/quick-start-live-action.html"><b>Live action</b><span>Footage from a real camera: the Live action switch, the camera choice, long takes.</span></a>
+      <a href="/guide/quick-start-acts.html"><b>Acts and layers</b><span>An act that turns into another, two acts at once, cutaways, and the orgasm on top.</span></a>
+    </div>
+    <!-- docs/guide/tracking.md "Scenes, describe, loop" (Detect, Live action), "Trackers" shared params (held_retime, loop_fold); src/features/tracking/live-action.js -->
+    <p>Animation and live action differ in how Pawscript reads the cuts, the camera and repeated drawings, which is why each has its own tutorial:</p>
     <table>
-      <thead><tr><th>What is wrong</th><th>The fix</th></tr></thead>
+      <thead><tr><th></th><th>Animation</th><th>Live action</th></tr></thead>
       <tbody>
-        <tr><td>Upside down</td><td>Out where it should be deep: <kbd>F</kbd> flips the shot at the playhead.</td></tr>
-        <tr><td>Depth or timing off in a stretch</td><td>On a frame in that stretch, press <kbd>Alt</kbd>+<kbd>0</kbd> where it is fully in, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> where it is fully out, or <kbd>Alt</kbd>+<kbd>M</kbd> where it is half way. That section of the shot is solved again to meet the anchors and the rest stays as it was. The same key on the same frame takes the anchor away.</td></tr>
-        <tr><td>The wrong part leads</td><td>The source chip in the band under the stroke lane picks <strong>Fused</strong> (the default), <strong>Shaft</strong> (follows the part the depth is read from) or one single part.</td></tr>
+        <tr><td>Live action switch</td><td>Off</td><td>On, before you press Detect</td></tr>
+        <tr><td>Detect finds</td><td>Hard cuts, camera moves (kept in one scene), fades to black, dissolves and stills</td><td>Hard cuts only: one frame where the whole picture jumps, with shots of 2 s or more</td></tr>
+        <tr><td>Repeated frames and loops</td><td>Searched for, so painted parts copy to repeats and a loop can be tiled</td><td>Not searched for</td></tr>
+        <tr><td>Held drawings (on twos)</td><td>One sample per drawing, interpolated</td><td>Not looked for</td></tr>
+        <tr><td>Camera</td><td>A camera tag per shot, from Detect</td><td>One choice for every shot: Static, Handheld or POV</td></tr>
       </tbody>
     </table>
-    <div class="note"><b>Usual mistake</b>Anchoring frames that are already right. An anchor there changes nothing, so put them where the script is wrong, two or three per bad stretch.</div>
 
-    <!-- docs/guide/quick-start.md "6. Bake when it is right"; setting off bakes on a hand edit: tracking.md "Modifiers: handles, the library, joins and hand edits" -->
-    <h2 id="bake">6. Bake when it is right</h2>
-    <p><kbd>Shift</kbd>+<kbd>B</kbd> bakes the selected shot. Its points become permanent, and a re-track or a change to the fusion no longer moves them. Track › <strong>Unbake</strong> gives a shot back to its run. Under each shot in the Actions and shots row, a baked shot's line is solid and a live shot's line is dashed.</p>
-    <p>Your hand edits on a live shot stay live as <strong>Nudge</strong> and <strong>Patch</strong> modifiers while the setting <strong>Edits as modifiers</strong> is on (the default), so a re-track keeps them; <strong>Flatten</strong> writes them into the points. With that setting off, a hand edit on a live shot bakes the shot in the same undo step, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes both back. <a href="/guide/editing.html">Editing points</a> covers the hand edits.</p>
-    <div class="note"><b>Usual mistake</b>Baking too early. You never have to bake, and a live shot still takes every fix from step 5.</div>
+    <!-- src/features/timeline/regions.js (actions, scenes as the shots under one main action); tracking.md "From run to script"; getting-started.md "Save, commit, publish"; README.md position -->
+    <h2 id="words">The words these chapters use</h2>
+    <table>
+      <thead><tr><th>Word</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td>Shot</td><td>A span between two cuts, numbered along the Actions and shots row. A solid line is a cut, and a dotted line is a camera move inside one take.</td></tr>
+        <tr><td>Action</td><td>What is happening (fellatio, a handjob, penetration ...), as a time range that does not depend on where the cuts are.</td></tr>
+        <tr><td>Scene</td><td>The shots under one main action. The Scene chip in the lane toolbar names it.</td></tr>
+        <tr><td>Run</td><td>One tracking pass. It plays as the script straight away, which is what live means here.</td></tr>
+        <tr><td>Bake</td><td>Makes a shot's points permanent, so a re-track no longer moves them. You never have to.</td></tr>
+        <tr><td>Publish</td><td>Writes the <code>.funscript</code> beside the video, as v1, v2 and so on. Players read that file.</td></tr>
+        <tr><td>Position</td><td>0 is fully in and 100 is fully out, on every lane.</td></tr>
+      </tbody>
+    </table>
+    <p><kbd>F1</kbd> opens a short quick start inside the app, with the shortcuts beside it.</p>
 
-    <!-- docs/guide/quick-start.md "7. Next shot" -->
-    <h2 id="next-shot">7. Next shot</h2>
-    <p>Click the next shot and do steps 3 to 5 again. Inside one scene the parts carry over a cut by name, and they show dotted with a <code>?</code> until you check them; <kbd>Enter</kbd> in the Groups tool keeps them. <kbd>C</kbd> in the Groups tool copies the parts from a similar frame.</p>
-    <div class="note"><b>Usual mistake</b>Carrying parts into a new scene where the bodies changed place. Paint them again there.</div>
-
-    <!-- docs/guide/quick-start.md "8. Preview" -->
-    <h2 id="preview">8. Preview</h2>
-    <p><kbd>Space</kbd> plays. The machine preview beside the video moves the way the device will, live shots included, and <kbd>M</kbd> shows or hides it. The Machine panel on the right shows the same preview larger.</p>
-    <div class="note"><b>Usual mistake</b>Judging only by the lines on the lane. Watch the preview at full speed.</div>
-
-    <!-- docs/guide/quick-start.md "9. Write the funscript"; what a bean is, "v3 published · 14 edits since": getting-started.md "Save, commit, publish" -->
-    <h2 id="write">9. Write the funscript</h2>
-    <p><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> (Publish) writes <code>clip.funscript</code> beside the video, as v1, v2 and so on. If a funscript Pawscript did not write is already there, it is kept as <code>clip.funscript.bak</code> first. The status bar then says "v1 published" and counts your edits since.</p>
-    <p>The other two keys do not change the funscript. <kbd>Ctrl</kbd>+<kbd>S</kbd> commits, which is a named point in the project to come back to, with an optional note, and nothing beside the video changes. <kbd>Ctrl</kbd>+<kbd>E</kbd> exports to another folder, or writes a device-safe copy.</p>
-    <p>After one more edit, the status bar reads "v1 published · 1 edit since":</p>
-    <ul>
-      <li><b>v1 published</b>: the version last written beside the video.</li>
-      <li><b>edits since</b>: how many edits you made since that publish, which the funscript does not have yet.</li>
-    </ul>
-    <p>To share the whole job, File › <strong>Pack project…</strong> writes one <code>.paw</code> file with the video, a bean and the funscripts, and File › Open reads it back. File › <strong>Export bean</strong> writes <code>clip.bean</code> beside the video: the project's script with the video's fingerprint (its length, frame rate, frame count and size), so a player that has the video can find the script for it.</p>
-    <div class="note"><b>Usual mistake</b>Sharing the <code>.pawproj</code>. Players read the <code>.funscript</code>, and it only changes when you publish (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd>) or export.</div>
-
-    <!-- docs/guide/quick-start.md closing line -->
-    <p>Stuck? <a href="/guide/requirements.html">Requirements and troubleshooting</a> covers the usual problems. For every key, press <kbd>F1</kbd> and open Shortcuts, or see <a href="/guide/keys.html">Keys</a>.</p>
-
-    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/"><span>Previous</span>Overview</a><a href="/guide/requirements.html"><span>Next</span>Requirements</a></nav>
+    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/"><span>Previous</span>Overview</a><a href="/guide/quick-start-setup.html"><span>Next</span>Setup</a></nav>
   </main>
 
   <nav class="gd-toc" aria-label="On this page">
     <p>On this page</p>
-    <a href="#open">1. Open a video</a>
-    <a href="#cuts">2. Check the cuts</a>
-    <a href="#paint">3. Paint the parts</a>
-    <a href="#track">4. Track</a>
-    <a href="#fix">5. Check and fix</a>
-    <a href="#bake">6. Bake</a>
-    <a href="#next-shot">7. Next shot</a>
-    <a href="#preview">8. Preview</a>
-    <a href="#write">9. Write the funscript</a>
+    <a href="#stages">Four tabs, in the order you use them</a>
+    <a href="#path">Pick your path</a>
+    <a href="#words">The words these chapters use</a>
   </nav>
 </div>
 
@@ -219,5 +152,12 @@
     <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
   </div>
 </footer>
+<script>
+  // the quick start was one page until 2026-12; its old anchors go to the step in the animation tutorial
+  (() => {
+    const to = { open: 'open', cuts: 'cuts', paint: 'paint', track: 'track', fix: 'check', bake: 'bake', 'next-shot': 'next-shot', preview: 'preview', write: 'publish' }[location.hash.slice(1)];
+    if (to) location.replace('/guide/quick-start-animation.html#' + to);
+  })();
+</script>
 </body>
 </html>

@@ -105,3 +105,28 @@ kbd { display: inline-block; min-width: 1.7em; padding: 1px 6px; font: 500 .8em 
 .uiv-lb[open] { display: flex; }
 .uiv-lb::backdrop { background: rgba(4, 5, 7, .94); }
 .uiv-lb img { margin: auto; max-width: 100%; border-radius: 8px; box-shadow: 0 30px 90px -20px rgba(0, 0, 0, .9); }
+
+/* the quick start's chapters: indented under Quick start in the page list */
+.gd-nav a.ch { padding-left: 24px; font-size: 13.5px; color: var(--tx-mut); }
+.gd-nav a.ch[aria-current] { color: var(--highlight); }
+@media (max-width: 820px) { .gd-nav a.ch { padding-left: 10px; font-size: 13px; } }
+
+/* a shot that is not taken yet: a quiet hatched box at the picture's shape, its id in it (build.cjs swaps in the picture) */
+.uiv-pic.pending { display: grid; place-items: center; cursor: default; border-style: dashed; box-shadow: none; background: repeating-linear-gradient(135deg, transparent 0 10px, color-mix(in srgb, var(--line-1) 60%, transparent) 10px 11px), var(--bg-sunken); }
+.uiv-pic.pending > span:last-child { font: 500 11.5px / 1.5 var(--mono); letter-spacing: .04em; color: var(--tx-ghost); text-align: center; padding: 8px 12px; }
+.uiv.solo .uiv-pic { flex-basis: 100%; }
+
+/* a pair: two pictures side by side, each with its verdict on it (Wrong / Right, Problem / Fix, Before / After) and one
+   line under it; stacked on a narrow screen. The tag on the picture keeps dark-theme colors (it sits on a dark screenshot),
+   the word in the caption follows the theme. */
+.doc > figure.pair { max-width: 1640px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; margin: 32px 0 !important; }
+.pair-side { --v: var(--tx-mut); --vd: #9AA1AD; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pair-side.wrong, .pair-side.problem { --v: var(--series-orange); --vd: #F5A733; }
+.pair-side.right, .pair-side.fix { --v: var(--series-green); --vd: #3CEBC0; }
+.pair-side.after { --v: var(--highlight); --vd: #FF5CB3; }
+.pair .uiv-pic { flex: none; width: 100%; max-width: 100%; border-top: 3px solid var(--vd); }
+.pair-tag { position: absolute; z-index: 2; top: 10px; left: 10px; padding: 4px 9px; border-radius: 6px; font: 600 11px / 1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #08090B; background: var(--vd); box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
+.doc .pair-cap { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--tx-val); }
+.pair-cap b { color: var(--v); font-weight: 600; }
+@media (max-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr); gap: 12px; } .pair-side + .pair-side { margin-top: 12px; } }
