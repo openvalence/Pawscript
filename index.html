@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pawscript: Free Funscript Generator And Editor</title>
-<meta name="description" content="Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
+<meta name="description" content="Free funscript generator and editor for Windows, for 2D animation, 3D and live action. Machine learning models track your video and fusion turns the motion into a draft, which you refine into the script with real scripting tools, on your own PC. Open source, multi-axis, Buttplug.io support.">
 <link rel="canonical" href="https://pawscript.app/">
 <meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
@@ -24,15 +24,15 @@
 <meta property="og:url" content="https://pawscript.app/">
 <meta property="og:site_name" content="Pawscript">
 <meta property="og:title" content="Pawscript: Free Funscript Generator And Editor">
-<meta property="og:description" content="Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
-<meta property="og:image" content="https://pawscript.app/og.png">
+<meta property="og:description" content="Free funscript generator and editor for Windows, for 2D animation, 3D and live action. Machine learning models track your video and fusion turns the motion into a draft, which you refine into the script with real scripting tools, on your own PC. Open source, multi-axis, Buttplug.io support.">
+<meta property="og:image" content="https://pawscript.app/og.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Pawscript: Free Funscript Generator And Editor. Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
+<meta property="og:image:alt" content="Pawscript: Free funscript generator and editor for 2D animation, 3D and live action. Machine learning models track your video into a draft you refine, on your own PC.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Pawscript: Free Funscript Generator And Editor">
-<meta name="twitter:description" content="Free AI funscript generator for Windows. Machine learning tracking models follow the motion in your video and write the funscript, on your own PC. Open source, multi-axis editor, Buttplug.io support.">
-<meta name="twitter:image" content="https://pawscript.app/og.png">
+<meta name="twitter:description" content="Free funscript generator and editor for Windows, for 2D animation, 3D and live action. Machine learning models track your video and fusion turns the motion into a draft, which you refine into the script with real scripting tools, on your own PC. Open source, multi-axis, Buttplug.io support.">
+<meta name="twitter:image" content="https://pawscript.app/og.png?v=2">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -58,7 +58,7 @@
       <h1 class="wm" aria-label="Pawscript"><span style="--i:0" aria-hidden="true">P</span><span style="--i:1" aria-hidden="true">a</span><span style="--i:2" aria-hidden="true">w</span><span style="--i:3" aria-hidden="true">s</span><span style="--i:4" aria-hidden="true">c</span><span style="--i:5" aria-hidden="true">r</span><span style="--i:6" aria-hidden="true">i</span><span style="--i:7" aria-hidden="true">p</span><span style="--i:8" aria-hidden="true">t</span></h1>
       <p class="sub">Free funscript generator and editor</p>
       <!-- Pawscript README.md "Pawscript", "State of the project", "Privacy", "Licensing"; docs/guide/README.md -->
-      <p class="lede">Paint the moving parts on one frame, and Pawscript tracks them through the shot and fuses their motion into one stroke. Edit each axis on its own lane, check it against your device with the problem finder, and play it on Buttplug toys and Valence hubs.</p>
+      <p class="lede">Paint the moving parts on one frame, and Pawscript tracks them through the shot and fuses their motion into one stroke, which is the draft you shape into your script. It works on 2D animation, 3D and live action alike, because it tracks the parts you paint, so it is not tied to one kind of footage or one kind of body. Edit each axis on its own lane, check it against your device with the problem finder, and play it on Buttplug toys and Valence hubs. The project keeps every run and every edit, so you can come back later, refine it further and publish the next version.</p>
       <p>Built as one Svelte 5 and Tauri 2 app with a Rust backend and a Python tracker. Tracking runs on your own GPU and there is no telemetry; the app only goes online to download models and check for updates, so your videos never leave your PC.</p>
       <p class="fine">Windows-only pre-release under <span class="nb">GPL-3.0-or-later</span>. Made for explicit content, so adults only (18+).</p>
       <div class="btns">
@@ -111,13 +111,14 @@
         <p>Fusion groups each character's parts into a body and reads the motion between them, such as one body against the other or a part against a body. It scores each of those signals on how periodic it is, its signal over noise, how much of the time it is seen and the tracker's fit, and the best of them build a reference stroke. Every half second, over a 2 s window, each signal is weighted by how well it agrees with that reference, so a part that leaves the frame drops in weight there and the stroke carries on from the parts still moving.</p>
         <div>
           <p>Smart stroke then turns the fused signal into points. It places a point at each turn, where the signal turns back, and times the turn to a fraction of a frame from the parts that agree best at that moment. It is on by default for every new run that can fuse.</p>
+          <p>None of it is set and forget. Every part and pair shows its share of the stroke and whether it moves with or against it, and you can pin the ones you trust or leave one out. The source picker swaps the fused stroke for the shaft, a single part, a pair or a whole body without tracking again, and where the depth is off, you anchor a frame fully in or fully out and that section of the shot is solved again for the mix of parts that meets your anchors.</p>
           <p class="links"><a href="/guide/tracking.html#fused">Fusion in the tracking guide</a></p>
         </div>
       </div>
     </div>
 
     <ul class="facts">
-      <li class="card"><b>Automatic tracking</b>
+      <li class="card"><b>Tracking</b>
         <!-- docs/guide/tracking.md "Trackers", "GPU notes", "Groups (Tab)" step 7, "From run to script: live and Bake"; optical flow: session brief -->
         <p>Paint the parts on one frame, and TAPNext++ or SAM 2.1 tracks them through the shot. A finished run is live, which means it is the script of the shots it covers and every fix you make to it shows at once. Bake makes a shot's points permanent, so no later run or fusion change moves them.</p>
         <p>The seeder trains on the parts you paint, and once it has at least 5 painted examples of a part from 2 videos, it suggests that part on new frames. The Flow field tracker uses no machine learning model at all; it runs a PCA over the dense optical flow of the whole picture, with the camera motion taken out, and adds the main component up into a position.</p>
@@ -163,9 +164,9 @@
     <h2 id="s-more">More features</h2>
     <!-- docs/guide/tracking.md "Scenes, describe, loop"; getting-started.md "Open a video", "Save, commit, publish", "Themes and density"; graph.md; review.md "Statistics", "Compare"; docs/formats/pawpack.md -->
     <ul class="facts many">
+      <li class="card"><b>2D, 3D and live action</b><p>Animation drawn on twos or threes is sampled once per drawing and interpolated, and exact loops are found and folded. A 3D turntable shot, where the camera orbits the characters, uses their motion against each other. The Live action switch turns off everything that assumes animation, for long takes from a real camera.</p></li>
       <li class="card"><b>Scenes and cuts</b><p>Scene detection finds hard cuts, fades, dissolves and still frames. You add, merge and move cuts.</p></li>
       <li class="card"><b>Scene tags</b><p>The shot tagger tags each scene, including its camera motion, and a new run uses the camera tag to pick its signal.</p></li>
-      <li class="card"><b>Loops</b><p>The loop finder marks exact loops in a scene.</p></li>
       <li class="card"><b>Autosave</b><p>Pawscript saves the project about a second after each change.</p></li>
       <li class="card"><b>Commit and publish</b><p>A commit records the project with a note. Publish writes numbered funscripts beside the video.</p></li>
       <li class="card"><b>Export</b><p>Export writes all axes, one axis, or a device-safe copy.</p></li>
