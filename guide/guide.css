@@ -1,8 +1,14 @@
-/* guide.css: the guide pages (guide/*.html) on top of /style.css. Three columns on a wide screen: the pages, the page,
-   its contents; one column on a phone. A labelled UI view (figure.uiv) is a real screenshot of the app with numbered
-   pins that guide.js places from shots/manifest.json; the numbered list under it says what each pin is. */
-.gd { display: grid; grid-template-columns: 210px minmax(0, 1fr) 190px; gap: 44px; padding: 40px 0 80px; align-items: start; }
-.gd-nav, .gd-toc { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto; font-size: 14px; }
+/* guide.css: the guide pages (guide/*.html) on top of /style.css. The guide uses the whole screen: the pages and "On this
+   page" share a column on the left, and the page fills the rest. Text keeps a reading measure; screenshots, tables and
+   section rules go wider. One column on a phone. A labelled UI view (figure.uiv) is a real screenshot of the app with
+   numbered pins that guide.js places from shots/manifest.json; the numbered list beside it (under it when there is no
+   room) says what each pin is. Every rule here is the guide's own: the homepage does not load this file. */
+:root:has(.gd) { --wrap: 1880px; --measure: 76ch; }
+.gd { display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 56px; padding: 40px 0 80px; align-items: start; }
+.gd-nav { grid-area: 1 / 1; font-size: 14px; }
+.doc { grid-area: 1 / 2 / span 2; }
+/* "On this page" sits under the pages and stays in view while the page scrolls (its grid area is the column below the nav) */
+.gd-toc { grid-area: 2 / 1; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto; font-size: 14px; margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line-1); }
 .gd-nav p, .gd-toc p { font: 500 10.5px / 1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--tx-mut); margin: 20px 0 8px; }
 .gd-nav p:first-child, .gd-toc p:first-child { margin-top: 0; }
 .gd-nav a, .gd-toc a { display: block; padding: 5px 10px; border-radius: 8px; color: var(--tx-val); text-decoration: none; line-height: 1.35; }
@@ -10,59 +16,92 @@
 .gd-nav a[aria-current] { color: var(--highlight); background: rgba(var(--highlight-rgb), .1); }
 .gd-toc a { padding: 4px 10px; font-size: 13px; }
 .gd-toc a.sub { padding-left: 22px; color: var(--tx-mut); font: 400 12.5px / 1.35 var(--font); letter-spacing: 0; text-transform: none; margin: 0; }   /* style.css has its own .sub */
-@media (max-width: 1180px) { .gd { grid-template-columns: 200px minmax(0, 1fr); } .gd-toc { display: none; } }
-@media (max-width: 820px) { .gd { grid-template-columns: 1fr; gap: 20px; padding-top: 24px; } .gd-nav { position: static; max-height: none; display: flex; flex-wrap: wrap; gap: 4px; } .gd-nav p { display: none; } .gd-nav a { border: 1px solid var(--line-2); padding: 5px 10px; font-size: 13px; } }
+@media (max-width: 1100px) { .gd { grid-template-columns: 196px minmax(0, 1fr); column-gap: 36px; } }
+@media (max-width: 820px) {
+  .gd { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 20px; padding-top: 24px; }
+  .gd-nav, .doc { grid-area: auto; }
+  .gd-toc { display: none; }
+  .gd-nav { display: flex; flex-wrap: wrap; gap: 4px; } .gd-nav p { display: none; } .gd-nav a { border: 1px solid var(--line-2); padding: 5px 10px; font-size: 13px; }
+}
 
-/* the page itself */
-.doc { min-width: 0; max-width: 78ch; }
+/* the page itself: text at a reading measure, the wide things (screenshots, tables, section rules) past it */
+.doc { min-width: 0; max-width: none; }
+.doc > * { max-width: var(--measure); }
+.doc > figure.uiv, .doc > h2, .doc > .gd-cards, .doc > .gd-pager { max-width: none; }
 .doc > * + * { margin-top: 16px; }
 .doc .eyebrow { margin-bottom: 0; }
-.doc h1 { color: var(--tx-hi); font: 900 clamp(34px, 5vw, 60px) / .98 var(--head); font-stretch: 125%; letter-spacing: -.03em; margin-top: 14px; }
-.doc .lede { font-size: 18px; color: var(--tx-val); margin-top: 18px; }
-.doc h2 { font-size: clamp(26px, 3vw, 36px); line-height: 1.05; margin: 56px 0 0; padding-top: 22px; border-top: 1px solid var(--line-1); }
-.doc h3 { font-size: clamp(18px, 1.8vw, 21px); margin: 36px 0 0; }
+.doc h1 { color: var(--tx-hi); font: 900 clamp(34px, 5vw, 72px) / .98 var(--head); font-stretch: 125%; letter-spacing: -.03em; margin-top: 14px; }
+.doc .lede { font-size: clamp(18px, 1.3vw, 20px); color: var(--tx-val); margin: 18px 0 0; }   /* style.css centres the homepage's .lede */
+.doc h2 { font-size: clamp(26px, 3vw, 40px); line-height: 1.05; margin: 64px 0 0; padding-top: 26px; border-top: 1px solid var(--line-1); }
+.doc h3 { font-size: clamp(18px, 1.8vw, 22px); margin: 40px 0 0; }
 .doc h4 { color: var(--tx-hi); font: 700 15px / 1.3 var(--head); font-stretch: 112%; margin: 26px 0 0; }
-.doc h2 + *, .doc h3 + *, .doc h4 + * { margin-top: 12px; }
+.doc h2 + *, .doc h3 + *, .doc h4 + * { margin-top: 14px; }
+.doc p, .doc li { font-size: 16.5px; line-height: 1.65; }
 .doc ul, .doc ol { padding-left: 22px; }
 .doc li + li { margin-top: 6px; }
+.doc li::marker { color: var(--tx-ghost); }
 .doc strong { color: var(--tx-hi); font-weight: 500; }
 .doc a.anchor { margin-left: 8px; color: var(--tx-ghost); text-decoration: none; font-size: .7em; opacity: 0; }
 .doc h2:hover a.anchor, .doc h3:hover a.anchor { opacity: 1; }
-kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; font: 500 .8em / 1.5 var(--mono); text-align: center; color: var(--tx-hi); background: var(--bg-raised); border: 1px solid var(--line-3); border-bottom-width: 2px; border-radius: 5px; white-space: nowrap; }
-.doc table { width: 100%; border-collapse: collapse; font-size: 14.5px; display: block; overflow-x: auto; }
-.doc th, .doc td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line-1); }
-.doc th { font: 500 10.5px / 1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--tx-mut); border-bottom-color: var(--line-2); }
+kbd { display: inline-block; min-width: 1.7em; padding: 1px 6px; font: 500 .8em / 1.5 var(--mono); text-align: center; color: var(--tx-hi); background: var(--bg-raised); border: 1px solid var(--line-3); border-bottom-width: 2px; border-radius: 5px; white-space: nowrap; box-shadow: 0 1px 0 var(--line-1); }
+
+/* tables: a card with a sunken header row; on a phone the card scrolls sideways inside itself */
+.doc table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14.5px; display: block; overflow-x: auto; border: 1px solid var(--line-1); border-radius: 10px; background: color-mix(in srgb, var(--bg-raised) 85%, transparent); }
+.doc > table { max-width: 1040px; margin-top: 20px; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 10px 16px; border-bottom: 1px solid var(--line-1); }
+.doc tr:last-child td { border-bottom: 0; }
+.doc th { font: 500 10.5px / 1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--tx-mut); background: color-mix(in srgb, var(--bg-sunken) 70%, transparent); border-bottom-color: var(--line-2); padding-block: 12px; }
+.doc tbody tr:hover td { background: var(--bg-hover); }
+.doc td { color: var(--tx-val); }
 .doc td:first-child { color: var(--tx-hi); }
 .doc td:first-child:has(kbd), .doc td:first-child > code:only-child { white-space: nowrap; }
-/* a numbered how-to: big numbers down the left */
-.doc ol.steps { list-style: none; padding: 0; counter-reset: st; }
-.doc ol.steps > li { position: relative; padding-left: 52px; counter-increment: st; }
-.doc ol.steps > li + li { margin-top: 18px; }
-.doc ol.steps > li::before { content: counter(st, decimal-leading-zero); position: absolute; left: 0; top: -2px; font: 900 22px / 1 var(--head); font-stretch: 125%; background: var(--ramp); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media (min-width: 1280px) { .doc table { display: table; } .doc td:first-child:not(:has(kbd)) { min-width: 10em; } }   /* wide enough for every table: the card fills its width */
+
+/* a numbered how-to: big ramp numbers down the left, a rule between steps, like the download panel on the front page */
+.doc ol.steps { list-style: none; padding: 0; counter-reset: st; border-left: 1px solid var(--line-1); }
+.doc ol.steps > li { position: relative; padding: 12px 0 12px 66px; margin: 0; counter-increment: st; }
+.doc ol.steps > li + li { border-top: 1px solid var(--line-1); }
+.doc ol.steps > li::before { content: counter(st, decimal-leading-zero); position: absolute; left: 14px; top: 13px; font: 900 24px / 1 var(--head); font-stretch: 125%; background: var(--ramp); background-size: 600% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+.doc ol.steps > li:nth-child(2)::before { background-position: 20% 0; } .doc ol.steps > li:nth-child(3)::before { background-position: 40% 0; }
+.doc ol.steps > li:nth-child(4)::before { background-position: 60% 0; } .doc ol.steps > li:nth-child(5)::before { background-position: 80% 0; }
+.doc ol.steps > li:nth-child(n+6)::before { background-position: 100% 0; }
+
 /* a note beside the text: a tip, or a catch */
-.note { border: 1px solid var(--line-2); border-left: 3px solid var(--reality); border-radius: 8px; padding: 12px 16px; background: color-mix(in srgb, var(--bg-raised) 80%, transparent); font-size: 15px; }
+.note { border: 1px solid var(--line-2); border-left: 3px solid var(--reality); border-radius: 10px; padding: 14px 18px; background: color-mix(in srgb, var(--bg-raised) 85%, transparent); font-size: 15.5px; line-height: 1.6; color: var(--tx); }
 .note.warn { border-left-color: var(--series-orange); }
-.note > b:first-child { display: block; font: 500 10.5px / 1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--tx-mut); margin-bottom: 6px; }
+.note > b:first-child { display: block; font: 500 10.5px / 1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--reality); margin-bottom: 8px; }
+.note.warn > b:first-child { color: var(--series-orange); }
+
 /* the cards on the guide's front page */
-.gd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-.gd-cards a { display: block; padding: 16px 18px; border: 1px solid var(--line-1); border-radius: var(--r); background: color-mix(in srgb, var(--bg-raised) 88%, transparent); color: var(--tx); text-decoration: none; }
+.gd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.gd-cards a { display: block; padding: 18px 20px; border: 1px solid var(--line-1); border-radius: var(--r); background: color-mix(in srgb, var(--bg-raised) 88%, transparent); color: var(--tx); text-decoration: none; }
 .gd-cards a:hover { border-color: var(--highlight); color: var(--tx); }
 .gd-cards b { display: block; color: var(--tx-hi); font: 800 17px / 1.2 var(--head); font-stretch: 115%; margin-bottom: 6px; }
 .gd-cards span { font-size: 14px; color: var(--tx-val); }
-.gd-pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 64px !important; padding-top: 20px; border-top: 1px solid var(--line-1); font-size: 14px; }
+.gd-pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 72px !important; padding-top: 20px; border-top: 1px solid var(--line-1); font-size: 14px; }
 .gd-pager a { text-decoration: none; } .gd-pager span { display: block; font: 500 10.5px / 1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--tx-mut); margin-bottom: 6px; }
 .gd-pager a:last-child { text-align: right; margin-left: auto; }
 
-/* a labelled UI view: the screenshot, its pins, and the list of what each pin is */
-.uiv { margin: 28px 0 !important; }
-.uiv-pic { position: relative; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; background: #08090B; box-shadow: 0 24px 60px -30px rgba(0, 0, 0, .7); }
+/* a labelled UI view: the screenshot as big as it goes (never past its own pixels, --w from guide.js), the key list beside
+   it while both fit, under it when they do not. The large flex-grow sends spare room to the picture, not the list. */
+.uiv { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px 28px; margin: 36px 0 !important; }
+.uiv-pic { flex: 1000 1 calc(var(--w, 100%) * .75); max-width: min(100%, calc(var(--w, 100%) + 2px)); min-width: 0; position: relative; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; background: #08090B; box-shadow: 0 24px 60px -30px rgba(0, 0, 0, .7); cursor: zoom-in; }
 .uiv-pic img { width: 100%; }
-.uiv-pin { position: absolute; z-index: 2; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; display: grid; place-items: center; font: 600 11.5px / 1 var(--mono); color: #08090B; background: var(--highlight); border: 2px solid #08090B; box-shadow: 0 0 0 1px rgba(255, 255, 255, .25), 0 4px 12px rgba(0, 0, 0, .5); cursor: default; transition: transform .15s var(--ease); }
-.uiv-box { position: absolute; z-index: 1; border: 2px solid var(--highlight); border-radius: 4px; background: rgba(var(--highlight-rgb), .08); opacity: 0; transition: opacity .15s var(--ease); pointer-events: none; }
-.uiv-box.on { opacity: 1; } .uiv-pin.on { transform: scale(1.2); }
-.uiv-keys { margin-top: 14px; padding: 0; list-style: none; counter-reset: k; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 18px; font-size: 14px; }
-.uiv-keys li { position: relative; padding: 4px 6px 4px 34px; margin: 0 !important; border-radius: 6px; counter-increment: k; }
-.uiv-keys li::before { content: counter(k); position: absolute; left: 4px; top: 5px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 600 10.5px / 1 var(--mono); color: var(--on-pink); background: var(--highlight); }
-.uiv-keys li.on { background: var(--bg-hover); }
+.uiv-pic:focus-visible { outline-offset: 3px; }
+/* pins and boxes keep the dark theme's pink in both themes: they sit on the app's dark screenshots */
+.uiv-pin { position: absolute; z-index: 60; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; display: grid; place-items: center; font: 600 11.5px / 1 var(--mono); color: #08090B; background: #FF5CB3; border: 2px solid #08090B; box-shadow: 0 0 0 1px rgba(255, 255, 255, .25), 0 4px 12px rgba(0, 0, 0, .5); transition: transform .15s var(--ease), box-shadow .15s var(--ease); }
+/* a box is invisible until its key, its pin or the box itself is under the pointer; then it lights and the rest dims */
+.uiv-box { position: absolute; z-index: 1; border: 2px solid #FF5CB3; border-radius: 4px; background: rgba(255, 92, 179, .1); opacity: 0; transition: opacity .15s var(--ease); }
+.uiv-box.on { opacity: 1; z-index: 50 !important;box-shadow: 0 0 0 100vmax rgba(4, 5, 7, .5); }
+.uiv-pin.on { transform: scale(1.25); box-shadow: 0 0 0 4px rgba(255, 92, 179, .35), 0 4px 12px rgba(0, 0, 0, .5); }
+.uiv .uiv-keys { flex: 1 1 300px; margin: 0 !important; padding: 0; list-style: none; counter-reset: k; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 14px; }
+.uiv-keys li { position: relative; padding: 9px 12px 9px 44px; margin: 0 !important; border: 1px solid var(--line-1); border-radius: 10px; counter-increment: k; font-size: 14.5px; line-height: 1.5; color: var(--tx-val); background: color-mix(in srgb, var(--bg-raised) 70%, transparent); transition: border-color .15s var(--ease), background .15s var(--ease); }
+.uiv-keys li::before { content: counter(k); position: absolute; left: 12px; top: 10px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 600 11px / 1 var(--mono); color: var(--on-pink); background: var(--highlight); }
+.uiv-keys li.on { border-color: var(--highlight); background: rgba(var(--highlight-rgb), .1); }
 .uiv-keys b { color: var(--tx-hi); font-weight: 500; }
-.uiv figcaption { margin-top: 10px; font-size: 13.5px; color: var(--tx-mut); }
+.uiv figcaption { flex: 1 1 100%; margin: 0; font-size: 13.5px; color: var(--tx-mut); }
+/* click-to-enlarge: the picture at its own pixels (narrower when the window is), Esc or a click closes */
+.uiv-lb { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 16px; border: 0; background: transparent; overflow: auto; cursor: zoom-out; }
+.uiv-lb[open] { display: flex; }
+.uiv-lb::backdrop { background: rgba(4, 5, 7, .94); }
+.uiv-lb img { margin: auto; max-width: 100%; border-radius: 8px; box-shadow: 0 30px 90px -20px rgba(0, 0, 0, .9); }
