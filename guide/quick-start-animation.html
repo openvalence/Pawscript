@@ -83,11 +83,11 @@
     </figure>
     <figure class="pair">
       <div class="pair-side problem">
-        <div class="uiv-pic pending" data-shot="qs-stutter" data-alt="The status bar warning Dropping frames, with a Make a proxy button." style="aspect-ratio: 1000 / 420"><span class="pair-tag">! Problem</span><span>shot pending: qs-stutter</span></div>
+        <div class="uiv-pic"><span class="pair-tag">! Problem</span><img src="/guide/shots/qs-stutter.webp" width="1000" height="420" alt="The status bar warning Dropping frames, with a Make a proxy button." loading="lazy"></div>
         <p class="pair-cap"><b>Problem.</b> The decoder cannot keep up: the status bar says Dropping frames and playback stutters.</p>
       </div>
       <div class="pair-side fix">
-        <div class="uiv-pic pending" data-shot="qs-proxy" data-alt="The film button's menu under the video: play the original or a proxy, and make a proxy at 480p." style="aspect-ratio: 1000 / 420"><span class="pair-tag">✓ Fix</span><span>shot pending: qs-proxy</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Fix</span><img src="/guide/shots/qs-proxy.webp" width="1000" height="420" alt="The film button's menu under the video: play the original or a proxy, and make a proxy at 480p." loading="lazy"></div>
         <p class="pair-cap"><b>Fix.</b> The film button under the video makes a 480p proxy, which plays smoothly. Tracking still reads the original.</p>
       </div>
     </figure>
@@ -107,21 +107,21 @@
     <p>Play through and fix what Detect got wrong: <kbd>K</kbd> cuts at the playhead, <kbd>M</kbd> merges a false cut away (<kbd>Shift</kbd>+<kbd>M</kbd> with the shot before), and <kbd>,</kbd> and <kbd>.</kbd> move the nearest cut one frame.</p>
     <figure class="pair">
       <div class="pair-side wrong">
-        <div class="uiv-pic pending" data-shot="qs-cut-missed" data-alt="Two different shots of the clip under one numbered shot on the Actions and shots row, the playhead on the first frame of the second." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-cut-missed</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✕ Wrong</span><img src="/guide/shots/qs-cut-missed.webp" width="1600" height="560" alt="Two different shots of the clip under one numbered shot on the Actions and shots row, the playhead on the first frame of the second." loading="lazy"></div>
         <p class="pair-cap"><b>Wrong.</b> A missed cut: the tracker only starts over at a cut, so here its points carry on into a different picture.</p>
       </div>
       <div class="pair-side right">
-        <div class="uiv-pic pending" data-shot="qs-cut-fixed" data-alt="The same place after K: a solid cut line at the playhead and two numbered shots." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✓ Right</span><span>shot pending: qs-cut-fixed</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Right</span><img src="/guide/shots/qs-cut-fixed.webp" width="1600" height="560" alt="The same place after K: a solid cut line at the playhead and two numbered shots." loading="lazy"></div>
         <p class="pair-cap"><b>Right.</b> <kbd>K</kbd> on the first frame of the new shot: two shots, each tracked from its own frame.</p>
       </div>
     </figure>
     <figure class="pair">
       <div class="pair-side wrong">
-        <div class="uiv-pic pending" data-shot="qs-pan-as-cut" data-alt="A solid cut line where the camera pans, with its right-click menu open." style="aspect-ratio: 1600 / 300"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-pan-as-cut</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✕ Wrong</span><img src="/guide/shots/qs-pan-as-cut.webp" width="1600" height="300" alt="A solid cut line where the camera pans, with its right-click menu open." loading="lazy"></div>
         <p class="pair-cap"><b>Wrong.</b> A pan left as a cut: the solid line makes the tracker start over, so the script jumps there.</p>
       </div>
       <div class="pair-side right">
-        <div class="uiv-pic pending" data-shot="qs-pan-move" data-alt="The same place with Camera move ticked: the cut line is dotted." style="aspect-ratio: 1600 / 300"><span class="pair-tag">✓ Right</span><span>shot pending: qs-pan-move</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Right</span><img src="/guide/shots/qs-pan-move.webp" width="1600" height="300" alt="The same place with Camera move ticked: the cut line is dotted." loading="lazy"></div>
         <p class="pair-cap"><b>Right.</b> Right-click the cut and tick Camera move. The line turns dotted, and the run goes on through it.</p>
       </div>
     </figure>
@@ -129,8 +129,8 @@
     <!-- src/features/timeline/commands-acts.js (N, 1-9, Enter), ScenesLane.svelte (drag on the empty header strip), RegionChips.svelte; tracking.md "Shot kinds"; workflows.md "Cutaways"; commands-acts.js acts.propose -->
     <h2 id="actions">3. Mark the actions</h2>
     <p>An action says what is happening, as a time range on the Actions and shots row. Select the shots it covers and press <kbd>N</kbd> (the action you used last), or drag along the empty header strip; double-click it, or press <kbd>Enter</kbd>, for its chips.</p>
-    <figure class="uiv" data-shot="qs-act-chips" style="--w: 900px">
-      <div class="uiv-pic pending" data-shot="qs-act-chips" data-alt="An action's tag chips open over it: its kind, where, what, the recent actions and Delete." style="aspect-ratio: 900 / 420"><span>shot pending: qs-act-chips</span></div>
+    <figure class="uiv" data-shot="qs-act-chips">
+      <div class="uiv-pic"><img src="/guide/shots/qs-act-chips.webp" width="900" height="420" alt="An action's tag chips open over it: its kind, where, what, the recent actions and Delete." loading="lazy"></div>
       <ol class="uiv-keys">
         <li data-r="kind"><b>action · positioning · idle · rest · after</b>: what kind of stretch it is.</li>
         <li data-r="where"><b>Where</b>: the receiving part (anal, vaginal, oral ...).</li>
@@ -142,11 +142,11 @@
     <p>When the act changes, the action changes with it; <a href="/guide/quick-start-acts.html#change">Acts and layers</a> shows how, and how to mark two acts at once.</p>
     <figure class="pair">
       <div class="pair-side wrong">
-        <div class="uiv-pic pending" data-shot="qs-cutaway-wrong" data-alt="A cutaway shot in the middle of an action, with a tracked run over it on the stroke lane." style="aspect-ratio: 1600 / 900"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-cutaway-wrong</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✕ Wrong</span><img src="/guide/shots/qs-cutaway-wrong.webp" width="1600" height="900" alt="A cutaway shot in the middle of an action, with a tracked run over it on the stroke lane." loading="lazy"></div>
         <p class="pair-cap"><b>Wrong.</b> A shot of something else left as an action shot: it gets tracked, and its motion lands in the script.</p>
       </div>
       <div class="pair-side right">
-        <div class="uiv-pic pending" data-shot="qs-cutaway-right" data-alt="The same shot marked as a cutaway, with the dashed bridge ghost over it on the stroke lane." style="aspect-ratio: 1600 / 900"><span class="pair-tag">✓ Right</span><span>shot pending: qs-cutaway-right</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Right</span><img src="/guide/shots/qs-cutaway-right.webp" width="1600" height="900" alt="The same shot marked as a cutaway, with the dashed bridge ghost over it on the stroke lane." loading="lazy"></div>
         <p class="pair-cap"><b>Right.</b> <kbd>Alt</kbd>+<kbd>C</kbd> makes it a cutaway. It is not tracked, and the script carries on through it, bridged from the shots either side.</p>
       </div>
     </figure>
@@ -157,11 +157,11 @@
     <p><kbd>Ctrl</kbd>+<kbd>2</kbd> opens the Track tab. Click the shot and park on a frame where every part is in full view, because the tracker lays its points on the frame you paint and tracks both ways from it.</p>
     <figure class="pair">
       <div class="pair-side wrong">
-        <div class="uiv-pic pending" data-shot="qs-seed-bad" data-alt="Parts painted on a frame where the bunny is cut off by the edge of the picture." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-seed-bad</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✕ Wrong</span><img src="/guide/shots/qs-seed-bad.webp" width="1200" height="508" alt="Parts painted on a frame where the bunny is cut off by the edge of the picture." loading="lazy"></div>
         <p class="pair-cap"><b>Wrong.</b> Painted on a frame where the body runs off the edge: the points start on half of it.</p>
       </div>
       <div class="pair-side right">
-        <div class="uiv-pic pending" data-shot="qs-seed-good" data-alt="Parts painted on a frame where the whole bunny is in view." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✓ Right</span><span>shot pending: qs-seed-good</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Right</span><img src="/guide/shots/qs-seed-good.webp" width="1200" height="508" alt="Parts painted on a frame where the whole bunny is in view." loading="lazy"></div>
         <p class="pair-cap"><b>Right.</b> Painted where every part is in view.</p>
       </div>
     </figure>
@@ -178,11 +178,11 @@
     <p>Name every part: point at it, press <kbd>Shift</kbd>+<kbd>A</kbd>, then <kbd>1</kbd> for Bottom (the one receiving) or <kbd>2</kbd> for Top (the one giving), type the first letters of the part and press <kbd>Enter</kbd>.</p>
     <figure class="pair">
       <div class="pair-side wrong">
-        <div class="uiv-pic pending" data-shot="qs-parts-unnamed" data-alt="Two painted parts drawn dashed and neutral, labeled ? 1 and ? 2." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-parts-unnamed</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✕ Wrong</span><img src="/guide/shots/qs-parts-unnamed.webp" width="1200" height="508" alt="Two painted parts drawn dashed and neutral, labeled ? 1 and ? 2." loading="lazy"></div>
         <p class="pair-cap"><b>Wrong.</b> <code>? 1</code> and <code>? 2</code> are unnamed, and Track leaves unnamed parts out.</p>
       </div>
       <div class="pair-side right">
-        <div class="uiv-pic pending" data-shot="qs-parts-named" data-alt="The same parts named, each labeled with its character and part in its character's color." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✓ Right</span><span>shot pending: qs-parts-named</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Right</span><img src="/guide/shots/qs-parts-named.webp" width="1200" height="508" alt="The same parts named, each labeled with its character and part in its character's color." loading="lazy"></div>
         <p class="pair-cap"><b>Right.</b> Named parts take their character's color, blues for Bottom and oranges for Top.</p>
       </div>
     </figure>
@@ -202,11 +202,11 @@
     </figure>
     <figure class="pair">
       <div class="pair-side wrong">
-        <div class="uiv-pic pending" data-shot="qs-track-all" data-alt="A track running over the whole video, its progress sweeping the full Actions and shots row." style="aspect-ratio: 1600 / 900"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-track-all</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✕ Wrong</span><img src="/guide/shots/qs-track-all.webp" width="1600" height="900" alt="A track running over the whole video, its progress sweeping the full Actions and shots row." loading="lazy"></div>
         <p class="pair-cap"><b>Wrong.</b> Nothing selected: <kbd>T</kbd> tracks the whole video.</p>
       </div>
       <div class="pair-side right">
-        <div class="uiv-pic pending" data-shot="qs-track-shot" data-alt="The blue selection pill naming one shot, and the track running over that shot only." style="aspect-ratio: 1600 / 900"><span class="pair-tag">✓ Right</span><span>shot pending: qs-track-shot</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Right</span><img src="/guide/shots/qs-track-shot.webp" width="1600" height="900" alt="The blue selection pill naming one shot, and the track running over that shot only." loading="lazy"></div>
         <p class="pair-cap"><b>Right.</b> The blue pill names the selected shot, and Track runs on that shot only.</p>
       </div>
     </figure>
@@ -216,32 +216,32 @@
     <p>The run comes back as one stroke fused from every named part, and it is your script straight away: the stroke lane draws it, the machine preview plays it and Publish writes it. Motion alone cannot tell in from out, so the direction is one keypress per shot.</p>
     <figure class="pair">
       <div class="pair-side wrong">
-        <div class="uiv-pic pending" data-shot="qs-flip-wrong" data-alt="A tracked shot whose stroke runs the wrong way, the run strip showing its direction." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-flip-wrong</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✕ Wrong</span><img src="/guide/shots/qs-flip-wrong.webp" width="1600" height="560" alt="A tracked shot whose stroke runs the wrong way, the run strip showing its direction." loading="lazy"></div>
         <p class="pair-cap"><b>Wrong.</b> Upside down: the script is out where the picture is deep.</p>
       </div>
       <div class="pair-side right">
-        <div class="uiv-pic pending" data-shot="qs-flip-right" data-alt="The same shot after F: the stroke mirrored." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✓ Right</span><span>shot pending: qs-flip-right</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Right</span><img src="/guide/shots/qs-flip-right.webp" width="1600" height="560" alt="The same shot after F: the stroke mirrored." loading="lazy"></div>
         <p class="pair-cap"><b>Right.</b> <kbd>F</kbd> flips the shot at the playhead.</p>
       </div>
     </figure>
     <p>Where the depth or the timing is off, park on a frame in that stretch and press <kbd>Alt</kbd>+<kbd>0</kbd> where it is fully in, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> where it is fully out, or <kbd>Alt</kbd>+<kbd>M</kbd> where it is half way. The same key on the same frame takes the anchor away.</p>
     <figure class="pair">
       <div class="pair-side wrong">
-        <div class="uiv-pic pending" data-shot="qs-anchor-bad" data-alt="Anchors placed on a stretch the script already follows, and the toast saying they change nothing." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-anchor-bad</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✕ Wrong</span><img src="/guide/shots/qs-anchor-bad.webp" width="1600" height="560" alt="Anchors placed on a stretch the script already follows, and the toast saying they change nothing." loading="lazy"></div>
         <p class="pair-cap"><b>Wrong.</b> Anchors on frames that were already right change nothing, and the toast says so.</p>
       </div>
       <div class="pair-side right">
-        <div class="uiv-pic pending" data-shot="qs-anchor-good" data-alt="Anchors placed inside the stretch that was wrong, and the stroke there solved again to meet them." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✓ Right</span><span>shot pending: qs-anchor-good</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Right</span><img src="/guide/shots/qs-anchor-good.webp" width="1600" height="560" alt="Anchors placed inside the stretch that was wrong, and the stroke there solved again to meet them." loading="lazy"></div>
         <p class="pair-cap"><b>Right.</b> Two or three anchors inside the bad stretch: that section is solved again to meet them, and the rest stays as it was.</p>
       </div>
     </figure>
     <figure class="pair">
       <div class="pair-side wrong">
-        <div class="uiv-pic pending" data-shot="qs-source-wrong" data-alt="The source chip under the stroke lane set to one hand, the stroke following it." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-source-wrong</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✕ Wrong</span><img src="/guide/shots/qs-source-wrong.webp" width="1600" height="560" alt="The source chip under the stroke lane set to one hand, the stroke following it." loading="lazy"></div>
         <p class="pair-cap"><b>Wrong.</b> One part leads, here a hand that moves on its own, so the stroke follows the hand.</p>
       </div>
       <div class="pair-side right">
-        <div class="uiv-pic pending" data-shot="qs-source-right" data-alt="The source picker open with Fused picked, the stroke following every part." style="aspect-ratio: 1600 / 560"><span class="pair-tag">✓ Right</span><span>shot pending: qs-source-right</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Right</span><img src="/guide/shots/qs-source-right.webp" width="1600" height="560" alt="The source picker open with Fused picked, the stroke following every part." loading="lazy"></div>
         <p class="pair-cap"><b>Right.</b> The source chip back on Fused, which weighs every part by how well it agrees with the others.</p>
       </div>
     </figure>
@@ -251,11 +251,11 @@
     <p><kbd>Shift</kbd>+<kbd>B</kbd> bakes the selected shot, which makes its points permanent so a re-track no longer moves them. You never have to: a live shot plays and publishes the same, and your hand edits on it stay as Nudge and Patch modifiers that a re-track keeps.</p>
     <figure class="pair">
       <div class="pair-side before">
-        <div class="uiv-pic pending" data-shot="qs-live" data-alt="A live shot on the Actions and shots row, a dashed line along its bottom." style="aspect-ratio: 1000 / 240"><span class="pair-tag">Before</span><span>shot pending: qs-live</span></div>
+        <div class="uiv-pic"><span class="pair-tag">Before</span><img src="/guide/shots/qs-live.webp" width="1000" height="240" alt="A live shot on the Actions and shots row, a dashed line along its bottom." loading="lazy"></div>
         <p class="pair-cap"><b>Before.</b> Live: the line under the shot is dashed.</p>
       </div>
       <div class="pair-side after">
-        <div class="uiv-pic pending" data-shot="qs-baked" data-alt="The same shot baked, a solid line along its bottom." style="aspect-ratio: 1000 / 240"><span class="pair-tag">After</span><span>shot pending: qs-baked</span></div>
+        <div class="uiv-pic"><span class="pair-tag">After</span><img src="/guide/shots/qs-baked.webp" width="1000" height="240" alt="The same shot baked, a solid line along its bottom." loading="lazy"></div>
         <p class="pair-cap"><b>After.</b> Baked: the line is solid. Track › Unbake gives the shot back to its run.</p>
       </div>
     </figure>
@@ -265,11 +265,11 @@
     <p>Click the next shot and paint, track and check again. Inside one scene the parts carry over a cut by name and show dotted with a <code>?</code>; check them and press <kbd>Enter</kbd> in the Groups tool to keep them, or press <kbd>C</kbd> to copy the parts from a similar frame.</p>
     <figure class="pair">
       <div class="pair-side wrong">
-        <div class="uiv-pic pending" data-shot="qs-carried-wrong" data-alt="Parts carried over a cut, drawn dotted with a question mark, sitting off the bunny." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✕ Wrong</span><span>shot pending: qs-carried-wrong</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✕ Wrong</span><img src="/guide/shots/qs-carried-wrong.webp" width="1200" height="508" alt="Parts carried over a cut, drawn dotted with a question mark, sitting off the bunny." loading="lazy"></div>
         <p class="pair-cap"><b>Wrong.</b> Parts carried into a new scene where the bodies changed place: the outlines sit on the wrong things.</p>
       </div>
       <div class="pair-side right">
-        <div class="uiv-pic pending" data-shot="qs-carried-right" data-alt="The parts painted again on the new scene, on the bunny." style="aspect-ratio: 1200 / 508"><span class="pair-tag">✓ Right</span><span>shot pending: qs-carried-right</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Right</span><img src="/guide/shots/qs-carried-right.webp" width="1200" height="508" alt="The parts painted again on the new scene, on the bunny." loading="lazy"></div>
         <p class="pair-cap"><b>Right.</b> Painted again on a frame of the new scene.</p>
       </div>
     </figure>
@@ -279,8 +279,8 @@
     <h2 id="animation">9. Held drawings, loops and fills</h2>
     <p>Animation drawn on twos or threes holds each drawing for two or three frames, so the tracker takes one sample per drawing and interpolates between them. Detect also looks for a loop in each shot, and the Actions panel shows the result on its row, such as <code>exact loop: 24 f / 1000 ms, conf 0.93, 5 cycles · drawn on 2s</code>.</p>
     <p>For a looping shot you can script one cycle and tile it: <kbd>L</kbd> at the start of the cycle, <kbd>L</kbd> at its end, script it, then <kbd>Ctrl</kbd>+<kbd>L</kbd> tiles it across the shot.</p>
-    <figure class="uiv solo" style="--w: 1600px">
-      <div class="uiv-pic pending" data-shot="qs-loop" data-alt="The loops lane with one marked loop and its tiles repeated after it across the shot." style="aspect-ratio: 1600 / 300"><span>shot pending: qs-loop</span></div>
+    <figure class="uiv solo">
+      <div class="uiv-pic"><img src="/guide/shots/qs-loop.webp" width="1600" height="300" alt="The loops lane with one marked loop and its tiles repeated after it across the shot." loading="lazy"></div>
       <figcaption>A loop marked with <kbd>L</kbd> <kbd>L</kbd> and tiled with <kbd>Ctrl</kbd>+<kbd>L</kbd>.</figcaption>
     </figure>
     <p>A scene that is not worth tracking can take its strokes from the scenes around it: the quick bar's <b>Fill</b> group picks ← before, both or after →, and the lime ghost plays it at once. The Shot chip's <b>Fill shot</b> row does the same for one shot.</p>
@@ -313,8 +313,8 @@
     <!-- docs/guide/quick-start.md "8. Preview"; workflows.md 4 (Review, F8, Ctrl+F8) -->
     <h2 id="preview">11. Preview and review</h2>
     <p><kbd>Space</kbd> plays, and the machine preview beside the video moves the way the device will; <kbd>M</kbd> shows or hides it. Watch it at full speed, because the lines on the lane do not show what a device can follow.</p>
-    <figure class="uiv" data-shot="qs-machine" style="--w: 1600px">
-      <div class="uiv-pic pending" data-shot="qs-machine" data-alt="The video playing with the machine preview beside it and the stroke lane below." style="aspect-ratio: 1600 / 900"><span>shot pending: qs-machine</span></div>
+    <figure class="uiv" data-shot="qs-machine">
+      <div class="uiv-pic"><img src="/guide/shots/qs-machine.webp" width="1600" height="900" alt="The video playing with the machine preview beside it and the stroke lane below." loading="lazy"></div>
       <ol class="uiv-keys">
         <li data-r="machine"><b>Machine preview</b>: the device's motion, live shots included. <kbd>M</kbd> shows or hides it.</li>
         <li data-r="video"><b>Video</b>: compare the two at full speed.</li>
@@ -333,8 +333,8 @@
     <!-- docs/guide/quick-start.md "9. Write the funscript"; getting-started.md "Save, commit, publish"; src/features/history/PublishChip.svelte -->
     <h2 id="publish">12. Publish, and come back</h2>
     <p><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> publishes <code>clip.funscript</code> beside the video, as v1. A funscript there that Pawscript did not write is kept as <code>clip.funscript.bak</code> first, and the status bar then says <b>v1 published</b> and counts your edits since.</p>
-    <figure class="uiv solo" style="--w: 1600px">
-      <div class="uiv-pic pending" data-shot="qs-published" data-alt="The status bar reading v1 published, 2 edits since." style="aspect-ratio: 1600 / 60"><span>shot pending: qs-published</span></div>
+    <figure class="uiv solo">
+      <div class="uiv-pic"><img src="/guide/shots/qs-published.webp" width="1600" height="60" alt="The status bar reading v1 published, 2 edits since." loading="lazy"></div>
       <figcaption>The status bar after publishing and two more edits.</figcaption>
     </figure>
     <p>The project stays live. Open it again any time, fix a shot, re-track one or add a modifier, and publish again for v2. <kbd>Ctrl</kbd>+<kbd>S</kbd> commits, which is a named point with a note that you can go back to.</p>

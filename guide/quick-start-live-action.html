@@ -77,11 +77,11 @@
     <p>Open it from the Projects page (<kbd>Ctrl</kbd>+<kbd>O</kbd>). When the decoder cannot keep up with a video's size and frame rate, the status bar says <b>Dropping frames</b> and offers <b>Make a proxy</b>.</p>
     <figure class="pair">
       <div class="pair-side problem">
-        <div class="uiv-pic pending" data-shot="qs-stutter" data-alt="The status bar warning Dropping frames, with a Make a proxy button." style="aspect-ratio: 1000 / 420"><span class="pair-tag">! Problem</span><span>shot pending: qs-stutter</span></div>
+        <div class="uiv-pic"><span class="pair-tag">! Problem</span><img src="/guide/shots/qs-stutter.webp" width="1000" height="420" alt="The status bar warning Dropping frames, with a Make a proxy button." loading="lazy"></div>
         <p class="pair-cap"><b>Problem.</b> Dropping frames: playback stutters, and so does scrubbing.</p>
       </div>
       <div class="pair-side fix">
-        <div class="uiv-pic pending" data-shot="qs-proxy" data-alt="The film button's menu under the video: play the original or a proxy, and make a proxy at 480p." style="aspect-ratio: 1000 / 420"><span class="pair-tag">✓ Fix</span><span>shot pending: qs-proxy</span></div>
+        <div class="uiv-pic"><span class="pair-tag">✓ Fix</span><img src="/guide/shots/qs-proxy.webp" width="1000" height="420" alt="The film button's menu under the video: play the original or a proxy, and make a proxy at 480p." loading="lazy"></div>
         <p class="pair-cap"><b>Fix.</b> A 480p proxy from the film button under the video plays smoothly, and tracking still reads the original.</p>
       </div>
     </figure>
@@ -89,8 +89,8 @@
     <!-- tracking.md "Scenes, describe, loop" (Live action); trackers/pawtrack/scenes.py cut_live (a body that starts to move read as a cut); src/features/tracking/live-action.js, ScenesPanel.svelte -->
     <h2 id="live">2. Turn on Live action before Detect</h2>
     <p>Live action is the switch under Detect in the Actions panel (Scenes tab, <kbd>Ctrl</kbd>+<kbd>1</kbd>). With it on, nothing that assumes animation runs: there is no search for repeated frames, loops or held drawings, and Detect looks for hard cuts only, with shots of 2 s or more.</p>
-    <figure class="uiv" data-shot="qs-live-switch" style="--w: 700px">
-      <div class="uiv-pic pending" data-shot="qs-live-switch" data-alt="The top of the Actions panel with Live action on: Detect, Describe all, the Live action switch, Merge to one shot and the Camera choice." style="aspect-ratio: 700 / 420"><span>shot pending: qs-live-switch</span></div>
+    <figure class="uiv" data-shot="qs-live-switch">
+      <div class="uiv-pic"><img src="/guide/shots/qs-live-switch.webp" width="700" height="420" alt="The top of the Actions panel with Live action on: Detect, Describe all, the Live action switch, Merge to one shot and the Camera choice." loading="lazy"></div>
       <ol class="uiv-keys">
         <li data-r="live-action"><b>Live action</b>: on for footage from a real camera. It is stored in the project, and undo takes it back.</li>
         <li data-r="camera"><b>Camera</b>: Static, Handheld or POV, for every shot.</li>
@@ -172,15 +172,15 @@
     <h2 id="check">8. Check, then mark the repositioning</h2>
     <p>The checks are the same as in <a href="/guide/quick-start-animation.html#check">animation</a>: <kbd>F</kbd> flips, <kbd>Alt</kbd>+<kbd>0</kbd>, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> and <kbd>Alt</kbd>+<kbd>M</kbd> anchor, and the source chip picks Fused or one part.</p>
     <p>When the bodies move into a new position, right-click the action, <b>Positioning over this shot</b>, and drag its edges to fit. That stretch is still tracked, but it is kept out of the range and depth calibration, and the script makes one slow move through it.</p>
-    <figure class="uiv solo" style="--w: 1600px">
-      <div class="uiv-pic pending" data-shot="qs-positioning" data-alt="A positioning range drawn hatched over an action on the header strip, with its tooltip." style="aspect-ratio: 1600 / 300"><span>shot pending: qs-positioning</span></div>
+    <figure class="uiv solo">
+      <div class="uiv-pic"><img src="/guide/shots/qs-positioning.webp" width="1600" height="300" alt="A positioning range drawn hatched over an action on the header strip, with its tooltip." loading="lazy"></div>
       <figcaption>A positioning range between two acts.</figcaption>
     </figure>
 
     <h2 id="publish">9. Publish</h2>
     <p><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> publishes <code>clip.funscript</code> beside the video, as v1, and the project stays live for the next version. The details are in the <a href="/guide/quick-start-animation.html#publish">animation tutorial</a>.</p>
-    <figure class="uiv solo" style="--w: 1600px">
-      <div class="uiv-pic pending" data-shot="qs-published" data-alt="The status bar reading v1 published, 2 edits since." style="aspect-ratio: 1600 / 60"><span>shot pending: qs-published</span></div>
+    <figure class="uiv solo">
+      <div class="uiv-pic"><img src="/guide/shots/qs-published.webp" width="1600" height="60" alt="The status bar reading v1 published, 2 edits since." loading="lazy"></div>
       <figcaption>The status bar after publishing and two more edits.</figcaption>
     </figure>
 

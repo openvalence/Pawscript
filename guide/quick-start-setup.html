@@ -103,8 +103,8 @@
     <!-- docs/BUILDING.md "Models"; src/features/models/ModelsList.svelte, manifest.json (title, "for", vramGb, bytes, required), commands.js (Settings > Models) -->
     <h2 id="models">Settings › Models</h2>
     <p>Settings (<kbd>Ctrl</kbd>+<kbd>,</kbd>) has a <b>Models</b> group, which lists every model with its size, how much video memory it uses, its license and a Download button. Nothing is downloaded until you press Download, and every file is checked against the checksum built into the app.</p>
-    <figure class="uiv" data-shot="qs-models" style="--w: 700px">
-      <div class="uiv-pic pending" data-shot="qs-models" data-alt="The Models group of the Settings panel: the models folder, the runtime, and a row per model with its size, video memory, license and a Download or Remove button." style="aspect-ratio: 700 / 1200"><span>shot pending: qs-models</span></div>
+    <figure class="uiv" data-shot="qs-models">
+      <div class="uiv-pic"><img src="/guide/shots/qs-models.webp" width="700" height="1200" alt="The Models group of the Settings panel: the models folder, the runtime, and a row per model with its size, video memory, license and a Download or Remove button." loading="lazy"></div>
       <ol class="uiv-keys">
         <li data-r="folder"><b>Models folder</b>: next to the app by default; <b>Choose folder…</b> keeps the models elsewhere.</li>
         <li data-r="runtime"><b>Runtime</b>: NVIDIA (CUDA) or AMD (ROCm), picked for the card it found.</li>
@@ -132,11 +132,11 @@
     <p>Hydra is the shot tagger: it looks at the picture and says what it sees. Without it, the Actions panel says <b>Describe is not installed</b> and you tag the actions and paint the parts yourself.</p>
     <figure class="pair">
       <div class="pair-side before">
-        <div class="uiv-pic pending" data-shot="qs-no-hydra" data-alt="The Actions panel without Hydra, its note saying Describe is not installed and the shot rows without tags." style="aspect-ratio: 700 / 640"><span class="pair-tag">Before</span><span>shot pending: qs-no-hydra</span></div>
+        <div class="uiv-pic"><span class="pair-tag">Before</span><img src="/guide/shots/qs-no-hydra.webp" width="700" height="640" alt="The Actions panel without Hydra, its note saying Describe is not installed and the shot rows without tags." loading="lazy"></div>
         <p class="pair-cap"><b>Before.</b> No Hydra: Describe is not installed, and the shots carry no tags.</p>
       </div>
       <div class="pair-side after">
-        <div class="uiv-pic pending" data-shot="qs-hydra" data-alt="The Actions panel after Describe all, each shot row with its tags and the tagger's three strongest labels." style="aspect-ratio: 700 / 640"><span class="pair-tag">After</span><span>shot pending: qs-hydra</span></div>
+        <div class="uiv-pic"><span class="pair-tag">After</span><img src="/guide/shots/qs-hydra.webp" width="700" height="640" alt="The Actions panel after Describe all, each shot row with its tags and the tagger's three strongest labels." loading="lazy"></div>
         <p class="pair-cap"><b>After.</b> With Hydra: Describe all tags every shot, with the tagger's strongest labels and their scores on its row.</p>
       </div>
     </figure>
@@ -149,8 +149,8 @@
       <li><b>Detect cumshots</b>.</li>
     </ul>
     <p>These work without it: Detect, which finds the cuts and gives each shot its camera tag on the CPU, painting the parts by hand, Track, fusion, and everything you do after tracking.</p>
-    <figure class="uiv solo" style="--w: 1200px">
-      <div class="uiv-pic pending" data-shot="qs-suggest" data-alt="The Groups tool after Suggest on a frame of the clip: the proposed parts drawn dotted, each with its name and a confidence bar." style="aspect-ratio: 1200 / 508"><span>shot pending: qs-suggest</span></div>
+    <figure class="uiv solo">
+      <div class="uiv-pic"><img src="/guide/shots/qs-suggest.webp" width="1200" height="508" alt="The Groups tool after Suggest on a frame of the clip: the proposed parts drawn dotted, each with its name and a confidence bar." loading="lazy"></div>
       <figcaption>Suggest proposes the parts with a confidence each; ✓ keeps one, and Enter keeps them all.</figcaption>
     </figure>
 
@@ -175,8 +175,8 @@
       <li>For a rough pass of the whole video, pick <b>Flow field (no ML)</b> in the tracker settings (the cog after Track ROI), select nothing and press <kbd>T</kbd>. It needs no painted parts, and each scene gets a confidence, so you check the low ones first.</li>
       <li>For one part, paint it with the Groups tool (<kbd>Tab</kbd>) and press <kbd>Ctrl</kbd>+<kbd>T</kbd>. With no GPU, Track ROI follows the part's bounds with Optical flow (box).</li>
     </ol>
-    <figure class="uiv solo" style="--w: 900px">
-      <div class="uiv-pic pending" data-shot="qs-tracker-pick" data-alt="The tracker settings menu open from the cog after Track ROI, listing the trackers: TAPNext++ points, SAM 2.1 mask, Flow field (no ML), Optical flow (box) and the others." style="aspect-ratio: 900 / 560"><span>shot pending: qs-tracker-pick</span></div>
+    <figure class="uiv solo">
+      <div class="uiv-pic"><img src="/guide/shots/qs-tracker-pick.webp" width="900" height="560" alt="The tracker settings menu open from the cog after Track ROI, listing the trackers: TAPNext++ points, SAM 2.1 mask, Flow field (no ML), Optical flow (box) and the others." loading="lazy"></div>
       <figcaption>The tracker settings, the cog after Track ROI. The CPU trackers are the ones without a model.</figcaption>
     </figure>
 
