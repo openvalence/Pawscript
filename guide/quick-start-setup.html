@@ -80,10 +80,6 @@
       <li>Start <code>Pawscript.exe</code>. The exe is not code-signed, so if Windows says "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>.</li>
       <li>The first start asks which models you want, then downloads the runtime (2.3 GB: Python, PyTorch and ffmpeg) and those models, and checks every file. An interrupted download carries on where it stopped.</li>
     </ol>
-    <figure class="uiv solo" style="--w: 1600px">
-      <div class="uiv-pic pending" data-shot="qs-first-start" data-alt="The first-start screen: the runtime and the models listed with their sizes, the needed ones ticked, and one Download button." style="aspect-ratio: 1600 / 900"><span>shot pending: qs-first-start</span></div>
-      <figcaption>The first start. The needed models are ticked already; tick the optional ones you want.</figcaption>
-    </figure>
     <div class="note"><b>No internet on that PC?</b>The full folder has the runtime and the models inside and downloads nothing. It comes in parts, because the biggest files are over 2 GB; keep every part beside <code>Pawscript.exe</code>.</div>
 
     <!-- docs/guide/requirements.md "What you need"; dev/share/README.txt "WHAT YOU NEED" (6 GB floor); src/features/models/manifest.json runtime-rocm -->
@@ -137,7 +133,7 @@
       </div>
       <div class="pair-side after">
         <div class="uiv-pic"><span class="pair-tag">After</span><img src="/guide/shots/qs-hydra.webp" width="700" height="640" alt="The Actions panel after Describe all, each shot row with its tags and the tagger's three strongest labels." loading="lazy"></div>
-        <p class="pair-cap"><b>After.</b> With Hydra: Describe all tags every shot, with the tagger's strongest labels and their scores on its row.</p>
+        <p class="pair-cap"><b>After.</b> With Hydra: Describe all tags every shot, and each character card shows the tagger's strongest labels with their scores.</p>
       </div>
     </figure>
     <p>These need Hydra:</p>
@@ -151,7 +147,7 @@
     <p>These work without it: Detect, which finds the cuts and gives each shot its camera tag on the CPU, painting the parts by hand, Track, fusion, and everything you do after tracking.</p>
     <figure class="uiv solo">
       <div class="uiv-pic"><img src="/guide/shots/qs-suggest.webp" width="1200" height="508" alt="The Groups tool after Suggest on a frame of the clip: the proposed parts drawn dotted, each with its name and a confidence bar." loading="lazy"></div>
-      <figcaption>Suggest proposes the parts with a confidence each; ✓ keeps one, and Enter keeps them all.</figcaption>
+      <figcaption>Suggest proposes the parts with a confidence each, and it can be wrong, so check each box before you keep it. ✓ keeps one, and Enter keeps them all.</figcaption>
     </figure>
 
     <!-- docs/BUILDING.md "Models" (taggerine row), "Models and the runtime on R2" (never uploaded); trackers/pawtrack/seeder.py (feature source, CUDA); src/features/tracking/GroupsOverlay.svelte (59 % vs 51 %), seed-score.js ("Train to use it") -->
