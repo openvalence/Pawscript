@@ -22,19 +22,19 @@ sam2 = [
     "sam-2",  # facebookresearch/sam2 (dist name "SAM-2"); the PyPI "sam2" is an unrelated fork
 ]
 describe = [  # pawtrack/describe.py (Hydra 3.5 shot tagger)
-    "torch==2.12.1",
+    "torch==2.13.0",
     "einops==0.8.2",
     "safetensors==0.8.0",
     "pyvips[binary]==3.2.0",
 ]
 cotracker = [  # optional, not included: pawtrack/trackers/cotracker_points.py (CoTracker3, CC-BY-NC code + weights) is in no build
     # and not in the public source (paw-vdr4, paw-uekm); kept for a developer's own venv (`--extra cotracker`)
-    "torch==2.12.1",
+    "torch==2.13.0",
     "torchvision>=0.20.1",
     "cotracker",
 ]
 tapnext = [  # pawtrack/trackers/tapnext_points.py (TAPNext++, Apache-2.0 code + weights)
-    "torch==2.12.1",
+    "torch==2.13.0",
     "torchvision>=0.20.1",
     "einops==0.8.2",
     "tapnet",
