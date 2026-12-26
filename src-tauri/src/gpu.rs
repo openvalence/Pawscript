@@ -153,7 +153,7 @@ fn adapters() -> Vec<Adapter> {
 /// ponytail: an AMD card is named only where the board says so (product_name), and Linux has no ROCm runtime yet, so nothing hangs on it.
 #[cfg(target_os = "linux")]
 fn adapters() -> Vec<Adapter> {
-  let smi = std::process::Command::new("nvidia-smi").args(["--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"]).output();
+  let smi = crate::place::outside(&mut std::process::Command::new("nvidia-smi")).args(["--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"]).output();
   let mut out: Vec<Adapter> = smi.map(|o| String::from_utf8_lossy(&o.stdout).lines().filter_map(smi_line).collect()).unwrap_or_default();
   let read = |p: PathBuf| std::fs::read_to_string(p).map(|s| s.trim().to_string()).unwrap_or_default();
   for d in std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten() {

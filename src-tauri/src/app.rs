@@ -278,6 +278,7 @@ pub struct SystemInfo {
 fn quiet(exe: &str) -> std::process::Command {
   #[cfg_attr(not(windows), allow(unused_mut))]
   let mut c = std::process::Command::new(exe);
+  crate::place::outside(&mut c);
   #[cfg(windows)]
   {
     use std::os::windows::process::CommandExt;

@@ -48,6 +48,11 @@ pub fn run() {
   if std::path::Path::new("/proc/driver/nvidia").exists() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
     std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
   }
+  // an AppImage's launcher starts the app in the image; a file named beside its caller is meant from there
+  #[cfg(target_os = "linux")]
+  if let Some(from) = std::env::var_os("OWD") {
+    let _ = std::env::set_current_dir(from);
+  }
   let context = tauri::generate_context!();
   #[cfg(windows)]
   app::name_other_copy(&context.config().identifier, env!("CARGO_PKG_VERSION"));

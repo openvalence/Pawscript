@@ -86,7 +86,7 @@ impl Tree {
     }
     #[cfg(not(windows))]
     {
-      let kill = |who: String| Command::new("kill").args(["-9", "--", &who]).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+      let kill = |who: String| crate::place::outside(&mut Command::new("kill")).args(["-9", "--", &who]).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
       let _ = kill(format!("-{}", self.pid)) || kill(self.pid.to_string()); // not started by own_group: itself alone
     }
   }
@@ -316,6 +316,7 @@ fn command() -> Command {
     _ => ["uv", "run", "--project", "trackers", "--extra", "sam2", "--extra", "describe", "pawtrack"].map(String::from).to_vec(),
   };
   let mut c = Command::new(&words[0]);
+  crate::place::outside(&mut c);
   // paw-cdot: where .cache\ and .models\ are (Settings > Models; default <root>\trackers, as before)
   c.args(&words[1..]).current_dir(&root).env("PAWTRACK_MODELS", crate::models::folder());
   c.env("PAWTRACK_APP", "1"); // the end of its stdin means this app is gone: it leaves (paw-xlaxt)

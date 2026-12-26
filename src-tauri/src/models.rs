@@ -644,7 +644,14 @@ fn web_url(url: &str) -> Result<reqwest::Url> {
 #[tauri::command]
 pub async fn open_url(url: String) -> Result<()> {
   let u = web_url(&url)?;
-  crate::error::blocking(move || tauri_plugin_opener::open_url(u.as_str(), None::<&str>).map_err(|e| Error::new("io", format!("{url}: {e}")))).await
+  crate::error::blocking(move || {
+    #[cfg(target_os = "linux")]
+    let r = crate::place::open_with_desktop(u.as_str());
+    #[cfg(not(target_os = "linux"))]
+    let r = tauri_plugin_opener::open_url(u.as_str(), None::<&str>);
+    r.map_err(|e| Error::new("io", format!("{url}: {e}")))
+  })
+  .await
 }
 
 #[cfg(test)]

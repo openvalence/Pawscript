@@ -138,6 +138,7 @@ fn of_runtime(file: &str) -> Option<OsString> {
 
 pub fn command(tool: Tool) -> Command {
   let mut c = Command::new(tool.program());
+  crate::place::outside(&mut c);
   c.stdin(Stdio::null());
   #[cfg(windows)]
   {

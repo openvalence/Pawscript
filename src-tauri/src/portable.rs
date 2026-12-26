@@ -931,6 +931,7 @@ fn clear_old_tmp(dir: &Path) {
 pub(crate) fn tar(dir: &Path) -> Command {
   let exe = std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("System32").join("tar.exe")).filter(|p| p.is_file());
   let mut c = Command::new(exe.unwrap_or_else(|| "tar".into()));
+  crate::place::outside(&mut c);
   c.current_dir(dir);
   #[cfg(windows)]
   {

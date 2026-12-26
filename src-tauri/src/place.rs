@@ -35,6 +35,37 @@ fn read_family() -> Option<String> {
   app_dir().join(crate::portable::archive("code")).is_file().then(|| "app.pawscript".into())
 }
 
+/// For every Command this app makes. Under an AppImage the launcher has pointed this process, through its environment, at the image's own
+/// libraries, plugins and Python home. That is right for WebKit's helper programs and wrong for any other: the system's ffprobe loaded
+/// the image's libraries and could not start. Out of a variable goes what lies in the image; a variable with nothing left goes too.
+pub fn outside(c: &mut std::process::Command) -> &mut std::process::Command {
+  #[cfg(target_os = "linux")]
+  if let Some(image) = std::env::var("APPDIR").ok().filter(|v| !v.is_empty()) {
+    for (k, v) in std::env::vars_os() {
+      match without(&v.to_string_lossy(), &image) {
+        Some(s) if s.is_empty() => c.env_remove(k),
+        Some(s) => c.env(k, s),
+        None => continue,
+      };
+    }
+  }
+  c
+}
+
+/// A ':' list without the entries under `image`; None: it has none.
+#[cfg(any(target_os = "linux", test))]
+fn without(list: &str, image: &str) -> Option<String> {
+  list.contains(image).then(|| list.split(':').filter(|p| !p.starts_with(image) && !p.is_empty()).collect::<Vec<_>>().join(":"))
+}
+
+/// Opens a file, a folder or an address with what the desktop uses for it.
+pub fn open_with_desktop(what: &str) -> Result<(), String> {
+  #[cfg(target_os = "linux")]
+  return outside(std::process::Command::new("xdg-open").arg(what)).spawn().map(|_| ()).map_err(|e| format!("xdg-open: {e}"));
+  #[cfg(not(target_os = "linux"))]
+  tauri_plugin_opener::open_path(what, None::<&str>).map_err(|e| e.to_string())
+}
+
 pub fn packaged() -> bool {
   family().is_some()
 }
@@ -93,6 +124,14 @@ fn checkout() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn what_an_appimage_adds_to_the_environment_comes_out_again() {
+    let i = "/tmp/.mount_PawsXy";
+    assert_eq!(without("/tmp/.mount_PawsXy/usr/", i).as_deref(), Some(""));
+    assert_eq!(without("/tmp/.mount_PawsXy/usr/lib/:/opt/x/lib:", i).as_deref(), Some("/opt/x/lib"));
+    assert_eq!(without("/usr/bin:/bin", i), None);
+  }
 
   #[test]
   fn each_kind_of_copy_has_its_own_place() {

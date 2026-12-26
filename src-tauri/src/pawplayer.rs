@@ -127,7 +127,7 @@ fn start(place: &Place, args: &[OsString]) -> Result<()> {
     Place::Package => os::start_package(args),
     Place::Exe(exe) => {
       use std::process::{Command, Stdio};
-      let mut child = Command::new(exe).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().at(exe)?;
+      let mut child = crate::place::outside(&mut Command::new(exe)).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().at(exe)?;
       std::thread::spawn(move || child.wait()); // no zombie on macOS and Linux
       Ok(())
     }

@@ -324,7 +324,7 @@ pub async fn open_path(path: PathBuf) -> Result<()> {
     if path.is_file() && files::is_executable(&path) {
       return Err(Error::new("refused", format!("{}: programs and scripts are not opened from Pawscript", path.display())));
     }
-    tauri_plugin_opener::open_path(&path, None::<&str>).map_err(|e| Error::new("io", format!("{}: {e}", path.display())))
+    crate::place::open_with_desktop(&path.to_string_lossy()).map_err(|e| Error::new("io", format!("{}: {e}", path.display())))
   })
   .await
 }
