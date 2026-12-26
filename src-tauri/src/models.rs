@@ -266,7 +266,6 @@ pub struct Room {
 
 /// Whether everything picked fits before the first byte is fetched: what is left to fetch, and what a runtime's zip unpacks
 /// to (it lies beside the zip until that is done; an older runtime there goes first). Per drive: the models may go elsewhere.
-/// ponytail: a drive is the path's first part, so a folder mounted from another drive counts as the one it is mounted on
 pub fn room(items: &[Room], free: impl Fn(&Path) -> Option<u64>) -> Result<()> {
   struct Drive<'a> {
     name: String,
@@ -277,7 +276,7 @@ pub fn room(items: &[Room], free: impl Fn(&Path) -> Option<u64>) -> Result<()> {
   }
   let mut drives: Vec<Drive> = Vec::new();
   for r in items {
-    let name = r.dir.components().next().map(|c| c.as_os_str().to_string_lossy().to_uppercase()).unwrap_or_default();
+    let name = drive_of(&r.dir);
     let k = drives.iter().position(|d| d.name == name).unwrap_or_else(|| {
       drives.push(Drive { name, dir: &r.dir, need: 0, unpacks: false, models: false });
       drives.len() - 1
@@ -293,10 +292,20 @@ pub fn room(items: &[Room], free: impl Fn(&Path) -> Option<u64>) -> Result<()> {
   }
   for d in drives {
     if let Some(free) = free(d.dir).filter(|&n| n < d.need) {
-      return Err(too_small(&d.name, d.need, free, d.unpacks, d.models));
+      let name = if cfg!(windows) { d.name } else { d.dir.display().to_string() };
+      return Err(too_small(&name, d.need, free, d.unpacks, d.models));
     }
   }
   Ok(())
+}
+
+/// Which drive a folder is, or will be, on. Off Windows every path starts at /: the device its nearest existing folder is on.
+/// ponytail: on Windows the path's first part, so a folder mounted from another drive counts as the one it is mounted on
+fn drive_of(dir: &Path) -> String {
+  #[cfg(unix)]
+  return dir.ancestors().find_map(|a| fs::metadata(a).ok()).map(|m| std::os::unix::fs::MetadataExt::dev(&m).to_string()).unwrap_or_default();
+  #[cfg(not(unix))]
+  dir.components().next().map(|c| c.as_os_str().to_string_lossy().to_uppercase()).unwrap_or_default()
 }
 
 fn too_small(drive: &str, need: u64, free: u64, unpacks: bool, models: bool) -> Error {
@@ -827,17 +836,19 @@ mod tests {
   fn the_room_for_the_zip_and_what_it_unpacks_to_is_checked_first() {
     let t = tempfile::tempdir().unwrap();
     let file = |path: &str, bytes: u64| Want { path: path.into(), url: "x".into(), bytes, sha256: "a".repeat(64) };
-    let all = [Room { dir: t.path().into(), files: vec![file("runtime.zip", 2_360_000_000)] }, Room { dir: t.path().join("trackers"), files: vec![file(".cache/a.pt", 2_000_000_000)] }];
+    let (zip, gb) = (crate::portable::archive("runtime"), |b: u64| format!("{:.1} GB", (b as f64 / 1e8).ceil() / 10.0));
+    let all = [Room { dir: t.path().into(), files: vec![file(&zip, 2_360_000_000)] }, Room { dir: t.path().join("trackers"), files: vec![file(".cache/a.pt", 2_000_000_000)] }];
     let need = 2_360_000_000 + crate::portable::unpack_room(t.path(), "runtime").unwrap() + 2_000_000_000;
     assert!(need > 8_000_000_000);
     room(&all, |_| Some(need)).unwrap();
     room(&all, |_| None).unwrap(); // not known: nothing is refused for it
     let e = room(&all, |_| Some(5_000_000_000)).unwrap_err();
     assert_eq!(e.code, "disk_full");
-    assert!(e.message.contains("The download and the runtime it unpacks need 8.4 GB on") && e.message.contains("only 5.0 GB is free: free up 3.4 GB more, or choose a models folder"), "{e}");
+    assert!(e.message.contains(&format!("The download and the runtime it unpacks need {} on", gb(need))), "{e}");
+    assert!(e.message.contains(&format!("only 5.0 GB is free: free up {} more, or choose a models folder", gb(need - 5_000_000_000))), "{e}");
     // what an earlier try left counts as fetched
-    fs::write(part_of(&t.path().join("runtime.zip")), vec![0u8; 1000]).unwrap();
-    fs::write(mark_of(&part_of(&t.path().join("runtime.zip"))), "a".repeat(64)).unwrap();
+    fs::write(part_of(&t.path().join(&zip)), vec![0u8; 1000]).unwrap();
+    fs::write(mark_of(&part_of(&t.path().join(&zip))), "a".repeat(64)).unwrap();
     room(&all, |_| Some(need - 1000)).unwrap();
     // another drive has room of its own
     let two = [all[0].clone(), Room { dir: r"Q:\models".into(), files: all[1].files.clone() }];

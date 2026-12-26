@@ -1009,9 +1009,9 @@ mod tests {
     let (app, cache) = (t.path().join("app"), t.path().join("Packages").join("P").join("LocalCache"));
     fs::create_dir_all(&app).unwrap();
     for v in [b"one", b"two"] {
-      fs::write(app.join("code.zip"), v).unwrap();
+      fs::write(app.join(archive("code")), v).unwrap();
       bring_code(&app, &cache).unwrap();
-      assert_eq!(fs::read(cache.join("code.zip")).unwrap(), v);
+      assert_eq!(fs::read(cache.join(archive("code"))).unwrap(), v);
     }
     assert_eq!(fs::read_dir(&app).unwrap().count(), 1, "nothing is written in the package folder");
   }
@@ -1028,7 +1028,8 @@ mod tests {
     assert!(refusal(Some("OneDrive"), false, None).unwrap().contains(MOVE_IT));
     assert!(refusal(None, true, None).unwrap().starts_with(COPY_FIRST));
     let w = refusal(None, false, Some("Access is denied. (os error 5)".into())).unwrap();
-    assert!(w.contains(MOVE_IT) && w.contains("Controlled folder access") && w.ends_with("(os error 5)"));
+    assert!(cfg!(not(windows)) || w.contains(MOVE_IT) && w.contains("Controlled folder access"));
+    assert!(w.starts_with("Pawscript cannot write in") && w.ends_with("(os error 5)"));
     assert_eq!(refusal(None, false, None), None);
     assert!(is_unc(r"\\nas\share\Pawscript") && is_unc(r"\\?\UNC\nas\share\Pawscript"));
     assert!(!is_unc(r"C:\Users\x\Pawscript") && !is_unc(r"\\?\C:\Pawscript") && !is_unc(r"\\.\pipe\x"));
@@ -1088,8 +1089,8 @@ ffmpeg.exe").unwrap();
     assert_eq!(longest_entry(listing), "python/Lib/site-packages/torch/include/a.h".len());
     assert_eq!(path_refusal(100, 144), None); // the README's ~100 chars
     assert_eq!(path_refusal(114, 144), None); // 114 + 1 + 144 = 259: the last that fits
-    let p = path_refusal(115, 144).unwrap();
-    assert!(p.contains("1 more") && p.ends_with(CLOSER_TO_ROOT), "{p}");
+    let p = path_refusal(115, 144); // Windows alone has the limit
+    assert!(p.as_ref().map_or(cfg!(not(windows)), |p| p.contains("1 more") && p.ends_with(CLOSER_TO_ROOT)), "{p:?}");
     assert_eq!(path_chars(Path::new(r"\\?\C:\Pawscript")), r"C:\Pawscript".len());
 
     assert_eq!(space_refusal(5_000_000_000, 5_000_000_000), None);
