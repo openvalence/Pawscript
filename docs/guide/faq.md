@@ -37,7 +37,7 @@ This page has short answers to what people ask before and after they install Paw
 : Windows 10 or 11, 64-bit. The installer needs Windows 10 version 2004 or newer. No admin rights are needed.
 
 **Mac and Linux**
-: Not available.
+: Not yet. They are planned next.
 
 **NVIDIA cards**
 : GTX 16xx, RTX 20xx and newer, with driver 580 or newer. Everything works on them. GTX 10xx and older cards run the program without the trackers that need a card.
@@ -109,7 +109,7 @@ This page has short answers to what people ask before and after they install Paw
 : Each axis has a lane of its own and its own file, such as `clip.roll.funscript`. Surge, sway, twist, roll and pitch can be read from a tracked shot with **Secondary axes from the run**, and every axis can be edited by hand. See [Other axes](editing.md#other-axes).
 
 **Watching the finished script**
-: Any program that plays funscripts can use the file, as long as the script and the video have the same name and lie in the same folder. Pawscript plays it too, on the screen and [on a device](playback.md). PawPlayer, a player from the same project, is not out yet.
+: Any program that plays funscripts can use the file, as long as the script and the video have the same name and lie in the same folder. Pawscript plays it too, on the screen and [on a device](playback.md). [PawPlayer](https://github.com/openvalence/PawPlayer/releases/latest), a player from the same project, plays it too. It is an early version, for Windows.
 
 **Playing on a device**
 : Pawscript plays the stroke on toys over Bluetooth, USB and serial, through Buttplug, and on Valence hubs. It does not play vibration or rotation on a toy. `Shift+Esc` stops the device. Read [Before a device moves](playback.md#before-a-device-moves) first.
