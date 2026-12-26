@@ -330,8 +330,10 @@ class Project {
   }
 
   /** The scripts opened together with a project's video: imported here, or in the tab that has the project (openProject showed it). */
-  async #importWith(own, scripts) {
-    const to = this.hasDoc || !scripts.length ? this : (await this.app.tabs?.whenOpen(this.app.tabs.appFor(own)))?.project;
+  async #importWith(own, scripts, picked = null) {
+    const to = this.hasDoc || !(scripts.length || picked) ? this : (await this.app.tabs?.whenOpen(this.app.tabs.appFor(own)))?.project;
+    // picked: the script opened by itself. One the project neither loaded nor wrote nor holds as a reference is someone else's: asked about
+    if (picked && to?.hasDoc && !to.#known[L.pathKey(picked)] && !L.heldPaths(to.app.doc.ghosts).has(L.pathKey(picked))) scripts = [picked, ...scripts];
     if (to?.hasDoc) for (const f of scripts) await to.importFile(f);
   }
   /** clip.pawproj beside clip.mkv is clip.mp4's, a video of its own that is there too. That one gone, it is taken as this video's (the file
@@ -398,8 +400,8 @@ class Project {
       // paw-hci9m: a funscript opened directly is the one to edit, no question
       if (await this.#exists(v)) { own = await this.#projectOf(v); ok = own?.failed ? false : own ? await this.openProject(own, { ...opts, video: v }) : await this.openVideo(v, { mode: 'edit', ...opts }); own ||= v; break; }
     }
-    if (ok === null) ok = await this.#openAt({ base: first.base + '.funscript', video: null, mode: 'edit', ...opts });
-    if (ok) await this.#importWith(own, others);
+    if (ok === null) { own = ''; ok = await this.#openAt({ base: first.base + '.funscript', video: null, mode: 'edit', ...opts }); }
+    if (ok) await this.#importWith(own, others, /\.pawproj$/i.test(own) ? paths[0] : null);
     return ok;
   }
 

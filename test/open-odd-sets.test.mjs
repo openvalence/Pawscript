@@ -56,6 +56,21 @@ test('a project picked together with a video that is open opens too', async () =
   assert.ok(tabs.list.some((t) => t.app === a));
 });
 
+test('a script opened by itself whose video has a project without it is offered, never dropped in silence', async () => {
+  const { be, tabs, asked, toasts } = windowOn(), S = 'C:/clips/one.funscript';
+  const a = await newProject(tabs, ONE, 1000);
+  await a.project.close();
+  be.files.set(S, fs(90));   // came later, from someone else
+  toasts.length = 0;
+  assert.ok(await tabs.open([S]));
+  assert.equal(tabs.current.project.path, 'C:/clips/one.pawproj');
+  assert.deepEqual(asked, ['Import one.funscript'], toasts.join('|'));
+  assert.equal(tabs.current.doc.ghosts.length, 1);
+  await tabs.current.project.flush(); await tabs.current.project.close();
+  assert.ok(await tabs.open([S]));
+  assert.equal(asked.length, 1, 'the project has it now: no question');
+});
+
 test('a script kept as a reference right after the open is written with the project', async () => {
   const { be, tabs, asked } = windowOn(), S = 'C:/other/x.funscript', saved = () => { const f = be.files.get('C:/clips/one.pawproj'); return JSON.parse(f.text ?? f).ghosts || []; };
   const a = await newProject(tabs, ONE, 1000);
