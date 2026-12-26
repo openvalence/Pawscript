@@ -290,6 +290,7 @@ mod tests {
   }
 
   /// A zip made the way build-nas.ps1 makes the update (tar.exe --format zip) from `files` (name, bytes).
+  #[cfg(windows)]
   fn zip_of(dir: &Path, files: &[(&str, &[u8])]) -> Vec<u8> {
     let src = dir.join("zip-src");
     fs::create_dir_all(&src).unwrap();
@@ -314,6 +315,7 @@ mod tests {
     (t, dir, exe)
   }
 
+  #[cfg(windows)] // the portable build is Windows only, and so is its tar that writes zips
   #[test]
   fn a_portable_update_swaps_the_exe_and_code_zip() {
     let (t, dir, exe) = folder();
@@ -361,6 +363,7 @@ mod tests {
     }
   }
 
+  #[cfg(windows)] // the portable build is Windows only, and so is its tar that writes zips
   #[test]
   fn an_update_with_other_files_changes_nothing() {
     let (t, dir, exe) = folder();

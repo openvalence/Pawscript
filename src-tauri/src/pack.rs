@@ -580,9 +580,13 @@ pub fn unpack(job: &Job, pack: &Path, dir: &Path, emit: &dyn Fn(Event), writable
   let m = read_manifest(&mut f, &items, pack)?;
   let list = m.get("files").and_then(Value::as_array).ok_or_else(|| Error::new("corrupt", format!("{}: the manifest lists no files", pack.display())))?;
   let mut todo = Vec::with_capacity(list.len());
+  let mut seen = std::collections::HashSet::new(); // by case too: two files on Linux, one on Windows
   for v in list {
     let name = v.get("name").and_then(Value::as_str).unwrap_or("");
     let rel = safe_name(name)?;
+    if !seen.insert(name.to_lowercase()) {
+      return Err(Error::new("corrupt", format!("{name}: in the pack twice")));
+    }
     if crate::files::is_executable(&rel) {
       return Err(Error::new("unsafe_name", format!("{name:?}: a program or a shortcut, the pack is refused")));
     }

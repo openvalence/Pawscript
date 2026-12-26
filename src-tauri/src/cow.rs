@@ -35,6 +35,15 @@ fn appended(f: &File, size: u64) -> Appended {
   Appended { size, mtime_ms: f.metadata().ok().as_ref().and_then(files::mtime_ms) }
 }
 
+/// What share_mode is on Windows: `f` is locked until it is closed (flock; a file system without locks counts as free), and it is still
+/// the file at `path`: a stage's commit may have renamed another over it since it was opened (stage_commit holds the same lock).
+#[cfg(unix)]
+fn ours(f: &File, path: &Path) -> bool {
+  use std::os::unix::fs::MetadataExt;
+  let id = |m: std::io::Result<fs::Metadata>| m.ok().map(|m| (m.dev(), m.ino()));
+  !matches!(f.try_lock(), Err(fs::TryLockError::WouldBlock)) && id(f.metadata()) == id(fs::metadata(path))
+}
+
 fn moved(path: &Path, why: String) -> Error {
   Error::new("moved", format!("{}: {why}; written whole instead", path.display()))
 }
@@ -51,11 +60,14 @@ pub fn append(path: &Path, at: u64, tail: Option<&[u8]>, bytes: &[u8], sync: boo
   o.read(true).write(true);
   #[cfg(windows)]
   std::os::windows::fs::OpenOptionsExt::share_mode(&mut o, 1); // FILE_SHARE_READ: readers yes, a second writer no
-  // ponytail: no lock off Windows (the app ships for Windows); flock the range there if that ever changes
   let mut f = match o.open(&path) {
     Err(e) if e.raw_os_error() == Some(32) => return Err(moved(&path, "another program is writing it at this moment".into())),
     r => r.at(&path)?,
   };
+  #[cfg(unix)]
+  if !ours(&f, &path) {
+    return Err(moved(&path, "another program is writing it at this moment".into()));
+  }
   let len = f.metadata().at(&path)?.len();
   if len != at {
     return Err(moved(&path, format!("{len} bytes on disk, {at} expected")));
@@ -177,6 +189,9 @@ pub fn stage_commit(path: &Path, key: &str, backup: Option<(&Path, usize)>) -> R
     }
   }
   let size = st.size;
+  // an append on its way into the old file ends first, and the next one sees that the file is another (ours)
+  #[cfg(unix)]
+  let _held = File::open(&st.target).ok().inspect(|f| drop(f.lock()));
   files::persist(st.tmp, &st.dir, &st.target, &st.path)?;
   let f = File::open(&st.target).at(&st.target)?;
   Ok(appended(&f, size))

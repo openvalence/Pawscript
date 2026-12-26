@@ -348,6 +348,7 @@ mod tests {
     assert!(restart(&g).is_err() && g.0.load(Ordering::SeqCst));
   }
 
+  #[cfg(windows)] // the installed copy and the portable one: Windows' two kinds
   #[test]
   fn another_copy_is_named_and_the_same_one_is_not() {
     let zip = Path::new(r"C:\Pawscript\Pawscript.exe");
