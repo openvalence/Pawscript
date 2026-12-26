@@ -290,13 +290,13 @@
       "license": "PSF / BSD / GPL-3.0 (ffmpeg) and more",
       "licenseUrl": "https://github.com/openvalence/Pawscript/blob/main/dev/share/LICENSES-SUMMARY.txt",
       "notice": "",
-      "version": "runtime 2026-12-26 python3.12.16 torch2.15.0+cu132 ffmpeg8.1.4",
+      "version": "runtime 2026-12-26b python3.12.16 torch2.15.0+cu132 ffmpeg8.1.4",
       "files": [
         {
           "path": "runtime.tar.gz",
-          "bytes": 2924459497,
-          "sha256": "d74da2082a5a36e82925b955ee59b8600ed74147d8c04c0a279719a4696cf37c",
-          "url": "runtime/runtime-linux-2026-12-26.tar.gz"
+          "bytes": 2790747191,
+          "sha256": "7f747aa6bc3834d14eef78d0ca86f5ac834ad3951570b8080f4bc25c15fcf52b",
+          "url": "runtime/runtime-linux-2026-12-26b.tar.gz"
         }
       ]
     }
