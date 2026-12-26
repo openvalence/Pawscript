@@ -57,3 +57,10 @@ test('the tip says who and why in 60 characters or fewer', () => {
   const long = lostTip({ parts: ['c1_penis', 'c1_balls', 'c2_hips'], why: 'lost' });
   assert.ok(long.length <= 60, long);
 });
+
+test('a cut put in after the track splits the "?" there (the run keeps its channels, its scenes are new)', () => {
+  const r = run({ sem_penis_n: ch((t) => (t >= 3000 && t < 6000 ? 0 : 0.1)) });
+  assert.deepEqual(lostStretches(r).map((h) => [h.t0, h.t1, h.scene]), [[3003, 6006, 0]]);
+  const now = { ...r, scenes: [{ start_ms: 0, end_ms: 4500 }, { start_ms: 4500, end_ms: 9900 }] };
+  assert.deepEqual(lostStretches(now).map((h) => [h.t0, h.t1, h.scene]), [[3003, 4500, 0], [4521, 6006, 1]]);
+});

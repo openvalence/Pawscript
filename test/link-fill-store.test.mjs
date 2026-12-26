@@ -243,3 +243,29 @@ test('paw-qvg8: with run ranges a new fill takes its shot once; the owner\'s ran
     assert.deepEqual(here(), [[id, t0, t1]]);
   } finally { await server.close(); }
 });
+
+// 0.3.1: a looped run's id is its shot's start: a cut moved by a frame, or a shot merged and brought back, lost the copy he detached
+test('a detached copy stays when the cut before its shot moves or its shot is merged and brought back, its source gone; a flip survives dismiss + undo', async () => {
+  const { server, app, tr, S } = await setup();
+  try {
+    const { nudgeCut, removeCutAt } = await import('../src/features/timeline/shotlist.js');
+    const cut = (list) => { app.transact('Cut', () => { app.doc.shots = list; }); tr.syncFills(); };
+    tr.syncFills();
+    const id = fillOf(tr).id;
+    tr.flipScene(0, tr.run(id)); tr.syncFills();
+    const pos = Array.from(tr.run(id).points.pos), same = (w) => assert.deepEqual(Array.from(tr.run(id)?.points.pos || []), pos, w);
+    tr.dismissFill(id); tr.syncFills();
+    app.undo(); tr.syncFills();
+    same('dismissed and undone: still turned over');
+    tr.detachFill(id); tr.syncFills();
+    tr.remove(S.id); tr.syncFills();
+    for (const dir of [-1, 1]) {
+      cut(nudgeCut(app.doc.shots, 2, dir, FM));
+      same('the cut moved a frame'); assert.ok(!tr.isLiveFill(tr.run(id)), 'still his own copy, saved with the project');
+      app.undo(); tr.syncFills(); same('undone');
+    }
+    cut(removeCutAt(app.doc.shots, 2, false));
+    app.undo(); tr.syncFills();
+    same('merged and undone'); assert.ok(tr.ghost(id)); assert.equal(tr.runs.filter((r) => r.derived).length, 1);
+  } finally { await server.close(); }
+});

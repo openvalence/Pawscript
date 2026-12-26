@@ -1131,10 +1131,13 @@ class Tracking {
   // link keep it in the project). The only state the owner sets is the shot's `linkfill` flag (undoable): 'off' = dismissed
   // (not refilled until asked), 'on' = asked (fills past the guard), 'detached' = an independent copy, stored like a run.
   fillOffers = $state.raw([]);   // [{i, j, why}]: shots the guard held back (passes that differ...): the palette offers them
-  _fillKeys = new Map(); _fillStamp = new WeakMap(); _fillN = 0; _fillSeen = new Set();
+  _fillKeys = new Map(); _fillStamp = new WeakMap(); _fillN = 0; _fillSeen = new Set(); _fillWas = new Map();
   // ---- linked shots fill each other (fills-store.js) ----
-  /** The shot whose derived run is r (or id), else -1. */
-  fillShot(r) { const id = typeof r === 'string' ? r : r?.id; return id ? this.scenes.findIndex((s) => fillId(s) === id) : -1; }
+  /** The shot whose derived run is r (or id), else -1. A detached copy keeps its id when the cut before its shot moves: the detached shot it lies in. */
+  fillShot(r) {
+    const id = typeof r === 'string' ? r : r?.id, i = id ? this.scenes.findIndex((s) => fillId(s) === id) : -1, x = i < 0 && id ? this.run(id) : null, m = x?.derived ? (x.range.start + x.range.end) / 2 : NaN;
+    return x?.derived ? this.scenes.findIndex((s) => s.linkfill === 'detached' && s.start_ms <= m && s.end_ms > m) : i;
+  }
   /** A derived run that follows its source (not detached). */
   isLiveFill(r) { return !!r?.derived && this.scenes[this.fillShot(r)]?.linkfill !== 'detached'; }
   syncFills() { return fillsStore.syncFills(this); }
