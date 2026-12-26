@@ -105,6 +105,7 @@ export const itemCard = (i) => ({ key: pathKey(i.path), path: i.path, kind: i.ki
  */
 export function linkedCards(listing, known = []) {
   const files = (listing || []).filter((e) => e && !e.is_dir && typeof e.path === 'string');
+  known = [...known].reverse();   // of two cards for one video or path the first one counts (a recent card before its stored item): a Map keeps the last
   const byVideo = new Map(known.filter((c) => c.kind === 'project' && c.video).map((c) => [pathKey(c.video), c]));
   const byPath = new Map(known.filter((c) => c.path).map((c) => [pathKey(c.path), c]));
   const projByStem = new Map(files.filter((e) => /\.pawproj$/i.test(e.name)).map((e) => [stemKey(pathKey(e.path)), e.path]));
