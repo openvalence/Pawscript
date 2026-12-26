@@ -56,6 +56,17 @@ test('incremental update equals a full recompute', () => {
   assert.ok(idx.update('stroke', cur, { ...prof, maxSpeed: 50 }, 'k2').length > 0);
 });
 
+test('a long gap keeps its tick after an edit close to it', () => {
+  const long = []; for (let i = 0; i < 6000; i++) long.push({ at: i * 300 + (i >= 3000 ? 20000 : 0), pos: i % 2 ? 5 : 95 });
+  const idx = new P.ProblemIndex(find), gaps = (l) => l.filter((p) => p.kind === 'long-gap').map((p) => [p.t0, p.t1]);
+  assert.deepEqual(gaps(idx.update('stroke', long, prof, 'k')), [[899700, 920000]]);
+  for (const i of [3002, 2997, 3030]) {
+    const cur = long.map((a, k) => (k === i ? { at: a.at, pos: 50 } : a));
+    assert.deepEqual(gaps(idx.update('stroke', cur, prof, 'k')), [[899700, 920000]], `point ${i}`);
+  }
+  assert.ok(idx.stats.partial >= 3, JSON.stringify(idx.stats));
+});
+
 test('charts: speed histogram, amplitude series, spm resample', () => {
   const s = stroke(21, 400); // 80 pos in 400 ms = 200 u/s
   const h = C.speedHistogram(s, 0, 8000, { bins: 12, cap: 600, limit: 150 });

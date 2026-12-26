@@ -1,6 +1,7 @@
 // Problem list logic (pure): stable ids, incremental recompute, counts.
 // Problem = { id, axis, severity:'error'|'warn'|'info', kind, t0, t1, ats:int[], message, fix? }
 import { lowerBound } from '../../../lib/core/script.js';
+import { DEFAULTS } from '../../../lib/analyze/problems.js';
 
 const SEV_ALIAS = { error: 'error', err: 'error', high: 'error', critical: 'error', warning: 'warn', warn: 'warn', medium: 'warn', info: 'info', low: 'info', hint: 'info' };
 const normSeverity = (s) => SEV_ALIAS[String(s ?? '').toLowerCase()] ?? 'warn';
@@ -42,7 +43,7 @@ export function changedRange(a, b) {
 
 /** Per-axis problem cache. `find(script, profile, ctx)` returns raw problems; edits recompute only near the change. */
 export class ProblemIndex {
-  constructor(find, { pad = 5000, fullFraction = 0.35, minPartial = 2000 } = {}) {
+  constructor(find, { pad = DEFAULTS.activeLookMs, fullFraction = 0.35, minPartial = 2000 } = {}) {
     Object.assign(this, { find, pad, fullFraction, minPartial });
     this.cache = new Map();
     this.stats = { full: 0, partial: 0 };
@@ -56,8 +57,12 @@ export class ProblemIndex {
       const r = changedRange(c.script, script);
       if (!r) problems = c.problems;
       else {
-        const W0 = r[0] - this.pad, W1 = r[1] + this.pad;
         const first = script[0].at, last = script[script.length - 1].at;
+        let W0 = r[0] - this.pad, W1 = r[1] + this.pad;
+        // whole problems only: one that reaches out of the window (a long gap, a hold) is looked at from its start to its end, with
+        // the strokes around it. Cut short it is not found again, and its tick would go
+        W0 = Math.min(W0, script[Math.max(0, lowerBound(script, W0) - 1)].at); W1 = Math.max(W1, script[Math.min(script.length - 1, lowerBound(script, W1))].at);
+        for (let k = -1; k !== W1 - W0;) { k = W1 - W0; for (const p of c.problems) if (p.t1 >= W0 && p.t0 <= W1) { W0 = Math.min(W0, p.t0); W1 = Math.max(W1, p.t1); } }
         if (W0 > first && W1 < last && W1 - W0 < this.fullFraction * (last - first)) {
           const i0 = Math.max(0, lowerBound(script, W0 - this.pad) - 1), i1 = Math.min(script.length, lowerBound(script, W1 + this.pad + 1) + 1);
           const slice = script.slice(i0, i1), s0 = slice[0].at, s1 = slice[slice.length - 1].at;
