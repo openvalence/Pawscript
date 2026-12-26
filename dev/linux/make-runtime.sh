@@ -41,6 +41,7 @@ echo "runtime $date $info ffmpeg$("$b/r/ffmpeg" -version | sed -n '1s/^ffmpeg ve
 bad=$(cd "$b/r" && find . -regextype posix-extended -regex '.*/(ptxas|nvcc|cicc|cudafe\+\+|nvlink|fatbinary|nvdisasm|nvprune|cuobjdump|bin2c)[^/]*|.*/lib(nvperf_|cusolverMg|checkpoint|pcsampling)[^/]*' -type f | head)
 [ -z "$bad" ] || { echo "may not be passed on: $bad"; exit 1; }
 mkdir -p "$out"; f=$out/runtime-linux-$date.tar.gz
-tar -C "$b/r" --owner=0 --group=0 --numeric-owner -c runtime.stamp ffmpeg ffprobe python | pigz -9 > "$f.part"; mv "$f.part" "$f"
-cat "$b/r/runtime.stamp"; echo "unpacked $(du -sb "$b/r" | cut -f1) bytes, $(find "$b/r" -type f | wc -l) files"; echo "$f $(stat -c %s "$f") bytes"; sha256sum "$f" | cut -c1-64
+tar -C "$b/r" --owner=0 --group=0 --numeric-owner -c runtime.stamp ffmpeg ffprobe python | pigz -9 > "$f.part"
+sum=$(sha256sum "$f.part" | cut -c1-64); f=$out/runtime-linux-$date-${sum:0:8}.tar.gz; mv "$out/runtime-linux-$date.tar.gz.part" "$f"   # its checksum in its name: a file on the server is never replaced
+cat "$b/r/runtime.stamp"; echo "unpacked $(du -sb "$b/r" | cut -f1) bytes, $(find "$b/r" -type f | wc -l) files"; echo "$f $(stat -c %s "$f") bytes"; echo "$sum"
 du -sm "$site"/nvidia/* "$site"/torch "$site"/* 2>/dev/null | sort -rn | awk '!s[$2]++' | head -12

@@ -31,7 +31,7 @@ export async function check(app, { quiet = false } = {}) {
 
 /** Downloads the update (its signature checked by the shell) and puts it in place for the next start. */
 export async function install(app) {
-  if (!upd.found?.version || upd.phase !== 'idle') return false;
+  if (!upd.found?.version || upd.phase !== 'idle' || upd.found.byHand) return false;   // byHand (Linux): UpdatesGroup opens the page
   Object.assign(upd, { phase: 'downloading', done: 0, total: null, error: '' });
   try {
     await app.backend.updateDownload((p) => Object.assign(upd, { done: p.done, total: p.total }));

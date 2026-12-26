@@ -15,11 +15,13 @@
   </div>
   {#if f?.version}
     {#if f.notes}<pre class="notes" data-testid="update-notes">{f.notes}</pre>{/if}
-    <p class="k-hint">{f.packaged ? 'Windows downloads and installs it, then closes Pawscript and starts it again. Settings, projects, models and the runtime stay. A new runtime, if this version needs one, is downloaded at its first start.' : f.portable ? 'Replaces Pawscript.exe and code.zip in this folder; settings, projects and models stay. A new runtime, if this version needs one, is downloaded at its first start.' : 'Runs the new installer when you restart.'}</p>
+    <p class="k-hint">{f.byHand ? 'Install the new package over this one. Settings, projects, models and the runtime stay. A new runtime, if this version needs one, is downloaded at its first start.' : f.packaged ? 'Windows downloads and installs it, then closes Pawscript and starts it again. Settings, projects, models and the runtime stay. A new runtime, if this version needs one, is downloaded at its first start.' : f.portable ? 'Replaces Pawscript.exe and code.zip in this folder; settings, projects and models stay. A new runtime, if this version needs one, is downloaded at its first start.' : 'Runs the new installer when you restart.'}</p>
     {#if upd.phase === 'downloading'}
       <ProgressBar value={upd.total ? upd.done / upd.total : null} label="Downloading the update" showValue={!!upd.total} />
     {:else if upd.phase === 'ready'}
       <Button size="sm" variant="primary" icon="refresh" onclick={() => restart(app)}>Restart to finish</Button>
+    {:else if f.byHand}
+      <Button size="sm" variant="primary" icon="download" onclick={() => app.backend.openUrl('https://pawscript.app/')}>Open pawscript.app</Button>
     {:else}
       <Button size="sm" variant="primary" icon="download" onclick={() => install(app)}>Download and install</Button>
     {/if}

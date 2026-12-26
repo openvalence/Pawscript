@@ -3,7 +3,7 @@
 #   pwsh -File dev/share/publish-release.ps1 [-Out <the build's -Out>] [-Check]
 #
 # Reads <Out>-release\latest.json, the update zip and its .sig, and <Out>.zip (the small download), and creates the
-# GitHub release v<version> on openvalence/Pawscript (the public source repo) with those four files and the MSIX,
+# GitHub release v<version> on openvalence/Pawscript (the public source repo) with those four files, the MSIX and the Linux packages,
 # marked latest (not a pre-release) so releases/latest/download/latest.json serves it.
 # Refuses when the version is not higher than the current latest release's, when latest.json's signature or URL does
 # not match the files, when the small download is not named Pawscript.zip,
@@ -34,6 +34,16 @@ if ((Split-Path $small -Leaf) -cne 'Pawscript.zip') { throw "the small download 
 $trial = Join-Path $rel 'NOT-FOR-RELEASE.txt'
 if (Test-Path -LiteralPath $trial) { throw "$(Get-Content -LiteralPath $trial -Raw)nothing was published" }
 foreach ($f in $files) { if (-not (Test-Path -LiteralPath $f)) { throw "missing $f (build-nas.ps1 -Online -Release $v -Out $Out makes it)" } }
+
+# paw-vdb3: the Linux packages, when they lie there too (dev/linux/package.sh), go along, and latest.json says so: Pawscript on Linux tells of
+# a release only then (update.rs LINUX_TARGET; it opens the page and downloads nothing, so there is nothing to sign)
+$linux = @(Get-ChildItem -LiteralPath $rel -File | Where-Object Name -Match '\.(deb|rpm|pkg\.tar\.zst)$')
+foreach ($p in $linux) { if ($p.Name -notmatch "[-_]$([regex]::Escape($v))[-_]") { throw "$($p.Name) is not of version $v`: nothing was published" } }
+if ($linux) {
+  $latest.platforms | Add-Member -Force 'linux-x86_64-page' ([ordered]@{ signature = 'none'; url = 'https://pawscript.app/' })
+  $latest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifest
+  $files += $linux.FullName
+}
 
 $entry = $latest.platforms.'windows-x86_64-portable'
 $sig = (Get-Content -LiteralPath "$upd.sig" -Raw).Trim()

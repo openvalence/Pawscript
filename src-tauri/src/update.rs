@@ -9,7 +9,7 @@
 //! and fetches nothing. build-nas.ps1 -Release signs and
 //! publish-release.ps1 publishes (docs/BUILDING.md, "Updates").
 //!
-//! Three kinds of build:
+//! Four kinds of build:
 //! - The installed app (MSIX, paw-mwqm2): not this updater at all; Windows installs the new package (msix.rs).
 //! - The shared (portable) build: a folder with Pawscript.exe, code.zip, python\ ... (no installer). Its release entry
 //!   is `windows-x86_64-portable`: a small zip of Pawscript.exe + code.zip. Applied in place: the zip is listed first
@@ -19,6 +19,8 @@
 //!   stamp changed) and deletes the old exe. The runtime (Python, PyTorch, ffmpeg) is not in the update: the new exe's
 //!   manifest names the runtime it needs, and its first-start screen downloads that one only when it differs from the
 //!   unpacked one (src/features/models).
+//! - Linux (paw-vdb3): the desktop's package manager owns the files. The check is the same (its entry in latest.json is
+//!   `linux-x86_64-page`, there when the release has Linux packages); the page then opens pawscript.app, nothing is fetched.
 //! - An installer (NSIS) build: the plugin's own path; the installer runs when the user restarts.
 //!
 //! Restart: asked first by the front end, which writes every open project (writing.svelte.js closeApp); refused here while
@@ -38,6 +40,8 @@ use tauri_plugin_updater::UpdaterExt;
 pub const PLACEHOLDER: &str = "PLACEHOLDER";
 /// latest.json's platform key for the shared build.
 pub const PORTABLE_TARGET: &str = "windows-x86_64-portable";
+/// Its key for Linux: a release with packages for it. Never downloaded from here.
+pub const LINUX_TARGET: &str = "linux-x86_64-page";
 /// The only names a portable update zip may hold.
 pub const UPDATE_FILES: [&str; 2] = ["Pawscript.exe", "code.zip"];
 /// Where the swap sets the running exe aside: the second name is for an update put in again before the restart (the page
@@ -53,9 +57,14 @@ enum Way {
   Portable(PathBuf),
   /// an installer build: the plugin runs the installer
   Installer,
+  /// Linux: whoever installed the package installs the next one
+  ByHand,
 }
 
 fn way() -> Way {
+  if cfg!(target_os = "linux") {
+    return Way::ByHand;
+  }
   way_of(crate::place::packaged(), crate::place::app_dir())
 }
 
@@ -88,6 +97,8 @@ pub struct Found {
   pub portable: bool,
   /// the installed app: Windows puts the update in and restarts it
   pub packaged: bool,
+  /// Linux: the new package is on pawscript.app
+  pub by_hand: bool,
 }
 
 /// The public key in tauri.conf.json is a real one (not the placeholder, not empty).
@@ -115,7 +126,7 @@ fn plugin_error(e: tauri_plugin_updater::Error) -> Error {
 #[tauri::command]
 pub async fn update_check(app: AppHandle, pending: tauri::State<'_, Pending>) -> Result<Found> {
   let way = way();
-  let mut found = Found { configured: configured(&app), current: app.package_info().version.to_string(), version: None, notes: None, date: None, portable: matches!(way, Way::Portable(_)), packaged: way == Way::Package };
+  let mut found = Found { configured: configured(&app), current: app.package_info().version.to_string(), version: None, notes: None, date: None, portable: matches!(way, Way::Portable(_)), packaged: way == Way::Package, by_hand: way == Way::ByHand };
   if found.packaged {
     let (have, offer) = crate::msix::check().await?;
     found.configured = true;
@@ -131,7 +142,13 @@ pub async fn update_check(app: AppHandle, pending: tauri::State<'_, Pending>) ->
   if found.portable {
     b = b.target(PORTABLE_TARGET);
   }
-  let up = b.build().map_err(plugin_error)?.check().await.map_err(plugin_error)?;
+  if found.by_hand {
+    b = b.target(LINUX_TARGET);
+  }
+  let up = match b.build().map_err(plugin_error)?.check().await {
+    Err(tauri_plugin_updater::Error::TargetNotFound(_)) if found.by_hand => None, // a release for Windows alone
+    r => r.map_err(plugin_error)?,
+  };
   if let Some(u) = &up {
     found.version = Some(u.version.clone());
     found.notes = u.body.clone();
@@ -155,6 +172,9 @@ pub async fn update_download(pending: tauri::State<'_, Pending>, on_event: Chann
     return Err(Error::new("refused", "A development build is not updated: build it again from the source"));
   }
   let way = way();
+  if way == Way::ByHand {
+    return Err(Error::new("refused", "The new version is on pawscript.app: install its package over this one"));
+  }
   if way == Way::Package {
     let offer = pending.package.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| Error::invalid("Check for updates first"))?;
     return crate::msix::stage(offer, move |percent| {

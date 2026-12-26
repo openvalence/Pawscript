@@ -486,11 +486,12 @@ main thread. When that runtime's `python.exe` is held, an idle tracker is stoppe
 NVIDIA card picks `runtime`, else a discrete AMD card `runtime-rocm`, else `runtime`. The setting `models.runtime` (`''` = that
 pick) overrides it; the sidecar starts from the chosen runtime's `python.exe`, else the other one that is unpacked, else uv.
 
-### `update_check()` → `{configured, current, version, notes, date, portable, packaged}`
+### `update_check()` → `{configured, current, version, notes, date, portable, packaged, byHand}`
 `packaged`: the installed app (`src/msix.rs`). It reads the `.appinstaller` file Windows keeps for it (else
 `https://pawscript.app/Pawscript.appinstaller`) and compares the version with the package's; no `notes`. Otherwise:
 tauri-plugin-updater against `plugins.updater.endpoints` (GitHub's `latest.json`); the shared build asks for the
-`windows-x86_64-portable` entry. `configured: false` (the public key in tauri.conf.json is still the placeholder): no
+`windows-x86_64-portable` entry. `byHand` (Linux): the `linux-x86_64-page` entry, no entry reads as no newer version; `update_download` is
+refused, the page opens pawscript.app. `configured: false` (the public key in tauri.conf.json is still the placeholder): no
 request is made. `version`: null when there is no newer version.
 
 ### `update_download({onEvent: {done, total}})` / `update_restart()`

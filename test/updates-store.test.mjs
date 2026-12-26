@@ -22,3 +22,13 @@ test('Check for updates after the update downloaded keeps it ready to restart, n
   assert.equal(await U.check(app), found);
   assert.deepEqual([U.upd.phase, U.upd.found.version, checks], ['ready', '0.2.0', 0]);
 });
+
+test('Linux: a newer version is told of and never fetched, the page opens the site', async () => {
+  let asked = 0;
+  const app = { toast: () => {}, backend: { updateCheck: async () => ({ configured: true, version: '0.4.0', current: '0.3.1', byHand: true }), updateDownload: async () => { asked++; } } };
+  Object.assign(U.upd, { phase: 'idle', found: null });
+  await U.check(app);
+  assert.match(U.words(), /0\.4\.0 is out/);
+  assert.equal(await U.install(app), false);
+  assert.deepEqual([asked, U.upd.phase], [0, 'idle']);
+});
