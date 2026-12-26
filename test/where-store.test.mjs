@@ -62,3 +62,17 @@ test('knots: Delete removes the selected one; the last one sets the level back t
   assert.equal(tr.whereOf(1, id).level, 'off');
   assert.equal(tr.shotDerive(1, id)?.strokes, undefined);
 });
+
+test('a level chip clicked again goes off: the tracked points play as before the first click', () => {
+  const { tr, id } = setup(), click = (m) => { const p = tr.levelPatch(1, m, id); if (p) tr.setStrokes(1, p, { id }); return p; };
+  const before = JSON.stringify(tr.shotDerive(1, id) ?? null);
+  click('off');
+  assert.deepEqual(tr.shotDerive(1, id).strokes, { level: 'off' }, 'center is set, never the default it reads as');
+  click('off');
+  assert.equal(JSON.stringify(tr.shotDerive(1, id) ?? null), before);
+  tr.setStrokes(1, { level: 'knots', knots: [[4000, 40], [8000, 60]] }, { id });
+  assert.deepEqual(click('off'), { level: 'off' });
+  assert.equal(tr.whereOf(1, id).knots.length, 2, 'the curve is kept for a click back on knots');
+  click('off');
+  assert.equal(tr.shotDerive(1, id)?.strokes, undefined);
+});

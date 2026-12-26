@@ -158,7 +158,7 @@
   .ring .track { opacity: .25; }
   .ring .arc { stroke-linecap: round; transition: stroke-dasharray var(--t-quick); }
   .ring.spin { animation: spin calc(var(--t-slow) * 4) linear infinite; }
-  @keyframes spin { to { rotate: 360deg; } }
+  @keyframes spin { 33.33% { rotate: 120deg; } 66.67% { rotate: 240deg; } to { rotate: 360deg; } }
   .acts { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
   @media (max-width: 1000px) { .left { gap: var(--space-3); } .t-home { padding-inline: var(--space-4); } .t-home .lbl { display: none; } }
 </style>

@@ -136,6 +136,13 @@ export function whereOf(tr, i, id = tr.deriveRun(i)?.id) {
   const st = tr.shotDerive(i, id)?.strokes || {};
   return { level: st.level ?? (seatedAt(tr, i) ? 'auto' : 'off'), knots: st.knots || [], dc: st.dc ?? WHERE.dc, attackMs: st.attackMs ?? WHERE.attackMs };
 }
+/** What a click on Where's level chip m writes. A lit chip he set goes off again, as Size's do: nothing left, so a shot on the tracker's own
+ *  points plays them again (owner, 2026-12-26: after "center" nothing took him back). null: m is the level already, nobody set it. */
+export function levelPatch(tr, i, m, id = tr.deriveRun(i)?.id) {
+  const own = tr.shotDerive(i, id)?.strokes?.level;
+  if (own === m) return { level: undefined, knots: null };
+  return own == null && m === 'auto' && whereOf(tr, i, id).level === 'auto' ? null : { level: m };
+}
 /** '' or why shot i's Where moves nothing (level m given: why that level is off). */
 export function whereBlock(tr, i, id = tr.deriveRun(i)?.id, m = null) {
   const r = tr.run(id);

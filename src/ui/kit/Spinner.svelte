@@ -77,6 +77,7 @@
   circle { fill: none; stroke: currentColor; stroke-width: 1.5; }
   .kit-spinner-track { opacity: .2; }
   .kit-spinner-arc { stroke-linecap: round; }
-  @keyframes spin { to { rotate: 360deg; } }
+  /* in thirds: Linux (WebKit) turns on the graphics card by blending the two ends, and a whole turn ends where it starts */
+  @keyframes spin { 33.33% { rotate: 120deg; } 66.67% { rotate: 240deg; } to { rotate: 360deg; } }
   .kit-spinner-dither { animation: none; image-rendering: pixelated; }
 </style>

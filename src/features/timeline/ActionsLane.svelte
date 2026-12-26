@@ -468,7 +468,7 @@
 <style>
   .chip { position: absolute; display: flex; transform: translateY(-50%); z-index: 1; }
   .chip.band { --ctl-h-sm: 15px; }
-  .chip.band :global(.k-chip) { font-size: var(--fs-1); }
+  .chip.band :global(.k-chip) { font-size: var(--fs-1); border-color: transparent; }   /* no frame of its own: its top edge ran into the action's */
   .chip.small :global(.k-chip-label) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }   /* its words: read out, not drawn */
   .chip.small :global(.kit-chip-x) { display: none; }   /* a right-click still removes it */
   .chip.small :global(.kit-chip-main) { padding: 0 var(--space-2); }

@@ -558,6 +558,8 @@ The controls of the shot that the selected piece plays, or the piece at the play
   - **auto** follows the depth of the signal picked under **depth** in **fused**. Use it for a shot that wanders between shallow and deep. It is gray while the mix gives the depth.
   - **knots** is a curve of your own. Double-click the dashed line on the lane to add a knot, and right-click a knot to remove it.
 
+  Nothing is lit while the strokes play as they were tracked. Click a lit choice again to go back to that.
+
 **Level knot**
 : A dot of your own depth curve, shown while **where** is on **knots**. Drag it to set the depth that the strokes center on at that time, and hold `Shift` for small steps. `Delete` or a right-click removes it.
 

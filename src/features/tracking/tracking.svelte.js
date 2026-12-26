@@ -866,6 +866,7 @@ class Tracking {
   knotSel = $state.raw(null);      // {i: shot, j: knot index, id: run}: the knot the Tracker row last clicked (Delete removes it)
   laneFocused = $state(false);     // the Tracker row's canvas has DOM focus (the knot keys only fire then)
   whereOf(i, id) { return shotEdits.whereOf(this, i, id); }
+  levelPatch(i, m, id) { return shotEdits.levelPatch(this, i, m, id); }
   whereBlock(i, id, m) { return shotEdits.whereBlock(this, i, id, m); }
   setStrokes(i, patch, opts) { return shotEdits.setStrokes(this, i, patch, opts); }
   deleteKnot(sel) { return shotEdits.deleteKnot(this, sel); }

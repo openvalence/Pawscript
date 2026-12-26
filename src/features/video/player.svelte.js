@@ -39,6 +39,10 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** The probe's rate, exact: its rational (69480/2317) when the media has it, else the number. */
 const rateOf = (m) => (m?.fpsRational?.num > 0 && m.fpsRational.den > 0 ? `${m.fpsRational.num}/${m.fpsRational.den}` : m?.fps);
 
+/** Linux: WebKitGTK's <video> is black from a seek until some 60-250 ms after it said the new frame is up, at every rest of a scrub and
+ *  every click. The canvas over it always holds the last picture there, paused too, and takes the new one when it is reported. */
+const neverBare = () => globalThis.__PAW_OS__ === 'linux';
+
 export class Player {
   // ---- reactive state ----
   timeMs = $state(0);           // media time (ms) of the frame on screen: THE PICTURE. The playhead is playheadMs / lane.js playheadFrameStart (see landing)
@@ -299,9 +303,9 @@ export class Player {
       this.ready = true;
       el.playbackRate = this.rate >= STEPPED_BELOW ? this.rate : 1;
     });
-    L('play', () => { this.framed = false; if (!this.shuttle) { this.playing = true; this.#emit('play'); } });   // framed: the first frame it plays is drawn over the old one
+    L('play', () => { this.#unframe(); if (!this.shuttle) { this.playing = true; this.#emit('play'); } });   // framed: the first frame it plays is drawn over the old one
     L('pause', () => {
-      this.framed = false;   // paused: the <video>'s own frame shows again
+      this.#unframe();   // paused: the <video>'s own frame shows again
       if (this.shuttle) return;
       this.playing = false; this.#emit('pause');
       // land exactly on the frame the user saw (the last presented one: rVFC hands a frame over while currentTime
@@ -318,7 +322,7 @@ export class Player {
       this.#noSnap = false;
     });
     L('ended', () => {
-      this.playing = false; this.framed = false;
+      this.playing = false; this.#unframe();
       // no video frame comes after the last one, and the sound may outlast it: a loop or a range that reaches the end turns here
       const s = this.#stopAt, lp = this.loop;
       this.#stopAt = null;
@@ -360,7 +364,7 @@ export class Player {
   detach() {
     for (const f of this.#off) f(); this.#off = []; this.#stopShuttle();
     // paw-shgb: the element goes with its pane (a tab hidden) before its 'pause' event can arrive: not playing from here
-    if (this.el && this.playing) { this.el.pause(); this.playing = false; this.framed = false; this.#emit('pause'); }
+    if (this.el && this.playing) { this.el.pause(); this.playing = false; this.#unframe(); this.#emit('pause'); }
     // a seek under way: this element's 'seeked' never comes (every later seek waited behind it, the picture stood still for good).
     // It ends here, at the time asked for: the element of the next attach starts there
     if (this.q.busy) {
@@ -560,7 +564,7 @@ export class Player {
     if (this.scrubbing) this.#hiddenMs = ms;
     else {
       this.anchor = { ms, perf: md.expectedDisplayTime, rate: el.playbackRate, playing: !el.paused && !this.shuttle };
-      if (this.anchor.playing) this.#paintFrame(el);
+      if (this.anchor.playing || neverBare()) this.#paintFrame(el);
       this.#present(ms);
     }
     if (this.q.busy && this.#seeked) this.#settle();
@@ -581,6 +585,7 @@ export class Player {
     c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
     if (!this.framed) this.framed = true;
   }
+  #unframe() { if (!neverBare()) this.framed = false; }
 
   /** paw-p52k: the frame on screen is the one containing the element's reported media time (ms, app timeline), and timeMs is that
    *  frame's START on the ms grid cuts and shots are stored on (rounded), never the reported time itself: that sits a hair under
@@ -635,6 +640,7 @@ export class Player {
     if (noFrame && this.el && this.direct && !this.scrubbing) {   // no rVFC for this seek: trust the element's clock
       const k = this.clock.frameAt(this.el.currentTime * 1000 - this.startMs);
       if (k !== this.frame) this.#present(this.clock.timeOf(k));
+      if (neverBare()) this.#paintFrame(this.el);
     }
     const next = this.q.settle();
     if (next != null) { this.#issue(next); return; }
@@ -740,6 +746,7 @@ export class Player {
         this.#present(t);
         this.anchor = { ms: t, perf: performance.now(), rate: this.rate, playing: false };
         this.scrubbing = true;
+        if (neverBare()) this.framed = true;   // it stays when the scrub ends
         globalThis.__pawScrubLog?.({ t, ms: performance.now() - j.at });   // dev instrumentation (measurement scripts)
       }
       this.#scrubPump(s);

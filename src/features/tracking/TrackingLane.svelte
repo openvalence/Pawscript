@@ -179,6 +179,7 @@
   const wh = $derived(pickRun && pickScene >= 0 ? tr.whereOf(pickScene, pickRun.id) : null);
   const whBlock = $derived(!pickRun ? '' : pickScene < 0 ? 'Open a video first' : tr.whereBlock(pickScene, pickRun.id));
   // the row's writes reach what Reach says (tracking deriveScope), as Adjust's do
+  const whOwn = $derived(pickRun && pickScene >= 0 ? tr.shotDerive(pickScene, pickRun.id)?.strokes?.level ?? null : null);   // the level he set; none: the tracker's own, no "center" lit
   const LEVEL_TIP = { off: 'Center the strokes on the middle of the range', auto: 'Follow the depth level the mix estimates', knots: 'Your own curve; double-click the dashed line adds a knot' };
   const LEVEL_WORD = { off: 'center', auto: 'auto', knots: 'knots' };
   const SIZES = SIZE_WORDS.filter((x) => x.value !== 'scene').map((x) => ({ word: x.word, range: x.value, tip: x.tip }));
@@ -187,7 +188,10 @@
   const strokes = (i, patch, o) => tr.setStrokes(i, patch, { scope: tr.deriveScope, ...o });
   function setLevel(m) {
     if (!wh || whBlock || tr.whereBlock(pickScene, pickRun.id, m)) return;
-    if (m !== 'knots' || wh.knots.length) { strokes(pickScene, { level: m }, { id: pickRun.id, label: `Where: level ${LEVEL_WORD[m]}` }); return; }
+    const patch = tr.levelPatch(pickScene, m, pickRun.id);
+    if (!patch) return;
+    if (!patch.level) { strokes(pickScene, patch, { id: pickRun.id, label: 'Where: as tracked' }); return; }
+    if (m !== 'knots' || wh.knots.length) { strokes(pickScene, patch, { id: pickRun.id, label: `Where: level ${LEVEL_WORD[m]}` }); return; }
     const s = tr.scenes[pickScene], p = pickRun.points || pickRun.points0, k = p ? levelLine(p.at, p.pos, s.start_ms, s.end_ms) : [];   // knots from nothing: where the strokes sit now
     strokes(pickScene, { level: 'knots', knots: k.length ? k : [[s.start_ms, 50], [s.end_ms, 50]] }, { id: pickRun.id, label: 'Where: level knots' });
   }
@@ -970,7 +974,7 @@
     <span class="lbl gw" {@attach tooltip(whBlock || `Sets the depth the strokes center on, never their size${tr.deriveScope === 'scene' ? '\nReaches the whole action' : ''}`)}>where</span>
     {#each ['off', 'auto', 'knots'] as m (m)}
       {@const b = whBlock || tr.whereBlock(pickScene, pickRun.id, m)}
-      <Chip bind:selected={() => !whBlock && wh?.level === m, () => {}} disabled={!!b} data-testid="level-{m}" {@attach tooltip(b || LEVEL_TIP[m])} onclick={() => setLevel(m)}>{LEVEL_WORD[m]}</Chip>
+      <Chip bind:selected={() => !whBlock && (whOwn ?? (wh?.level === 'auto' ? 'auto' : null)) === m, () => {}} disabled={!!b} data-testid="level-{m}" {@attach tooltip(b || LEVEL_TIP[m] + (whOwn === m ? '\nClick: as tracked' : ''))} onclick={() => setLevel(m)}>{LEVEL_WORD[m]}</Chip>
     {/each}
     <span class="fld"><span class="lbl" {@attach tooltip('Pull strokes toward the bottom (under 50) or top (over 50)\n50 is off')}>DC</span>
     <NumberField size="sm" label="DC" min={0} max={100} step={1} default={50} value={wh?.dc ?? 50} disabled={!!whBlock} data-testid="where-dc"
