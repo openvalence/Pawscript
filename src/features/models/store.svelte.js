@@ -223,11 +223,14 @@ export async function runtimeChosen(app, { fetch = true } = {}) {
   if (!fetch || !needsRuntime(app)) return true;
   if ((await download(app, [c.id])) !== 'unpack') return false;
   models.job = { kind: 'unpack', id: '', title: 'Unpacking the runtime', file: '', done: 0, total: 0 };
+  let s;
   try {
-    do await new Promise((r) => setTimeout(r, 1500)); while ((await app.backend.portableStatus?.().catch(() => null))?.state === 'unpacking');
+    do { await new Promise((r) => setTimeout(r, 1500)); s = await app.backend.portableStatus?.().catch(() => null); } while (s?.state === 'unpacking');
   } finally { models.job = null; }
   await refresh(app);
-  return true;
+  if (s?.state !== 'failed' && s?.state !== 'refused') return true;
+  say('', s.message || 'Unpacking the runtime failed');
+  return false;
 }
 
 /** Deletes the runtime that is not the chosen one (its folder; the shared ffmpeg stays). */

@@ -240,3 +240,15 @@ test('a chosen runtime that never came: with the other one on the disk, Not now 
   assert.equal(S.canGoOn(app), false, 'no runtime at all: it has to come first');
 });
 const models0 = (app) => { app.backend.runtimeStatus = async () => ({ portable: true, dir: 'C:/app', runtimes: [RT('runtime'), RT('runtime-rocm')] }); };
+
+test('switching the runtime in Settings: an unpack that failed says why', async () => {
+  const { app } = boot({ probe: AMD, runtimes: [RT('runtime-rocm', { python: true }), RT('runtime')] });
+  await S.refresh(app);
+  app.settings.set('models.runtime', 'runtime');
+  for (const state of ['failed', 'refused']) {
+    app.backend.portableStatus = async () => ({ state, message: 'The drive is full' });
+    assert.equal(await S.runtimeChosen(app), false);
+    assert.equal(S.models.error, 'The drive is full');
+    assert.equal(S.models.job, null);
+  }
+});
