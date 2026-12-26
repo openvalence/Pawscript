@@ -33,7 +33,7 @@ export const STEPS = stepsOf(CLIP, { top: nameOf(PARTS.top), bottom: nameOf(PART
 
 /** id: the step ('end': the last card); path: the tour's video; null: no tour. s: the facts of its document (null: closed); pos:
  *  where the panel was dragged to, [x, y]. */
-export const tour = $state({ path: null, id: '', began: 0, s: null, took: 0, pos: null });
+export const tour = $state({ path: null, id: '', began: 0, s: null, took: 0, pos: null, todo: [] });   // todo: skipped steps the tour still has to do, once the tracker is free
 let st = { open: false, since: 0 }, mem = null, lastT = 0, lastRecent = null, last = null;
 
 export const tourOn = (app) => !!tour.path && !!app.doc.media && pathKey(app.doc.media.path) === pathKey(tour.path);
@@ -49,7 +49,7 @@ export async function startTour(app) {
   }
   const path = await copyVideo(app);
   if (!path) return false;
-  Object.assign(tour, { path, id: '', began: Date.now(), s: null, took: 0 });
+  Object.assign(tour, { path, id: '', began: Date.now(), s: null, took: 0, todo: [] });
   if (!(await app.tabs.open([path]))) { tour.path = null; return false; }
   setLive(app.tabs.current, false);   // the sample is drawn; a new video opens live for someone who scripts live action (the Welcome)
   app.tabs.current.history.reset();   // the clip opens this way: his first undo does not turn Live action on
@@ -64,7 +64,7 @@ export async function reopen(app) {
   return true;
 }
 /** The panel goes. The project stays, and Take the tour goes on from this step. */
-export function leaveTour(app) { save(app, true); hold(app, null); tour.path = null; tour.s = null; }
+export function leaveTour(app) { save(app, true); hold(app, null); tour.path = null; tour.s = null; tour.todo = []; }
 let held = null;
 /** A step is about one shot or frame: the pointer on its way over the lanes moves no playhead of player p. null: it scrubs again. */
 export function hold(app, p) {
@@ -119,12 +119,16 @@ export function tick(app, now = performance.now()) {
   lastT = now;
   const recent = app.commands.recent;
   if (recent !== lastRecent) { if (lastRecent && mem && recent[0] === helpId(app)) mem.helped = true; lastRecent = recent; }   // a new list at each run
-  const was = tour.s?.backward ?? [], s = readFacts(app);
+  const was = tour.s?.backward ?? [], wasBusy = tour.s?.busy, s = readFacts(app);
   if (JSON.stringify(s) !== JSON.stringify(tour.s)) tour.s = s;
   if (step.id === 'flip' && s.first.length > 1 && s.backward.length && was.length > s.backward.length) { mem.first = s.backward; toShot(app, s.backward[0]); }   // the next one that runs backward
-  if (step.id === 'help' && s.error) { enter(app, 'cuts', s); mem.old = ''; return; }   // Detect failed behind it: its step says so
+  if (s.error && (step.id === 'help' || (step.id === 'flow' && wasBusy === 'scenes'))) { tour.todo = []; enter(app, 'cuts', s); mem.old = ''; return; }   // Detect failed behind it: its step says so
   if (step.gpu && s.gpu === false) return enter(app, move(STEPS, step.id, s), s);
-  if (todo && s.gpu !== null) { if (todo === step.id) SKIP[todo](app, s); todo = ''; }
+  if (tour.todo.length && s.gpu !== null && !s.busy) {
+    const [id, ...rest] = tour.todo, x = onPC(STEPS, s).find((q) => q.id === id);
+    tour.todo = rest;
+    if (x && !x.done(s)) { if (!SKIP[id](app, s) && id === step.id) go(app, 1); return; }   // the next look sees what it did
+  }
   const r = look(step, st, s, now);
   st = r.st;
   if (r.go) enter(app, move(STEPS, step.id, s), s);
@@ -152,7 +156,7 @@ const SETUP = {
 };
 export const show = (app) => SETUP[tour.id]?.(app, tour.s);
 function enter(app, id, s = null) {
-  tour.id = id; mem = null; readFacts(app);
+  tour.id = id; mem = null; skipped = ''; readFacts(app);
   if (id === 'bottom') mem.had = factsOf(app).painted;   // a stray piece of the first part is not the second
   st = { open: !stepNow()?.done(readFacts(app)), since: 0 };   // known at once: what is done before the next look counts
   if (id === 'end') { hold(app, null); app.player.pause(); tour.took = tour.began ? Date.now() - tour.began : 0; }
@@ -177,7 +181,7 @@ async function paint(app, g) {
   }
   G.disarm();
 }
-export const TRACKS = new Set(['cuts', 'flow', 'fuse']);
+export const TRACKS = new Set(['cuts', 'flow', 'fuse']);   // the tracker's own: one that waits is still done when he goes on without it
 const SKIP = {
   cuts: (app) => run(app, 'track.detectScenes'),
   flow: (app) => run(app, 'track.flowPass'),
@@ -192,10 +196,11 @@ const SKIP = {
 };
 /** Skip does something for this step (else it only goes on). */
 export const does = (id) => id in SKIP;
-let skipped = '', todo = '';
+let skipped = '';
 export function skip(app) {
   const s = readFacts(app), again = skipped === tour.id;
   skipped = tour.id;
-  if (!again && s.gpu === null && TRACKS.has(tour.id)) { todo = tour.id; return; }   // the tracker is still starting: tick does it once it is there
-  if (again || s.busy || s.error || !SKIP[tour.id]?.(app, s)) { skipped = ''; go(app, 1); }
+  if (!again && SKIP[tour.id] && (s.busy || (s.gpu === null && TRACKS.has(tour.id)))) { tour.todo = [...tour.todo, tour.id]; return; }   // the tracker is starting or works on something else: tick does it once it is free
+  if (again) tour.todo = tour.todo.filter((id) => TRACKS.has(id));
+  if (again || (s.error && TRACKS.has(tour.id)) || !SKIP[tour.id]?.(app, s)) go(app, 1);   // a track that failed is left out; what needs no tracker is still done
 }
