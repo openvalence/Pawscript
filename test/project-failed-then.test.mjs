@@ -70,3 +70,23 @@ test('the tick clears it too, with no edit after the undo', async () => {
   assert.equal(project.writeError, '');
   assert.equal((await be.autosaveList()).length, 0);
 });
+
+test('Save project as… after a failed write: the status and the failure message go, and a later failure is said again', async () => {
+  const { be, app, toasts, project } = await opened();
+  const gone = [];
+  app.dismiss = (id) => gone.push(id);
+  failProject(be, 'read-only');
+  addPoint(app);
+  await project.flush();
+  const said = () => toasts.filter((t) => /^Could not write/.test(t.msg)).length;
+  assert.equal(said(), 1);
+  be.saveDialog = async () => 'D:/other/gen2.pawproj';
+  assert.equal(await project.saveAs(), true);
+  assert.equal(app.doc.dirty, false);
+  assert.equal(project.writeError, '');
+  assert.ok(gone.length);
+  be.writeWithBackup = async () => { throw fail('disk full'); };
+  addPoint(app, 4000);
+  assert.equal(await project.flush(), false);
+  assert.equal(said(), 2);
+});

@@ -991,6 +991,7 @@ class Project {
       if (lost.length) notes.push(`Not saved: ${lost.join(', ')} need a project. Use Save As… (your changes stay unsaved and autosaved)`);
       else if (beside.length) { this.#settle(refs, kept, false); notes.push(`Not saved: ${beside.join('; ')} (your changes stay unsaved and autosaved)`); }
       else if (this.#settle(refs, kept)) {
+        this.#writeOk();   // Save project as… out of a folder that refused
         await this.#clearAutosaves();
         this.#noteRecent();
         quiet(this.#thumb());
