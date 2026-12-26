@@ -50,3 +50,21 @@ run('armed: a bit erased from another group, the next stroke still paints the ar
   assert.deepEqual(names(), ['c1_torso', 'c1_penis']);
   assert.equal(G.groups[0], torso); assert.notEqual(G.groups[1], penis);
 });
+run('the picker closes when an undo changes the list under it', ({ app, G, dab, names }) => {
+  G.pickPart('torso'); dab(0.2); G.disarm(); dab(0.8);
+  G.remove(0); G.openPicker(0);
+  app.undo(); G.refollow();
+  G.choose({ who: 'c1', part: 'head' });
+  assert.deepEqual(names(), ['c1_torso', 'unassigned_1']);
+});
+run('move a painted frame onto one that has an ignore region too: both regions stay', ({ app, G, dab, names }) => {
+  const kinds = () => app.doc.shots[0].groups.map((g) => g.name.replace(/\d+$/, '')).sort();
+  G.pickPart('ignore'); dab(0.2); G.pickPart('torso'); dab(0.5);
+  app.player.seek(5000); G.follow(5000);
+  G.pickPart('ignore'); dab(0.8); G.pickPart('head'); dab(0.5);
+  G.moveHere(2000);
+  assert.deepEqual(kinds(), ['c1_head', 'c1_torso', 'ignore', 'ignore']);
+  G.toggle(false); G.toggle(true);
+  assert.deepEqual(kinds(), ['c1_head', 'c1_torso', 'ignore', 'ignore'], 'opening the tool again drops none');
+  assert.equal(new Set(names()).size, 4, 'each its own name');
+});

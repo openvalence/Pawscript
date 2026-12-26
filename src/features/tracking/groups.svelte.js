@@ -1205,7 +1205,8 @@ class GroupsTool {
     const base = (g) => (isUnassigned(g) || isIgnore(g) ? '' : g.name.replace(/\d+$/, '')), here = new Set(this.groups.map(base).filter(Boolean));
     const clash = moved.find((g) => base(g) && here.has(base(g)));
     if (clash) { this.app.toast(`${partLabel(clash.name)} is already painted on this frame: not moved`, 'warn'); return; }
-    const list = all.map((g) => { if (!moved.includes(g)) return g; const u = { ...g, t_ms: t }; this.cache.set(u, this.maskFor(g)); return u; });
+    const onto = [...this.groups];   // an ignore region or an unnamed group whose name this frame has gets a free one (twins on one frame are dropped on the next open)
+    const list = all.map((g) => { if (!moved.includes(g)) return g; const u = { ...g, t_ms: t, name: isUnassigned(g) && onto.some((x) => x.name === g.name) ? freeUnassigned([...all, ...onto]) : freeName(onto, isIgnore(g) ? IGNORE : g.name) }; onto.push(u); this.cache.set(u, this.maskFor(g)); return u; });
     this.app.transact('Groups: move to this frame', () => { this.app.doc.shots = setTakeGroups(this.app.doc.shots, this.scene, list); });
     this.proposeSoon();
   }
