@@ -6,6 +6,7 @@
 //   pyr = { sampleRate, base, length, levels: [{ per, min: Float32Array, max: Float32Array }] }
 //   levels[0].per = base samples per bin; every next level halves the bins.  peaks(pyr, t0, t1, cols) for drawing.
 
+import { readUrl } from '../../lib/media-url.js';
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** Next level: pairs of bins merged. */
@@ -83,7 +84,7 @@ export async function loadWaveform({ url, path, backend, sampleRate = 8000, sign
         console.warn('[waveform] backend peaks failed, decoding in the webview', e);
       }
     }
-    const res = await fetch(url, { signal });
+    const res = await fetch(readUrl(url), { signal });
     const len = +res.headers.get('content-length');
     if (len > MAX_DECODE_BYTES) return { error: 'File too large to decode in the webview; waveform needs backend peaks.' };
     const buf = await res.arrayBuffer();

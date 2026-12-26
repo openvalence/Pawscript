@@ -14,6 +14,7 @@
 // lookup, the positioning plan, the ring) are exported for test/video-scrub.test.mjs.
 
 import { TOL_MS } from './frames.js';
+import { readUrl } from '../../lib/media-url.js';
 
 const unsupported = (why) => Object.assign(new Error('scrub: ' + why), { code: 'unsupported' });
 
@@ -238,7 +239,7 @@ export function rangeReader(url, B = 1000 * 1024) {
     while (at <= end) {
       // paw-e3tu: a fetch that rejects never reached the file (a release build's CSP without asset.localhost in connect-src):
       // 'blocked', so the plan stops there instead of transcoding a copy it could not read either
-      const res = await fetch(url, { headers: { Range: `bytes=${at}-${end}` } }).catch((e) => { throw Object.assign(new Error(`scrub: read blocked (${e?.message || e})`), { code: 'blocked' }); });
+      const res = await fetch(readUrl(url), { headers: { Range: `bytes=${at}-${end}` } }).catch((e) => { throw Object.assign(new Error(`scrub: read blocked (${e?.message || e})`), { code: 'blocked' }); });
       if (!res.ok) throw new Error(`scrub: read failed (${res.status})`);
       const buf = new Uint8Array(await res.arrayBuffer());
       if (res.status === 200) { whole = buf; r.size = buf.length; return buf.subarray(i * B, i * B + B); }

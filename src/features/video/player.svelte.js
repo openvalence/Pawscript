@@ -297,7 +297,6 @@ export class Player {
       this.hasAudio = this.media?.hasAudio ?? true;   // from the probe (media_probe has_audio); unknown = assume yes
       this.#rebuild();
       this.ready = true;
-      if (!this.vw) { const m = this.media; this.error = noPicture({ path: m?.path || '', probed: !!(m?.width || m?.fps), proxy: !!this.app?.backend?.transcodePreview }); }
       el.playbackRate = this.rate >= STEPPED_BELOW ? this.rate : 1;
     });
     L('play', () => { this.framed = false; if (!this.shuttle) { this.playing = true; this.#emit('play'); } });   // framed: the first frame it plays is drawn over the old one
@@ -329,7 +328,12 @@ export class Player {
       p.then(() => { if (this.#seeks === gen && this.loop && this.el === el) this.play(); });
     });
     L('seeked', () => this.#onSeeked());
-    L('loadeddata', () => { this.#shown = this.url; });
+    // no picture is known with the first data, and not before: WebKit tells the size after loadedmetadata, now and then after this too
+    L('resize', () => { if (!el.videoWidth) return; if (!this.vw && this.error?.code === 0) this.error = null; this.vw = el.videoWidth; this.vh = el.videoHeight; });
+    L('loadeddata', () => {
+      this.#shown = this.url;
+      if (!el.videoWidth) { const m = this.media; this.error = noPicture({ path: m?.path || '', probed: !!(m?.width || m?.fps), proxy: !!this.app?.backend?.transcodePreview }); }
+    });
     L('error', () => this.#onError());
     L('timeupdate', () => {   // hidden tab: no rVFC, keep loops going off the media clock
       if (document.hidden && this.playing && !this.shuttle) this.#checkStops(el.currentTime * 1000 - this.startMs);
