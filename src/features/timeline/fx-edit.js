@@ -119,6 +119,14 @@ export function defaultSpan(kind, t, { cuts = [], dur = Infinity, script = [], m
   return g && !cuts.length ? onTurns(g, baseTurns(script, g.t0 - 1000, g.t1 + 1000), 600, minLen) : g;
 }
 
+/** Effect e at t0..t1. A hand edit's own times (a Nudge's turn, a Patch's points) go the same way: left behind, a moved Patch plays an empty
+ *  stretch and a moved Nudge the wrong turn. */
+export function movedFx(e, t0, t1) {
+  const d = t0 - e.t0, p = e.params;
+  if (e.kind === 'nudge' && Number.isFinite(p?.at)) return { ...e, t0, t1, params: { ...p, at: p.at + d } };
+  if (e.kind === 'patch' && p?.pts) return { ...e, t0, t1, params: { ...p, pts: p.pts.map((q) => ({ ...q, at: q.at + d })) } };
+  return { ...e, t0, t1 };
+}
 /** A drag on one modifier: part 'body' shifts it (and its inner events, unless inner: false: an Alt-drag copy) by dt,
  *  't0' / 't1' moves that edge to t. Others never move (layers). -> list (sorted by t0); the very same list when nothing moves (let go where it started:
  *  no undo step). */
@@ -130,7 +138,7 @@ export function dragFx(list, id, part, { dt = 0, t = 0, dur = Infinity, minLen =
   return list.map((e) => {
     if (d && inner.includes(e)) return { ...e, t0: e.t0 + d, t1: e.t1 + d };
     if (e.id !== id) return e;
-    return part === 'body' ? { ...e, t0: e.t0 + d, t1: e.t1 + d } : { ...e, [part === 't0' ? 't0' : 't1']: edge };
+    return part === 'body' ? movedFx(e, e.t0 + d, e.t1 + d) : { ...e, [part === 't0' ? 't0' : 't1']: edge };
   }).sort(byT0);
 }
 
@@ -140,7 +148,7 @@ export function duplicateFx(list, id, { newId, dur = Infinity, minLen = 1 }) {
   if (!e) return null;
   if (isPointFx(e)) { const t = Math.min(dur, e.t0 + 300), nid = newId(); return { list: [...list, live({ ...e, id: nid, t0: t, t1: t })].sort(byT0), id: nid }; }   // a spurt: the next one 300 ms on
   const nid = newId(), t0 = e.t1, t1 = Math.min(dur, e.t1 + (e.t1 - e.t0));
-  return t1 - t0 >= minLen ? { list: [...list, live({ ...e, id: nid, t0, t1 })].sort(byT0), id: nid } : null;
+  return t1 - t0 >= minLen ? { list: [...list, live({ ...movedFx(e, t0, t1), id: nid })].sort(byT0), id: nid } : null;
 }
 
 /** paw-bmlb6: the keys beside its params that say how a modifier plays (lib/fx.js, the list at its top): linked ones share them. */

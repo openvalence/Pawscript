@@ -7,7 +7,7 @@ import { remove } from './intervals.js';
 import { markIds } from './selection.js';
 import { grabRow, follower } from './interact.js';
 import { gridOf, frameStartOf, frameAt, frameTime, clockOf } from '../../lib/lane.js';
-import { setFxParams, editFx, toggleMute, duplicateFx, linkFx, unlinkFx, linkMembers, withInner } from './fx-edit.js';
+import { setFxParams, editFx, toggleMute, duplicateFx, movedFx, linkFx, unlinkFx, linkMembers, withInner } from './fx-edit.js';
 import { FX_KINDS, fitProfile, fitKnotIn, fitKnotOut, fitInsertion, throbPeriod, isPointFx, isPushFx, limitedShare, applyFx, pushFollow, fxParams, knotMode, bandHi, ENV_PRESETS, PULSED } from '../../lib/fx.js';
 import { fxCtxOf, finalScript, docOf } from '../../lib/finish.js';
 import { pathKeys, pathPiece } from '../../lib/fx-keys.js';
@@ -226,7 +226,7 @@ export function shiftFx(list, ids, dt, dur = Infinity) {
   const g = list.filter((e) => ids.includes(e.id));
   if (!g.length) return { list, dt: 0 };
   const d = Math.max(-Math.min(...g.map((e) => e.t0)), Math.min(dur - Math.max(...g.map((e) => e.t1)), Math.round(dt)));
-  return { list: d ? list.map((e) => (ids.includes(e.id) ? { ...e, t0: e.t0 + d, t1: e.t1 + d } : e)) : list, dt: d };
+  return { list: d ? list.map((e) => (ids.includes(e.id) ? movedFx(e, e.t0 + d, e.t1 + d) : e)) : list, dt: d };
 }
 /** Scale the ranged modifiers `ids` about each one's own center by f (at least minMs long, cut at 0 and dur; spurts stay). -> list (the
  *  same one when nothing changes). */
