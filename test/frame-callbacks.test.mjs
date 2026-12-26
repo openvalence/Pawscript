@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pollFrames } from '../src/lib/frame-callbacks.js';
+import { pollFrames, openGlFirst } from '../src/lib/frame-callbacks.js';
 
 test('one call per frame shown while it plays, one per landed seek at rest, none while seeking, after a cancel or for the same frame', () => {
   let q = new Map(), n = 0, clock = 0;
@@ -18,4 +18,11 @@ test('one call per frame shown while it plays, one per landed seek at rest, none
   v.seeking = false; tick(); tick(); assert.deepEqual(got.slice(3), [[5, 4]]);
   let two = 0; const id = v.requestVideoFrameCallback(() => two++); v.requestVideoFrameCallback(() => two++); v.cancelVideoFrameCallback(id);
   v.currentTime = 6; tick(); assert.deepEqual([two, got.length], [1, 5], 'the canceled one is not called; the others share the frame');
+});
+
+test('the frame decoder stays where WebGL opens, and goes where it does not', () => {
+  const win = (gl) => ({ VideoDecoder: class {}, document: { createElement: () => ({ getContext: () => gl }) } });
+  let lost = 0; const a = win({ getExtension: () => ({ loseContext: () => lost++ }) }), b = win(null);
+  openGlFirst(a); openGlFirst(b);
+  assert.deepEqual([typeof a.VideoDecoder, lost, 'VideoDecoder' in b], ['function', 1, false]);
 });

@@ -3,6 +3,14 @@
 // frames: one per frame the video showed. mediaTime is the element's clock at that moment, somewhere inside the frame and not its start;
 // the player's frame table finds the frame (player.svelte.js #present).
 
+/** The same setting, another gap (WebKitGTK 2.54.2 and 2.54.6): VideoDecoder.isConfigSupported ends the page's process (setGstElementGLContext)
+ *  unless something has used the card before it. A WebGL context does; where there is none, the app goes without a frame decoder. */
+export function openGlFirst(win) {
+  const gl = win.document.createElement('canvas').getContext('webgl');
+  if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext();
+  else delete win.VideoDecoder;
+}
+
 /** proto: HTMLVideoElement.prototype; raf / caf: for the test. */
 export function pollFrames(proto, raf = requestAnimationFrame, caf = cancelAnimationFrame) {
   const waiting = new Map(), shown = new WeakMap();   // id -> its animation frame; video -> {key, n}: the frame told last

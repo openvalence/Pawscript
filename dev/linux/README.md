@@ -18,7 +18,8 @@ Build in the container:
 - WebKitGTK plays no video from a custom scheme: `src-tauri/src/media_http.rs` serves them on 127.0.0.1 (`src/lib/media-url.js`).
 - The page's own fetch to that server is refused as mixed content: it reads through `asset:` (`readUrl`).
 - NVIDIA's driver needs `WEBKIT_DISABLE_DMABUF_RENDERER=1` (a blank window without), and then no video frame is reported:
-  `src/lib/frame-callbacks.js`.
+  `src/lib/frame-callbacks.js`. With it off, `VideoDecoder.isConfigSupported` also ends the page's process unless something has used the card
+  before: `openGlFirst` there.
 - No `device-pixel-content-box`: `src/ui/kit/device-size.js`.
 - The picture's size can come after `loadedmetadata`: `src/features/video/player.svelte.js`.
 - A `**` scope reaches no absolute path: `src-tauri/tauri.linux.conf.json` has `/**` too.
