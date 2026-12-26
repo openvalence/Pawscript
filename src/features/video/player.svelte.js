@@ -318,7 +318,16 @@ export class Player {
       }
       this.#noSnap = false;
     });
-    L('ended', () => { this.playing = false; this.framed = false; });
+    L('ended', () => {
+      this.playing = false; this.framed = false;
+      // no video frame comes after the last one, and the sound may outlast it: a loop or a range that reaches the end turns here
+      const s = this.#stopAt, lp = this.loop;
+      this.#stopAt = null;
+      if (s) { if (s.returnTo != null) this.seek(s.returnTo); return; }
+      if (!lp || lp.t1 <= this.clock.timeOf(this.last) + TOL_MS || lp.t0 >= this.clock.timeOf(this.last)) return;
+      const p = this.seek(lp.t0), gen = this.#seeks;
+      p.then(() => { if (this.#seeks === gen && this.loop && this.el === el) this.play(); });
+    });
     L('seeked', () => this.#onSeeked());
     L('loadeddata', () => { this.#shown = this.url; });
     L('error', () => this.#onError());
@@ -450,7 +459,7 @@ export class Player {
       this.#note('made', h, src, { sec: Math.round((performance.now() - t0) / 100) / 10, cached: !task });
       this.#pjob = null; this.proxyJob = null;
       this.#evicted();
-      await this.useProxy(h);
+      await this.useProxy(h, true);
     } catch (e) {
       if (!here()) return;
       const canceled = e?.code === 'canceled';
@@ -463,11 +472,18 @@ export class Player {
   cancelProxy() { this.#pjob?.cancel(); }
 
   /** Play the proxy h px tall (0 = the original), remembered for this video; one not made yet is made first. The frame on screen stays. */
-  async useProxy(h = 0) {
-    const m = this.media, src = m?.proxyOf || m?.path;
+  async useProxy(h = 0, made = false) {
+    let m = this.media;
+    const src = m?.proxyOf || m?.path, be = this.app?.backend;
     h = +h || 0;
     if (!src) return;
     if (h && !this.proxies[h]) return this.makeProxy(h);
+    if (h && !made && this.proxyH !== h && be?.stat) {   // the cache may have made room since: made again, never a file that is gone
+      const s = await Promise.resolve().then(() => be.stat(this.proxies[h])).catch(() => null);
+      m = this.media;
+      if ((m?.proxyOf || m?.path) !== src) return;
+      if (s?.exists === false) return this.makeProxy(h);
+    }
     this.#want = h; this.proxyLost = 0;
     this.#remember(src, { use: h });
     if (this.proxyH === h) return;
@@ -505,7 +521,7 @@ export class Player {
       const p = job && await job.promise.catch(() => null);
       if ((this.media?.proxyOf || this.media?.path) !== src) return;
       if (p && p !== made[h]) this.proxies = { ...made, [h]: p };
-      if (!job || p) await this.useProxy(h);
+      if (!job || p) await this.useProxy(h, true);
       else this.proxyLost = h;   // not in the cache after all (progress means a build: canceled)
     }
     else if (h) this.proxyLost = h;            // evicted / cleared: the original plays, the control offers to make it again
@@ -880,6 +896,15 @@ export class Player {
     this.#scrubInit = null; this.#scrubFail = null;
     this.#startScrubber();
   }
+  /** Clear the media cache: a proxy playing goes back to the original first, as Clean project does. -> the cache's info */
+  async clearCache() {
+    const h = this.proxyH;
+    if (h) await this.useProxy(0);
+    const info = await this.app.backend.mediaCacheClear();
+    this.scrubCacheCleared();
+    this.proxies = {}; if (h) this.proxyLost = h;
+    return info;
+  }
   /** The media cache was cleared: back to the source for hover scrub. */
   scrubCacheCleared() {
     if (this.scrubCache?.state === 'building') return;   // clearing skips the entry being built
@@ -1149,7 +1174,7 @@ export class Player {
     const be = this.app?.backend, name = (this.media?.name || 'frame').replace(/\.[^.]+$/, '') + `_f${String(this.frame).padStart(5, '0')}.png`;
     if (be?.saveFrame && be.saveDialog && this.media?.path) {
       try {
-        const dir = this.media.path.replace(/[^\/]*$/, '');
+        const dir = (this.media.proxyOf || this.media.path).replace(/[^\\/]*$/, '');
         const dest = await be.saveDialog({ defaultPath: dir + name, filters: [{ name: 'Image', extensions: ['png', 'jpg'] }] });
         if (!dest) return;
         const r = await be.saveFrame(this.media.proxyOf || this.media.path, this.#frameTime(), dest);
