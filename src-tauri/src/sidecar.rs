@@ -23,7 +23,7 @@ use tauri::{AppHandle, Manager};
 // ---------------------------------------------------------------- process trees
 
 /// A process and everything it starts, for `kill`. Windows: a Job Object.
-/// Elsewhere: the pid. Dropping it (or the app's death) kills nothing.
+/// Elsewhere: its process group (own_group). Dropping it (or the app's death) kills nothing.
 pub struct Tree {
   #[cfg(windows)]
   job: usize, // HANDLE; 0 = no job (creation or assignment failed): taskkill /T fallback
@@ -85,8 +85,18 @@ impl Tree {
       let _ = Command::new("taskkill").args(["/PID", &self.pid.to_string(), "/T", "/F"]).creation_flags(0x0800_0000).status();
     }
     #[cfg(not(windows))]
-    let _ = Command::new("kill").args(["-9", &self.pid.to_string()]).status();
+    {
+      let kill = |who: String| Command::new("kill").args(["-9", "--", &who]).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+      let _ = kill(format!("-{}", self.pid)) || kill(self.pid.to_string()); // not started by own_group: itself alone
+    }
   }
+}
+
+/// Before the spawn of what a Tree holds: elsewhere than on Windows the process heads a group of its own, which its children join.
+fn own_group(cmd: &mut Command) -> &mut Command {
+  #[cfg(unix)]
+  std::os::unix::process::CommandExt::process_group(cmd, 0);
+  cmd
 }
 
 #[cfg(windows)]
@@ -101,6 +111,8 @@ impl Drop for Tree {
 
 /// One tree the app never closes: the kernel kills its members when the app
 /// exits for any reason (ffmpeg children: a proxy transcode must not outlive us).
+/// ponytail: Windows only. Elsewhere a crash leaves an ffmpeg to finish its file; Linux's PR_SET_PDEATHSIG follows the thread that
+/// started it, and these start on pool threads that end sooner.
 pub fn reap_on_exit(child: &Child) {
   #[cfg(windows)]
   {
@@ -342,7 +354,7 @@ fn lines(r: impl Read, mut f: impl FnMut(String) -> bool) -> bool {
 fn run(running: &Running, token: Option<String>, mut cmd: Command, body: &str, send: &(dyn Fn(String) -> bool + Sync), grace: Duration) -> Result<Exit, String> {
   let (gen, canceled) = running.reserve(token)?;
   let out = (|| {
-    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("cannot start the tracker: {e}"))?;
+    let mut child = own_group(&mut cmd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("cannot start the tracker: {e}"))?;
     let p = Proc::new(&mut child);
     running.add(&p);
     let stop = p.stopper(serde_json::json!({ "cmd": "cancel" }), Arc::default(), grace);
@@ -436,7 +448,7 @@ fn env_secs(name: &str, default: u64) -> Duration {
 
 /// Spawns serve and waits for its hello (stderr goes to `send` meanwhile: uv installs show). Err = it did not come up.
 fn start(mut cmd: Command, send: &Sink, running: &Running, gen: u64) -> Result<Serve, String> {
-  let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("cannot start serve: {e}"))?;
+  let mut child = own_group(&mut cmd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("cannot start serve: {e}"))?;
   let proc = Proc::new(&mut child);
   running.add(&proc);
   let p = proc.clone();
