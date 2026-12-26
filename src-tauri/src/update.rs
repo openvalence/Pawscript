@@ -29,6 +29,7 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::UpdaterExt;
@@ -96,6 +97,12 @@ fn configured(app: &AppHandle) -> bool {
   key_configured(app.config().plugins.0.get("updater").and_then(|v| v.get("pubkey")).and_then(|v| v.as_str()))
 }
 
+/// The updater's requests give up on a server that stopped answering, as every other download does (models.rs client):
+/// without it a check or a download on a dead connection never ended, and Updates stayed busy until Pawscript was closed.
+fn patient(b: reqwest::ClientBuilder, quiet: Duration) -> reqwest::ClientBuilder {
+  b.connect_timeout(Duration::from_secs(20)).read_timeout(quiet)
+}
+
 fn plugin_error(e: tauri_plugin_updater::Error) -> Error {
   match e {
     tauri_plugin_updater::Error::Reqwest(_) => Error::new("offline", "No connection to GitHub: check the network, then try again"),
@@ -118,7 +125,7 @@ pub async fn update_check(app: AppHandle, pending: tauri::State<'_, Pending>) ->
   if !found.configured {
     return Ok(found);
   }
-  let mut b = app.updater_builder();
+  let mut b = app.updater_builder().configure_client(|c| patient(c, Duration::from_secs(60)));
   if found.portable {
     b = b.target(PORTABLE_TARGET);
   }
@@ -311,6 +318,27 @@ mod tests {
     assert_eq!(fs::read(dir.join("code.zip")).unwrap(), b"new code");
     assert_eq!(fs::read(dir.join(".setup").join(OLD_EXE)).unwrap(), b"old exe");
     assert!(!dir.join(".setup").join("update").exists());
+  }
+
+  /// A server that takes the request and then says nothing, or stops halfway through the file.
+  #[test]
+  fn a_silent_server_ends_the_request() {
+    use std::io::{Read, Write};
+    crate::models::client().unwrap(); // installs the TLS provider
+    for said in ["", "HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nhalf"] {
+      let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+      let url = format!("http://{}/latest.json", server.local_addr().unwrap());
+      std::thread::spawn(move || {
+        let (mut s, _) = server.accept().unwrap();
+        let _ = s.read(&mut [0; 1024]);
+        let _ = s.write_all(said.as_bytes());
+        std::thread::sleep(Duration::from_secs(20));
+      });
+      let client = patient(reqwest::Client::builder(), Duration::from_millis(300)).build().unwrap();
+      let t = std::time::Instant::now();
+      let got = tauri::async_runtime::block_on(async { client.get(url).send().await?.bytes().await });
+      assert!(got.is_err() && t.elapsed() < Duration::from_secs(10), "{said:?}: {got:?} after {:?}", t.elapsed());
+    }
   }
 
   #[test]
