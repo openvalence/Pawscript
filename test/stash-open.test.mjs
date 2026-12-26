@@ -384,3 +384,23 @@ test('open while the same scene is being added: it waits, says so, and opens the
   assert.equal(tabs.list[0].app.project.path, `${LIB}/clip.pawproj`);
   assert.equal(gets(f).filter((u) => u === '/scene/7/stream').length, 1, 'downloaded once');
 });
+
+test('a scene without a file: no tab is looked for, and opening it says why', async () => {
+  const f = await start({ files: [] });
+  const { app, card, toasts } = await setup(f);
+  assert.equal(S.sceneOpen(app, card, 'D:/lib'), false);
+  assert.equal(await S.openStashScene(app, card), false);
+  assert.deepEqual(toasts.map((t) => t.msg), ["Can't open clip: Stash has no file for this scene"]);
+});
+
+test('a name Windows refuses (a Stash on Linux): downloaded under a name it takes, and found again', async () => {
+  const f = await start({ files: [{ id: '11', path: '/data/Part 1: what? #5 100%.mp4', size: 200003, oshash: OSH, sceneId: '7', bytes: testVideo(), funscript: FUN }] });
+  const { be, app, project, card, toasts } = await setup(f), media = `${LIB}/media/Part 1_ what_ #5 100%.mp4`;
+  assert.equal(await S.openStashScene(app, card), true, JSON.stringify(toasts));
+  assert.ok(be.files.get(media)?.length === 200003, JSON.stringify([...be.files.keys()]));
+  assert.ok(be.files.has(media.replace(/mp4$/, 'funscript')));
+  assert.equal(app.doc.media.path, media);
+  add(app, 3000);
+  assert.equal(await project.flush(), true);
+  assert.equal(project.path, `${LIB}/Part 1_ what_ _5 100_.pawproj`);
+});

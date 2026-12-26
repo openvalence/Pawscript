@@ -164,6 +164,9 @@ A finished track is summed up in one message, such as **212 script points from 2
 **Can't open clip.mp4: Stash has no oshash for it yet, so run a scan in Stash first**
 : Stash has not fingerprinted the file. Run a scan in Stash, then open it again.
 
+**Can't open clip: Stash has no file for this scene**
+: The scene's file is gone from Stash. Put it back and run a scan in Stash.
+
 **Can't open clip.mp4: this Pawscript has no library folder for Stash scenes**
 : Stash scenes need the library. Set **Library folder** in Settings.
 
