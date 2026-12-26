@@ -459,7 +459,7 @@ export class Player {
       this.#note('made', h, src, { sec: Math.round((performance.now() - t0) / 100) / 10, cached: !task });
       this.#pjob = null; this.proxyJob = null;
       this.#evicted();
-      await this.useProxy(h);
+      await this.useProxy(h, true);
     } catch (e) {
       if (!here()) return;
       const canceled = e?.code === 'canceled';
@@ -472,11 +472,18 @@ export class Player {
   cancelProxy() { this.#pjob?.cancel(); }
 
   /** Play the proxy h px tall (0 = the original), remembered for this video; one not made yet is made first. The frame on screen stays. */
-  async useProxy(h = 0) {
-    const m = this.media, src = m?.proxyOf || m?.path;
+  async useProxy(h = 0, made = false) {
+    let m = this.media;
+    const src = m?.proxyOf || m?.path, be = this.app?.backend;
     h = +h || 0;
     if (!src) return;
     if (h && !this.proxies[h]) return this.makeProxy(h);
+    if (h && !made && this.proxyH !== h && be?.stat) {   // the cache may have made room since: made again, never a file that is gone
+      const s = await Promise.resolve().then(() => be.stat(this.proxies[h])).catch(() => null);
+      m = this.media;
+      if ((m?.proxyOf || m?.path) !== src) return;
+      if (s?.exists === false) return this.makeProxy(h);
+    }
     this.#want = h; this.proxyLost = 0;
     this.#remember(src, { use: h });
     if (this.proxyH === h) return;
@@ -514,7 +521,7 @@ export class Player {
       const p = job && await job.promise.catch(() => null);
       if ((this.media?.proxyOf || this.media?.path) !== src) return;
       if (p && p !== made[h]) this.proxies = { ...made, [h]: p };
-      if (!job || p) await this.useProxy(h);
+      if (!job || p) await this.useProxy(h, true);
       else this.proxyLost = h;   // not in the cache after all (progress means a build: canceled)
     }
     else if (h) this.proxyLost = h;            // evicted / cleared: the original plays, the control offers to make it again
@@ -888,6 +895,15 @@ export class Player {
     if (!this.#scrubber) this.#scrubAbort?.abort();   // a source scrubber still being made (or failed): drop it
     this.#scrubInit = null; this.#scrubFail = null;
     this.#startScrubber();
+  }
+  /** Clear the media cache: a proxy playing goes back to the original first, as Clean project does. -> the cache's info */
+  async clearCache() {
+    const h = this.proxyH;
+    if (h) await this.useProxy(0);
+    const info = await this.app.backend.mediaCacheClear();
+    this.scrubCacheCleared();
+    this.proxies = {}; if (h) this.proxyLost = h;
+    return info;
   }
   /** The media cache was cleared: back to the source for hover scrub. */
   scrubCacheCleared() {

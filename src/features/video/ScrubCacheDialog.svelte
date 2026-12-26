@@ -27,7 +27,7 @@
   async function limitSet(gb) { info = (await P.setCacheLimit(gb)) ?? info; }
   async function clear() {
     busy = true;
-    try { info = await app.backend.mediaCacheClear(); P.scrubCacheCleared(); }
+    try { info = await P.clearCache(); }
     catch (e) { app.toast('Could not clear the cache: ' + (e?.message || e), 'error'); }
     finally { busy = false; }
   }
