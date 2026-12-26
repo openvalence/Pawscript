@@ -37,7 +37,7 @@ const sourcesOfFx = (e) => Object.values(driveOf(e)).map((d) => ({ ...sourceOf(d
 const GAP_MS = 200;   // two samples further apart than this are a gap, not a speed
 
 // ---- a tracked part's motion ----
-const motion = new WeakMap(), raws = new WeakMap();
+const motion = new WeakMap(), raws = new WeakMap(), NONE = [];
 let partsSeq = 0;
 /** {partMotion, samStretch, partsId} for finishEnv while some modifier follows a part or a SAM run's part, else null.
  *  Cached per runs / ranges. */
@@ -58,10 +58,10 @@ export function partMotionOf(app) {
  *  bounces by it, else null. Which way up it is does not matter (lib/match-strokes.js). Cached per runs / ranges / shots. */
 export function rawMotionOf(app) {
   if (!(app.doc.fx || []).some((e) => e?.kind === 'match' && !e.muted && e.params?.timing !== 'shape')) return null;
-  const tr = trackingOf(app), rr = tr?.runRanges ?? [];
+  const tr = trackingOf(app), rr = tr?.runRanges?.length ? tr.runRanges : NONE;
   if (!tr?.runs?.length || typeof tr.run !== 'function') return null;
   let c = raws.get(app);
-  if (!c || c.runs !== tr.runs || c.rr !== rr || c.shots !== tr.scenes) raws.set(app, (c = { rr, runs: tr.runs, shots: tr.scenes, id: ++partsSeq, memo: new Map() }));
+  if (!c || c.runs !== tr.runs || c.rr !== rr || c.shots !== app.doc.shots) raws.set(app, (c = { rr, runs: tr.runs, shots: app.doc.shots, id: ++partsSeq, memo: new Map() }));
   return { rawId: c.id, rawMotion: (t0, t1) => {
     const k = `${t0}|${t1}`;
     if (!c.memo.has(k)) {
