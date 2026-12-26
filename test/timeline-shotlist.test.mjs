@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VIEW_ONLY, normShots, setShotType, setShotTag, setCutaway, splitShotAt, whyNoSplit, removeCutAt, moveCut, nudgeCut, shotsFromSaved, shotCamera, shotAngle } from '../src/features/timeline/shotlist.js';
 import { shots } from './timeline-fixtures.mjs';
+import { shotSkip } from '../src/features/timeline/read.js';
+import { applyDetected } from '../src/features/timeline/shots.js';
+import { withDissolves } from '../src/features/timeline/transitions.js';
 
 const mv = (kind, t0, t1) => ({ id: `${kind}${t0}`, kind, t0, t1 });
 
@@ -126,4 +129,15 @@ test('an anchor stays on its frame through a cut edit: a merge, a cut moved past
   const two = splitShotAt(l, 500);
   assert.deepEqual(at(two), [[200], [900], [1500]], 'split');
   assert.deepEqual(at(removeCutAt(two, 1)), [[200, 900], [1500]], 'and merged again: each once');
+});
+
+test('a cut inside a shot that dissolves in has no fade of its own; merged back, the shot has both edges again', () => {
+  const tr = { in: 'dissolve', out: 'fade', in_ms: 800, out_ms: 500 }, L = shots([5000, 10000], [{}, { transition: tr }]);
+  const cut = splitShotAt(L, 9000);
+  assert.deepEqual(cut.map((s) => s.transition?.in ?? null), [null, 'dissolve', null]);
+  assert.equal(withDissolves([], cut, 40, 15000).length, 1, 'one dissolve, not a second at his cut');
+  assert.deepEqual(removeCutAt(cut, 2)[1].transition, tr);
+  const again = applyDetected(cut, L);   // Detect again: his cut stays, still with no fade
+  assert.deepEqual(again.map((s) => s.start_ms), [0, 5000, 9000]);
+  assert.equal(withDissolves([], again, 40, 15000).length, 1);
 });
