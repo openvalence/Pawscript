@@ -24,7 +24,7 @@
   import { tooltip } from '../../ui/kit/tooltip.js';
   import { helpAt } from '../help/at.js';
   import { followOf } from '../../lib/follow.svelte.js';
-  import { posAt } from '../../lib/core/script.js';
+  import { lineAt } from '../lanes/device-lines.svelte.js';
   import { sceneAt } from '../../lib/runs.js';
   import { FROM } from '../../lib/six-axis.js';
   import { peekTracking } from '../tracking/tracking.svelte.js';
@@ -59,7 +59,7 @@
   });
   const lanes = $derived(on ? Object.fromEntries(IDS.map((id) => [id, followOf(app, id).script])) : {});
   const pick = $derived(on ? pickScripts(followed, lanes) : { scripts: {}, src: 'script' });
-  const scripts = $derived(pick.scripts);
+  const scripts = $derived(pick.scripts), lines = $derived(lineAt(app));   // between two points: as the lanes draw it
   const segs = $derived(tr ? (void app.doc.ghosts, Object.fromEntries(followedAxesGhosts(app, tr).map((g) => [g.axis, g.source.segs]))) : {});
   // per axis: data in this shot, the measurement quality at the playhead (written by frame() when it changes)
   let meta = $state({});
@@ -89,7 +89,7 @@
   });
   $effect(() => {
     if (!on || !cv) return;
-    scripts; segs; k; view; hl; solo; box;
+    scripts; lines; segs; k; view; hl; solo; box;
     p.shownMs;   // paw-o60v.8.1: the frame on screen
     untrack(kick);
   });
@@ -112,7 +112,7 @@
     // per shot: which axes have data (recomputed when the shot or the scripts change)
     const shots = app.doc.shots || [], si = sceneAt(shots, t), shot = si >= 0 ? shots[si] : null;
     if (cache.key !== shot || cache.scripts !== scripts) cache = { key: shot, scripts, has: Object.fromEntries(IDS.map((id) => [id, hasData(scripts[id], shot)])) };
-    const raw = valuesAt(scripts, t, posAt), vals = Object.fromEntries(IDS.map((id) => [id, cache.has[id] ? raw[id] : NaN]));
+    const raw = valuesAt(scripts, t, lines), vals = Object.fromEntries(IDS.map((id) => [id, cache.has[id] ? raw[id] : NaN]));
     const q = Object.fromEntries(IDS.map((id) => [id, qualityAt(segs[id], t)]));
     const mk = IDS.map((id) => `${+cache.has[id]}${q[id]?.label || ''}${q[id]?.guessed ? '?' : ''}${q[id]?.frame ? 'f' : ''}${q[id]?.from || ''}`).join('|');
     if (mk !== lastMeta) { lastMeta = mk; meta = Object.fromEntries(IDS.map((id) => [id, { has: cache.has[id], q: q[id] }])); }
@@ -157,7 +157,7 @@
     // the neutral pose, dashed
     sleeve(ctx, px, pose({}, 1), { ghost: true });
     // the opening's path over the last second
-    const tp = trail(scripts, t, posAt, { k, solo }).map((v) => px(v));
+    const tp = trail(scripts, t, lines, { k, solo }).map((v) => px(v));
     ctx.strokeStyle = C.ax.stroke; ctx.lineWidth = 2;
     for (let i = 1; i < tp.length; i++) { ctx.globalAlpha = fade * (0.08 + 0.8 * (i / tp.length)); ctx.beginPath(); ctx.moveTo(tp[i - 1][0], tp[i - 1][1]); ctx.lineTo(tp[i][0], tp[i][1]); ctx.stroke(); }
     ctx.globalAlpha = fade;

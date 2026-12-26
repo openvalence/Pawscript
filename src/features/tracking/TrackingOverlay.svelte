@@ -39,13 +39,15 @@
   import { railAt, shaftGeom, SHAFT } from '../../lib/shaft.js';
   import { sizeAt } from '../../lib/depth-seat.js';
   import { followOf } from '../../lib/follow.svelte.js';
-  import { posAt, rangeIndices } from '../../lib/core/script.js';
+  import { rangeIndices } from '../../lib/core/script.js';
   import { lookOf, lookKey } from '../video/posbar.js';
+  import { lineAt } from '../lanes/device-lines.svelte.js';
   import { axisSeries } from '../lanes/render.js';
   import { pickToolOn } from './overlay-pick.js';
   import { playheadFrameStart } from '../../lib/lane.js';
 
   let { app } = $props();
+  const lines = $derived(lineAt(app));   // the script between its points, as the lanes draw it
   // svelte-ignore state_referenced_locally
   const tr = trackingFor(app);   // app never changes for a mounted panel / lane / overlay
   let canvas = $state(), cw = $state(0), ch = $state(0), themeTick = $state(0);
@@ -226,7 +228,7 @@
     // what shows on this frame, so the entry sat at its end and every depth read "tracked 100"
     const G0 = sh.region, scale = !r ? null : G0?.u ? carryScale(G0, sh, r, A) : { D: r.D, O: r.O };
     return { aspect: A, full: Math.max(full2 || 0, G0?.L || 0), scale, flip, knot, form, prior: pr?.L ?? NaN, sway: sw?.conf >= 0.3 ? sw.v : NaN, hover: shaftDrag?.kind || shaftHover, snap: shaftSnap,
-      warn: tok('var(--warn)'), script: has ? { p: posAt(S, t), color: tok(`var(--series-${axisSeries(axis)})`) } : null, size: sh.endOn && run ? sizeAt(run, k, t, { aspect: A }) : NaN };   // end-on: the size reading's label
+      warn: tok('var(--warn)'), script: has ? { p: lines(S, t, axis), color: tok(`var(--series-${axisSeries(axis)})`) } : null, size: sh.endOn && run ? sizeAt(run, k, t, { aspect: A }) : NaN };   // end-on: the size reading's label
   }
   function draw(ctx, E, t) {
     if (!app.doc.media) return;

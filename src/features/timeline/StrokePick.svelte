@@ -5,11 +5,12 @@
   import { tooltip } from '../../ui/kit/tooltip.js';
   import { editorItem } from '../../ui/kit/editor-item.svelte.js';
   import { onlyOf, withOnly, chosenIn, canOnlyDir } from '../../lib/fx.js';
-  import { posAt } from '../../lib/core/script.js';
+  import { lowerBound, posAt } from '../../lib/core/script.js';
+  import { lineAt } from '../lanes/device-lines.svelte.js';
   import { ordinal, strokesOf } from './card.js';
   import FineRange from './FineRange.svelte';
 
-  let { e, cur, color, put, done, cancel } = $props();
+  let { app, e, cur, color, put, done, cancel } = $props();
   const o = $derived(onlyOf(e) ?? {}), H = 40;
   const set = (patch) => put((x) => withOnly(x, { ...(onlyOf(x) ?? {}), ...patch }));
   const once = (patch) => { set(patch); done(); };
@@ -17,7 +18,12 @@
   // his strokes: the first 32 under it (enough to see any pattern), lit where it plays
   const S = $derived(strokesOf(e, cur)), a = $derived(S.length ? Math.max(e.t0, S[0].t0) : e.t0), b = $derived(S.length ? Math.min(e.t1, S.at(-1).t1) : e.t1);
   const X = (t) => ((t - a) / Math.max(1, b - a)) * w, Y = (p) => 4 + (1 - p / 100) * (H - 8);
-  const line = (t0, t1) => [[t0, posAt(cur, t0)], ...cur.filter((q) => q.at > t0 && q.at < t1).map((q) => [q.at, q.pos]), [t1, posAt(cur, t1)]].map(([t, p]) => `${X(t).toFixed(1)},${Y(p).toFixed(1)}`).join(' ');
+  // the lines between the points as the lanes draw them: on a curve a vertex every 2 px as well
+  const at = $derived(lineAt(app));
+  const line = (t0, t1) => {
+    const ts = [t0, ...cur.slice(lowerBound(cur, t0 + 1e-6), lowerBound(cur, t1)).map((q) => q.at), t1], step = at === posAt || !w ? Infinity : (2 * Math.max(1, b - a)) / w;
+    return ts.flatMap((t, i) => { const out = [t]; for (let u = t + step; u < ts[i + 1]; u += step) out.push(u); return out; }).map((t) => [t, at(cur, t)]).map(([t, p]) => `${X(t).toFixed(1)},${Y(p).toFixed(1)}`).join(' ');
+  };
   const lit = $derived(S.length ? chosenIn(e, cur).map(([p, q]) => [Math.max(a, p), Math.min(b, q)]).filter(([p, q]) => q > p) : []);
   let hot = $state(-1);
   const strokeAt = (ev) => { const r = ev.currentTarget.getBoundingClientRect(), t = a + ((ev.clientX - r.left) / r.width) * (b - a); return S.findIndex((s) => t < s.t1); };

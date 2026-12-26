@@ -11,6 +11,9 @@
 // than MAX_TILES tiles draws straight: at that zoom the curve and its chords look the same. The cache never evicts a
 // tile the latest paint uses, so a paint and the pump cannot evict each other's tiles in a loop.
 import { windowSlice, planSlice, modelKey } from '../../lib/analyze/device-model.js';
+import { pchipAt } from '../../../packages/device/feed.js';
+import { lowerBound, posAt } from '../../lib/core/script.js';
+import { playedAxis } from '../../lib/script-of.js';
 import { limitsMode } from '../../lib/analyze/profiles.js';
 import { kineticLoaded, loadKinetic } from '../../lib/analyze/kinetic/driver.js';
 import { profileOf } from './deps.js';
@@ -89,17 +92,47 @@ export function deviceSampler(script, profile, a, b, deadline = performance.now(
 }
 
 const CURVE = { id: 'curve', interpolation: 'pchip', maxSpeed: 1e9, minIntervalMs: 0 };   // no device's limits: the curve meets every point
-/** The lanes' line hook for one paint: null for straight lines, else (script, a, b) -> sampler. played: this lane's axis is the one
- *  the device plays (the others draw the curve). Reactive. */
-export function deviceLineOf(app, played = true) {
+/** The profile the lines are drawn with; null: straight lines. Reactive. */
+function modelOf(app, played) {
   const how = app.settings.get('view.lines', 'curve');
   if (how === 'straight') return null;
   const p = how === 'device' && played ? profileOf(app) : CURVE;
   lines.rev;
   if (!p) return null;
   if (limitsMode(p) === 'planner' && !kineticLoaded() && !kick) kick = loadKinetic().then((v) => { if (v) lines.rev++; else kick = null; }, () => (kick = null));   // its tiles re-key on load
+  return p;
+}
+/** The lanes' line hook for one paint: null for straight lines, else (script, a, b) -> sampler. played: this lane's axis is the one
+ *  the device plays (the others draw the curve). Reactive. */
+export function deviceLineOf(app, played = true) {
+  const p = modelOf(app, played);
+  if (!p) return null;
   const end = performance.now() + BUDGET_MS, id = ++paint;   // one budget for the whole paint (the script and its ghosts)
   return (s, a, b) => deviceSampler(s, p, a, b, end, id);
+}
+/** The PCHIP curve at t from the four points around it (all its slopes read), so a lookup costs the same in a long script. */
+export function curveAt(s, t) {
+  const i = lowerBound(s, t);
+  return pchipAt(s.slice(Math.max(0, i - 2), i + 2), t);
+}
+/** paw-r7ps5: where the lines are at t, for everything else that shows the script between its points (the stroke panel, the position
+ *  bar, SR6 view, a card's strokes): (script, t, axis) -> pos, posAt itself for straight lines. axis: the script's (none: the one the
+ *  device plays). For the eye only: what is sent and what is saved never comes from here. Reactive: call it in a $derived. */
+export function lineAt(app) {
+  const p = modelOf(app, true);
+  if (!p) return posAt;
+  if (p === CURVE) return curveAt;
+  const played = playedAxis(app), got = new WeakMap();   // script -> {k, f}: the last tile asked for
+  return (s, t, axis = played) => {
+    if (axis !== played) return curveAt(s, t);
+    const k = Math.floor(t / TILE);
+    let g = got.get(s);
+    if (g?.k !== k) {
+      g = { k, f: deviceSampler(s, p, t, t, performance.now() + BUDGET_MS, cur) };   // cur: as part of the latest paint, whose queue stays
+      if (g.f?.(t) !== undefined) got.set(s, g);   // (a tile still to be planned is asked for again)
+    }
+    return g.f?.(t) ?? posAt(s, t);
+  };
 }
 /** Test hook: drop every planned tile. */
 export const clearDeviceLines = () => { tiles.clear(); queue.clear(); };

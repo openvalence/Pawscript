@@ -27,6 +27,8 @@
   import { getProfile, effectiveMaxSpeed, limitsMode } from '../../lib/analyze/profiles.js';
   import { followOf } from '../../lib/follow.svelte.js';
   import { followAt } from '../../lib/follow.js';
+  import { lineAt } from '../lanes/device-lines.svelte.js';
+  import { posAt } from '../../lib/core/script.js';
   import { finalOf } from '../../lib/finish.js';
   import { SIM_MIN_W, SIM_MAX_W, clampSimWidth, makeSimState, drawGraph, drawAxes, axesGrid, axisKind, readColors,
     rampColor, rampOf, simDebug, clampLead, makeGlow } from './simdraw.js';
@@ -49,6 +51,7 @@
   const fol = $derived(followOf(app, axisId));
   const cmd = $derived(fol.script);
   const empty = $derived(!(cmd?.length));
+  const lines = $derived(lineAt(app)), at0 = $derived(lines === posAt ? posAt : (s, t) => lines(s, t, axisId));   // between two points: as the lanes draw it
   const seriesOf = (id, i) => axisSeries?.(id) || SERIES_KEYS[i % 8];
 
   // ---- speed colors and the device limit (one source: the review heat settings and the device profile) ----
@@ -128,7 +131,7 @@
     const pl = app.player;
     if (!graphCv || !C || !ui.sim) return;
     const t0 = performance.now();
-    S.script = cmd || [];
+    S.script = cmd || []; S.at = at0;
     S.t = pl.shownMs;   // paw-o60v.8.1: the frame on screen (over the picture: never ahead of it or between frames)
     const at = followAt(fol.spans, S.t), g = at?.kind === 'live' ? null : ghost;   // the planner leaves the live trace out
     S.plan = g ? g.samples : null; S.misses = g ? g.misses : null; S.clamps = g ? g.clamps : null;
@@ -143,7 +146,7 @@
     if (axesCv) {
       const a = axesCv.getContext('2d');
       a.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawAxes(a, others, S.t, gw, grid.height, C);
+      drawAxes(a, others, S.t, gw, grid.height, C, lines);
     }
     readouts(out);
     unapplied(at);
@@ -186,7 +189,7 @@
   // shows, every decoded frame of a scrub), the document, the motion or the settings.
   $effect(() => {
     if (!ui.sim || !graphCv || !C) return;
-    cmd; fol; axisId; others; axesCv; ghost; ramp; heat.max; limit.max; mm; ui.simLead; side; fold; gw; gh; width; grid.height; rawEl; spdEl;
+    cmd; fol; lines; axisId; others; axesCv; ghost; ramp; heat.max; limit.max; mm; ui.simLead; side; fold; gw; gh; width; grid.height; rawEl; spdEl;
     app.player.shownMs;
     kick();
   });

@@ -54,10 +54,10 @@ export function barDrag(b0, kind, dx, dy) {
 }
 
 /** Where the machine is at t: inside the device plan ({t0, dtMs, pos}, the machine preview's) the planned motion, else
- *  the script (exactly posAt). out: {pos, speed, dir} (reused). */
-export function machinePos(out, script, plan, t) {
+ *  the script (at: the lines the lanes draw, lineAt). out: {pos, speed, dir} (reused). */
+export function machinePos(out, script, plan, t, at) {
   if (plan?.pos?.length) { const [a, b] = planSpan(plan); if (t >= a && t <= b) return planInto(out, plan, t); }
-  return simInto(out, script, t);
+  return simInto(out, script, t, at);
 }
 
 /** paw-ikaqq: the bar's fill as cells (dither-fx.js ditherRect), D -> O in stage px: lit from the deep end up to f (0..1, the

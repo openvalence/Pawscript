@@ -84,12 +84,13 @@ export function makeGlow(color, dpr = 1) {
   return cv;
 }
 
-/** simAt (sim.js) written into `out` instead of a new object: {pos (exactly posAt), speed u/s, dir}. */
-export function simInto(out, script, t) {
+/** simAt (sim.js) written into `out` instead of a new object: {pos (at: the lines the lanes draw, lineAt), speed u/s of the
+ *  segment (the lanes' color), dir}. */
+export function simInto(out, script, t, at = posAt) {
   const n = script ? script.length : 0;
   out.speed = 0; out.dir = 0;
   if (!n) { out.pos = NaN; return out; }
-  out.pos = posAt(script, t);
+  out.pos = at(script, t);
   const i = lowerBound(script, t);
   if (i > 0 && i < n) {
     const a = script[i - 1], b = script[i], dp = b.pos - a.pos;
@@ -155,7 +156,7 @@ export const simDebug = { t: NaN, pos: NaN, raw: NaN, src: '', headY: NaN, drawn
  *  painters {drawMachine, drawMisses, T} (lanes/render.js), so the band and the misses look the same in both places. */
 export function makeSimState() {
   return {
-    script: [], plan: null, misses: null, clamps: null, lanes: null, t: 0, frameMs: 0, lead: SIM_LEAD, side: 'right', w: 0, h: 0, dpr: 1,
+    script: [], at: posAt, plan: null, misses: null, clamps: null, lanes: null, t: 0, frameMs: 0, lead: SIM_LEAD, side: 'right', w: 0, h: 0, dpr: 1,
     ramp: rampOf('heat'), max: 400, limit: Infinity, mode: 'hard',
     unapplied: false, quiet: false, glow: null, glowWarn: null,   // following unapplied data (warn ink); scrubbing (no reversal light); the head's sprites (makeGlow)
     out: { pos: NaN, speed: 0, dir: 0, raw: NaN, src: 'script', over: false, miss: false },
@@ -197,10 +198,11 @@ export function missAt(script, misses, clamps, t) {
  *  - S.plan (the machine preview): the planner's motion as the main timeline's band under the line and its misses over
  *    it (S.lanes painters); inside the plan the head follows the machine, a hollow marker shows the commanded position
  *    and a warn bar along the rail the shortfall between them;
- *  - outside the plan / without one the head is the script (exactly posAt).
+ *  - outside the plan / without one the head is the script: S.at (script, t) -> pos, the lines the lanes draw between two points
+ *    (lanes/device-lines.svelte.js lineAt), for the head, its tail and the incoming line alike.
  */
 export function drawGraph(ctx, S, C) {
-  const { script, t, w, h, out } = S;
+  const { script, t, w, h, out, at: lineAt } = S;
   const lead = Math.max(0, S.lead || 0);
   const g = simGeometry(S.g, w, h, lead, S.side);
   const { top, bot, nowX, farX, ppm, tw, hw, dir } = g, H = bot - top, n = script.length;
@@ -208,8 +210,8 @@ export function drawGraph(ctx, S, C) {
   const span = plan ? planSpan(plan) : null;
   const machine = !!plan && t >= span[0] && t <= span[1];
 
-  // device state: the machine inside its plan, else the script (exactly posAt either way)
-  simInto(S.tmp, script, t);
+  // device state: the machine inside its plan, else the script
+  simInto(S.tmp, script, t, lineAt);
   out.raw = S.tmp.pos;
   if (machine) { planInto(out, plan, t); out.src = 'machine'; }
   else { out.pos = S.tmp.pos; out.speed = S.tmp.speed; out.dir = S.tmp.dir; out.src = 'script'; }
@@ -235,8 +237,15 @@ export function drawGraph(ctx, S, C) {
       // the incoming script: one line from the head out to t + lead (held flat before the first / after the last action)
       ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = 1.5; ctx.strokeStyle = C.val;
       ctx.beginPath(); ctx.moveTo(nowX, Y(out.raw));
-      for (let i = lowerBound(script, t + 1e-6); i < n && script[i].at < t1; i++) ctx.lineTo(X(script[i].at), Y(script[i].pos));
-      ctx.lineTo(X(t1), Y(posAt(script, t1)));
+      const step = lineAt === posAt ? Infinity : 2 / ppm;   // a curve: a vertex every 2 px
+      let from = t;
+      for (let i = lowerBound(script, t + 1e-6), end = false; !end; i++) {
+        end = !(i < n && script[i].at < t1);
+        const to = end ? t1 : script[i].at;
+        if (i > 0 && i < n) for (let u = from + step; u < to; u += step) ctx.lineTo(X(u), Y(lineAt(script, u)));
+        ctx.lineTo(X(to), Y(lineAt(script, to)));
+        from = to;
+      }
       ctx.stroke();
     }
     if (L) inLane((lw, lh) => L.drawMisses(ctx, lw, lh, S.view, S.mg, L.T));
@@ -278,7 +287,7 @@ export function drawGraph(ctx, S, C) {
     }
     // the tail: where the head was over the last TAIL_MS (the machine inside its plan, else the script)
     const T = S.tail, dt = TAIL_MS / TAIL_N;
-    for (let k = 0; k <= TAIL_N; k++) T[k] = Y(machine ? planInto(S.tmp, plan, t - k * dt).pos : posAt(script, t - k * dt));
+    for (let k = 0; k <= TAIL_N; k++) T[k] = Y(machine ? planInto(S.tmp, plan, t - k * dt).pos : lineAt(script, t - k * dt));
     const kq = TAIL_N / 4, s = meteorSpeed(Math.abs(T[0] - T[kq]) / (kq * dt), H);
     simDebug.speed = s;
     ctx.fillStyle = hot;
@@ -335,8 +344,8 @@ const tick = (ctx, cx, cy, r, q) => {
   ctx.moveTo(cx + c * (r - 2), cy + s * (r - 2)); ctx.lineTo(cx + c * (r + 2), cy + s * (r + 2));
 };
 
-/** Secondary-axis indicators: one cell per {id, label, kind, color, script} in `axes`, laid out by axesGrid. */
-export function drawAxes(ctx, axes, t, w, h, C) {
+/** Secondary-axis indicators: one cell per {id, label, kind, color, script} in `axes`, laid out by axesGrid. at: lineAt. */
+export function drawAxes(ctx, axes, t, w, h, C, at = posAt) {
   ctx.clearRect(0, 0, w, h);
   const n = axes.length;
   if (!n || w < 24 || h < 24) return;
@@ -344,7 +353,7 @@ export function drawAxes(ctx, axes, t, w, h, C) {
   const r = Math.max(4, Math.min(12, cw / 2 - 6));
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineCap = 'round';
   for (let i = 0; i < n; i++) {
-    const a = axes[i], kind = a.kind, pos = posAt(a.script, t), col = a.color || C.hi;
+    const a = axes[i], kind = a.kind, pos = at(a.script, t, a.id), col = a.color || C.hi;
     const cx = Math.round(cw * ((i % cols) + 0.5)), cy = Math.floor(i / cols) * AXIS_CELL_H + 4 + r;
     ctx.lineWidth = 1;
     if (kind === 'linear') {

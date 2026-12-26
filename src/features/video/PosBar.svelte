@@ -36,6 +36,7 @@
   import Icon from '../../ui/kit/Icon.svelte';
   import { followOf } from '../../lib/follow.svelte.js';
   import { followAt } from '../../lib/follow.js';
+  import { lineAt } from '../lanes/device-lines.svelte.js';
   import { railAt } from '../../lib/shaft.js';
   import { ditherRect } from '../../ui/kit/dither-fx.js';
   import { peekTracking } from '../tracking/tracking.svelte.js';
@@ -53,6 +54,7 @@
   const bar = $derived(draft || stored);
   const axis = $derived(app.doc.activeAxis);
   const fol = $derived(on ? followOf(app, axis) : null);
+  const lines = $derived(lineAt(app)), posNow = (s, t) => lines(s, t, axis);   // between two points: as the lanes draw it
   const dp = $derived(app.devicePreview);
   const plan = $derived(dp?.on && dp.ghost?.samples?.pos?.length && (dp.ghost.axis == null || dp.ghost.axis === axis) ? dp.ghost.samples : null);
   // the tools the bar steps aside for: all but the passive click tools (the Track tab's picks; pair pick until its first click)
@@ -90,7 +92,7 @@
   $effect(() => {
     if (!on || !cv) return;
     bar; fol; plan; passive; look; near; chipHover;
-    p.shownMs;   // paw-o60v.8.1: the frame on screen, in every state (playing: per presented frame, paw-osat)
+    lines; p.shownMs;   // paw-o60v.8.1: the frame on screen, in every state (playing: per presented frame, paw-osat)
     kick();
   });
   $effect(() => () => { cancelAnimationFrame(raf); raf = 0; });
@@ -119,7 +121,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (painted) ctx.clearRect(...painted);   // its own pixels only: this runs once per shown frame
     const at = followAt(fol.spans, t);
-    machinePos(out, fol.script, at?.kind === 'live' ? null : plan, t);   // the planner leaves the live trace out
+    machinePos(out, fol.script, at?.kind === 'live' ? null : plan, t, posNow);   // the planner leaves the live trace out
     const sh = shaftOn ? shaftAt(t) : null, b = sh?.b || bar;
     const D = map(b.x0, b.y0), O = map(b.x1, b.y1);
     painted = [Math.min(D[0], O[0]) - PAD, Math.min(D[1], O[1]) - PAD, Math.abs(D[0] - O[0]) + 2 * PAD, Math.abs(D[1] - O[1]) + 2 * PAD];
