@@ -40,7 +40,9 @@ pub const PLACEHOLDER: &str = "PLACEHOLDER";
 pub const PORTABLE_TARGET: &str = "windows-x86_64-portable";
 /// The only names a portable update zip may hold.
 pub const UPDATE_FILES: [&str; 2] = ["Pawscript.exe", "code.zip"];
-const OLD_EXE: &str = "Pawscript.old.exe";
+/// Where the swap sets the running exe aside: the second name is for an update put in again before the restart (the page
+/// was loaded anew), when the first is the exe that still runs.
+const OLD_EXES: [&str; 2] = ["Pawscript.old.exe", "Pawscript.old2.exe"];
 
 /// How this copy takes an update.
 #[derive(Debug, PartialEq)]
@@ -211,8 +213,9 @@ pub fn apply_portable(dir: &Path, exe: &Path, zip: &[u8]) -> Result<()> {
   tar(["-xf", "update.zip"])?;
 
   // the swap: the running exe aside, the new one in its place; back again on any failure
-  let old = setup.join(OLD_EXE);
-  let _ = fs::remove_file(&old);
+  let free = |p: &PathBuf| fs::remove_file(p).map_or_else(|e| e.kind() == std::io::ErrorKind::NotFound, |_| true);
+  let [first, second] = OLD_EXES.map(|n| setup.join(n));
+  let old = if free(&first) { first } else { let _ = free(&second); second };
   fs::rename(exe, &old).at(exe)?;
   if let Err(e) = fs::rename(stage.join("Pawscript.exe"), exe) {
     let _ = fs::rename(&old, exe);
@@ -232,7 +235,9 @@ pub fn apply_portable(dir: &Path, exe: &Path, zip: &[u8]) -> Result<()> {
 /// At start: the exe an earlier update set aside (it ran then; nothing runs it now).
 pub fn clean_after_update() {
   if let Way::Portable(dir) = way() {
-    let _ = fs::remove_file(dir.join(".setup").join(OLD_EXE));
+    for n in OLD_EXES {
+      let _ = fs::remove_file(dir.join(".setup").join(n));
+    }
   }
 }
 
@@ -316,8 +321,23 @@ mod tests {
     apply_portable(&dir, &exe, &zip).unwrap();
     assert_eq!(fs::read(&exe).unwrap(), b"new exe");
     assert_eq!(fs::read(dir.join("code.zip")).unwrap(), b"new code");
-    assert_eq!(fs::read(dir.join(".setup").join(OLD_EXE)).unwrap(), b"old exe");
+    assert_eq!(fs::read(dir.join(".setup").join(OLD_EXES[0])).unwrap(), b"old exe");
     assert!(!dir.join(".setup").join("update").exists());
+  }
+
+  /// The page was loaded anew after the update went in: the check offers it again, while the exe set aside still runs.
+  #[cfg(windows)]
+  #[test]
+  fn an_update_put_in_twice_before_the_restart_goes_in() {
+    let (t, dir, exe) = folder();
+    fs::copy(Path::new(&std::env::var("SystemRoot").unwrap()).join(r"System32\ping.exe"), &exe).unwrap();
+    let mut running = std::process::Command::new(&exe).args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+    let zip = zip_of(t.path(), &[("Pawscript.exe", b"new exe"), ("code.zip", b"new code")]);
+    let got = [apply_portable(&dir, &exe, &zip), apply_portable(&dir, &exe, &zip)];
+    let _ = running.kill();
+    let _ = running.wait();
+    assert!(got.iter().all(|r| r.is_ok()), "{got:?}");
+    assert_eq!((fs::read(&exe).unwrap(), fs::read(dir.join("code.zip")).unwrap()), (b"new exe".to_vec(), b"new code".to_vec()));
   }
 
   /// A server that takes the request and then says nothing, or stops halfway through the file.
