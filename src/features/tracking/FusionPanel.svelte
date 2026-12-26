@@ -143,8 +143,8 @@
   {/if}
   <FusionPad {app} shot={i} run={runId} auto={fz.auto} />
   {#if ctl.pad}
-    <div class="row changed"><span class="k-hint grow">Pad moved off the automatic choice</span>
-      <button class="reset" aria-label="Pad back to center" {@attach tooltip('Pad back to center (auto)')} onclick={() => put({ pad: null }, 'Fusion: pad back to center')}>↺</button></div>
+    <div class="row changed"><span class="k-hint grow">Pad moved off the automatic mix</span>
+      <button class="reset" aria-label="Pad back to automatic" {@attach tooltip('Pad back to the automatic mix')} onclick={() => put({ pad: null }, 'Fusion: pad back to automatic')}>↺</button></div>
   {/if}
   <div class="row acts" data-testid="fuse-signal">
     <span class="lbl k-caps" {@attach tooltip(`Stroke direction: ${fz.dir ? `from ${DIRS[fz.dir.from]}${fz.dir.label ? ` (${fz.dir.label})` : ''}` : 'none'}\nTop ${partList(['sheath', 'balls'], ' / ')} / knot read against the Bottom`)}>Signal</span>

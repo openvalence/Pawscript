@@ -420,22 +420,23 @@ test('the scene period is the stroke period, also where extra parts sway or the 
 // row (paw-8i5g), so the pad only changes it by handing the lead to another row; info.autoCarrier says which row leads at the
 // center, so the pad can say when it sits where the same row still leads.
 // The owner, 2026-12-26: "none of the fusion controls work quite right": 17 of 25 pad places gave one and the same line on their shot.
-test('the pad as a mix (m): the center is the automatic line, every way out moves it, further out moves it further, never turned over', () => {
+test('the pad as a mix (m): at rest (where the automatic mix sits) it is the automatic line, further away moves it further, never turned over', () => {
   for (const id of ['fellatio-head', 'handjob', 'rimming-head']) {
     const s = CASES.find((c) => c.id === id).make(), d0 = s.derives?.[0] || {};
-    const at = (x, y) => fusedChannel(s.run, { aspect: s.aspect, derives: [{ ...d0, fuse: { ...(d0.fuse || {}), ...(x || y ? { pad: { x, y, m: 1 } } : {}) } }] });
-    const c = at(0, 0), off = (f) => { let a = 0, n = 0; for (let i = 0; i < c.v.length; i++) if (c.v[i] === c.v[i] && f.v[i] === f.v[i]) { a += Math.abs(c.v[i] - f.v[i]); n++; } return a / n; };
+    const at = (x, y) => fusedChannel(s.run, { aspect: s.aspect, derives: [{ ...d0, fuse: { ...(d0.fuse || {}), ...(x == null ? {} : { pad: { x, y, m: 1 } }) } }] });
+    const c = at(), S = c.info[0].auto, off = (f) => { let a = 0, n = 0; for (let i = 0; i < c.v.length; i++) if (c.v[i] === c.v[i] && f.v[i] === f.v[i]) { a += Math.abs(c.v[i] - f.v[i]); n++; } return a / n; };
     const amp = Math.max(...Array.from(c.v).filter((x) => x === x)) - Math.min(...Array.from(c.v).filter((x) => x === x));
     let moved = 0;
     for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const half = at(x / 2, y / 2), full = at(x, y);
+      const full = at(x || S.x, y || S.y), half = at(x ? (S.x + x) / 2 : S.x, y ? (S.y + y) / 2 : S.y);   // from rest straight to an edge, and half of that way
       assert.ok(corr(Array.from(full.v), Array.from(c.v)) > 0, `${id} ${x},${y}: the same way up`);
       assert.ok(off(half) <= off(full) + 1e-9, `${id} ${x},${y}: half way moves it less`);
       assert.ok(full.info[0].same || off(full) > 0.002 * amp, `${id} ${x},${y}: moves it, or says that it cannot (${(off(full) / amp).toFixed(4)})`);
       if (!full.info[0].same) moved++;
     }
     assert.ok(moved >= 2, `${id}: ${moved} of 4 ways do something`);
-    assert.deepEqual(Array.from(at(0, 0).v), Array.from(c.v), 'and the center stays the automatic line after all that');
+    assert.deepEqual(Array.from(at(S.x, S.y).v), Array.from(c.v), 'on its ring the pad is the automatic line');
+    assert.deepEqual(fuseClean({ pad: { x: 0, y: 0, m: 1 } }), { pad: { x: 0, y: 0, m: 1 } }, 'the middle is a place like any other');
   }
 });
 

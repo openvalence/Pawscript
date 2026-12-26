@@ -308,9 +308,15 @@ function simplifyScope(tr) {
   const i = tr.currentScene, r = i >= 0 ? runOf(tr.app.doc.timeline, i) : null;
   return r ? { t0: L[r[0]].start_ms, t1: L[r[1]].end_ms, what: 'this action' } : null;
 }
-/** The active axis with [t0, t1] simplified to the Detail there. */
+/** The active axis with [t0, t1] simplified to the Detail there. Tracked strokes stay as they are: Detail makes their points, live. (Written, they
+ *  became a Patch over the shot, and no setting of the run and no new track showed under it: owner 2026-12-26.) */
 function simplified(tr, t0, t1) {
-  const cur = scriptOf(tr.app);
+  const cur = scriptOf(tr.app), out = simplifyTo(tr, cur, t0, t1), live = out === cur ? [] : tr.liveSpansOn(tr.app.doc.activeAxis).filter((s) => s.kind === 'run' && s.t0 <= t1 && s.t1 > t0);
+  if (!live.length) return out;
+  const on = (p) => live.some((s) => p.at >= s.t0 && p.at < s.t1), next = [...out.filter((p) => !on(p)), ...cur.filter(on)].sort((a, b) => a.at - b.at);
+  return next.length === cur.length && next.every((p, i) => p.at === cur[i].at && p.pos === cur[i].pos) ? cur : next;
+}
+function simplifyTo(tr, cur, t0, t1) {
   return simplifyScript(cur, t0, t1, shapeAt({ shapes: detailSpans(tr.app.doc.detail, t0, t1 + 1) }), { minIntervalMs: STROKES.minIntervalMs, maxSpeed: STROKES.maxSpeed });
 }
 /** Show the preview (a ghost) for the scope. -> the preview or null (nothing to do). */
@@ -319,7 +325,7 @@ export function simplifyPreview(tr, scope = simplifyScope(tr)) {
   if (!scope) { app.toast('Simplify: select points or shots first', 'quiet'); return null; }
   const cur = scriptOf(app), next = simplified(tr, scope.t0, scope.t1);
   const n0 = cur.filter((p) => p.at >= scope.t0 && p.at <= scope.t1).length, n1 = next.filter((p) => p.at >= scope.t0 && p.at <= scope.t1).length;
-  if (next === cur) { app.toast(`Simplify: ${scope.what} already fit this detail (it only takes points away; a live shot plays the run at its detail already)`, 'quiet'); tr.simplify = null; return null; }
+  if (next === cur) { app.toast(`Simplify: ${scope.what} already fit this detail (tracked strokes already play at it; its sensitivity sets how many points they get)`, 'quiet'); tr.simplify = null; return null; }
   tr.simplify = { t0: scope.t0, t1: scope.t1, what: scope.what, axis: app.doc.activeAxis, n0, n1 };
   app.toast(`Simplify ${scope.what}: ${n0} → ${n1} points (the gold ghost)`, 'quiet', { action: { label: 'Use', run: () => tr.simplifyAccept() } });
   return tr.simplify;

@@ -1,7 +1,7 @@
 // The fusion pad by the chip's face (features/tracking/pad-drag.js): "I miss just being able to drag right on the pad without opening it".
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { padDrag, padMoved, SIDE } from '../src/features/tracking/pad-drag.js';
+import { padDrag, padMoved, padRests, SIDE } from '../src/features/tracking/pad-drag.js';
 
 /** A face to press: the attachment on a stand-in element. -> {fire(kind, x, y, more), log, off, clicks} */
 function face(value = { x: 0, y: 0 }) {
@@ -19,6 +19,12 @@ test('from edge to edge of the open pad is the whole range; Shift a quarter; it 
   assert.deepEqual(padMoved({ x: 0, y: 0 }, 0, -SIDE / 4), { x: 0, y: 0.5 }, 'up is up');
   assert.deepEqual(padMoved({ x: 0.5, y: 0 }, SIDE / 2, 0, true), { x: 0.75, y: 0 });
   assert.deepEqual(padMoved({ x: 0.9, y: -0.9 }, 500, 500), { x: 1, y: -1 });
+});
+
+test('on the ring, or a hair off it, the pad is not set', () => {
+  assert.ok(padRests({ x: -0.9, y: -0.35 }, { x: -0.911, y: -0.36 }));
+  assert.ok(!padRests({ x: 0, y: 0 }, { x: -0.911, y: -0.36 }));
+  assert.ok(padRests({ x: 0, y: 0 }, null), 'no mix known yet: the middle');
 });
 
 test('a drag moves it live and writes once, and the click it ends with opens nothing', () => {

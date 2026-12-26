@@ -47,7 +47,7 @@
   import { repeatsOf } from '../timeline/repeats.svelte.js';
   import { seedTimes, seedMarks } from './seed-marks.js';
   import FusionPad from './FusionPad.svelte';
-  import { padDrag } from './pad-drag.js';
+  import { padDrag, padRests } from './pad-drag.js';
   import ReferenceStrip from './ReferenceStrip.svelte';
   import RunRangeStrip, { rangeItems, splitItem, openPiece } from './RunRangeStrip.svelte';
   import Button from '../../ui/kit/Button.svelte';
@@ -58,7 +58,7 @@
   import { modMeasure } from '../timeline/mod-runs.js';
   import { modLabel, modAt } from '../timeline/mods.js';
   import { innerOf } from '../timeline/fx-edit.js';
-  import { selectFx } from '../timeline/commands-fx.js';
+  import { selectFx, muteFx } from '../timeline/commands-fx.js';
   import FxEditor from '../timeline/FxEditor.svelte';
   import { rowControls, measureText } from './row-controls.js';
   import { correctHere, trackMod } from './mod-track.js';
@@ -238,16 +238,22 @@
   // ---- paw-iasp / call 11: one Fused group, always drawn, so the row never jumps when the source changes. Its face shows the
   //      pad's handle and the depth word; a drag on it moves the handle (pad-drag.js); its popover holds the pad (FusionPad: a drag nudges the fused signal, one undo step)
   //      and the depth chips. Off Fused it is grayed and says why ----
+  // owner 2026-12-26 ("none of the fusion controls work"): a patch over the whole shot holds its points, so neither the pad nor a new track shows
+  const held = $derived.by(() => {
+    const s = pickRun && tr.scenes[pickScene], P = s ? (app.doc.fx || []).filter((e) => e.kind === 'patch' && !e.muted && !e.baked && e.t0 < s.end_ms && e.t1 > s.start_ms) : [];
+    const part = P.reduce((n, e) => n + Math.min(e.t1, s.end_ms) - Math.max(e.t0, s.start_ms), 0) / (s ? s.end_ms - s.start_ms : 1);
+    return part >= 0.5 ? { ids: P.map((e) => e.id), pct: Math.round(100 * part) } : null;
+  });
   const padOn = $derived(!!pickRun && ctl.has('pad') && pickScene >= 0 && picked === 'fused');
   let faceDrag = $state(null);   // {x, y} while the handle is dragged on the chip's face
-  const pad = $derived.by(() => { const p = faceDrag ?? (padOn ? tr.fuseControls(pickScene, pickRun.id).pad : null); return { x: p?.x || 0, y: p?.y || 0 }; });
+  const padAuto = $derived(padOn ? tr.fuseInfo(pickScene, pickRun)?.auto ?? null : null);   // where the automatic mix sits: the handle rests there
+  const padSet = $derived(faceDrag ?? (padOn ? tr.fuseControls(pickScene, pickRun.id).pad : null)), pad = $derived({ x: (padSet ?? padAuto)?.x || 0, y: (padSet ?? padAuto)?.y || 0 });
   const padFace = () => {
     if (!padOn) return null;
     const shot = pickScene, run = pickRun.id;
-    return { value: pad, live: (v) => { faceDrag = v; tr.setFuse(shot, { pad: v }, { commit: false, run }); },
-      commit: (v) => { faceDrag = null; tr.setFuse(shot, { pad: v.x || v.y ? v : null }, { run, label: 'Fusion: pad' }); }, cancel: () => { faceDrag = null; tr.derivePreview = null; } };
+    return { value: pad, live: (v) => { faceDrag = v; tr.setFuse(shot, { pad: padRests(v, padAuto) ? null : v }, { commit: false, run }); },
+      commit: (v) => { faceDrag = null; tr.setFuse(shot, { pad: padRests(v, padAuto) ? null : v }, { run, label: 'Fusion: pad' }); }, cancel: () => { faceDrag = null; tr.derivePreview = null; } };
   };
-  const padAuto = $derived(padOn ? tr.fuseInfo(pickScene, pickRun)?.auto ?? null : null);   // where the automatic choice sits
   const padAt = (v) => `${((v + 1) / 2) * 100}%`, padTop = (v) => `${((1 - v) / 2) * 100}%`;
   const depthFace = (m) => (partOf(m) ? partWord(partOf(m)) : m === 'fusion' ? 'mix' : m);
   const FUSED_TIP = 'Drag to move the fusion pad\nClick for the full pad and the depth';
@@ -873,6 +879,7 @@
   <Toolbar label="The run piece's controls" class="runrow k-runbar pick" data-testid="run-controls" oncontextmenu={rowMenu}>
     {#if pickRun && (piece || ctl.has('modifier'))}
       <span class="rhead" data-testid="run-controls-label" style:color={tr.ghost(pickRun.id)?.color || pickRun.color}>{@render runChip()}</span>
+      {#if held}<Button size="sm" class="held" icon="warning" data-testid="run-held" tip={`A Patch holds the points on ${held.pct} % of this shot\nThe run's settings and new tracks don't show under it\nClick to mute the Patch`} onclick={() => muteFx(app, held.ids)}>Patch on top</Button>{/if}
       {#each runGroups.filter((g) => inRow(g.key)) as g (g.key)}<span class="g" data-group={g.key}>{@render g.snip('row')}</span>{/each}
     {:else}
       <span class="none" data-testid="run-controls-none">{tr.runs.length ? 'No run plays at the playhead' : 'No run yet'}</span>
@@ -964,7 +971,7 @@
 <!-- call 11: one Fused group: the pad's handle and the depth word on its face; the pad and the depth chips in its popover -->
 {#snippet gFused(at = 'row')}
   <span class="grp">
-    <Chip class="pk fsd" bind:selected={() => padOn && (!!(pad.x || pad.y) || depthNow !== 'fusion' || fusedOpen === at), () => {}} disabled={!!fusedWhy} data-testid="fuse-group" aria-haspopup="dialog" aria-expanded={fusedOpen === at}
+    <Chip class="pk fsd" bind:selected={() => padOn && (!!padSet || depthNow !== 'fusion' || fusedOpen === at), () => {}} disabled={!!fusedWhy} data-testid="fuse-group" aria-haspopup="dialog" aria-expanded={fusedOpen === at}
       {@attach tooltip(fusedWhy || FUSED_TIP)} {@attach padDrag(padFace)} onclick={(e) => { fusedBtn = e.currentTarget; fusedOpen = fusedOpen === at ? '' : at; }}><span class="padbox">{#if padAuto}<i class="auto" style:left={padAt(padAuto.x)} style:top={padTop(padAuto.y)}></i>{/if}<i class="dot" style:left={padAt(pad.x)} style:top={padTop(pad.y)}></i></span><span class="tx">{padOn ? depthFace(depthNow) : 'fused'}</span></Chip>
     <Popover bind:open={() => fusedOpen === at && padOn, (v) => (fusedOpen = v ? at : '')} anchor={fusedBtn} placement="top-start" label="Fused">
       {#if padOn}
@@ -1081,6 +1088,7 @@
   /* what the row shows changes with the playhead and the picks: each chip keeps room for its usual words, so the controls right
      of it stay where they are (a longer word still gets its width) */
   :global(.runrow .runchip) { min-width: 6.5rem; justify-content: flex-start; }
+  :global(.runrow .held) { color: var(--warn-ink); }
   :global(.runrow .k-chip.src) { min-width: 8.5rem; }
   :global(.runrow .k-chip.vs) { min-width: 6.75rem; }
   :global(.runrow .k-chip.fsd) { min-width: 5.75rem; }

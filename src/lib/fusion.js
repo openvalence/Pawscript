@@ -82,6 +82,9 @@ export const FUSE = {
   REF_SHARP: 2,           // the reference stroke weighs rows by weight^this: the most trusted rows define the stroke, not a blend between phases
   PAD_GAIN: 4,            // a pad saved up to 0.3.0 (no m): at an edge it multiplies the rows of that kind by this and divides the opposite ones
   PAD_NEAR: 0.6,          // the pad (padMix): how far from the handle's side (pad units) a row still counts
+  PAD_ROOM: 0.5,          // ... the least way from its rest to the edge that counts as all of it (a mix that sits in a corner)
+  PAD_OTHER: 0.2,         // ... 1 - r² against the mix from which a row counts in full
+  PAD_KNOWN: 0.05,        // ... and what is left of one that moves exactly like the mix
   PAD_LOOSE: 0.2,         // ... and what is left of a row's say there when it does not move with the stroke
   NEAR_FH: 0.15,          // solo: an extremity this much farther from the genitals than the nearest has 1/e of its prior
   NEAR_CLEAR: 3,          // ... and counts by how clearly it beats next to the body's own beat, ratio ^ this (2 to 4 score alike)
@@ -1019,15 +1022,18 @@ function finish(A, v, tim, J) {
   return { raw, found, lv };
 }
 /** The pad as a mix (pad.m; owner 2026-12-18 and 2026-12-26: most of the pad gave one and the same line, for it only weighed who may lead, and the
- *  leader is one row). The center is the automatic choice exactly. Off it the signal goes over, in proportion to how far out the handle is, to
- *  the rows of that side: relative / absolute by `abs`, core / extremities by `ext`, near ones first (PAD_NEAR), clean ones that move with the
- *  stroke before the rest. At the edge only they play. Every row keeps the way up it has at the center, so the pad never turns a shot over.
+ *  leader is one row). The handle rests where the automatic mix sits (padSpot; null = there). Away from it the signal goes over, by how far
+ *  along the way to the edge it is, to the rows around the handle: relative / absolute by `abs`, core / extremities by `ext`, near ones first
+ *  (PAD_NEAR), clean ones that move with the stroke before the rest, ones that differ from the mix before ones that repeat it. At the edge only they play. Every row keeps the way up it has in the
+ *  automatic mix, so the pad never turns a shot over.
  *  -> res with its own v, tim, raw and shares, and same: what is on that side moves like the automatic mix does already. A pad saved without m weighs as before. */
 function padMix(A, res, pad, J) {
-  const { rows, m } = A, far = Math.max(Math.abs(pad.x || 0), Math.abs(pad.y || 0)), K = A.facts;
-  if (!(far > 0)) return res;
-  const ex = (pad.x || 0) / far, ey = (pad.y || 0) / far, amp = rows.map((r) => medAbs(r.f));
-  const w = rows.map((r, i) => (res.live[i] && amp[i] > 1e-9 ? carrierScore(r) * (FUSE.PAD_LOOSE + (1 - FUSE.PAD_LOOSE) * res.mCoh[i]) * Math.exp(-(((ex - (2 * r.abs - 1)) ** 2 + (ey - (2 * r.ext - 1)) ** 2) / (2 * FUSE.PAD_NEAR ** 2))) : 0));
+  const { rows, m } = A, K = A.facts, S = padSpot(rows, res.share), ex = pad.x || 0, ey = pad.y || 0, dx = ex - S.x, dy = ey - S.y, way = Math.hypot(dx, dy);
+  if (!(way > 0)) return res;
+  const edge = way * Math.min(dx ? (Math.sign(dx) - S.x) / dx : Infinity, dy ? (Math.sign(dy) - S.y) / dy : Infinity), far = Math.min(1, way / Math.max(edge, FUSE.PAD_ROOM));   // the way from rest through the handle to the edge
+  const amp = rows.map((r) => medAbs(r.f));
+  const other = rows.map((r) => FUSE.PAD_KNOWN + (1 - FUSE.PAD_KNOWN) * Math.min(1, (1 - (corr(r.f, res.v) || 0) ** 2) / FUSE.PAD_OTHER));   // a row that only repeats the mix adds nothing to it
+  const w = rows.map((r, i) => (res.live[i] && amp[i] > 1e-9 ? other[i] * carrierScore(r) * (FUSE.PAD_LOOSE + (1 - FUSE.PAD_LOOSE) * res.mCoh[i]) * Math.exp(-(((ex - (2 * r.abs - 1)) ** 2 + (ey - (2 * r.ext - 1)) ** 2) / (2 * FUSE.PAD_NEAR ** 2))) : 0));
   const all = w.reduce((x, y) => x + y, 0);
   if (!(all > 0)) return res;
   const pull = new Float64Array(m).fill(NaN), sum = new Float64Array(m), den = new Float64Array(m);
@@ -1037,10 +1043,12 @@ function padMix(A, res, pad, J) {
     for (let q = 0; q < m; q++) { const x = r.f[q], k = on[q]; if (k > 0 && x === x) { sum[q] += g * k * x; den[q] += w[i] * k; } }
   });
   for (let q = 0; q < m; q++) if (den[q] > 0) pull[q] = sum[q] / den[q];
+  const like = corr(pull, res.v) || 0;
+  if (like < 0) for (let q = 0; q < m; q++) pull[q] = -pull[q];   // rows that hardly move with the stroke have no way up of their own
   const over = (a) => { const s = medAbs(a); return Float64Array.from(a, (x, q) => (pull[q] === pull[q] ? (x === x ? (1 - far) * x + far * s * pull[q] : s * pull[q]) : x)); };
   const v = over(res.raw), tim = over(res.tim), f = finish(A, v, tim, J);
   const share = res.share.map((x, i) => (1 - far) * x + (far * w[i]) / all), top = share.reduce((b, x, i) => (x > share[b] ? i : b), 0);
-  return { ...res, v, tim, raw: f.raw, found: f.found, lv: f.lv, share, carrier: far > 0.5 ? top : res.carrier, same: (corr(pull, res.v) || 0) > 0.995 };
+  return { ...res, v, tim, raw: f.raw, found: f.found, lv: f.lv, share, carrier: far > 0.5 ? top : res.carrier, same: Math.abs(like) > 0.999 };
 }
 const carrierScore = (r) => (fin(r.rhythm) ? r.rhythm : 0) * (r.steady || 0) * r.qNoise * r.pres * r.fitMean;
 /** How steady a signal's strokes are: p25 / p75 of its half-stroke sizes at the strokes step's turns (1 = every stroke alike; a

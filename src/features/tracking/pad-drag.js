@@ -7,6 +7,9 @@ const c1 = (v) => Math.round(Math.max(-1, Math.min(1, v)) * 100) / 100;
 /** from {x, y} (-1..1, y up) moved by dx, dy px. Pure. */
 export const padMoved = (from, dx, dy, fine = false) => { const k = (2 / SIDE) * (fine ? FINE : 1); return { x: c1(from.x + dx * k), y: c1(from.y - dy * k) }; };
 
+/** p on (or a hair off) the place where the automatic mix sits: the pad is not set. */
+export const padRests = (p, auto) => Math.hypot(p.x - (auto?.x || 0), p.y - (auto?.y || 0)) < 0.05;
+
 /** An attachment for the face. of() -> null (no pad now) | {value {x, y}, live(v), commit(v), cancel()}: live per animation frame
  *  while dragging, then commit (the release) or cancel (Esc, a canceled pointer). A press that does not move is the click it was. */
 export const padDrag = (of) => (el) => {

@@ -530,6 +530,9 @@ The controls of the shot that the selected piece plays, or the piece at the play
 **Run**
 : The number of the run and its shot. A click selects the run. If several runs play in the shot, the next click goes to the next one. With one run, a second click opens its controls in the Inspector. Always shown.
 
+**Patch on top**
+: Shown when a [**Patch**](modifiers-reference.md#patch) holds the points on half of the shot or more. The run's settings and new tracks do not show under it. A click mutes the patch. It stays on the Actions row and can be unmuted there.
+
 **shot / action**
 : How far a change reaches: this shot, or every shot of its action. Set it to **action** before correcting a fault that every shot of the action shares.
 
@@ -772,7 +775,7 @@ The **Fused** signal is a mix of relationships, each of which is a part on its o
 *The line changes while the mix is dragged.*
 
 **The pad**
-: Weighs the mix. Drag to move the handle, hold `Shift` for small steps, and double-click for the center. The center is the automatic mix. The further out the handle is, the more the parts on that side take over, and at an edge only they play. The faint ring shows where the automatic mix sits.
+: Weighs the mix. Drag to move the handle, hold `Shift` for small steps, and double-click to return to the automatic mix. The handle starts on the faint ring, where the automatic mix sits. The further it is from the ring, the more the parts around it take over, and at an edge only they play.
   - **relative**, at the left, favors parts measured against each other. Move toward it when the camera or both bodies move.
   - **absolute**, at the right, favors parts on their own.
   - **core**, at the bottom, favors hips, thighs and torso. Move toward it when an arm or a head disturbs.
@@ -834,7 +837,7 @@ How many points a tracked shot has between its turns. The turns themselves never
 : How readily points are placed, from 0 to 100, 50 by default. Higher places more holds and midpoints. It has no effect on **Turns only**.
 
 **Simplify to this detail…**
-: Reduces points that are already there, such as those of an imported script. The result is shown in gold first; **Use** takes it and **Cancel** drops it.
+: Reduces points that are already there, such as those of an imported script. The result is shown in gold first; **Use** takes it and **Cancel** drops it. Tracked strokes are left alone, because Detail sets their points. Lower **Sensitivity** for fewer.
 
 ## What is kept
 
