@@ -400,7 +400,8 @@ export function anchorEffect(a, ms, tol = 17) {
 export function anchorsText(a) {
   if (!a?.list?.length) return '';
   const ch = a.sections.filter((x) => !x.unchanged).length;
-  return `${ch ? `${ch} of ${a.sections.length} section${a.sections.length === 1 ? '' : 's'}` : 'No section'} changed.${a.rms.after == null ? '' : ` The stroke misses your anchors by ${a.rms.after} on average${a.rms.after === a.rms.before ? '' : `, ${a.rms.before} without them`}.`}${a.marks ? ` ${a.marks.why}` : ''}`;
+  const miss = a.rms.after == null ? '' : `The stroke misses your anchors by ${a.rms.after} on average${a.rms.after === a.rms.before ? '' : `, ${a.rms.before} without them`}`;
+  return [`${ch ? `${ch} of ${a.sections.length} section${a.sections.length === 1 ? '' : 's'}` : 'No section'} changed`, miss, a.marks?.why].filter(Boolean).join('. ');
 }
 
 // ---- paw-d9t29: anchors on points that no fusion made (Flow timing, a Flow pass, one part or pair, a SAM depth) ----
