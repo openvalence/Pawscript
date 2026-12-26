@@ -55,7 +55,7 @@ export function resolveSource(run, name, against) {
  * Scenes with neither keep the stored centers; nothing to do anywhere: the same run object.
  * The moved centers are kept while what they are made from is the same: fusion keeps its analysis and its half-made turns per
  * center (fusion.js CACHE), so new ones each time made a released pad start over every turn, for good, and the stroke never
- * changed (owner 2026-12-26, a 48 s shot with its camera removed; 0.3.0 had it).
+ * changed (owner 2026-12-26, a 48 s shot whose camera rides the stroke; 0.3.0 had it on every such, POV and turntable shot, and where `cam` is set).
  */
 const MOVED = new WeakMap();   // the first center's channel -> the last few [{key, from, made}]
 export function fusionInput(run, derives = [], aspect = 16 / 9) {

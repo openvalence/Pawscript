@@ -147,7 +147,7 @@ test('a fusion drag let go (paw-0apju): its points come in turns of the thread a
 
 // Owner 2026-12-26: "the stroke does not change, at all". The camera-corrected centers were made anew in every turn, the analysis kept per
 // center with them, so every turn started over and none ended. 0.3.0 had it on every shot with its camera set, too long for one turn.
-test('a fusion control on a shot with its camera removed is made: its turns go on from the last one', async () => {
+test('a fusion control on a shot with its own camera handling is made: its turns go on from the last one', async () => {
   const { fitAll: fits } = await server.ssrLoadModule('/src/lib/stroke-shape.js'), P = await server.ssrLoadModule('/src/features/tracking/fitpool.js'), F = await server.ssrLoadModule('/src/lib/signal-source.js');
   const p = await project(), d = { ...M0, source: 'fused', cam: { mode: 'auto' } };
   p.app.doc.shots = [{ ...p.app.doc.shots[0], derives: { run2: d } }]; G.rederive(p.tr);
