@@ -3484,7 +3484,7 @@ dependencies = [
 
 [[package]]
 name = "pawscript"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "crc32fast",
  "futures",

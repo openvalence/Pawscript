@@ -18,6 +18,8 @@ test('the manifest: version a.b.c.0, the publisher from the setting, nothing lef
   assert.doesNotMatch(m, /\{\{/);
   assert.equal(attr(manifest({ version: '0.3.0' }), 'Identity', 'Publisher'), UNSIGNED);
   for (const v of ['0.3', '0.3.0.0', '0.3.0-beta', undefined]) assert.throws(() => manifest({ version: v }), /a\.b\.c/);
+  assert.equal(attr(manifest({ version: '0.3.0', build: '1' }), 'Identity', 'Version'), '0.3.0.1', 'a test of 0.3.1: over 0.3.0, under 0.3.1');
+  assert.throws(() => manifest({ version: '0.3.0', build: '1a' }), /a\.b\.c/);
 });
 
 test('the manifest: full trust, real AppData folders, the files the app opens', () => {

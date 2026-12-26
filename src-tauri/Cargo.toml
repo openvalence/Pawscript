@@ -1,6 +1,6 @@
 [package]
 name = "pawscript"
-version = "0.3.0"
+version = "0.3.1"
 description = "Pawscript - funscript editor and tracker bench"
 edition = "2021"
 license = "GPL-3.0-or-later"

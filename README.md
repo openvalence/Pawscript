@@ -6,7 +6,7 @@ Pawscript makes funscripts from video. It follows the motion in the picture and 
 
 | Download for Windows 10 and 11 | |
 |---|---|
-| **[Installer (.msix)](https://github.com/openvalence/Pawscript/releases/download/v0.3.0/Pawscript-0.3.0-windows-x64.msix)**, recommended | Checks for a new version at start and installs it with one button. Windows removes it cleanly |
+| **[Installer (.msix)](https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript-0.3.1-windows-x64.msix)**, recommended | Checks for a new version at start and installs it with one button. Windows removes it cleanly |
 | **[Portable zip](https://github.com/openvalence/Pawscript/releases/latest/download/Pawscript.zip)** | One folder. Extract it and start `Pawscript.exe` |
 
 [Website](https://pawscript.app/) · [Guide](docs/guide/README.md) · [Quick start](docs/guide/quick-start.md) · [All releases](https://github.com/openvalence/Pawscript/releases) · [Discord](https://discord.gg/ETq8u4Wm5k) · [Report a problem](https://github.com/openvalence/Pawscript/issues) · [Build from source](#build-from-source)
