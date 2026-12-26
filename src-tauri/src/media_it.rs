@@ -568,3 +568,21 @@ fn scrub_cache_too_big_for_the_limit_is_made_smaller() {
   assert_eq!(ps.video.unwrap().frame_count, pf.video.unwrap().frame_count, "every frame kept");
   assert_eq!(media::scrub_cache(&small, &job, &v, &|_: Event| {}).unwrap(), out, "found again, not rebuilt");
 }
+
+/// A sound track that starts 0.5 s into the file is drawn 0.5 s in: the peaks began with its first sample, so the waveform lane
+/// showed every sound that much early.
+#[test]
+fn waveform_of_a_late_sound_track_is_on_the_videos_clock() {
+  if !have_ffmpeg() {
+    return;
+  }
+  let t = tempfile::tempdir().unwrap();
+  let cache = Cache { root: t.path().join("cache"), limit: LIMIT };
+  let (a, b) = (clip(t.path(), "a.mkv", true), t.path().join("late.mkv"));
+  let (i, o) = (a.to_string_lossy().into_owned(), b.to_string_lossy().into_owned());
+  ff(&["-v", "error", "-i", &i, "-itsoffset", "0.5", "-i", &i, "-map", "0:v", "-map", "1:a", "-c", "copy", "-y", &o]);
+  let pk = media::waveform(&cache, &Job::default(), &b, 10.0, &|_| {}).unwrap();
+  let levels = u32::from_le_bytes(pk[12..16].try_into().unwrap()) as usize;
+  let first = pk[24 + levels * 8..].chunks_exact(6).position(|c| i16::from_le_bytes([c[2], c[3]]) > 1000).unwrap(); // 10 ms buckets
+  assert!((47..=53).contains(&first), "the sound starts at {} ms", first * 10);
+}

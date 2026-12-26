@@ -483,19 +483,22 @@ pub fn spb_for(resolution_ms: f64) -> u32 {
   ((ms * PEAK_RATE as f64 / 1000.0).round() as u32).max(4)
 }
 
-pub fn waveform_args(path: &Path) -> Vec<OsString> {
+/// Sample 0 is the app's 0 (`lead_ms`: Probe::lead_ms), silence where the sound starts late or has a gap: raw PCM has no times
+/// of its own, a late track was drawn that much early.
+pub fn waveform_args(path: &Path, lead_ms: f64) -> Vec<OsString> {
   let rate = PEAK_RATE.to_string();
+  let af = format!("aresample={PEAK_RATE}:async=1:first_pts=0,atrim=start={}", secs(lead_ms));
   [
     args(["-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i"]),
     vec![input_arg(path)],
-    args(["-map", "0:a:0", "-ac", "1", "-ar", rate.as_str(), "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"]),
+    args(["-map", "0:a:0", "-af", af.as_str(), "-ac", "1", "-ar", rate.as_str(), "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"]),
   ]
   .concat()
 }
 
 pub fn waveform(cache: &Cache, job: &Job, path: &Path, resolution_ms: f64, emit: &(dyn Fn(Event) + Sync)) -> Result<Vec<u8>> {
   let spb = spb_for(resolution_ms);
-  let key = Cache::key(path, "peaks", &format!("v1 rate={PEAK_RATE} spb={spb}"))?;
+  let key = Cache::key(path, "peaks", &format!("v2 rate={PEAK_RATE} spb={spb}"))?;   // v2: on the app's clock (waveform_args)
   if let Some(dir) = cache.get(&key) {
     if let Ok(b) = fs::read(dir.join("peaks.bin")) {
       return Ok(b);
@@ -513,7 +516,7 @@ pub fn waveform(cache: &Cache, job: &Job, path: &Path, resolution_ms: f64, emit:
   ffmpeg::run(
     job,
     Tool::Ffmpeg,
-    &waveform_args(path),
+    &waveform_args(path, p.lead_ms()),
     |chunk| {
       let mut bytes = chunk;
       if let Some(lo) = carry.take() {
@@ -1316,8 +1319,9 @@ mod tests {
     assert_eq!(a[ss + 1], "1.500000");
     assert!(a[i + 1].starts_with("file:") && a[i + 1].ends_with("a b.mp4"));
     assert!(a.contains(&"scale=160:90:flags=bilinear,setsar=1".to_string()));
-    let w: Vec<String> = waveform_args(Path::new("x.mp4")).iter().map(|s| s.to_string_lossy().into_owned()).collect();
+    let w: Vec<String> = waveform_args(Path::new("x.mp4"), 6.5).iter().map(|s| s.to_string_lossy().into_owned()).collect();
     assert!(w.windows(2).any(|p| p == ["-ar", "8000"]) && w.windows(2).any(|p| p == ["-f", "s16le"]) && w.last().unwrap() == "pipe:1");
+    assert!(w.windows(2).any(|p| p == ["-af", "aresample=8000:async=1:first_pts=0,atrim=start=0.006500"]));
     assert!(w.windows(2).any(|p| p == ["-protocol_whitelist", "file"]));
     let s: Vec<String> = sheet_args(Path::new("/c/100%"), 1, 200, 10, 10, Path::new("/c/s.jpg")).iter().map(|s| s.to_string_lossy().into_owned()).collect();
     assert!(s.contains(&"200".to_string()) && s.contains(&"tile=10x10".to_string()));
