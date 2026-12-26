@@ -991,6 +991,7 @@ class Project {
       if (lost.length) notes.push(`Not saved: ${lost.join(', ')} need a project. Use Save As… (your changes stay unsaved and autosaved)`);
       else if (beside.length) { this.#settle(refs, kept, false); notes.push(`Not saved: ${beside.join('; ')} (your changes stay unsaved and autosaved)`); }
       else if (this.#settle(refs, kept)) {
+        this.#writeOk();   // Save project as… out of a folder that refused
         await this.#clearAutosaves();
         this.#noteRecent();
         quiet(this.#thumb());
@@ -1581,6 +1582,7 @@ class Project {
           this.#noteResume();
           if (Date.now() - this.#lockAt >= LOCK_BEAT_MS) await this.checkLock();   // paw-vm6e: held, or taken once the other window let go
           const due = this.app.settings.get('autosave') && this.app.doc.dirty && !this.busy && Date.now() >= this.#retryAt;
+          if (this.#failedOver) await this.#queue(() => this.#dropFailed());
           if (!due) this.#waitFrom = null;
           else if ((!this.#held && !this.app.history?.busy && !this.app.looking?.() && !this.app.player?.playing) || Date.now() - (this.#waitFrom ??= Date.now()) >= 60000) { this.#waitFrom = null; await this.flush(); }
           // the learned seeder retrains after a save (tracking 'seeder' block): here once the project rested 30 s after a write
@@ -1614,6 +1616,7 @@ class Project {
    *  back. -> true only when the project and its files were written now */
   async flush() {
     if (!this.hasDoc) return false;
+    if (this.#failedOver) await this.#queue(() => this.#dropFailed());
     const r = await this.#queue(() => this.#writeNow());
     if (!r.ok && !r.stale && this.app.doc.dirty) {
       // placed: the project file was just written (without its runs): a fresh snapshot, newer than it, or the next open
@@ -1629,6 +1632,23 @@ class Project {
       }
     }
     return r.ok;
+  }
+  /** A write failed, then an undo went back to what the file holds: nothing is left to write. */
+  get #failedOver() { return !this.app.doc.dirty && !this.busy && !!(this.writeError || this.#snapped); }
+  /** ... so the failure is over, and its snapshot (newer than the file) must not bring the undone edit back at the next open. */
+  async #dropFailed() {
+    if (!this.#failedOver) return;
+    this.#writeOk();
+    if (this.#snapped) { this.#snapped = false; await this.#clearAutosaves(); }
+  }
+  /** The document is in its file: the failure and its messages go. -> there was one */
+  #writeOk() {
+    const had = !!this.writeError;
+    this.writeError = '';
+    this.#told = false;
+    this.#retryAt = 0;
+    for (const id of this.#failToasts.splice(0)) if (id != null) this.app.dismiss?.(id);
+    return had;
   }
   #told = false;       // the failure toast was shown (again after the next good write)
   #failToasts = [];    // the failure / held-close toasts: dismissed once the project is written again
@@ -1777,7 +1797,7 @@ class Project {
     // paw-f4i2: a block's file not written (the runs) is a failed write: the document stays dirty and goes to app data
     if (errs.length) { this.#settle(refs, kept, false); this.#writeFailed(errs.join('; ')); return { ...failed(this.writeError), placed: true }; }
     this.#settle(refs, kept);
-    if (this.writeError) { this.writeError = ''; this.#told = false; for (const id of this.#failToasts.splice(0)) if (id != null) app.dismiss?.(id); app.toast(`${L.fileName(path)} is written again`, 'quiet'); }
+    if (this.#writeOk()) app.toast(`${L.fileName(path)} is written again`, 'quiet');
     this.#noteRecent(blocks);
     if (this.#snapped) { this.#snapped = false; await this.#clearAutosaves(); }
     if (landed) await this.#checkpointNow('After a track', { text }).catch((e) => console.warn('[project] checkpoint:', e));
