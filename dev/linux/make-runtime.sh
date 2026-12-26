@@ -17,6 +17,14 @@ site=$b/r/python/lib/python3.12/site-packages
 # out: headers, static libraries and what NVIDIA's license does not list (dev/share/runtime-check.ps1); nothing here loads them
 rm -rf "$site"/torch/include "$site"/nvidia/*/include "$site"/nvidia/cu13/bin "$b"/r/python/{include,share,lib/tcl*,lib/tk*,lib/itcl*,lib/thread*}
 find "$site" -name '*.a' -delete; find "$site" \( -name 'libnvperf_*' -o -name 'libcusolverMg*' -o -name 'ptxas*' -o -name 'nvcc*' -o -name 'nvlink' -o -name 'fatbinary' -o -name 'cicc' \) -delete
+# out: what NVIDIA's list of distributable files (the license in each package, "Attachment A") does not name. libtorch_cuda.so is linked to
+# two of them, cuFile (files straight into the card) and NVSHMEM (cards of several machines), and calls neither here: an empty library of
+# our own under each name, or PyTorch does not load.
+lib=$site/nvidia/cu13/lib; rm -rf "$site"/nvidia/nvshmem/lib/* "$lib"/lib{cufile,checkpoint,pcsamplingutil,nvtx3interop,nvblas,cufftw}*
+for s in "$lib/libcufile.so.0" "$site/nvidia/nvshmem/lib/libnvshmem_host.so.3"; do
+  echo "/* Pawscript's stand-in for $(basename "$s"): empty on purpose (dev/linux/make-runtime.sh). */" | gcc -shared -x c - -o "$s" -Wl,-soname,"$(basename "$s")" -nostdlib
+done
+rm -rf "$site"/nvidia_{nvshmem,cufile}*.dist-info
 # out: the launchers, each with this container's path in it
 find "$b/r/python/bin" -type f ! -name 'python3.12' -delete; find "$b/r" -name __pycache__ -type d -prune -exec rm -rf {} +
 echo '../../../../trackers' > "$site/pawtrack.pth"
@@ -24,7 +32,7 @@ cp "$ff/ffmpeg" "$ff/ffprobe" "$b/r/"
 info=$("$py" -I -B -c "import sys, torch; print('python' + sys.version.split()[0], 'torch' + torch.__version__)")
 echo "runtime $date $info ffmpeg$("$b/r/ffmpeg" -version | sed -n '1s/^ffmpeg version n\{0,1\}\([0-9.]*\).*/\1/p')" > "$b/r/runtime.stamp"
 "$py" -I -B -c "import torchvision, sam2, cv2, av, scipy, einops, safetensors, pyvips, tapnet; print('imports fine')"
-bad=$(cd "$b/r" && find . -regextype posix-extended -regex '.*/(ptxas|nvcc|cicc|cudafe\+\+|nvlink|fatbinary|nvdisasm|nvprune|cuobjdump|bin2c)[^/]*|.*/lib(nvperf_|cusolverMg)[^/]*' -type f | head)
+bad=$(cd "$b/r" && find . -regextype posix-extended -regex '.*/(ptxas|nvcc|cicc|cudafe\+\+|nvlink|fatbinary|nvdisasm|nvprune|cuobjdump|bin2c)[^/]*|.*/lib(nvperf_|cusolverMg|checkpoint|pcsampling)[^/]*' -type f | head)
 [ -z "$bad" ] || { echo "may not be passed on: $bad"; exit 1; }
 mkdir -p "$out"; f=$out/runtime-linux-$date.tar.gz
 tar -C "$b/r" --owner=0 --group=0 --numeric-owner -c runtime.stamp ffmpeg ffprobe python | pigz -9 > "$f.part"; mv "$f.part" "$f"
