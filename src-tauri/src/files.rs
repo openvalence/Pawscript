@@ -512,7 +512,12 @@ pub fn write_atomic_with(path: &Path, fill: impl FnOnce(&mut File) -> io::Result
 }
 
 /// fsync a filled temp file and rename it onto `target` (retried on Windows' transient refusals); an error removes it.
-pub(crate) fn persist(mut tmp: tempfile::NamedTempFile, dir: &Path, target: &Path, path: &Path) -> Result<()> {
+pub(crate) fn persist(tmp: tempfile::NamedTempFile, dir: &Path, target: &Path, path: &Path) -> Result<()> {
+  persist_as(tmp, dir, target, path, true)
+}
+
+/// `persist`; replace false: a file already at `target` is an error (`exists`) and stays.
+pub(crate) fn persist_as(mut tmp: tempfile::NamedTempFile, dir: &Path, target: &Path, path: &Path, replace: bool) -> Result<()> {
   tmp.as_file().sync_all().at(path)?;
   #[cfg(unix)]
   {
@@ -523,7 +528,7 @@ pub(crate) fn persist(mut tmp: tempfile::NamedTempFile, dir: &Path, target: &Pat
   }
   let mut attempt = 0;
   loop {
-    match tmp.persist(target) {
+    match if replace { tmp.persist(target) } else { tmp.persist_noclobber(target) } {
       Ok(_) => break,
       Err(e) if attempt < 10 && transient(&e.error) => {
         attempt += 1;
@@ -549,10 +554,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<Written> {
 pub fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
   let (mut tmp, dir, target) = temp_beside(path)?;
   tmp.write_all(bytes).at(path)?;
-  tmp.as_file().sync_all().at(path)?;
-  tmp.persist_noclobber(&target).map_err(|e| Error::io(e.error, path))?;
-  sync_dir(&dir);
-  Ok(())
+  persist_as(tmp, &dir, &target, path, false)
 }
 
 // ---------------------------------------------------------------- backups
