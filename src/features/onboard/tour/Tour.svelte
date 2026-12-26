@@ -110,6 +110,7 @@
         <h3>{typeof step.title === 'function' ? step.title(s) : step.title}</h3>
         <p class="say">{@render text(words(step.say))}</p>
         {#if s.error && !s.busy}<p class="why bad" data-testid="tour-error">{s.error}. Try it again, or go on without it with Skip this step.</p>
+        {:else if s.busy && tour.todo.includes(step.id)}<p class="why" data-testid="tour-waits">The tour does this step and goes on when the tracker is done. Press Skip this step again to go on now.</p>
         {:else}<p class="why">{@render text(words(step.why))}</p>{/if}
       </div>
       <!-- one line, always there: what the tracker does, or that the step is done -->

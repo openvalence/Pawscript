@@ -204,6 +204,57 @@ describe('guided tour e2e', { skip: SKIP }, () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('Skip while another job runs waits for it, then does the step: the shots, the script, both parts', async () => {
+    await open('?slow=400&back=1');   // Detect takes 4 s, a track 5 s
+    await page.waitForFunction(() => app.commands.enabled('track.detectScenes'), null, { timeout: 10000 });
+    const state = () => page.evaluate(() => ({ shots: app.doc.shots.length, flow: __requests.filter((r) => r.tracker === 'flow_field').length, end: Math.max(0, ...app.script.map((p) => p.at)) }));
+    await click('skip'); await at('cuts');
+    await click('skip'); await at('help');
+    await click('skip'); await at('flow');
+    assert.equal((await state()).shots, 1, 'Detect still runs');
+    await click('skip');
+    await page.waitForFunction(() => /goes on when the tracker is done/.test(document.querySelector('[data-testid="tour"]').innerText), null, { timeout: 3000 });
+    await shot('waits');
+    await at('check', 30000);
+    const s = await state();
+    assert.deepEqual([s.shots, s.flow], [3, 1]);
+    assert.ok(s.end > 26000, `a script to the last shot, not to ${s.end}`);
+    await click('skip'); await at('flip');
+    // he starts a track of his own again: flip, paint and the rest wait too
+    await click('skip'); await at('top');
+    await page.evaluate(() => app.commands.run('track.flowPass'));
+    await page.waitForFunction(() => /%/.test(document.querySelector('[data-testid="tour"] [role="status"]')?.innerText || ''), null, { timeout: 5000 });
+    await click('skip'); await at('bottom', 30000);
+    await click('skip'); await at('fuse', 30000);
+    await click('skip'); await at('depth', 60000);
+    assert.equal(await page.evaluate(() => __requests.filter((r) => r.cmd === 'track').at(-1).groups.length), 2, 'both parts were painted');
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Detect fails while Skip on Flow track waits for it: its step says why, and Skip goes on to a script', async () => {
+    await open('?slow=400');
+    await page.waitForFunction(() => app.commands.enabled('track.detectScenes'), null, { timeout: 10000 });
+    await page.evaluate(() => { const f = be.sidecar; be.sidecar = async (r, o) => { const x = await f(r, o); return r.cmd === 'scenes' ? { ...x, result: null, error: 'The video could not be read.' } : x; }; });
+    for (const id of ['cuts', 'help', 'flow']) { await click('skip'); await at(id); }
+    await click('skip'); await at('cuts');
+    await page.waitForSelector('[data-testid="tour-error"]', { timeout: 3000 });
+    await click('skip'); await at('help'); await click('skip'); await at('flow');
+    await click('skip'); await at('check', 30000);
+    assert.ok(await page.evaluate(() => app.script.length > 20));
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Skip pressed twice while Detect runs goes on, and Flow track still runs after it', async () => {
+    await open('?slow=400&gpu=0');
+    await page.waitForFunction(() => app.commands.enabled('track.detectScenes'), null, { timeout: 10000 });
+    for (const id of ['cuts', 'help', 'flow']) { await click('skip'); await at(id); }
+    await click('skip'); await click('skip'); await at('mod');
+    await click('skip'); await at('publish', 30000);
+    await click('skip'); await at('end', 30000);
+    assert.match(await said(), /You made a script 3 shots, \d\d+ strokes/);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('F1 on the panel explains the tour beside it; the guide it opens is never under the panel', async () => {
     await open();
     await page.locator('[data-testid="tour"] .say').hover();
