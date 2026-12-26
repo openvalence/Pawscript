@@ -39,9 +39,10 @@ The portable zip:
 1. Extract it into a folder of its own, like C:\Pawscript (see above).
 2. Double-click Pawscript.exe. It is signed, but Windows can still say "Windows protected your PC" about a signature it
    has seldom seen. If your copy came from the page above, click More info, then Run anyway.
-3. The first start asks which models you want and where to keep them. It then downloads the runtime (Python, PyTorch,
-   ffmpeg; 2.4 GB, or 3.6 GB for an AMD card) and those models, checks every file and unpacks the runtime. An
-   interrupted download carries on at the next start.
+3. The first start shows the graphics card it found and one recommended download with its size: the runtime (Python,
+   PyTorch, ffmpeg; 2.4 GB, or 3.6 GB for an AMD card) and the models for that card. Press Download. Every file is
+   checked, the runtime is unpacked, and Pawscript opens by itself. "Choose what to download" has the full list and the
+   folder for the models. After an interrupted download, press "Continue the download" at the next start.
 
 If the folder already holds runtime.zip.001 and parts.txt, it is a full copy for a PC without internet: nothing is
 downloaded. The first start joins the .001 / .002 parts, checks and unpacks them, and deletes the parts and runtime.zip.
