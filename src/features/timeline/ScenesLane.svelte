@@ -403,7 +403,7 @@
   function loopMenu(e, h) {
     const t = h.t ?? xToMs(app.view, e.currentTarget.clientWidth, localX(e, e.currentTarget));
     if (h.kind === 'loopSug') { showContextMenu(e, [{ id: 'add', label: `Add detected loop (${h.s.frames ? h.s.frames + ' f' : Math.round(h.s.period) + ' ms'})`, help: 'timeline#loops-that-pawscript-finds', icon: 'add', run: () => A.acceptSuggestion(app, h.s) }]); return; }
-    const l = h.l, id = l.id, m = loopMeta.get(id), tiled = LP.isTiled(l), avg = A.avgState(app, l)?.on ?? !!l.avg;
+    const l = h.l, id = l.id, m = loopMeta.get(id), tiled = LP.isTiled(l), avg = A.avgState(app, l)?.on ?? !!l.avg, one = A.avgWhy(app, l);
     tl.loop = id;
     const target = LP.tileTarget(l, { range: app.doc.range, scenes: list, loops: app.doc.loops, dur: durOf(app) });
     const kf = (c) => app.commands.keysFor?.(c)?.[0];
@@ -418,7 +418,7 @@
       cmd('loops.tile', target ? `Tile to ${target.why} end (${fmtMs(target.end)})` : 'Tile…', { help: 'timeline#loop-options/tile-re-tile', icon: 'layers', disabled: m.points < 2 }),
       cmd('loops.retile', m.stale ? 'Re-tile (cycle changed)' : 'Re-tile', { help: 'timeline#loop-options/tile-re-tile', icon: 'refresh', disabled: !tiled }),
       { separator: true },
-      { label: 'Average the passes', type: 'checkbox', checked: avg, run: () => A.setLoopAvg(app, id, !avg) },
+      { label: 'Average the passes', type: 'checkbox', checked: avg, disabled: !!one, tip: one || undefined, run: () => A.setLoopAvg(app, id, !avg) },
       cmd('loops.playback', 'Loop playback', { help: 'timeline#loop-options/loop-playback', icon: 'loop', type: 'checkbox', checked: A.isLooping(app, l), shortcut: kf('loop.playToggle') }),
       { label: 'Options…', run: () => { loopPop.id = id; } },
       { separator: true },

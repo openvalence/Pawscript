@@ -9,7 +9,7 @@ import { gridOf, frameAt, frameTime, frameLen, playheadFrameStart } from '../../
 import { repeatsOf, picturesOf } from './repeats.svelte.js';
 import { shotLabel } from './shots.js';
 import { firstSeen, loopWords } from './loop-info.js';
-import { loopStates } from '../../lib/loop-average.js';
+import { loopPasses, loopStates } from '../../lib/loop-average.js';
 import { loopLooks } from './loop-look.svelte.js';
 import { scriptOf as axisScript } from '../../lib/script-of.js';   // paw-x7w7: baked + live
 
@@ -255,6 +255,8 @@ export function avgState(app, loop) {
   for (const r of sel && runs.includes(sel) ? [sel, ...runs] : runs) { const s = loopStates(r, [loop], repeatsOf(app), fmOf(app))[0]; if (s) return s; }
   return null;
 }
+/** Why averaging cannot be switched on ('' = it can): a loop of one pass has nothing to average. One that is on can always go off. */
+export const avgWhy = (app, loop) => (!loop.avg && loopPasses(loop, fmOf(app)).length < 2 ? 'This loop has only one pass. Tile it first' : '');
 export function setLoopAvg(app, id, on) {
   const loop = getLoop(app, id);
   if (loop) app.transact(on ? 'Average the loop passes' : 'Stop averaging the loop passes', () => put(app, { ...loop, avg: !!on }));
