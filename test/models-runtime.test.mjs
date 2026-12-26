@@ -221,3 +221,22 @@ test('the picture model is ticked before anybody chose, and stays off once untic
     assert.ok(!S.pickedIds(app).includes('vjepa2.1-b'));
   } finally { e.hosted = was; S.models.picked = {}; }
 });
+
+test('a chosen runtime that never came: with the other one on the disk, Not now opens the app', async () => {
+  const { app } = boot({ probe: NV, runtimes: [RT('runtime', { python: true, installed: 'x' }), RT('runtime-rocm')] });
+  const { firstStartDone } = await server.ssrLoadModule('/src/features/models/first-start.js');
+  const mem = { 'pawscript.settings': JSON.stringify({ 'models.setupDone': true, 'models.runtime': 'runtime-rocm' }) }, session = { [S.LATER]: '1' };
+  app.settings.set('models.runtime', 'runtime-rocm');
+  await S.refresh(app);
+  assert.equal(S.needsRuntime(app), true);
+  assert.equal(S.olderRuntime(app), false, 'it is no older version');
+  assert.equal(S.canGoOn(app), true);
+  globalThis.sessionStorage = { getItem: (k) => session[k] ?? null };
+  try {
+    assert.equal(await firstStartDone({ backend: app.backend, storage: { getItem: (k) => mem[k] ?? null, setItem: () => {} } }, null), true);
+  } finally { delete globalThis.sessionStorage; }
+  models0(app);
+  await S.refresh(app);
+  assert.equal(S.canGoOn(app), false, 'no runtime at all: it has to come first');
+});
+const models0 = (app) => { app.backend.runtimeStatus = async () => ({ portable: true, dir: 'C:/app', runtimes: [RT('runtime'), RT('runtime-rocm')] }); };

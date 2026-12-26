@@ -65,6 +65,8 @@ export const chosenEntry = (app) => entryOf(choice(app).id);
 export const needsRuntime = (app) => runtimeNeeded(models.rt, chosenEntry(app));
 /** It is needed, but the one of the version before is there to go on with. */
 export const olderRuntime = (app) => runtimeOlder(models.rt, chosenEntry(app));
+/** It is needed, but the app can go on without it: an older one is there, or the other one (a switch that was canceled, another card). */
+export const canGoOn = (app) => needsRuntime(app) && !!runtimeInUse(app);
 /** sessionStorage: Not now to a newer runtime. This window goes on with the one it has, the next start asks again. */
 export const LATER = 'pawscript.runtimeLater';
 

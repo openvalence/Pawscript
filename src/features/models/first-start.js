@@ -4,7 +4,7 @@
 import { Settings } from '../../app/settings.svelte.js';
 import { showScreen } from '../../app/setup-screen.js';
 import { setTheme, setDensity } from '../../ui/kit/tokens.js';
-import { models, refresh, needsRuntime, olderRuntime, LATER } from './store.svelte.js';
+import { models, refresh, needsRuntime, canGoOn, LATER } from './store.svelte.js';
 import FirstStart from './FirstStart.svelte';
 
 /** true: the app may start now (at once, or once the screen was answered). */
@@ -14,7 +14,7 @@ export async function firstStartDone({ backend, storage }, target) {
     if (!(await refresh(app)) || !models.info) return true;
   } catch { return true; }
   const runtime = needsRuntime(app);
-  const later = runtime && olderRuntime(app) && globalThis.sessionStorage?.getItem(LATER);
+  const later = runtime && canGoOn(app) && globalThis.sessionStorage?.getItem(LATER);
   if ((!runtime || later) && (models.info.fake || models.ready || app.settings.get('models.setupDone'))) return true;
   setTheme(app.settings.get('ui.theme'));
   setDensity(app.settings.get('ui.density'));
