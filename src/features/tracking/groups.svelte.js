@@ -306,17 +306,21 @@ class GroupsTool {
    *  shot under the playhead. The index only: no tidy step, so an undo / redo never adds one. */
   refollow() {
     if (!this.on) return;
-    const i = this.#sceneAt(this.app.player.timeMs);
-    if (i < 0 || i === this.scene) return;
-    this.scene = i;
+    const i = this.#sceneAt(this.app.player.timeMs), moved = i >= 0 && i !== this.scene;
+    if (moved) this.scene = i;
+    else if (this.#list === this.#own) return;   // the tool's own step: it set the active group itself
     if (this.active >= this.groups.length) this.active = this.groups.length - 1;
+    this.#keepArmed();   // an undo / redo changed the list: the active index may name another group, or none
+    this.picker = null;   // ... and the picker's too: its choice would name another group
   }
+  get #list() { return this.mod ? this.app.doc.fx : this.app.doc.shots; }
+  #own = null;   // the document's list (#list) as the tool's last #put left it
   /** One undo step: the take's groups replaced. An edit makes groups copied from a repeat (paw-8mf4) the owner's: the
    *  take counts as hand-painted from then on (source 'user', a training label). A label picture keeps one owner per pixel
    *  (groups.js resolveOwners): `win`, a forced stroke's group, takes what it painted; any other change never takes from a stored group. */
   #put(label, groups, win = null) {
     const m = this.modObj;
-    if (m) { const next = setSeed(m, this.mod.k, groups, this.t); this.app.transact('Modifier seed: ' + label, () => { this.app.doc.fx = (this.app.doc.fx || []).map((e) => (e.id === m.id ? next : e)); }); this.proposeSoon(); return; }
+    if (m) { const next = setSeed(m, this.mod.k, groups, this.t); this.app.transact('Modifier seed: ' + label, () => { this.app.doc.fx = (this.app.doc.fx || []).map((e) => (e.id === m.id ? next : e)); }); this.#own = this.#list; this.proposeSoon(); return; }
     const i = this.scene, others = this.others;
     // paw-o74b.1: a part seeded on another frame too is another seed of it (no refusal any more): the take may hold one part on
     // any number of frames; this frame's list never holds one part twice (its names are free names of this frame)
@@ -330,6 +334,7 @@ class GroupsTool {
     if (this.whoSet.size) this.whoSet = keep(this.whoSet);
     if (this.sideSet.size) this.sideSet = keep(this.sideSet);
     this.app.transact('Groups: ' + label, () => { this.app.doc.shots = next; });
+    this.#own = this.#list;
     if (this.labelMode && an != null) this.active = this.groups.findIndex((g) => g.name === an);
     this.proposeSoon();
   }
@@ -497,12 +502,14 @@ class GroupsTool {
     if (wait) {
       this.#refit();
       d.waiting = true;
-      wait.then(() => { if (this.draft === d) { this.draft = null; this.#finish(d); } });
+      wait.then(() => { if (this.draft === d) { this.draft = null; this.#done(d); } });
       return;
     }
     this.draft = null;
-    this.#finish(d);
+    this.#done(d);
   }
+  /** A stroke kept; one that worked on another group than the armed one (an erase, a secondary) leaves the armed part armed. */
+  #done(d) { this.#finish(d); if (d.erase || d.knot) this.#keepArmed(); }
   /** What the stroke shows and keeps: the brushed paint (snapped while the magnet is on); an erase leaves each patch it cut as one piece (paw-1co9, groups.js eraseIslands: the piece with the SAM prompts, else the largest). */
   #shown(d) {
     if (d.snap) { d.mask = this.#snapped(d); if (d.clip) clipTo((d.mask = { ...d.mask, a: d.mask.a.slice() }).a, d.clip); }
@@ -750,7 +757,7 @@ class GroupsTool {
     if (dab && !d.erase && d.g && last && now - last.t < DOUBLE_MS && Math.hypot(last.p[0] - d.pts[0][0], last.p[1] - d.pts[0][1]) < DOUBLE_R * r && this.#state(d.g)) {
       this.draft = null; this.tick++; this.#lastDab = null; this.growFill(d.g); return;
     }
-    this.#growRun({ g: d.g, name: d.name, pos: P, neg: N, extent: ext, over: d.over, draft: d, swept: d.erase ? d.foot.a : null, painted: d.erase ? null : d.foot.a, plain: () => { this.draft = null; d.grow = false; this.#finish({ ...d, snap: false }); } });
+    this.#growRun({ g: d.g, name: d.name, pos: P, neg: N, extent: ext, over: d.over, draft: d, swept: d.erase ? d.foot.a : null, painted: d.erase ? null : d.foot.a, plain: () => { this.draft = null; d.grow = false; this.#done({ ...d, snap: false }); } });
   }
   /** Circle-to-fill with grow on: the loop's box + points inside it. */
   #growLoop(loop, force) {
@@ -802,6 +809,7 @@ class GroupsTool {
     this.#finish({ k: g ? k0 : -1, g, name, erase: false, snap: false, mask: { w: m.w, h: m.h, a }, foot: swept ? { a: swept } : null, erase: !!swept, painted, over });
     const g2 = this.groups[this.active];
     if (g2?.mask) this.#hist.set(g2.mask, { pos: P, neg: own, raw: clipErased({ w: m.w, h: m.h, a: masks[pk.index].a }, er), L: masks[pk.index].L, cands: masks, steps: pk.steps, at: pk.at });
+    if (swept) this.#keepArmed();
     this.lastGrow = { ms, ...res.ms, cached: !!res.cached, area: pk.area, picked: pk.index, steps: pk.steps.length, at: pk.at };
   }
   // ---- the loosen / tighten dial (paw-k8jj, loosen.js): Alt + wheel over a group, or Alt + Up / Down. Every notch ASKS SAM AGAIN (a decode against the cached
@@ -1197,7 +1205,8 @@ class GroupsTool {
     const base = (g) => (isUnassigned(g) || isIgnore(g) ? '' : g.name.replace(/\d+$/, '')), here = new Set(this.groups.map(base).filter(Boolean));
     const clash = moved.find((g) => base(g) && here.has(base(g)));
     if (clash) { this.app.toast(`${partLabel(clash.name)} is already painted on this frame: not moved`, 'warn'); return; }
-    const list = all.map((g) => { if (!moved.includes(g)) return g; const u = { ...g, t_ms: t }; this.cache.set(u, this.maskFor(g)); return u; });
+    const onto = [...this.groups];   // an ignore region or an unnamed group whose name this frame has gets a free one (twins on one frame are dropped on the next open)
+    const list = all.map((g) => { if (!moved.includes(g)) return g; const u = { ...g, t_ms: t, name: isUnassigned(g) && onto.some((x) => x.name === g.name) ? freeUnassigned([...all, ...onto]) : freeName(onto, isIgnore(g) ? IGNORE : g.name) }; onto.push(u); this.cache.set(u, this.maskFor(g)); return u; });
     this.app.transact('Groups: move to this frame', () => { this.app.doc.shots = setTakeGroups(this.app.doc.shots, this.scene, list); });
     this.proposeSoon();
   }
@@ -1360,6 +1369,14 @@ class GroupsTool {
     const k = this.groups.findIndex((g) => g.name === this.#armName);
     this.active = k;
     if (k < 0) this.nextName = this.#armName;
+  }
+  /** Armed, and something else moved the active group (an undo, a delete, an erase or a secondary on another group): back to the armed
+   *  part. A second piece of it (Ctrl: 'c1_penis2') is still it. */
+  #keepArmed() {
+    if (!this.armed) return;
+    const nm = this.activeGroup?.name, sd = PAIRED.includes(this.nextPart) ? this.nextSide : null;
+    if (nm && (this.#armName ? nm === this.#armName : nm.replace(/\d+$/, '') === groupName({ who: this.who, part: this.nextPart, side: sd }))) return;
+    this.#rearm();
   }
   /** paw-i5qx: Shift+click on a list row: group k selected and the next strokes paint into it wherever they start (the
    *  palette's arming, for a group that exists); the bar's chip or another pick ends it. */
@@ -1605,6 +1622,7 @@ class GroupsTool {
     if (!g) return;
     this.#put('delete ' + g.name, this.groups.filter((_, j) => j !== k));
     this.active = Math.min(k, this.groups.length - 1);
+    this.#keepArmed();
   }
   /** Penis groups (groups.js canShaft): measure / stop measuring how much of group k is inside (Track's shaft pass). */
   toggleShaft(k) {
