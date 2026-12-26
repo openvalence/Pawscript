@@ -67,7 +67,7 @@ Short advice for each part of the window, in the order in which a script is made
 <!-- for: video.replace library#move-or-rename-a-video -->
 
 **Keep shared folders clean**
-: If the videos are on a shared drive or a media server, set **New projects go** to **Library**. Nothing is then written beside them, and **Publish** makes one `.paw` in the Paw folder.
+: If the videos are on a shared drive or a media server, keep **New projects go** on **Library** and set a **Paw folder**. Nothing is then written beside them, and **Publish** makes one `.paw` in the Paw folder.
 <!-- for: project.newIn library.dir paw.folder library#beside-the-video-or-in-the-library -->
 
 **Find what is unfinished without opening it**

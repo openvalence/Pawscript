@@ -32,7 +32,7 @@ Open, save, publish and export, and the files that Pawscript keeps for a project
 | **Open…** | `Ctrl+O` | Opens a video, a script or a project in a tab of its own. A file dropped on the window opens the same way |
 | **Import funscript…** | `Ctrl+Shift+O` | Brings a `.funscript` into the open project. If the axis already has points, a window asks whether to replace them or to keep the file as a reference |
 | **Commit…** | `Ctrl+S` | Names a checkpoint and lists what changed since the last one. Commit before a large change, so that there is a state with a name to go back to. Saving needs no key, because the project is written as you work |
-| **Publish** | `Ctrl+Alt+S` | Writes the funscripts beside the video as the next version. For a project in the library, it writes one `.paw` file into the Paw folder. A player reads these files and never the project, so publish again after every change that should reach it |
+| **Publish** | `Ctrl+Alt+S` | Writes the funscripts beside the video as the next version. For a project in the library, it writes one `.paw` file instead if a Paw folder is set. A player reads these files and never the project, so publish again after every change that should reach it |
 | **Open in PawPlayer** | `Ctrl+Alt+P` | Plays the current script in PawPlayer from the playhead, with nothing exported. It needs the separate PawPlayer program |
 | **Move to library** | | Moves the project, its runs and its history into the library folder, after a question. The video and the published scripts stay where they are |
 | **Checkpoints** | | Opens the list of commits, published versions and automatic checkpoints. Any of them can be compared or brought back, for the whole project or for one shot |
@@ -725,7 +725,7 @@ The guide, the keys, the sample, updates and the bug report.
 | **What is this?** | `F1` | Explains what the pointer is on. From the menu, the next click is explained and presses nothing |
 | **Guide** | | Opens this guide as a panel, with a search |
 | **Quick start** | | Opens the [quick start](quick-start.md) inside the app |
-| **Welcome** | | Shows the first questions again: what you script, keys, theme and size |
+| **Setup** | | Shows the [first questions](requirements.md#the-questions) again, each with your answer |
 | **Take the tour** | | Makes a script of the sample video with you, step by step |
 | **Open the sample project** | | Copies a small finished project to your Videos folder and opens it. Use it to try every key without risk to your own work |
 | **First-run hints** | | Shows or hides the line under the menus that names the next step and its key |

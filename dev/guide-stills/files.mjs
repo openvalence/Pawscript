@@ -70,7 +70,7 @@ export default {
         ${publish}${folder('The same folder', 'C:\\Videos', [['clip.funscript', 'the script', true]])}</div>
       <div>${folder('The folder of the video', 'C:\\Videos', [['clip.mp4', 'the video']])}<div style="height:12px"></div>
         ${folder('The library folder', 'Pawscript\\Library', [['clip.pawproj', 'the project'], ['clip.pawruns', 'tracker runs'], ['clip.pawhistory', 'history']])}
-        ${publish}${folder('The Paw folder', 'C:\\Paw', [['clip.paw', 'video and scripts', true]])}</div></div>`,
+        ${publish}${folder('The folder of the video', 'C:\\Videos', [['clip.funscript', 'the script', true]])}</div></div>`,
   },
   'commit-window': {
     tab: 'refine', crop: DLG, pad: 12,

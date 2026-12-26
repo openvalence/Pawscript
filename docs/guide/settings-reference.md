@@ -32,7 +32,7 @@ A change applies at once, and an entry says so when it waits for the next track,
 : The row with the tour, the sample project and the quick start on an empty Projects page. Its close button turns this off. Default on.
 
 **What you script most**
-: **Animation**, **Live action** or **Both**. With **Live action**, a new video opens with the **Live action** switch of the Shots panel on. Default **Both**. The **Welcome** in the **Help** menu asks the same.
+: **Animation**, **Live action** or **Both**. With **Live action**, a new video opens with the **Live action** switch of the Shots panel on. Default **Both**. **Help > Setup** asks the same.
 
 **Usage log**
 : A daily file on this PC of what was done, such as commands and tracks, with a log of the corrections made after tracking. Neither is ever sent anywhere, and off stops both. Default on. Leave it on to look up later what was done before something went wrong. It holds file names. [Files and folders](files.md#the-app-data-folder) says where the logs are.
@@ -497,7 +497,7 @@ How the **Machine** panel and its Stroker view are drawn. The simulated numbers 
 : Number of points that the undo history of a tab may hold, 100000 to 100000000, 4000000 by default. A higher value keeps more steps of large edits and uses more memory. The oldest steps go first, and there are never more than 500. It applies to tabs opened after the change.
 
 **New projects go**
-: Where a video without a project gets one. **Beside the video**, the default, writes `clip.pawproj` next to `clip.mp4`. **Library** puts the project in the library folder and adds nothing to the folder of the video. Existing projects stay where they are. See [Beside the video or in the library](library.md#beside-the-video-or-in-the-library).
+: Where a video without a project gets one. **Library**, the default, puts the project in the library folder. **Beside the video** writes `clip.pawproj` next to `clip.mp4`. A script without a video always has its project beside it. If you used Pawscript before 0.3.1, it stays on **Beside the video** until you change it. Existing projects stay where they are, and **Help > Setup** can move them into the library. See [Beside the video or in the library](library.md#beside-the-video-or-in-the-library).
 
 **Library folder**
 : Folder of the library, empty by default, which means `%LOCALAPPDATA%\Pawscript\Library`. Set it before the first library project, for example to a larger drive. After a change, projects in the old folder stay there until their folders are moved by hand.
@@ -509,7 +509,7 @@ How the **Machine** panel and its Stroker view are drawn. The simulated numbers 
 : Name that is written as the creator of a project that has none, into its funscripts and `.paw` files. Set it once before the first publish. A creator typed into a project's details wins. Default empty.
 
 **Paw folder**
-: Folder where **Publish** writes the `.paw` file of a library project. **Publish** stops until it is set. Choose a drive with room, because each `.paw` holds the whole video. Default empty.
+: Folder where **Publish** writes the `.paw` file of a library project. While it is empty, **Publish** writes the funscripts beside the video. Choose a drive with room, because each `.paw` holds the whole video. Default empty.
 
 **PawPlayer**
 : Program file that **Open in PawPlayer** starts if PawPlayer is not installed. Empty, the default, means the installed one. See [Watch it in PawPlayer first](publish.md#watch-it-in-pawplayer-first).

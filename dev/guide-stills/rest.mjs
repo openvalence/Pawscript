@@ -40,6 +40,6 @@ export default {
     pair: { 'pass-one': null, 'pass-all': async (s) => { await s.seek(13667); await s.cmd('loops.tile'); await s.until(() => app.doc.loops[0]?.tiledTo > 0); await s.seek(0); } },
   },
   // requirements.md, "The first start"
-  'first-start': { open: 'first', size: [1200, 760], crop: { x: 12, y: 92, w: 488, h: 436 }, pad: 0 },   // without the films beside it: they are pictures of their own
-  'first-start-list': { open: 'first', size: [1200, 760], scale: 1.36, crop: { x: 12, y: 92, w: 1172, h: 556 }, pad: 0, do: (s) => s.click('[data-testid="first-start-choose"]') },
+  'first-start': { open: 'first', size: [1200, 760], scale: 1.36, crop: { x: 12, y: 24, w: 1176, h: 672 }, pad: 0 },
+  'first-start-list': { open: 'first', size: [1200, 760], scale: 1.36, crop: { x: 12, y: 24, w: 1176, h: 672 }, pad: 0, do: (s) => s.click('[data-testid="first-start-choose"]') },
 };

@@ -333,6 +333,11 @@ A finished track is summed up in one message, such as **212 script points from 2
 **Import clip.funscript**
 : The axis already has points. **Add as reference ghost** keeps your points and draws the file behind them, to compare with. **Replace stroke** puts the file in their place, and `Ctrl+Z` brings yours back.
 
+## K
+
+**Keep new projects in the library?**
+: Asked once after an update from a version before 0.3.1. **Library** keeps new projects in one folder, and **Beside the video** goes on as before. After **Library** is picked, **Move** also brings in the projects there are. See [Move the projects you have](library.md#move-the-projects-you-have).
+
 ## L
 
 **Library folder changed. Projects already in the old folder stay there**
@@ -409,7 +414,7 @@ A finished track is summed up in one message, such as **212 script points from 2
 : The Paw folder is one that Pawscript never writes to, for the reason in the brackets. Pick another one in Settings.
 
 **Not published: set the Paw folder in Settings first**
-: A library project publishes a `.paw` there. **Open settings** goes to it.
+: The video of this project is in the library itself, such as a download from Stash, so its script goes out in a `.paw` in the Paw folder. **Open settings** goes to it.
 
 **Not published: source.json in the library folder can't be read**
 : The library's record of the video is damaged or out of reach. Check the drive.
@@ -546,7 +551,7 @@ A finished track is summed up in one message, such as **212 script points from 2
 : Free up space, or move the portable folder to another drive. Then start again.
 
 **Setting up, one time: ...**
-: The first start unpacks its runtime, which takes about a minute. Pawscript opens by itself when it is done.
+: The first start unpacks its runtime, which takes about a minute.
 
 **Settings not imported: ...**, **Settings not exported: ...**
 : The file was not read or written. The settings are unchanged.
