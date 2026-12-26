@@ -24,7 +24,7 @@ async function nativeStorage(backend) {
     const native = (k) => k === 'pawscript.settings';
     return { storage: {
       getItem: (k) => (native(k) ? JSON.stringify(blob) : localStorage.getItem(k)),
-      setItem: (k, s) => (native(k) ? backend.settingsSet(blob = JSON.parse(s)).catch((e) => console.warn('[settings]', e)) : localStorage.setItem(k, s)),
+      setItem: (k, s) => (native(k) ? backend.settingsSet(blob = JSON.parse(s)) : localStorage.setItem(k, s)),
     }, warning };
   } catch (e) {
     console.warn('[settings] native settings unavailable, using localStorage:', e);
