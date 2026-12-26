@@ -71,6 +71,15 @@ test('Adopt of what already plays there changes nothing, says so and offers no U
   assert.deepEqual(said, [{ text: 'Your script already has these points', action: undefined }]);
 });
 
+test('a score that was canceled is no error', async () => {
+  const { app } = open(), { getCompare } = await server.ssrLoadModule('/src/features/review/compare.svelte.js'), cmp = getCompare(app);
+  app.doc.ghosts = [{ id: 'A', name: 'A', color: 'red', visible: true, script: zigzag(12, 310) }];
+  app.backend.score = async () => ({ canceled: true });
+  await cmp.runScore();
+  assert.equal(cmp.scoreErr, '');
+  assert.equal(cmp.score, null);
+});
+
 test('undoAction undoes its own edit, and nothing once the history moved on', () => {
   const { app } = open();
   const s0 = app.doc.axes.stroke;

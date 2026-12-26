@@ -102,6 +102,7 @@ class Compare {
       // the app: through tracking's job queue (one sidecar process at a time, a dying one is waited for)
       res = app.backend.isTauri ? await trackingApi(app).score(req) : app.backend.score ? await app.backend.score(req) : await app.backend.sidecar(req);
       const r = res?.result ?? res;
+      if (res?.canceled) return;   // his own cancel (the queued job, the Track before it): no score and no error
       if (!this.#same(k)) this.scoreErr = 'The script, ghost or range changed while scoring. Run it again';   // queued behind a Track: its live trace changed the script
       else if (res?.error || !r?.overall) this.scoreErr = res?.error || 'The tracker returned no score';
       else { this.#scored = k; this.score = { overall: r.overall }; }
