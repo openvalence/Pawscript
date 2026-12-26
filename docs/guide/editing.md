@@ -63,6 +63,7 @@ A [modifier](modifiers.md) changes every stroke in a stretch and leaves the poin
 | Every stroke early or late by the same time | **Time offset** |
 | Every stroke there twice | **Halve strokes** |
 | Every second stroke missing | **Double strokes** |
+| A detail is there on some strokes and missing on others | **Match strokes** |
 | The line wobbles inside each stroke | **Smooth** |
 | Strokes too fast | **Speed limit** |
 | Every stroke exactly the same | **Humanize** |

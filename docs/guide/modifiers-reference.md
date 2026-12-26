@@ -1001,6 +1001,34 @@ It is in the `Shift+A` menu only.
 
 These change the form of the strokes and add nothing to them.
 
+### Match strokes
+
+> **Reference**  
+> Menu: **Add > Modifier > Match strokes**  
+> Panel: **Modifiers > Stroke shape**  
+> Key: `Shift+A`
+
+Gives several strokes the shape of one good stroke. Use it when the same movement repeats and the track has caught a detail on some strokes only, such as a small bounce at the bottom.
+
+1. Select the points of the strokes to change. With nothing selected, it takes the range set with `I` and `O`, or else the whole shot.
+2. Right-click the good stroke on the stroke lane.
+3. Choose **Make the others like this stroke**.
+
+The top and the bottom of every stroke keep their times and their depths. What lies between them takes the shape, stretched to the length and the size of that stroke, so a small stroke gets a small bounce.
+
+| Value | What it changes | Range | Default |
+|---|---|---|---|
+| **Small turns timed by** | **Own motion** puts a bounce where the tracked motion of that stroke has one. A stroke without one gets it where the shape has it. **The shape** always uses the place in the shape | Own motion, The shape | Own motion |
+
+**Copy the stroke at the playhead**
+: Takes the shape of another stroke. Go to that stroke first, then press it on the card or in the right-click menu of the modifier.
+
+- **Overlap**: put it before the textures in **Stack here**. After a **Wriggle** it takes the slips out again, as they lie between the turns.
+
+| Look | What it is |
+|---|---|
+| **Match strokes** | The shape of the stroke at the playhead, or of the one in the middle of the span |
+
 ### Reshape
 
 > **Reference**  

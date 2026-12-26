@@ -789,6 +789,7 @@ Each **Add** command lays a modifier over the range the playhead is in, or else 
 | **Add Pull out** | | One slow path out |
 | **Add Orgasm** | | Squeezes the strokes into the deep end and gives its spurts one shape |
 | **Add Finish** | | Marks the time after the climax. It changes no stroke, and the shot is still tracked |
+| **Add Match strokes** | | Gives the selected strokes the shape of the one at the playhead |
 | **Add Reshape** | | Draws every stroke with one shape, for an even pace and even rests |
 | **Add Smooth** | | Takes the wobble out of the strokes |
 | **Add Speed limit** | | Shortens strokes that are faster than its limit |

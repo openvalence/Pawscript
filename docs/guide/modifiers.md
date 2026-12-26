@@ -132,6 +132,7 @@ These tables say what each modifier does to the strokes and when to use it. The 
 
 | Modifier | What it feels like | Use it when |
 |---|---|---|
+| **Match strokes** | Every stroke has the detail of one good stroke | The track caught a bounce on some strokes and missed it on others |
 | **Reshape** | Every stroke has the same pace and the same rests | The push is hard and the pull slow, or each stroke rests at the bottom |
 | **Smooth** | The small wobble inside the strokes is gone | The track is right and trembles |
 | **Speed limit** | Fast strokes get shorter and keep their times | A passage is too fast to feel |

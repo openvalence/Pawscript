@@ -53,19 +53,21 @@ export function partMotionOf(app) {
   const samStretchOf = (run, group, signal, t0, t1) => memo(`sam|${run}|${group}|${signal}|${t0}|${t1}`, () => samStretch(tr.run(run), group, signal, t0, t1));
   return { partMotion, samStretch: samStretchOf, partsId: c.id };
 }
-/** {rawMotion(t0, t1) -> {t, v}: the signal the shots there play, as the tracker has it; rawId} for finishEnv while a Match strokes times its
+/** {rawMotion(t0, t1) -> {t, v}: the signal the shots there play, as the tracker has it (baked there: of the newest run over them, so a Bake
+ *  moves nothing); rawId} for finishEnv while a Match strokes times its
  *  bounces by it, else null. Which way up it is does not matter (lib/match-strokes.js). Cached per runs / ranges / shots. */
 export function rawMotionOf(app) {
   if (!(app.doc.fx || []).some((e) => e?.kind === 'match' && !e.muted && e.params?.timing !== 'shape')) return null;
-  const tr = trackingOf(app), rr = tr?.runRanges ?? null;
-  if (!rr || typeof tr.run !== 'function') return null;
+  const tr = trackingOf(app), rr = tr?.runRanges ?? [];
+  if (!tr?.runs?.length || typeof tr.run !== 'function') return null;
   let c = raws.get(app);
   if (!c || c.runs !== tr.runs || c.rr !== rr || c.shots !== tr.scenes) raws.set(app, (c = { rr, runs: tr.runs, shots: tr.scenes, id: ++partsSeq, memo: new Map() }));
   return { rawId: c.id, rawMotion: (t0, t1) => {
     const k = `${t0}|${t1}`;
     if (!c.memo.has(k)) {
       const t = [], v = [];
-      for (const x of rangesIn(rr, t0, t1)) tr.scenes.forEach((s, i) => {
+      const live = rangesIn(rr, t0, t1), last = live.length ? null : tr.runs.filter((r) => !r.mod && r.range?.start < t1 && r.range?.end > t0).at(-1);
+      for (const x of last ? [{ run: last.id, a: Math.max(t0, last.range.start), b: Math.min(t1, last.range.end) }] : live) tr.scenes.forEach((s, i) => {
         const a = Math.max(x.a, s.start_ms), b = Math.min(x.b, s.end_ms), r = b > a ? tr.run(x.run) : null, ch = r && (r.channels?.[tr.shotSource(r, i)] ?? r.samples);
         for (let j = 0; j < (ch?.t?.length ?? 0); j++) if (ch.t[j] >= a && ch.t[j] < b) { t.push(ch.t[j]); v.push(ch.v[j]); }
       });

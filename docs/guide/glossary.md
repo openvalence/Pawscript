@@ -356,6 +356,9 @@ What the line on the lane is made of:
 **Mask**
 : The area of the picture that belongs to one part. The brush makes it on the painted frame, and SAM draws it again on the frames after that. [Track one part](tracking.md#track-one-part)
 
+**Match strokes**
+: A modifier that gives several strokes the shape of one good stroke. [Match strokes](modifiers-reference.md#match-strokes)
+
 **Model**
 : A file that holds what a tracker or the tagger has learned from pictures. It is downloaded once and runs on this PC. [The first start](requirements.md#the-first-start)
 
