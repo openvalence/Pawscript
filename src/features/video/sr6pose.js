@@ -118,9 +118,9 @@ export function hull(pts) {
 }
 
 // ---- values ----
-/** Interpolated value per axis at t (posAt: the device plays the straight line between points); NaN = no script. */
+/** Interpolated value per axis at t (posAt: (script, t, axis) -> pos, the lines the lanes draw between points); NaN = no script. */
 export function valuesAt(scripts, t, posAt) {
-  return Object.fromEntries(IDS.map((id) => { const s = scripts?.[id]; return [id, s?.length ? posAt(s, t) : NaN]; }));
+  return Object.fromEntries(IDS.map((id) => { const s = scripts?.[id]; return [id, s?.length ? posAt(s, t, id) : NaN]; }));
 }
 /** The opening's path over the last `span` ms (oldest first), as the preview poses it. */
 export function trail(scripts, t, posAt, { k = 1, solo = null, span = 1000, n = 30 } = {}) {

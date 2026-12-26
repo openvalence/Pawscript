@@ -252,7 +252,7 @@
       {/if}
       {#if picks}
         <CardFold {app} name="only" label="Which strokes" words={many && targets.some((e) => onlyWords(e) !== onlyWords(fx)) ? 'different' : onlyWords(me)} tip="Play on some of the strokes only">
-          <StrokePick e={me} {cur} {color} put={(fn) => put(fn, { all: true })} done={commit} {cancel} /></CardFold>
+          <StrokePick {app} e={me} {cur} {color} put={(fn) => put(fn, { all: true })} done={commit} {cancel} /></CardFold>
       {/if}
       {#if !many && (slots.length || canDrive(fx) || weaker)}
         <CardFold {app} name="drive" label="Driven by" words={[...slots.map((s) => slotInfo(app, me, s).word), drives || (p.follow > 0 ? 'weaker on small strokes' : '')].filter(Boolean).join(' · ') || 'nothing'} tip="What its numbers follow along the span" extra={canDrive(fx) ? plus : null}>

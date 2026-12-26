@@ -363,7 +363,7 @@ The media cache holds proxies, scrub caches, filmstrips and waveforms that are m
 : Draws how a machine would move as a ghost beside the script. Turn it on to see where a device falls behind. It needs a **Device profile** of a named device, such as **The Handy**, and draws nothing with the two **Generic stroker** profiles. Default off. The **View** menu has the same switch.
 
 **Lines between points**
-: What the lanes draw from one point to the next. It is only a drawing, and the points do not change.
+: What the lanes draw from one point to the next. The device view, the position bar and the six-axis preview move along the same lines. It is only a drawing, and the points do not change.
 : **Curve** is the PCHIP curve through the points, which is how Pawscript moves a device. This is the default. **As my device moves** draws the motion of the **Device profile** with its limits, so the line misses a point that the device cannot reach in time. **Straight** draws straight lines, and **Straight lines** in the **View** menu turns them on and off.
 
 **Device profile**
