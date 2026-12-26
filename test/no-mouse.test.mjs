@@ -64,3 +64,9 @@ test('words a person has to read are not in the inks for disabled and decorative
     assert.doesNotMatch(src.slice(i, src.indexOf('}', i)), /[^-]color:\s*var\(--tx-(ghost|faint)/, `${f} ${sel}`);
   }
 });
+
+test('a text field of the character cards says what it is for, not only "which" or "hex"', () => {
+  const { src } = all.find((x) => x.f === 'features/tracking/CharacterCards.svelte');
+  const bad = [...src.matchAll(/<TextField\b/g)].map((m) => tagAt(src, m.index)).filter((t) => !/\blabel=/.test(t)).map((t) => t.slice(0, 90));
+  assert.deepEqual(bad, []);
+});

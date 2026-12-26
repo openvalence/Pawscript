@@ -157,18 +157,18 @@
           <div class="row">
             <Select size="sm" options={opts(Object.keys(HOUSING), 'housing')} value={c.housing || ''} onchange={(v) => { store.setCard(w, withHousing(store.card(w), v)); leave(); }} label="Genital housing" />
             <Select size="sm" options={opts(Object.keys(SHAFT), 'shaft')} value={c.shaft || ''} onchange={(v) => { setShaft(w, v); leave(); }} label="Shaft type" />
-            {#if c.shaft === 'other'}<TextField size="sm" value={c.shaftOther || ''} placeholder="which" onchange={(v) => store.setCard(w, withShaft(store.card(w), 'other', v.trim()))} />{/if}
+            {#if c.shaft === 'other'}<TextField size="sm" value={c.shaftOther || ''} placeholder="which" label="Other shaft type" onchange={(v) => store.setCard(w, withShaft(store.card(w), 'other', v.trim()))} />{/if}
             {#if c.toy}<span class="k-hint toy">{whoName(c.toy)}</span>{/if}
             <Button size="sm" variant="ghost" disabled={!o} onclick={() => swap(w, 'genitals')} tip={o ? `Swap genitals with ${whoName(o)}` : why(w)} data-testid="card-swap-genitals">Swap genitals</Button>
           </div>
           <div class="row">
             <Select size="sm" class={fg ? 'det' : ''} options={famOpts(fg)} value={store.card(w).family || ''} onchange={(v) => setFamily(w, v)} label="Body family" data-testid="card-family" />
-            {#if store.card(w).family === 'other'}<TextField size="sm" value={store.card(w).familyOther || ''} placeholder="which" onchange={(v) => store.setCard(w, withFamilyValue(store.card(w), 'other', v))} data-testid="card-family-other" />{/if}
+            {#if store.card(w).family === 'other'}<TextField size="sm" value={store.card(w).familyOther || ''} placeholder="which" label="Other body family" onchange={(v) => store.setCard(w, withFamilyValue(store.card(w), 'other', v))} data-testid="card-family-other" />{/if}
           </div>
         {:else if entity(w)?.kind === 'toy'}
           <div class="row">
             <Select size="sm" options={opts(TOY_SHAFTS, 'shaft')} value={c.shaft || ''} onchange={(v) => { store.setCard(w, withShaft(store.card(w), v, store.card(w).shaftOther)); leave(); }} label="Shaft type" data-testid="card-toy-shaft" />
-            {#if c.shaft === 'other'}<TextField size="sm" value={c.shaftOther || ''} placeholder="which" onchange={(v) => store.setCard(w, withShaft(store.card(w), 'other', v.trim()))} />{/if}
+            {#if c.shaft === 'other'}<TextField size="sm" value={c.shaftOther || ''} placeholder="which" label="Other shaft type" onchange={(v) => store.setCard(w, withShaft(store.card(w), 'other', v.trim()))} />{/if}
           </div>
         {/if}
         <div class="chips">
@@ -211,7 +211,7 @@
           <div class="editor" role="dialog" aria-label="Edit {slotName(ed.s, store.card(w), guesses[w])}" tabindex="-1" onkeydown={edKey} data-testid="card-palette-editor">
             <div class="row">
               <i class="big" class:empty={!ed.draft?.c} style:background={swatch(ed.draft)}></i>
-              <TextField size="sm" value={ed.hex} placeholder="hex" onchange={(v) => setColor(labOfHex(v))} />
+              <TextField size="sm" value={ed.hex} placeholder="hex" label="Color as hex" onchange={(v) => setColor(labOfHex(v))} />
               <Button size="sm" variant="ghost" onclick={() => { colorEl.value = hexOf(ed.draft?.c || [0.6, 0, 0]); colorEl.click(); }} tip="The system color picker">Pick</Button>
               <Button size="sm" variant="ghost" disabled={!pick} onclick={sample} tip={pick ? 'Click the picture; Shift+click adds a sample' : 'No picture to sample here'}>Sample</Button>
             </div>
@@ -220,7 +220,7 @@
                 {#each ed.draft.samples as sm, i (i)}<Chip removable label="sample {i + 1}" onremove={() => dropSample(i)}><i class="sw" style:background={hexOf(sm)}></i>{i + 1}</Chip>{/each}
               </div>
             {/if}
-            {#if ed.s.startsWith('accent.')}<TextField size="sm" full value={ed.draft?.name || ''} placeholder="name (socks, stripes)" onchange={(v) => { ed = { ...ed, draft: { ...(ed.draft || { c: [0.6, 0, 0] }), name: v.trim() || undefined } }; }} />{/if}
+            {#if ed.s.startsWith('accent.')}<TextField size="sm" full value={ed.draft?.name || ''} placeholder="name (socks, stripes)" label="Accent name" onchange={(v) => { ed = { ...ed, draft: { ...(ed.draft || { c: [0.6, 0, 0] }), name: v.trim() || undefined } }; }} />{/if}
             <div class="row">
               <Button size="sm" variant="primary" onclick={accept} tip="Keep it (Enter)">Done</Button>
               <Button size="sm" variant="ghost" onclick={() => { ed = { ...ed, draft: null, hex: '' }; }} tip="No color here">Clear</Button>
