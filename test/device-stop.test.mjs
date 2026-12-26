@@ -194,3 +194,72 @@ test('scheduler.stop: a known position is held there, at rest nothing is sent', 
   assert.equal(sent.at(-1).why, 'stop');
   assert.ok(Math.abs(sent.at(-1).pos - (L.lo + L.pos) / 2) < 1e-9, 'halfway: held halfway');
 });
+
+test('Disconnect while it plays: nothing is sent once the stop is on its way, and a stop that failed is said', async (ctx) => {
+  const { app, F, P } = await toy(ctx);
+  let n = -1;
+  F.stopAll = async () => { if (n < 0) n = F.log.length; await sleep(150); throw new Error('write timed out'); };
+  app.toasts.length = 0;
+  await P.disconnect();
+  assert.equal(F.log.length, n, 'no move after the stop');
+  assert.deepEqual([P.enabled, P.status, app.toasts], [false, 'off', ['Could not stop the device: write timed out. Turn it off']]);
+});
+
+test('Disconnect while the server still starts: it stays disconnected', async (ctx) => {
+  const app = fakeApp(), F = fakeBridge({ scanDelayMs: 5 }), P = playbackFor(app, { bridge: F });
+  ctx.after(() => P.destroy());
+  const start = F.start;
+  F.start = async () => { await sleep(60); return start(); };
+  const c = P.connect();
+  await sleep(10);
+  await P.toggleConnection();
+  await c; await sleep(30);
+  assert.deepEqual([P.status, P.connected, F.running, P.devices.length], ['off', false, false, 0]);
+});
+
+test('two strokers: the one picked last is taken when it shows up second; never while playback is on', async (ctx) => {
+  const lin = [{ feature: 0, range: [0, 100], ms: null }], A = { index: 0, name: 'A', gap_ms: 0, linear: lin, other: [] }, B = { ...A, index: 1, name: 'B' };
+  const app = fakeApp({ 'playback.device': 'B' }), F = fakeBridge({ devices: [A], scanDelayMs: 5 });
+  let say; const on = F.onDevices; F.onDevices = (cb) => { say = cb; return on(cb); };
+  const P = playbackFor(app, { bridge: F });
+  ctx.after(() => P.destroy());
+  await P.connect();
+  await wait(() => P.device, 1000, 'device');
+  assert.equal(P.device.name, 'A');
+  say([A, B]);
+  assert.equal(P.device.name, 'B', 'the one the user picked last time');
+  say([A]); P.setEnabled(true);
+  say([A, B]);
+  assert.deepEqual([P.device.name, P.enabled], ['A', true], 'what plays stays');
+});
+
+test('a device that answers again takes its error off the panel', async (ctx) => {
+  const { app, F, P } = await toy(ctx), linear = F.linear;
+  F.linear = async () => { throw new Error('write timed out'); };
+  await wait(() => !P.enabled, 3000, 'off');
+  assert.equal(P.error, 'write timed out');
+  F.linear = linear;
+  P.setEnabled(true);
+  await wait(() => !P.lost, 3000, 'answers');
+  assert.equal(P.error, '');
+});
+
+test('a device that does not answer its stop: the switch says so and Disconnect goes on; Connect waits for the old server to go', async (ctx) => {
+  const { app, F, P } = await toy(ctx), no = 'Could not stop the device: no answer. Turn it off';
+  F.stopAll = () => new Promise(() => {});
+  app.toasts.length = 0;
+  P.setEnabled(false);
+  await wait(() => app.toasts.length, 2500, 'told');
+  assert.deepEqual(app.toasts.splice(0), [no]);
+  const shutdown = F.shutdown;
+  let gone;
+  F.shutdown = () => new Promise((r) => { gone = r; }).then(shutdown);
+  P.disconnect();
+  await wait(() => P.status === 'off', 2500, 'disconnected');
+  P.connect();
+  await sleep(50);
+  assert.equal(P.status, 'starting');
+  gone();
+  await wait(() => P.device, 1000, 'connected to the new server');
+  assert.deepEqual([P.status, F.running], ['on', true]);
+});
