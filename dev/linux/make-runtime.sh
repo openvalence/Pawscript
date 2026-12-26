@@ -4,12 +4,13 @@
 # rest). The app downloads it as runtime.tar.gz.   make-runtime.sh <repository> <ffmpeg folder> <out folder> [date]
 set -euo pipefail
 repo=$1 ff=$2 out=$3 date=${4:-$(date +%F)}; trk=$repo/trackers; b=$(mktemp -d /w/rt.XXXX); trap 'rm -rf "$b"' EXIT
-export UV_PYTHON_INSTALL_DIR=/w/uvpy UV_CACHE_DIR=/w/uvcache SAM2_BUILD_CUDA=0 UV_LINK_MODE=copy
-uv python install -q 3.12.16
-src=$(dirname "$(dirname "$(readlink -f "$(uv python find --no-project --managed-python 3.12.16)")")")
-mkdir "$b/r"; cp -a "$src" "$b/r/python"; py=$b/r/python/bin/python3.12; rm -f "$b/r/python/lib/python3.12/EXTERNALLY-MANAGED"
+export UV_CACHE_DIR=/w/uvcache SAM2_BUILD_CUDA=0 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+pbs=cpython-3.12.16+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+[ -f "/w/$pbs" ] || curl -sfL -o "/w/$pbs" "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/$pbs"
+echo "482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad  /w/$pbs" | sha256sum -c --quiet
+mkdir "$b/r"; tar -xzf "/w/$pbs" -C "$b/r"; py=$b/r/python/bin/python3.12; rm -f "$b/r/python/lib/python3.12/EXTERNALLY-MANAGED"
 # without triton: its wheel holds NVIDIA's ptxas, which may not be passed on; the models run uncompiled then (pawtrack/gpu.py compile_ok)
-uv export --project "$trk" --frozen --no-emit-project --no-dev --extra sam2 --extra describe --extra tapnext --no-emit-package triton -o "$b/req.txt" -q
+uv export --python "$py" --project "$trk" --frozen --no-emit-project --no-dev --extra sam2 --extra describe --extra tapnext --no-emit-package triton -o "$b/req.txt" -q
 index=$(grep -oE 'https://download\.pytorch\.org/whl/cu[0-9]+' "$trk/pyproject.toml" | head -1)
 uv pip install -q -p "$py" --no-deps -r "$b/req.txt" --index-url https://pypi.org/simple --extra-index-url "$index" --index-strategy unsafe-best-match
 site=$b/r/python/lib/python3.12/site-packages
