@@ -4,6 +4,8 @@
 //! - Packaged (the MSIX: the process has a package identity): the package's own cache,
 //!   `%LOCALAPPDATA%\Packages\<family>\LocalCache`. The package folder is read-only; Windows deletes the cache on uninstall.
 //! - Portable (code.zip or trackers\ beside the exe): the exe's folder.
+//! - Installed on Linux (an AppImage, a .deb: code.tar.gz in the package's own folder, read-only): the user's data folder,
+//!   `~/.local/share/app.pawscript/program`. Taking the package away leaves it, as it leaves the settings.
 //! - Neither (a dev build): the zips' place is still the exe's folder (there are none), the trackers run from the checkout.
 //!
 //! Settings, autosaves, the media cache and the library are not here (commands.rs places): they are the same folders for
@@ -30,20 +32,31 @@ fn read_family() -> Option<String> {
 
 #[cfg(not(windows))]
 fn read_family() -> Option<String> {
-  None
+  app_dir().join(crate::portable::archive("code")).is_file().then(|| "app.pawscript".into())
 }
 
 pub fn packaged() -> bool {
   family().is_some()
 }
 
-/// The exe's folder: what shipped with the app (read-only when packaged).
+/// The exe's folder: what shipped with the app (read-only when packaged). Off Windows the exe is in bin/, the rest in ../lib/Pawscript.
 pub fn app_dir() -> PathBuf {
-  std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default()
+  let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
+  let lib = exe.join("../lib/Pawscript");
+  if cfg!(not(windows)) && lib.is_dir() {
+    return lib;
+  }
+  exe
 }
 
 /// Where the zips are unpacked and the runtime is downloaded to: writable, and this copy's own.
 pub fn dir() -> PathBuf {
+  #[cfg(not(windows))]
+  if let Some(f) = family() {
+    let home = || std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"));
+    let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(home);
+    return data.unwrap_or_default().join(f).join("program");
+  }
   data_dir(app_dir(), family(), std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
 }
 

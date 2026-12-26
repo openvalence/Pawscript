@@ -285,7 +285,7 @@ pub fn room(items: &[Room], free: impl Fn(&Path) -> Option<u64>) -> Result<()> {
     let d = &mut drives[k];
     for f in &r.files {
       d.need += f.bytes.saturating_sub(part_len(&part_of(&target(&r.dir, &f.path)?), &f.sha256));
-      match f.path.strip_suffix(".zip").and_then(|id| crate::portable::unpack_room(&r.dir, id)) {
+      match f.path.strip_suffix(crate::portable::ARCHIVE).and_then(|id| crate::portable::unpack_room(&r.dir, id)) {
         Some(n) => (d.need, d.unpacks) = (d.need + n, true),
         None => d.models = true,
       }

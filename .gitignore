@@ -50,3 +50,6 @@ trackers/eval/out/
 
 .superpowers/
 /dev/sample/clips/
+
+# the Linux package (dev/linux/package.sh)
+/.linux/

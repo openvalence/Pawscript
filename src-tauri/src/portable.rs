@@ -100,7 +100,7 @@ pub fn start() {
   let dir = crate::place::dir();
   if crate::place::packaged() {
     if let Err(e) = bring_code(&crate::place::app_dir(), &dir) {
-      return set(State::Failed { message: failed(&format!("code.zip: {e}")) });
+      return set(State::Failed { message: failed(&format!("{}: {e}", archive("code"))) });
     }
   }
   if !ZIPS.iter().any(|z| zip_path(&dir, z).is_file()) && !dir.join(PARTS).is_file() {
@@ -188,7 +188,7 @@ pub fn runtime_status() -> Runtime {
         id,
         installed: installed_stamp(&dir, id).map(|s| s.trim().to_string()),
         python: crate::gpu::python_in(&dir.join(crate::gpu::folder_of(id))).is_file(),
-        zip: zip_path(&dir, id).is_file() || dir.join(format!("{id}.zip.001")).is_file(),
+        zip: zip_path(&dir, id).is_file() || dir.join(format!("{}.001", archive(id))).is_file(),
       })
       .into(),
   }
@@ -239,8 +239,14 @@ pub fn runtime_unpack() {
   start();
 }
 
+/// The file name of one of ZIPS. Not a zip off Windows: only Windows' own tar reads those, and a zip keeps no links and no x bit.
+pub fn archive(name: &str) -> String {
+  format!("{name}{ARCHIVE}")
+}
+pub const ARCHIVE: &str = if cfg!(windows) { ".zip" } else { ".tar.gz" };
+
 fn zip_path(dir: &Path, name: &str) -> PathBuf {
-  dir.join(format!("{name}.zip"))
+  dir.join(archive(name))
 }
 
 /// Every zip whose stamp is new, unpacked; `progress` names the zip being unpacked.
@@ -284,7 +290,7 @@ pub fn prepare(dir: &Path, progress: &dyn Fn(&str)) -> State {
   for (z, zip, want) in todo {
     let listing = match list(&zip) {
       Ok(l) => l,
-      Err(e) => return State::Failed { message: failed(&format!("unpacking {z}.zip: {e}")) },
+      Err(e) => return State::Failed { message: failed(&format!("unpacking {}: {e}", archive(z))) },
     };
     let items = targets(&listing, z);
     if let Some(message) = foreign_refusal(&foreign(dir, z, &items)) {
@@ -303,7 +309,7 @@ pub fn prepare(dir: &Path, progress: &dyn Fn(&str)) -> State {
   for (z, zip, want, items) in plans {
     progress(z);
     if let Err(e) = unpack(dir, &zip, z, &want, &items) {
-      return State::Failed { message: failed(&format!("unpacking {z}.zip: {e}")) };
+      return State::Failed { message: failed(&format!("unpacking {}: {e}", archive(z))) };
     }
     drop_unpacked(z, &zip);
   }
@@ -694,7 +700,7 @@ pub fn longest_entry(listing: &str) -> usize {
 
 /// Refused when `<folder>\<longest entry>` would pass MAX_PATH.
 pub fn path_refusal(dir_chars: usize, longest: usize) -> Option<String> {
-  (dir_chars + 1 + longest > MAX_PATH_CHARS).then(|| {
+  (cfg!(windows) && dir_chars + 1 + longest > MAX_PATH_CHARS).then(|| {
     let over = dir_chars + 1 + longest - MAX_PATH_CHARS;
     if crate::place::packaged() {
       return format!("Your Windows user folder's path is too long for what Pawscript unpacks: Windows allows {MAX_PATH_CHARS} characters for a file's whole path, and the deepest file would need {over} more. Use the portable zip in a short folder instead, for example C:\\Pawscript.");
@@ -755,6 +761,9 @@ fn dir_size(p: &Path) -> u64 {
 
 /// The failure text: what to do first, the raw error last (for diagnosis).
 pub fn failed(detail: &str) -> String {
+  if cfg!(not(windows)) {
+    return format!("Setting up could not finish. Close Pawscript and start it again: it carries on by itself. Details: {detail}");
+  }
   if crate::place::packaged() {
     return format!(
       "Setting up could not finish. Close Pawscript and start it again: it carries on by itself. If it fails again, check \
@@ -781,6 +790,9 @@ pub fn refusal(synced: Option<&str>, network: bool, write_error: Option<String>)
     Some(format!("{COPY_FIRST}: this folder is on a network drive, and Pawscript unpacks its runtime (about 5 GB) and loads its models from where it is."))
   } else {
     write_error.map(|e| {
+      if cfg!(not(windows)) {
+        return format!("Pawscript cannot write in {}, where it unpacks its runtime. Details: {e}", crate::place::dir().display());
+      }
       format!(
         "Pawscript cannot write in this folder, and it unpacks its runtime (about 5 GB) next to the exe the first time. {MOVE_IT} \
          If that fails too: Windows Security's \"Controlled folder access\" (ransomware protection) or an antivirus may be \

@@ -202,7 +202,7 @@ pub fn run() {
     Ok(m) => {
       // without that renderer WebKit never reports the frames a video shows: the page looks itself (src/lib/frame-callbacks.js)
       let poll = std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").is_ok_and(|v| v != "0");
-      let js = format!("window.__PAW_MEDIA__ = {:?}; window.__PAW_POLL_FRAMES__ = {poll};", m.base());
+      let js = format!("window.__PAW_OS__ = {:?}; window.__PAW_MEDIA__ = {:?}; window.__PAW_POLL_FRAMES__ = {poll};", std::env::consts::OS, m.base());
       builder.plugin(tauri::plugin::Builder::<tauri::Wry>::new("media-http").js_init_script(js).build())
     }
     Err(e) => {

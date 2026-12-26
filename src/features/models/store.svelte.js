@@ -3,10 +3,10 @@
 // Every network call starts from a user's click: Download, Check for model updates (and the app's first start screen's
 // Download). The rest (what is on the disk) is read locally.
 import embedded from './manifest.json' with { type: 'json' };
-import { parseManifest, rows, rowState, toFetch, baseUrl, runtimeNeeded, runtimeOlder, modelsReady, matchFile, errorWords, isRuntime, isManual, isHosted, otherVersion, fmtBytes, chooseRuntime, rateMeter, runtimeThere, RUNTIME_WORDS } from './logic.js';
+import { parseManifest, forSystem, rows, rowState, toFetch, baseUrl, runtimeNeeded, runtimeOlder, modelsReady, matchFile, errorWords, isRuntime, isManual, isHosted, otherVersion, fmtBytes, chooseRuntime, rateMeter, runtimeThere, RUNTIME_WORDS } from './logic.js';
 import { cardOf, sizes } from './setup.js';
 
-export const EMBEDDED = parseManifest(embedded);
+export const EMBEDDED = parseManifest(forSystem(embedded));
 const entryOf = (id) => EMBEDDED.models.find((m) => isRuntime(m) && m.id === id);
 
 /** info: models_info; rt: runtime_status; gpu: gpu_probe (the display adapters and the runtime they pick, paw-vdb3.3);

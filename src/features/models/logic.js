@@ -52,6 +52,8 @@ export function parseManifest(m) {
 }
 
 export const isRuntime = (m) => m?.kind === 'runtime';
+/** The compiled manifest for this system: its `linux` list holds the runtimes there, in place of Windows' (os: the shell's __PAW_OS__). */
+export const forSystem = (m, os = globalThis.__PAW_OS__) => { const { linux = [], ...o } = m; return os === 'linux' ? { ...o, models: [...o.models.filter((x) => !isRuntime(x)), ...linux] } : o; };
 export const isManual = (m) => m?.source === 'manual';
 const sameFiles = (a, b) => a.files.length === b.files.length && a.files.every((f, i) => f.path === b.files[i].path && f.sha256 === b.files[i].sha256);
 
