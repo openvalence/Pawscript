@@ -114,7 +114,7 @@ export class Guide {
   search(query, limit = 40) {
     const flat = (s) => s.replace(/['’]/g, ''), all = flat(norm(query)).split(/[\s?!,]+/).filter(Boolean), main = all.filter((w) => !SMALL.test(w)), words = main.length ? main : all, small = main.length ? all.filter((w) => SMALL.test(w)) : [];
     if (!words.length) return [];
-    this.#text ??= [...this.topics.values()].filter((t) => !t.id.startsWith('README#') && t.names.join('').length > 1).map((t) => ({ t, name: flat(norm(t.names.join(' '))), file: t.level === 1 && t.kind === 'heading' ? t.id.split('#')[0] : '',   // 'offline' is the page What goes online
+    this.#text ??= [...this.topics.values()].filter((t) => !t.id.startsWith('README#') && t.names.join('').length > (t.kind === 'heading' ? 1 : 0)).map((t) => ({ t, name: flat(norm(t.names.join(' '))), file: t.level === 1 && t.kind === 'heading' ? t.id.split('#')[0] : '',   // 'offline' is the page What goes online
        page: norm(this.pages.get(t.id.split('#')[0]).title), text: textOf(t.blocks).replace(/\s+/g, ' '), at: this.#order.get(t.id.split('#')[0]) })).map((x) => ({ ...x, low: flat(x.text.toLowerCase()) })).sort((a, b) => a.at - b.at);
     const out = [];
     for (const x of this.#text) {
@@ -133,6 +133,7 @@ export class Guide {
       s -= missing * 50;
       for (const w of small) if (wordAt(x.name, w, true) >= 0) s += 6;
       if ([x.name, x.file].some((n) => n === all.join(' ') || n === words.join(' '))) s += x.file && x.name.startsWith(x.file) ? 105 : 100;   // the page of that name first
+      if (all.length === 1 && all[0].length === 1 && x.t.id.startsWith('keys#')) s += 5;   // one letter is a key
       s += { heading: named ? 12 : 0, term: 8, row: 0 }[x.t.kind]   // a section has its entries' words: the entry itself is the better answer
          - Math.min(12, x.name.length / 6);
       out.push({ s, x, at: Math.max(0, ...words.map((w) => low.indexOf(w)).filter((i) => i >= 0).slice(0, 1)) });

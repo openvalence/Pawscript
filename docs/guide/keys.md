@@ -1,6 +1,6 @@
 # Keys
 
-This page lists every key of Pawscript with the command it runs, and shows how to change one. In the app, `Shift+/` shows the same list, with the keys of the open tab on top, and `F1` explains what the pointer is on.
+This page lists every key of Pawscript with the command it runs, and shows how to change one. Other programs call them hotkeys or shortcuts. In the app, `Shift+/` shows the same list, with the keys of the open tab on top, and `F1` explains what the pointer is on.
 
 A script is made with a small number of them. For example, `Tab` opens the paint tool, `T` tracks the shot, and `F` turns it around if it runs backward. Start with the first table and look up the rest when you need it.
 
