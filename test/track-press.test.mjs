@@ -47,3 +47,14 @@ for (const [id, groups] of [['track.gridFrame', []], ['track.gridFrame', [part]]
   await cmd(id);
   assert.equal(tracks(), 2, 'and the next press tracks again');
 });
+
+test('after a T that found nothing new, Ctrl+T with nothing painted asks for a part: T leaves no whole-frame box behind', async () => {
+  const { tr, cmd, tracks, app } = mk(() => Promise.resolve(canceled), { groups: [part] });
+  tr.addPlan = () => ({ items: [], n: 0 });
+  await cmd('track.gridFrame');
+  assert.match(tr.notice, /Nothing new to track/);
+  assert.equal(tr.roi, null);
+  app.doc.shots = [{ start_ms: 0, end_ms: 6000, groups: [] }];
+  await cmd('track.run');
+  assert.equal(tracks(), 0);
+});

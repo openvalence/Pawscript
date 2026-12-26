@@ -148,13 +148,13 @@ export function gridTracker(tr) {
   return ok(tr.trackers.find((x) => x.id === 'tapnext_points'));
 }
 /** `tracker`: a custom point track runs the panel's pick (any grid tracker) instead of TAPNext++. */
-export function gridFrame(tr, { tracker = null, span = null } = {}) {
+export async function gridFrame(tr, { tracker = null, span = null } = {}) {
   if (waits(tr) || (!tracker && !tr.canGrid)) return;
   tr.app.usage?.note('tracking:gridFrame');
   const t = tracker || tr.gridTracker;
-  tr.roi = { kind: 'box', x: 0, y: 0, w: 1, h: 1 };
+  const box = tr.roi = { kind: 'box', x: 0, y: 0, w: 1, h: 1 };
   const n = Math.round(+tr.app.settings.get('tracking.gridPoints', 512)) || 512;
-  return tr.track({ box_seed: 'grid', box_points: Math.min(4096, Math.max(4, n)), ...(t.id === 'cotracker_points' ? { mode: 'offline' } : {}) }, { as: t, span });
+  try { return await tr.track({ box_seed: 'grid', box_points: Math.min(4096, Math.max(4, n)), ...(t.id === 'cotracker_points' ? { mode: 'offline' } : {}) }, { as: t, span }); } finally { if (tr.roi === box) tr.roi = null; }   // nothing new, or parts added to a run: no whole-frame box left for the next Track part or plan
 }
 /** paw-x8we Track ROI: one painted part (name) in the range: the selected range, else the take its seed is on. The tracker: roi-part.js roiTracker
  *  (SAM by default: its painted mask seeds it, the run's signal is the part's size against the seed frame); the box any tracker
