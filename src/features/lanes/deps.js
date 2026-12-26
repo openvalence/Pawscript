@@ -1,6 +1,7 @@
 // deps.js -- optional links to other features, guarded: lanes work without them.
 import { effectiveMaxSpeed, limitsMode, getProfile } from '../../lib/analyze/profiles.js';
 import { CEILING } from '../../lib/finish.js';
+import { problemUnder } from '../timeline/overview.js';
 const review = import.meta.glob(['../review/markers.svelte.js', '../review/state.svelte.js'], { eager: true });
 const markers = Object.values(review).find((m) => m.reviewMarkers)?.reviewMarkers;
 const heat = Object.values(review).find((m) => m.heatmapSettings)?.heatmapSettings;
@@ -45,8 +46,7 @@ export function problemFor(axis) {
 /** paw-: the right-click rows of the Review problem under t on this lane (a submenu of the problem's own menu), [] when none. */
 export function problemItemsAt(app, axis, t) {
   try {
-    const rv = getReview?.(app), pad = 120;   // pad: a cut problem is one instant
-    const p = rv?.problems.find((q) => q.axis === axis && q.t0 - pad <= t && t <= q.t1 + pad);
+    const rv = getReview?.(app), p = rv && problemUnder(rv.problems, axis, t, 120);   // 120: a cut problem is one instant; the worst one, as its tick is colored
     return p && problemMenu ? [{ label: `Problem: ${p.kind.replaceAll('-', ' ')}`, help: 'review#problems', items: problemMenu(app, p) }] : [];
   } catch { return []; }
 }

@@ -52,6 +52,12 @@ test('Copy statistics from the menu has the share over the ceiling, as the panel
   assert.match(text, /Over the ceiling +25% of segments/);
 });
 
+test('a right-click on the lane where two problems lie takes the worst, as its tick is colored', async () => {
+  const L = await server.ssrLoadModule('/src/features/lanes/deps.js'), { app, rv } = open();
+  rv.problems = [{ id: 'x', axis: 'stroke', kind: 'redundant', severity: 'info', t0: 900, t1: 1100, message: '' }, { id: 'y', axis: 'stroke', kind: 'speed-limit', severity: 'error', t0: 1080, t1: 1130, message: '' }];
+  assert.equal(L.problemItemsAt(app, 'stroke', 1090)[0].label, 'Problem: speed limit');
+});
+
 test('undoAction undoes its own edit, and nothing once the history moved on', () => {
   const { app } = open();
   const s0 = app.doc.axes.stroke;
