@@ -115,7 +115,7 @@ This page has short answers to what people ask before and after they install Paw
 : Pawscript plays the stroke on toys over Bluetooth, USB and serial, through Buttplug, and on Valence hubs. It does not play vibration or rotation on a toy. `Shift+Esc` stops the device. Read [Before a device moves](playback.md#before-a-device-moves) first.
 
 **Sharing a script**
-: Send the `.funscript` to somebody who has the same video, and a `.paw` to somebody who does not. Do not send the `.pawproj`, because players cannot read it. See [What to share](publish.md#what-to-share).
+: Send the `.funscript` to somebody who has the same video, and a `.paw` to somebody who does not. Do not send the `.pawproj`. Players cannot read it, and it holds the full path of your video, which often has your Windows user name in it. A `.paw` holds no paths. See [What to share](publish.md#what-to-share).
 
 **Rights to a script**
 : Yours. Scripts, projects and packs belong to the person who made them, and may be shared or sold. The license covers the program and not what you make with it.

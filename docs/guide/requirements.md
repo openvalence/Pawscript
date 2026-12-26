@@ -20,7 +20,7 @@ Pawscript is free and open source. It has no account, no license key and no paid
 | Video memory, the memory on the graphics card | 6 GB is enough for the default settings |
 | Disk, NVIDIA card | 5.4 GB to download, 7 GB on disk |
 | Disk, AMD card | 6.7 GB to download, 11 GB on disk |
-| Disk, no supported card | 2.4 GB to download, 4 GB on disk. |
+| Disk, no supported card | 2.4 GB to download, 4 GB on disk |
 | Disk, setup | 4 GB more while the first start unpacks |
 | Disk, optional models | About 5 GB more, and another 5.3 GB for taggerine |
 

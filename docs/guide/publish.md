@@ -194,7 +194,7 @@ A funscript only fits the video it was made for. If the other copy has a longer 
 
 > **Warning:** A `.paw` holds your project as well as the finished script. Before you send one, read [what is in it](#the-paw-file).
 
-Do not send the `.pawproj`, `.pawruns` or `.pawhistory` files. A player does not read them, because they are Pawscript's own work files.
+Do not send the `.pawproj`, `.pawruns` or `.pawhistory` files. A player does not read them, because they are Pawscript's own work files. The `.pawproj` also holds the full path of your video, which often has your Windows user name in it.
 
 ## Export
 
