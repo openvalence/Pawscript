@@ -139,3 +139,12 @@ test('every 2nd stroke from the first is the same however it is written: no "cha
   assert.equal(lookState(back).changed, false);
   assert.equal(applyLook(back, plain).only, undefined);
 });
+
+test('a look saved from a modifier with a drawn curve keeps Weaker on small strokes', () => {
+  const e = { id: 'a', kind: 'offset', t0: 0, t1: 4000, params: { amount: -20, follow: 1 }, env: [[0, 1], [0.5, 0.6], [1, 1]] }, look = lookFrom(e, { id: 'own/a', name: 'Mine' });
+  assert.equal(look.params.follow, 1);
+  assert.ok(isLook(e, look), 'not "changed" right after saving');
+  const base = Array.from({ length: 12 }, (_, i) => ({ at: i * 350, pos: 50 + (i % 2 ? 1 : -1) * (i < 6 ? 30 : 6) }));
+  assert.deepEqual(applyFx(base, [applyLook({ ...e, params: {}, env: undefined }, look)]), applyFx(base, [e]));
+  assert.ok(!isLook({ ...e, params: { amount: -20 } }, look), 'without it, it is another one');
+});

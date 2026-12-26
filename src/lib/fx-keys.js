@@ -222,8 +222,8 @@ export function dotsOf(keys, max = PATH_DOTS, tol = PATH_TOL) {
 
 /** Dot i moved to (u, pos; null: as tracked): never past its neighbors, the ends inside the span. -> path */
 export function moveDot(path, i, u, pos) {
-  const lo = i ? path[i - 1][0] + PATH_GAP : 0, hi = i + 1 < path.length ? path[i + 1][0] - PATH_GAP : 1;
-  return path.map((d, j) => (j === i ? [Math.round(clamp(u, lo, Math.max(lo, hi)) * 1e4) / 1e4, pos == null ? null : Math.round(clamp(pos, 0, 100))] : d));
+  const at = path[i][0], lo = i ? Math.min(at, path[i - 1][0] + PATH_GAP) : 0, hi = i + 1 < path.length ? Math.max(at, path[i + 1][0] - PATH_GAP) : 1;   // nearer than the gap already: no nearer, and it does not jump
+  return path.map((d, j) => (j === i ? [Math.round(clamp(u, lo, hi) * 1e4) / 1e4, pos == null ? null : Math.round(clamp(pos, 0, 100))] : d));
 }
 /** A dot added at (u, pos) -> path (itself: there are PATH_MAX, or one is already there). */
 export function addDot(path, u, pos, max = PATH_MAX) {

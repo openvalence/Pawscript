@@ -54,7 +54,9 @@ export function driveOf(e) {
   if (!key || !followSource(p) || e.drive?.[key]) return e.drive ?? null;
   return { ...e.drive, [key]: { src: p.strengthFrom, ...followRange(p) } };
 }
-const envOf = (e) => { const p = fxParams(e); return [e.env ?? null, ...(e.env ? [] : [...ENV_KEYS].map((k) => p[k]))]; };
+/** The strength params that play: with a drawn curve, `follow` alone (lib/fx.js drawEnv keeps it). */
+const envKeysOf = (e) => (e.env ? ['follow'] : [...ENV_KEYS]);
+const envOf = (e) => { const p = fxParams(e); return [e.env ?? null, ...envKeysOf(e).map((k) => p[k])]; };
 
 /** Modifier e with a look on it (see the head). ctx {minGapMs}: the ceiling's (freshParams); own: his looks. -> a new modifier; e itself
  *  when the look is another kind's. */
@@ -88,7 +90,7 @@ export function lookState(e, own = [], ctx = {}) {
 /** Modifier e's settings as a look: every setting that is not what a new one has. A Pulses choice is part of it (he tuned it with that). */
 export function lookFrom(e, { id, name }) {
   const kind = lookKind(e), p = fxParams(e), fresh = freshParams(e.kind, { minGapMs: CEILING.minGapMs }), S = new Map(fxSchema(e.kind).map((s) => [s.key, s.default])), params = {};
-  for (const k of [...shapeKeys(kind), ...(e.env ? [] : ENV_KEYS), ...(KEEP[kind]?.includes('beat') ? ['beat'] : [])]) if (p[k] !== undefined && (k === 'beat' || !same(p[k], fresh[k] ?? S.get(k)))) params[k] = p[k];
+  for (const k of [...shapeKeys(kind), ...envKeysOf(e), ...(KEEP[kind]?.includes('beat') ? ['beat'] : [])]) if (p[k] !== undefined && (k === 'beat' || !same(p[k], fresh[k] ?? S.get(k)))) params[k] = p[k];
   return cleanLook({ id, kind, name, params, only: e.only, drive: driveOf(e), env: e.env });
 }
 
