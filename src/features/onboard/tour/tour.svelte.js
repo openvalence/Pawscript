@@ -157,6 +157,7 @@ function enter(app, id, s = null) {
   st = { open: !stepNow()?.done(readFacts(app)), since: 0 };   // known at once: what is done before the next look counts
   if (id === 'end') { hold(app, null); app.player.pause(); tour.took = tour.began ? Date.now() - tour.began : 0; }
   else { SETUP[id]?.(app, s); hold(app, app.player); }   // after it: closing the Groups tool lets go
+  tour.s = readFacts(app);   // drawn with the step: the last one's error is not this one's until the next look
   save(app);
   app.usage?.note('tour:step', { id });
 }
