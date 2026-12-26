@@ -3,7 +3,7 @@
 // change can be taken back. Pure apart from the app passed in; LibraryMany.svelte and LibraryStatus.svelte show it, test/library-bulk.test.mjs.
 import { writeDetails, commitFile, cleanDetails, cleanList } from './details.js';
 import { pathKey } from './home.js';
-import { cleanTag } from './library.js';
+import { typedTags } from './library.js';
 import { fileName } from './project-logic.js';
 
 const JOBS = 4;
@@ -31,7 +31,7 @@ export const common = (cards, of) => { const s = new Set(cards.map((c) => of(c) 
 export function editDetails(d, { add = {}, drop = {}, set = {} }) {
   const out = { ...(d || {}), ...set };
   for (const k of ['tags', 'performers']) {
-    const gone = drop[k] || [], more = (add[k] || []).map((x) => (k === 'tags' ? cleanTag(x) : x));
+    const gone = drop[k] || [], more = (add[k] || []).flatMap((x) => (k === 'tags' ? typedTags(x) : x));
     if (gone.length || more.length) out[k] = cleanList([...cleanList(out[k] || [], k === 'tags' ? ',' : '\n').filter((x) => !gone.some((g) => same(g, x))), ...more]);
   }
   return cleanDetails(out);

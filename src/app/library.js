@@ -21,6 +21,8 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 /** A tag as stored: trimmed, inner spaces collapsed, at most 40 characters ('' = none). */
 export const cleanTag = (t) => String(t ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+/** What was typed as tags: commas separate them, as in the panel's Tags field. */
+export const typedTags = (s) => String(s ?? '').split(',').map(cleanTag).filter(Boolean);
 const uniqueTags = (tags) => (Array.isArray(tags) ? tags : []).map(cleanTag).filter((t, i, a) => t && a.findIndex((x) => same(x, t)) === i);
 const cleanTags = (tags) => uniqueTags(tags).slice(0, MAX_TAGS);
 

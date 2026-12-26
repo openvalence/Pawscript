@@ -46,7 +46,7 @@
   import { homeCards, ago, summarize, pathKey, cardEvent, cardName, slimDetails } from './home.js';
   import { fmtDuration } from '../lib/time-format.js';
   import { libraryFacts } from './library-facts.js';
-  import { readLibrary, addFolder, addDir, renameFolder, linkFolder, deleteFolder, moveTo, addTag, removeTag, moveItem, forgetItem, viewCards, filterCards, cardTags, statusKey, folderTree, treeRows, tagsOf, CARD_SORTS, sortCards, sortDir } from './library.js';
+  import { readLibrary, addFolder, addDir, renameFolder, linkFolder, deleteFolder, moveTo, addTag, typedTags, removeTag, moveItem, forgetItem, viewCards, filterCards, cardTags, statusKey, folderTree, treeRows, tagsOf, CARD_SORTS, sortCards, sortDir } from './library.js';
   import { parseAutosave, appDocFrom, revealLabel, VIDEO_EXT } from './project-logic.js';
   import { fmtBytes } from './pack.js';
   import { freeMedia } from './remove-original.js';
@@ -241,8 +241,9 @@
   /** The page's own tags on many cards: one added or taken off. -> takes it back */
   function pageTags(cs, { add: more, drop: less }) {
     const was = new Map(cs.map((c) => [pathKey(c.path), lib.items.find((i) => pathKey(i.path) === pathKey(c.path))?.tags || []]));
-    setLib(cs.reduce((l, c) => (more ? addTag(l, c, more) : removeTag(l, c, less)), lib));
-    return async () => setLib(cs.reduce((l, c) => { const had = was.get(pathKey(c.path)).some((t) => t.toLowerCase() === (more || less).toLowerCase()); return had ? addTag(l, c, more || less) : removeTag(l, c, more || less); }, readLibrary(app.settings.get('library'))));
+    const names = more ? typedTags(more) : [less], each = (l, has) => cs.reduce((l, c) => names.reduce((l, t) => (has(c, t) ? addTag : removeTag)(l, c, t), l), l);
+    setLib(each(lib, () => !!more));
+    return async () => setLib(each(readLibrary(app.settings.get('library')), (c, t) => was.get(pathKey(c.path)).some((x) => x.toLowerCase() === t.toLowerCase())));
   }
   function dress(c) {   // a card with what was read of it
     if (c.scene) return c;
@@ -502,7 +503,7 @@
   const tagTags = $derived(tagging ? lib.items.find((i) => pathKey(i.path) === pathKey(tagging.c.path))?.tags || [] : []);
   function commitTag(v) {
     if (!tagging || !v) return;
-    setLib(addTag(lib, tagging.c, v));
+    setLib(typedTags(v).reduce((l, t) => addTag(l, tagging.c, t), lib));
     tagText = '';
   }
 

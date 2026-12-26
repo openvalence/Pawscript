@@ -81,3 +81,8 @@ test('never over a history that could not be read, nor a project another window 
   be.files.set(historyDir(P) + '/lock.json', JSON.stringify({ id: 'other', app: 'elsewhere', at: Date.now() }));
   await assert.rejects(commitFile(be, P, { status: 'wip' }), /open in another Pawscript window/);
 });
+
+test('tags typed with commas are several tags, as in the panel for one card; a performer with a comma stays whole', () => {
+  assert.deepEqual(editDetails({ tags: ['night'] }, { add: { tags: ['solo, outdoor , Night'] } }).tags, ['night', 'solo', 'outdoor']);
+  assert.deepEqual(editDetails(null, { add: { performers: ['Doe, Jane'] } }).performers, ['Doe, Jane']);
+});
