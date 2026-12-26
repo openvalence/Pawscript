@@ -21,10 +21,17 @@ env |= dict(HOME=home, XDG_RUNTIME_DIR=run, DISPLAY=f':{N}', GDK_BACKEND='x11', 
 for k in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME'): env.pop(k, None)
 b = lambda n: os.path.join(extra, 'usr/bin', n) if extra and os.path.exists(os.path.join(extra, 'usr/bin', n)) else n
 if extra: env['GST_PLUGIN_PATH'] = os.path.join(extra, 'usr/lib/gstreamer-1.0')
+# DRIVE_REAL=1: a real window in the session this runs in (its own WAYLAND_DISPLAY / DISPLAY / XDG_RUNTIME_DIR), on the real card
+real_window = os.environ.get('DRIVE_REAL') == '1'
+if real_window:
+    for k in ('XDG_RUNTIME_DIR', 'DISPLAY', 'GDK_BACKEND', 'LIBGL_ALWAYS_SOFTWARE', '__GLX_VENDOR_LIBRARY_NAME', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS'):
+        env.pop(k, None)
+        if os.environ.get(k): env[k] = os.environ[k]
+env |= dict(kv.split('=', 1) for kv in os.environ.get('DRIVE_ENV', '').split(';') if '=' in kv)
 log = open(os.path.join(out, 'app.log'), 'w')
-ps = [subprocess.Popen([b('Xvfb'), f':{N}', '-screen', '0', '1600x1000x24'], stdout=log, stderr=log)]
+ps = [subprocess.Popen(['sleep', 'infinity'] if real_window else [b('Xvfb'), f':{N}', '-screen', '0', '1600x1000x24'], stdout=log, stderr=log)]
 time.sleep(1)
-ps.append(subprocess.Popen(['dbus-run-session', '--', b('WebKitWebDriver'), f'--port={PORT}'], env=env, stdout=log, stderr=log, start_new_session=True))
+ps.append(subprocess.Popen(['dbus-run-session', '--', b('WebKitWebDriver'), f'--port={PORT}', '--host=127.0.0.1'], env=env, stdout=log, stderr=log, start_new_session=True))
 def call(method, path, body=None, t=600):
     r = urllib.request.Request(f'http://127.0.0.1:{PORT}' + path, method=method, data=None if body is None else json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
     try: return json.load(urllib.request.urlopen(r, timeout=t))['value']

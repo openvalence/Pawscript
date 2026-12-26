@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pollFrames, openGlFirst } from '../src/lib/frame-callbacks.js';
+import { pollFrames, watchFrames, openGlFirst } from '../src/lib/frame-callbacks.js';
 
 test('one call per frame shown while it plays, one per landed seek at rest, none while seeking, after a cancel or for the same frame', () => {
   let q = new Map(), n = 0, clock = 0;
@@ -25,4 +25,17 @@ test('the frame decoder stays where WebGL opens, and goes where it does not', ()
   let lost = 0; const a = win({ getExtension: () => ({ loseContext: () => lost++ }) }), b = win(null);
   openGlFirst(a); openGlFirst(b);
   assert.deepEqual([typeof a.VideoDecoder, lost, 'VideoDecoder' in b], ['function', 1, false]);
+});
+
+test('the engine\'s own calls while they come; a video that plays on without one is polled, with what still waits', () => {
+  const engine = () => { const V = function () {}, q = new Map(); let n = 0; V.prototype.requestVideoFrameCallback = (f) => (q.set(++n, f), n); V.prototype.cancelVideoFrameCallback = (id) => q.delete(id); return { V, q }; };
+  const watch = (V) => { let look, stopped = 0, polled = 0; watchFrames(V.prototype, (p) => { polled++; p.requestVideoFrameCallback = function (f) { this.got = f; }; }, (f) => (look = f, 1), () => stopped++); return { look: () => look(), get stopped() { return stopped; }, get polled() { return polled; } }; };
+  const a = engine(), own = a.V.prototype.requestVideoFrameCallback, w = watch(a.V), v = Object.assign(new a.V(), { currentTime: 0, paused: false });
+  let got = 0; v.requestVideoFrameCallback(() => got++); [...a.q.values()][0](1, {});
+  assert.deepEqual([got, w.stopped, a.V.prototype.requestVideoFrameCallback === own], [1, 1, true], 'they come: no watch left');
+
+  const b = engine(), x = watch(b.V), u = Object.assign(new b.V(), { currentTime: 4, paused: true }), fn = () => {};
+  u.requestVideoFrameCallback(fn); u.currentTime = 9; x.look(); assert.equal(x.polled, 0, 'a seek at rest is no playing');
+  u.paused = false; u.currentTime = 9.2; x.look(); assert.equal(x.polled, 0);
+  u.currentTime = 9.3; x.look(); assert.deepEqual([x.polled, u.got === fn, b.q.size], [1, true, 0]);
 });

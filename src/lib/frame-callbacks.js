@@ -1,5 +1,6 @@
 // frame-callbacks.js -- requestVideoFrameCallback where the engine has it and never calls it: WebKitGTK without its DMABUF renderer, which
-// NVIDIA's driver needs off (src-tauri/src/lib.rs sets __PAW_POLL_FRAMES__ then; measured on WebKitGTK 2.54). The same calls from animation
+// NVIDIA's driver needs off on X11 (src-tauri/src/lib.rs, __PAW_POLL_FRAMES__), and 2.50 with GStreamer 1.20 on an NVIDIA card (found out
+// while it plays: watchFrames). The same calls from animation
 // frames: one per frame the video showed. mediaTime is the element's clock at that moment, somewhere inside the frame and not its start;
 // the player's frame table finds the frame (player.svelte.js #present).
 
@@ -30,4 +31,34 @@ export function pollFrames(proto, raf = requestAnimationFrame, caf = cancelAnima
     return id;
   };
   proto.cancelVideoFrameCallback = (id) => { caf(waiting.get(id)); waiting.delete(id); };
+}
+
+/** The engine's own calls for as long as they come. When a video has played on for LATE seconds without one, pollFrames takes over for good,
+ *  with the callbacks that still wait. The first call that does come ends the watch. */
+const LATE = 0.25;
+export function watchFrames(proto, poll = pollFrames, every = (f) => setInterval(f, 100), stop = clearInterval) {
+  const ask = proto.requestVideoFrameCallback, drop = proto.cancelVideoFrameCallback, open = new Map();   // id -> {el, fn, t: its clock}
+  if (!ask) return poll(proto);
+  let timer = null;
+  const done = () => { stop(timer); timer = null; };
+  const look = () => {
+    for (const o of open.values()) if (o.el.paused || o.el.seeking) o.t = o.el.currentTime;
+    if (![...open.values()].some((o) => o.el.currentTime - o.t > LATE)) return;
+    done();
+    for (const [id, o] of open) drop.call(o.el, id);
+    poll(proto);
+    for (const o of open.values()) o.el.requestVideoFrameCallback(o.fn);
+    open.clear();
+  };
+  proto.requestVideoFrameCallback = function (fn) {
+    const id = ask.call(this, (now, m) => {
+      open.clear(); done();
+      proto.requestVideoFrameCallback = ask; proto.cancelVideoFrameCallback = drop;   // they come
+      fn(now, m);
+    });
+    open.set(id, { el: this, fn, t: this.currentTime });
+    timer ??= every(look);
+    return id;
+  };
+  proto.cancelVideoFrameCallback = function (id) { open.delete(id); drop.call(this, id); };
 }

@@ -1,11 +1,15 @@
 {
   "build": { "beforeBuildCommand": "npm run build:only" },
   "bundle": {
-    "targets": ["appimage", "deb"],
+    "targets": ["deb", "rpm"],
+    "category": "Video",
+    "shortDescription": "Funscript editor with motion tracking",
+    "license": "GPL-3.0-or-later",
+    "homepage": "https://pawscript.app",
     "resources": { "../.linux/code.tar.gz": "code.tar.gz" },
     "linux": {
-      "appimage": { "bundleMediaFramework": true },
-      "deb": { "depends": ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-libav", "gstreamer1.0-gl"] }
+      "deb": { "depends": ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-libav", "gstreamer1.0-gl", "xdg-utils"] },
+      "rpm": { "depends": ["gstreamer1-plugins-base", "gstreamer1-plugins-good", "gstreamer1-plugins-bad-free", "xdg-utils"], "recommends": ["gstreamer1-plugin-libav"] }
     }
   }
 }

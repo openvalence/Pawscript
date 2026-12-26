@@ -1,0 +1,16 @@
+# The Arch package, from the files of the .deb (dev/linux/package.sh builds both; __VERSION__ and __DEB__ are filled in there).
+pkgname=pawscript-bin
+pkgver=__VERSION__
+pkgrel=1
+pkgdesc='Funscript editor with motion tracking'
+arch=(x86_64)
+url='https://pawscript.app'
+license=(GPL-3.0-or-later)
+# the page runs on the system's WebKitGTK, and that plays videos with GStreamer: qtdemux (MP4) is in "good", H.264 in libav
+depends=(webkit2gtk-4.1 gtk3 gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav xdg-utils)
+provides=(pawscript)
+conflicts=(pawscript)
+options=(!strip !debug)
+source=("__DEB__")
+sha256sums=(SKIP)
+package() { bsdtar -xf data.tar.* -C "$pkgdir"; }

@@ -42,11 +42,18 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   use tauri_plugin_window_state::StateFlags;
-  // NVIDIA's own driver cannot back WebKitGTK's DMABUF renderer: a blank window on X11, protocol error 71 on Wayland (Phosphor, measured
-  // on a Quadro RTX 5000). Before GTK starts, so no other thread reads the environment yet; a value the user set wins.
+  // NVIDIA's own driver and WebKitGTK's DMABUF renderer, measured on a Quadro RTX 5000 (driver 615, WebKitGTK 2.54). X11: the window stays
+  // blank with it, so off. Wayland: protocol error 71 through the driver's explicit sync, so that off and the renderer on: without it the
+  // page is painted on the processor, 22 frames a second in a 4K window against 59. Before GTK starts, so no other thread reads the
+  // environment yet; a value the user set wins.
   #[cfg(target_os = "linux")]
-  if std::path::Path::new("/proc/driver/nvidia").exists() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-    std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+  if std::path::Path::new("/proc/driver/nvidia").exists() {
+    let set = |k: &str| std::env::var(k).is_ok_and(|v| !v.is_empty());
+    let wayland = set("WAYLAND_DISPLAY") && !std::env::var("GDK_BACKEND").is_ok_and(|v| v.starts_with("x11"));
+    let off = if wayland { "__NV_DISABLE_EXPLICIT_SYNC" } else { "WEBKIT_DISABLE_DMABUF_RENDERER" };
+    if !set(off) {
+      std::env::set_var(off, "1");
+    }
   }
   let context = tauri::generate_context!();
   #[cfg(windows)]

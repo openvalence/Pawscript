@@ -1,5 +1,6 @@
 #!/bin/bash
-# In the build container, in the repository: the AppImage and the .deb (src-tauri/target/release/bundle). The app's page and exe, and beside
+# In the build container, in the repository: the .deb, the .rpm and what makepkg needs for the Arch package (target/release/bundle). No
+# AppImage: it would bring this container's old WebKitGTK, which reports no video frames on an NVIDIA card; these use the system's. The app's page and exe, and beside
 # them code.tar.gz: the tracker's code, as build-nas.ps1 makes code.zip. Python comes with the first start (make-runtime.sh).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -10,6 +11,8 @@ rm -f "$c/trackers/pawtrack/trackers/cotracker_points.py"; find "$c" -name __pyc
 # the stamp changes with the code: the app unpacks an archive only when it does
 echo "code $v $(cd "$c" && find trackers -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)" > "$c/code.stamp"
 tar -C "$c" --owner=0 --group=0 --numeric-owner -czf .linux/code.tar.gz code.stamp trackers; cat "$c/code.stamp"; rm -rf "$c"
-export APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true RUSTFLAGS="--remap-path-prefix=/w=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+export RUSTFLAGS="--remap-path-prefix=/w=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
 npx tauri build --config dev/linux/bundle.conf.json "$@"
-ls -la "${CARGO_TARGET_DIR:-src-tauri/target}"/release/bundle/*/*.{AppImage,deb} | awk '{print $5,$9}'
+out=${CARGO_TARGET_DIR:-src-tauri/target}/release/bundle; mkdir -p "$out/arch"; deb=$(ls "$out"/deb/*.deb | head -1)
+cp "$deb" "$out/arch/pawscript.deb"; sed -e "s/__VERSION__/$v/" -e 's/__DEB__/pawscript.deb/' dev/linux/PKGBUILD > "$out/arch/PKGBUILD"   # makepkg on an Arch system
+ls -la "$out"/{deb,rpm}/*.{deb,rpm} "$out/arch" 2>/dev/null | awk 'NF>8{print $5,$9}'
