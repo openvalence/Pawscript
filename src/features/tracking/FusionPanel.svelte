@@ -163,7 +163,7 @@
         onpointerdown={(e) => barDown(e, r)} onpointermove={barMove} onpointerup={barUp} onpointercancel={barUp} onlostpointercapture={(e) => drag && barUp(e)} ondblclick={() => resetW(r.id)}><i style:width="{(100 * r.share) / maxShare}%"></i>{#if uw != null}<em>×{uw}</em>{/if}</span>
       <span class="num pct">{r.excluded || uw === 0 ? 'out' : pct(r.share)}</span>
       <Button size="sm" variant={r.pinned ? 'primary' : 'ghost'} pressed={!!r.pinned} data-ctl="relationship pin" onclick={() => pinX(r.id, 'pin')} tip="Pin: the fused signal uses only the pinned relationships">pin</Button>
-      <Button size="sm" variant={r.excluded ? 'primary' : 'ghost'} pressed={!!r.excluded} data-ctl="relationship out" onclick={() => pinX(r.id, 'exclude')} tip="Leave this relationship out">×</Button>
+      <Button size="sm" variant={r.excluded ? 'primary' : 'ghost'} pressed={!!r.excluded} data-ctl="relationship out" onclick={() => pinX(r.id, 'exclude')} aria-label="Leave out {r.label}" tip="Leave this relationship out">×</Button>
       {#if w[r.id] != null}<button class="reset" aria-label="Weight of {r.label} back" {@attach tooltip('Its weight back to automatic')} onclick={() => resetW(r.id)}>↺</button>{/if}
     </div>
   {/each}
@@ -214,7 +214,7 @@
               <span class="num lag">{p.lagMs ? (p.lagMs > 0 ? '+' : '') + p.lagMs + ' ms' : 'in'}</span>
               <span class="num pct">{pct(p.say)}</span>
               <Button size="sm" variant={pinned ? 'primary' : 'ghost'} pressed={pinned} data-ctl="part pin" onclick={() => pinX(p.id, 'pin')} tip="Use only the pinned parts">pin</Button>
-              <Button size="sm" variant="ghost" data-ctl="part out" onclick={() => pinX(p.id, 'exclude')} tip="Leave this part out of every relationship">×</Button>
+              <Button size="sm" variant="ghost" data-ctl="part out" onclick={() => pinX(p.id, 'exclude')} aria-label="Leave out {p.label}" tip="Leave this part out of every relationship">×</Button>
             </div>
           {/each}
         </div>

@@ -129,7 +129,7 @@
           <div class="ovs" data-testid="detail-overrides">
             {#each overrides as o (o.t0 + ':' + o.t1)}
               <div class="row ov"><span class="grow ell" {@attach tooltip(`${spanText(o)}: ${SHAPE_NAMES[o.shape]}${o.shape === 'turns' ? '' : ` at ${o.sens} %`} instead of the default`)}>{spanText(o)} · {SHAPE_NAMES[o.shape]}{o.shape === 'turns' ? '' : ` ${o.sens} %`}</span>
-                <Button size="sm" variant="ghost" onclick={() => tr.setDetailAt(i, 'area', null, { span: { t0: o.t0, t1: o.t1 } })} tip="Clear this override (back to the default)">×</Button></div>
+                <Button size="sm" variant="ghost" onclick={() => tr.setDetailAt(i, 'area', null, { span: { t0: o.t0, t1: o.t1 } })} aria-label="Clear the override {spanText(o)}" tip="Clear this override (back to the default)">×</Button></div>
             {/each}
           </div>
         {/if}

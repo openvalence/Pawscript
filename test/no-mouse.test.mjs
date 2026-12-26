@@ -34,3 +34,14 @@ test('the toy importer: the focus comes in and goes back, the length has keys', 
   assert.match(src, /opener\.focus\(/);
   assert.match(src, /\$effect\(\(\) => \{ trace; .*el\.focus\(/);
 });
+
+test('a button whose face is only a sign (×) has a name', () => {
+  const bad = [];
+  for (const { f, src } of all) for (const m of src.matchAll(/<(button|Button)\b/g)) {
+    const tag = tagAt(src, m.index);
+    if (/\blabel=|aria-label=|aria-labelledby=|\{\.\.\./.test(tag) || tag.endsWith('/>')) continue;
+    const face = src.slice(m.index + tag.length, src.indexOf(`</${m[1]}>`, m.index)).trim();
+    if (/^[^\p{L}\p{N}<{]+$/u.test(face)) bad.push(`${f}: ${face} ${tag.slice(0, 120)}`);
+  }
+  assert.deepEqual(bad, []);
+});
