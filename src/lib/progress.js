@@ -35,11 +35,11 @@ const STAGE_TEXT = { scenes: 'finding cuts', 'model load': 'loading the model', 
   starting: 'starting the tracker', freeing: 'freeing GPU memory', levels: 'adjusting levels', reading: 'reading frames',
   'model read': 'reading the model weights', 'model gpu': 'moving the model to the GPU', tagger: 'loading the tagger', labels: 'naming the groups',
   pictures: 'reading the pictures', warming: 'warming up the GPU', compiling: 'compiling for the GPU' };   // paw-vdb3.1: the card's one-time probe (MIOpen's cold start: 9-11 s on AMD)
-const LONG = new Set(['inference', 'shaft']);   // the passes a long shot waits for: their time left is said too
+const LONG = new Set(['inference', 'shaft', 'pictures']);   // the passes a long shot waits for: their time left is said too
 /** The stages the sidecar counts in thousandths (pawtrack/progress.py STEPS), not in frames: no "831/1000" for them. */
 const SHARES = new Set(['inference', 'groups', 'shaft']);
 // ponytail: told by the total, so a job of exactly 1000 frames shows no count either
-export const countText = ({ done = 0, total = 0 } = {}) => (total && total !== 1000 ? `${done}/${total}` : '');
+export const countText = ({ done = 0, total = 0, late = false } = {}) => (total && total !== 1000 && !late ? `${done}/${total}` : '');
 /** Video frames in one step of the job's count: a scene pass counts thousandths of its spanMs, the other shares no frames. */
 export const framesPerStep = (stage, spanMs, frameMs) => (stage === 'inference' ? (frameMs > 0 ? spanMs / frameMs / 1000 : 0) : SHARES.has(stage) ? 0 : 1);
 /** paw-mhme: how long each label was on screen during a job. mark(stage) at every progress event (a stage change
@@ -54,8 +54,9 @@ export function stageClock(now = Date.now()) {
   };
 }
 
-/** A job's done count as shown (bars, sweeps, percentages): never all of total, the job ends when its result is in (paw-iyl3). */
-export const shownDone = (done, total) => Math.min(done, 0.99 * total);
+/** A job's done count as shown (bars, sweeps, percentages): never all of total, the job ends when its result is in (paw-iyl3).
+ *  late (paw-qn8t9): the picture model's look after the last frame counts on top of the frames, so its share of both would run back. */
+export const shownDone = (done, total, late = false) => (late ? 0.99 * total : Math.min(done, 0.99 * total));
 
 /**
  * '43 % · 1:20 left' while frames move; before the first frame what the sidecar said it waits for (lastLog: logText) or 'starting the tracker' ('waiting for the GPU' for describe); a stage without frame counts
@@ -67,15 +68,16 @@ export function progressText(p = {}) {
   return ranges > 1 && range >= 0 && done ? `scene ${range + 1}/${ranges} · ${t}` : t;
 }
 
-function stepText({ done = 0, total = 0, startedAt = 0, now = Date.now(), lastLog = '', rate = 0, stage = '', busy = '' } = {}) {
+function stepText({ done = 0, total = 0, startedAt = 0, now = Date.now(), lastLog = '', rate = 0, stage = '', busy = '', late = false } = {}) {
   const st = STAGE_TEXT[stage];
   if (!total || !done) return st || lastLog || (busy === 'describe' ? 'waiting for the GPU' : 'starting the tracker');
-  const pct = `${Math.min(99, Math.floor((100 * done) / total))} %`;   // 100 % only when the job is over (it then shows nothing)
-  if (st) return rate > 0 && done < total && LONG.has(stage) ? `${pct} · ${st} · ${fmtLeft((total - done) / rate)} left` : `${pct} · ${st}`;
+  const pct = `${late ? 99 : Math.min(99, Math.floor((100 * done) / total))} %`;   // 100 % only when the job is over (it then shows nothing)
+  const soon = (ms) => ms < 500;   // it would read 0:00, and stand there until the rest is in
+  if (st) return rate > 0 && LONG.has(stage) && !soon((total - done) / rate) ? `${pct} · ${st} · ${fmtLeft((total - done) / rate)} left` : `${pct} · ${st}`;
   if (done >= total) return `${pct} · finishing`;
   // the mean counts the model load too: on the first frames it said hours
   const left = rate > 0 ? (total - done) / rate : startedAt && now > startedAt && done >= 0.05 * total ? ((now - startedAt) * (total - done)) / done : NaN;
-  return Number.isFinite(left) ? `${pct} · ${fmtLeft(left)} left` : pct;
+  return soon(left) ? `${pct} · finishing` : Number.isFinite(left) ? `${pct} · ${fmtLeft(left)} left` : pct;
 }
 
 /** The tracker's speed while frames move: rate (done per ms, rateStep) and the video's fps -> '42 fps · 1.75× realtime'

@@ -42,6 +42,31 @@ test('the store: the status bar and the sweep stop short of full, and the result
     assert.deepEqual(seen.result, { label: '99 % · reading the result', busy: 'track', runs: 0 }, 'the job is still on, under its own words, until the run is made');
     assert.ok(r.run && tr.runs.length === 1 && !tr.busy, 'then the run is on the timeline and the job is over');
 
+    // paw-qn8t9: a Flow track's look for the shots that came out upside down (way_up.py) comes after the last frame and counts its pictures on
+    // top of the frames: the bar and the percentage stay where they were, and the time left is that look's
+    const late = [];
+    app.backend.sidecar = async (q, h) => {
+      const look = (done, stage = 'pictures') => { h.onEvent({ type: 'progress', done, total: 180, stage }); late.push([tr.progressLabel, tr.progressFrac, app.tasks.at(-1).done / app.tasks.at(-1).total]); };
+      h.onStart(); h.onEvent({ type: 'progress', done: 90, total: 90, stage: 'tracking' });
+      look(90); await new Promise((ok) => setTimeout(ok, 60)); look(91); look(180, 'result');
+      return { result: {}, error: null, canceled: false };
+    };
+    await tr.job('track', { cmd: 'track' });
+    assert.deepEqual(late.map((x) => x.slice(1)), Array(3).fill([0.99, 0.99]));
+    assert.equal(late[0][0], '99 % · reading the pictures');
+    assert.match(late[1][0], /^99 % · reading the pictures · 0:0\d left$/);
+
+    // the same stage before a live action pass has tracked anything: its own count, and a close has nothing to keep yet
+    const early = [];
+    app.backend.sidecar = async (q, h) => {
+      h.onStart(); h.onEvent({ type: 'progress', done: 60, total: 90, stage: 'pictures' });
+      early.push(tr.progressLabel, tr.progressFrac, tr.hasFrames);
+      h.onEvent({ type: 'progress', done: 3, total: 90, stage: 'tracking' }); early.push(tr.hasFrames);
+      return { result: {}, error: null, canceled: false };
+    };
+    await tr.job('track', { cmd: 'track' });
+    assert.deepEqual(early, ['66 % · reading the pictures', 60 / 90, false, true]);
+
     // paw-xlaxt: a stopped tracker gets the time to end its step: a job started meanwhile waits in the queue, and says so
     app.backend.isTauri = true;
     let start; const begun = new Promise((ok) => { start = ok; }), waits = [];

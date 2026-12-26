@@ -37,6 +37,12 @@ test('progressText: before frames, percentage + time left, stages, finishing', (
   assert.equal(progressText({ done: 3, total: 5, range: 0, ranges: 1 }), '60 %');
 });
 
+test('progressText: no 0:00 left while the last frames are still on their way', () => {
+  assert.equal(progressText({ done: 2999, total: 3000, rate: 0.05, stage: 'tracking' }), '99 % · finishing');
+  assert.equal(progressText({ done: 999, total: 1000, rate: 0.025, stage: 'inference' }), '99 % · tracking the scene');
+  assert.equal(progressText({ done: 2950, total: 3000, rate: 0.05, stage: 'tracking' }), '98 % · 0:01 left');
+});
+
 test('progressText: every stage before the first tracked frame has its own words (paw-mhme, sidecar v4.43)', () => {
   const at = (stage, done = 0) => progressText({ done, total: 1000, stage });
   assert.deepEqual(['starting', 'freeing', 'levels', 'model read', 'model gpu', 'tagger', 'labels', 'warming', 'compiling'].map((s) => at(s)),
@@ -53,6 +59,7 @@ test('a scene pass says its time left; its thousandths are never shown as frames
   assert.equal(countText(p), '');
   assert.equal(countText({ done: 0, total: 1000, stage: 'model read' }), '');
   assert.equal(countText({ done: 120, total: 900 }), '120/900');
+  assert.equal(countText({ done: 120, total: 180, late: true }), '', 'frames and pictures added up');
   assert.equal(speedText(p.rate * framesPerStep('inference', 70000, 1000 / 24), 24), '42 fps · 1.75× realtime');
   assert.equal(speedText(1 * framesPerStep('groups', 70000, 1000 / 24), 24), '');
   assert.equal(framesPerStep('', 70000, 40), 1);

@@ -369,7 +369,7 @@ export async function runPlan(tr, items, { title = 'Track every action', pick = 
       const params = tr.withAxis(t, { ...$state.snapshot(tr.paramsBy[t.id] || {}), ...it.params });
       const r = await tr.runTrack(t, { start: seg[0], end: seg[1] }, params, t.roi === 'none' ? null : it.roi, tr.spansFor(seg[0], seg[1]), {
         scenes: tr.scenesMode, name: it.name, task: false, quiet: true, pick, replace, step,
-        onEvent: (e) => { if (e.type === 'progress') tk.update(shownDone(e.done, e.total), e.total); if (e.type === 'progress' || e.type === 'result') tk.label(`${head} · ${tr.progressLabel}`); },
+        onEvent: (e) => { if (e.type === 'progress') tk.update(shownDone(e.done, e.total, tr.progress.late), e.total); if (e.type === 'progress' || e.type === 'result') tk.label(`${head} · ${tr.progressLabel}`); },
       });
       if (r.moved || r.canceled) { stopped = true; break; }
       if (r.error) { failed = r.error; break; }
