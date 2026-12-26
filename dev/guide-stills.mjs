@@ -202,6 +202,7 @@ async function openApp(ctx, port, e, files) {
 /** Waits until two pictures in a row are the same (a busy PC draws late). */
 async function settle(page, most = 20000) {
   for (let was = null, end = Date.now() + most; ;) {
+    if (await page.$('vite-error-overlay')) throw new Error('the page shows an error in place of the app');
     const now = await page.screenshot();
     if (was && now.equals(was)) return;
     if (Date.now() > end) { console.log('     something on the page never stops moving; taken as it is'); return; }
@@ -316,7 +317,7 @@ async function main() {
     server: { port: 20000 + Math.floor(Math.random() * 30000), strictPort: false, hmr: false, watch: null, fs: { allow: [ROOT, WORK, join(ROOT, '../../..')] } },   // node_modules is a link out of the worktree
     plugins: [{ name: 'stills', enforce: 'pre', transform(code, id) {   // the one place that shows a path without asking the backend
       if (!/features\/video\/player\.svelte\.js/.test(id)) return null;
-      const now = code.replace('convertFileSrc(path) : path)', 'convertFileSrc(path) : window.__stills.url(path))');
+      const now = code.replace('mediaUrl(path) : path)', 'mediaUrl(path) : window.__stills.url(path))');
       if (now === code) throw new Error('src/features/video/player.svelte.js: toUrl has changed, see dev/guide-stills.mjs');
       return now;
     } }],
