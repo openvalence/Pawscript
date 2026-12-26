@@ -318,7 +318,16 @@ export class Player {
       }
       this.#noSnap = false;
     });
-    L('ended', () => { this.playing = false; this.framed = false; });
+    L('ended', () => {
+      this.playing = false; this.framed = false;
+      // no video frame comes after the last one, and the sound may outlast it: a loop or a range that reaches the end turns here
+      const s = this.#stopAt, lp = this.loop;
+      this.#stopAt = null;
+      if (s) { if (s.returnTo != null) this.seek(s.returnTo); return; }
+      if (!lp || lp.t1 <= this.clock.timeOf(this.last) + TOL_MS || lp.t0 >= this.clock.timeOf(this.last)) return;
+      const p = this.seek(lp.t0), gen = this.#seeks;
+      p.then(() => { if (this.#seeks === gen && this.loop && this.el === el) this.play(); });
+    });
     L('seeked', () => this.#onSeeked());
     L('loadeddata', () => { this.#shown = this.url; });
     L('error', () => this.#onError());
