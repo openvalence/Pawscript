@@ -27,7 +27,7 @@ const STALL_TIMEOUT_S = 600, CPU_STALL_X = 4;
 export function progressFrac(tr) {
   const p = tr.progress, r = tr.busyRange;
   if (p.at != null && r && r.t1 > r.t0) return Math.min(0.99, Math.max(0, (p.at - r.t0) / (r.t1 - r.t0)));
-  return p.total ? shownDone(p.done, p.total) / p.total : 0;
+  return p.total ? shownDone(p.done, p.total, p.late) / p.total : 0;
 }
 /** Runs `request` as the next sidecar process. busy names it; a status-bar task shows progress. Refused by another tab's
  *  job: a job with a task (or tell: a click that runs a quiet job) toasts why. */
@@ -103,10 +103,10 @@ export function job(tr, label, request, { onFrames, onEvent, title = TITLES[labe
             ema = rateStep(ema, e, Date.now()); clock.mark(e.stage);
             if (e.done > 0 && !BEFORE.has(e.stage || '')) tr.hasFrames = true;
             if (where && Number.isFinite(e.t_ms) && e.stage !== 'shaft') { named = true; where.at(e.t_ms, e.stage); }
-            tr.progress = { done: e.done, total: e.total, stage: e.stage || '', rate: ema.rate, range: e.range ?? -1, ranges: e.ranges || 0,
+            tr.progress = { done: e.done, total: e.total, stage: e.stage || '', rate: ema.rate, range: e.range ?? -1, ranges: e.ranges || 0, late: e.stage === 'pictures' && tr.hasFrames,
               where: named ? { spans: where.list(), t: where.t } : null,
               at: e.stage === 'shaft' && Number.isFinite(e.t_ms) ? e.t_ms : null };   // v4.44: the shaft pass's frame (the other passes' work is their count: a backward half would run the bar back)
-            tk?.update(shownDone(e.done, e.total), e.total); tick();
+            tk?.update(shownDone(e.done, e.total, tr.progress.late), e.total); tick();
             feedEvent(tr.feed, e, performance.now());
           }
           else if (e.type === 'described' && Number.isInteger(e.range)) tr.feed.done.push({ range: e.range, at: performance.now() });
@@ -173,7 +173,7 @@ function kill(tr) {
  *  'api', or 'throb': the Throbbing / Winking mask job, 23af374e). The Groups tool's Escape closes it whenever this is false. */
 export const ownJob = (tr) => !!tr && ((!!tr.busy && !!tr.taskJob && tr.busy !== 'list' && tr.owner !== 'api' && tr.owner !== 'throb') || !!tr.batch || !!tr.planBusy);
 // a track's stages before its first tracked frame (some come again later: hasFrames stays)
-const BEFORE = new Set(['', 'starting', 'scenes', 'reading', 'freeing', 'model load', 'model read', 'model gpu', 'warming', 'tagger', 'levels']);
+const BEFORE = new Set(['', 'starting', 'scenes', 'reading', 'freeing', 'model load', 'model read', 'model gpu', 'warming', 'tagger', 'levels', 'pictures']);
 /** What a close asks about: null (nothing of his runs), else {what: the job's name, keeps: it has something it can keep}. */
 export const closeJob = (tr) => (ownJob(tr) ? { what: tr.planBusy?.title || TITLES[tr.busy] || 'A tracker job', keeps: !!tr.planBusy || (!!tr.keeps && tr.hasFrames) } : null);
 /** The close's answer: his job stops, keeping what is tracked so far (as the first Escape does) or not. -> once it is over and a

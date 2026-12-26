@@ -22,7 +22,7 @@
   import { tooltip } from '../../ui/kit/tooltip.js';
   import { cmd } from '../../app/cmd.js';
   import { fmtDuration } from '../../lib/time-format.js';
-  import { countText } from '../../lib/progress.js';
+  import { countText, shownDone } from '../../lib/progress.js';
   import { sceneAt, colorKey } from '../../lib/runs.js';
   import { playheadFrameStart } from '../../lib/lane.js';
   import { fmtTime } from '../../lib/funscript.js';
@@ -268,7 +268,7 @@
     <section class="status">
       {#if tr.gpuNote}<p class="k-hint notice gpu" data-testid="gpu-note"><Icon name="info" size={13} /><span>{tr.gpuNote}</span></p>{/if}
       {#if working}
-        <ProgressBar value={tr.progress.total ? tr.progress.done / tr.progress.total : null} aria-label={busyText[tr.busy]} />
+        <ProgressBar value={tr.progress.total ? shownDone(tr.progress.done, tr.progress.total, tr.progress.late) / tr.progress.total : null} aria-label={busyText[tr.busy]} />
         <p class="k-hint num">{busyText[tr.busy]} · {jobState}{countText(tr.progress) && ` · ${countText(tr.progress)}`} · {mmss(elapsed)}</p>
       {/if}
       {#if listError}
