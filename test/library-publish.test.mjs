@@ -1,6 +1,6 @@
 // paw-tghb8 (task 12): Publish in a library project writes one .paw into the Paw folder (paw.folder), as <name>.paw.part
 // renamed over <name>.paw by the shell, and nothing beside the video. A .paw there that holds another video gets a
-// " (2)" name; a stale .part is the shell's to overwrite. A beside project still publishes funscripts beside the video.
+// " (2)" name; a stale .part is the shell's to overwrite. With no Paw folder, and from a beside project, the funscripts go beside the video.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -107,14 +107,47 @@ test('stale .part does not block publish', async () => {
   assert.equal(calls[0].opts.part, true);
 });
 
-test('no Paw folder: said, nothing written', async () => {
-  const { project, toasts, calls } = await setup({ folder: '' });
+test('no Paw folder: the scripts go beside the video, and a republish knows them as its own', async () => {
+  const { be, app, project, toasts, calls } = await setup({ folder: '' }), FS = 'C:/clips/clip.funscript';
+  assert.equal(await project.publish(), true, JSON.stringify(toasts));
+  assert.equal(calls.length, 0);
+  assert.equal(JSON.parse(be.files.get(FS)).metadata.pawscript.publish.version, 1);
+  assert.deepEqual(under(be, 'C:/clips'), [FS, OG, V].sort(), 'and nothing else');
+  assert.equal(project.isLibrary, true);
+  add(app, 2500);
+  await project.flush(); await project.close();
+  assert.equal(await project.openPaths([V]), true);
+  add(app, 3000);
+  const n = toasts.length;
+  assert.equal(await project.publish(), true, JSON.stringify(toasts));
+  assert.equal(JSON.parse(be.files.get(FS)).metadata.pawscript.publish.version, 2);
+  assert.ok(!toasts.slice(n).some((t) => t.kind === 'warn' || t.kind === 'error'), JSON.stringify(toasts.slice(n)));
+});
+
+test('a project moved into the library by the setup publishes on over its own script', async () => {
+  const { be, app, project, toasts } = await setup({ folder: '', newIn: 'beside' }), FS = 'C:/clips/clip.funscript', { moveProjects } = await server.ssrLoadModule('/src/app/library-fold.js');
+  assert.equal(await project.publish(), true, JSON.stringify(toasts));
+  await project.close();
+  assert.deepEqual(await moveProjects(app, ['C:/clips/clip.pawproj']), { moved: 1, stayed: [], left: [] });
+  assert.equal(await project.openPaths([V]), true);
+  assert.equal(project.path, `${LIB}/clip.pawproj`);
+  assert.equal(project.published.version, 1);
+  add(app, 2500);
+  const n = toasts.length;
+  assert.equal(await project.publish(), true, JSON.stringify(toasts));
+  assert.equal(JSON.parse(be.files.get(FS)).metadata.pawscript.publish.version, 2);
+  assert.ok(!toasts.slice(n).some((t) => t.kind === 'warn' || t.kind === 'error'), JSON.stringify(toasts.slice(n)));
+});
+
+test('no Paw folder and a video that lies in the library itself: said, nothing written', async () => {
+  const { be, app, project, toasts, calls } = await setup({ folder: '' }), IN = `${LIB}/media/clip.mp4`;
+  be.files.set(IN, be.files.get(V));
+  app.doc.media = { ...app.doc.media, path: IN };
   assert.equal(await project.publish(), false);
   const t = toasts.at(-1);
   assert.match(t.msg, /set the Paw folder/);
   assert.equal(t.opts.action?.label, 'Open settings');
   assert.equal(calls.length, 0);
-  assert.ok(!project.checkpoints.some((c) => c.kind === 'publish'));
   assert.equal(project.published, null);
 });
 

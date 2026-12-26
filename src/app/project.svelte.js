@@ -2161,7 +2161,9 @@ class Project {
     const path = this.path, base = this.base;
     if (!path || !base) { app.toast('Not published: the project could not be written', 'error'); return false; }
     if (this.readOnly) { app.toast(`Not published: ${L.fileName(path)} is ${this.readOnly}`, 'warn'); return false; }   // paw-49la: its funscripts are that window's too
-    if (this.isLibrary) return this.#publishPaw();   // paw-tghb8: one .paw into the Paw folder, nothing beside the video
+    // paw-tghb8: with a Paw folder set, one .paw into it and nothing beside the video. With none (the library is where new projects go),
+    // the scripts go beside the video as any project's; a video that lies in the library itself (Stash's) has no beside
+    if (this.isLibrary && (String(app.settings.get('paw.folder') || '').trim() || isLibraryPath(base, this.#libRoot))) return this.#publishPaw();
     // paw-62ia2: the video's folder is read-only for Pawscript (the writers' own check): the export dialog asks where instead
     if (await refused(app.backend, axisPath(base, 'stroke'))) return this.exportDialog({ publishWhy: "Publish writes next to the video, and Pawscript won't write there." });
     this.busy = 'publish';
