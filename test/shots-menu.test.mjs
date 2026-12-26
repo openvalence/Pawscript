@@ -103,6 +103,9 @@ test('a cut\'s menu: Cut at, Go to the cut, a frame earlier / later, Merge acros
   const f = SA.fadeMenuItems(app, { kind: 'fade-in', ts: 4000, t1: 4300 }, () => {});
   assert.deepEqual(labels(f), ['Remove the fade', 'Set the length…']);
   assert.deepEqual(labels(SA.fadeMenuItems(app, { kind: 'fade-in', ts: 4000, t1: 4300 }, null)), ['Remove the fade'], 'no dialog: no length');
+  const shown = (x) => { let d; SA.fadeMenuItems(app, x, (spec) => { d = spec; }).find((r) => r.label === 'Set the length…').run(); return SA.parseFadeLength(d.fields[0].value, app.player.frameMs); };
+  assert.ok(Math.abs(shown({ kind: 'fade-in', ts: 4000, t1: 4300 }) - 300) <= app.player.frameMs / 2);
+  assert.ok(Math.abs(shown({ kind: 'fade-out', ts: ST.durOf(app) - 1000, t1: null }) - 1000) <= app.player.frameMs / 2, 'the fade that ends the video: its length, not one frame');
   assert.equal(SA.parseFadeLength('f9', 40), 360);
   assert.equal(SA.parseFadeLength('0.3s', 40), 300);
   assert.equal(SA.parseFadeLength('250ms', 40), 250);
