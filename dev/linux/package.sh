@@ -12,4 +12,4 @@ echo "code $v $(cd "$c" && find trackers -type f | LC_ALL=C sort | xargs sha256s
 tar -C "$c" --owner=0 --group=0 --numeric-owner -czf .linux/code.tar.gz code.stamp trackers; cat "$c/code.stamp"; rm -rf "$c"
 export APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true RUSTFLAGS="--remap-path-prefix=/w=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
 npx tauri build --config dev/linux/bundle.conf.json "$@"
-ls -la src-tauri/target/release/bundle/*/*.{AppImage,deb} | awk '{print $5,$9}'
+ls -la "${CARGO_TARGET_DIR:-src-tauri/target}"/release/bundle/*/*.{AppImage,deb} | awk '{print $5,$9}'
