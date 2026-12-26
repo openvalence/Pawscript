@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rangePlan, turnStats } from '../src/lib/autorange.js';
 import { baseTurns } from '../src/lib/fx.js';
-import { joinsOf, cutsOf } from '../src/lib/join.js';
+import { joinsOf, cutsOf, joinFx, joinParams, capSeams } from '../src/lib/join.js';
 import { median } from '../src/lib/gen/util.js';
 import { modSpans } from '../src/lib/autorange-env.js';
 import { sceneTags, ownTags } from '../src/features/timeline/acts.js';
@@ -102,4 +102,28 @@ test('paw-yy2nk: a cut\'s two shots, found in one pass, are the first ones withi
       assert.equal(j.b1, shots.find((s) => Math.abs(s.start_ms - j.at) <= 1)?.end_ms ?? Infinity);
     }
   }
+});
+
+test('a Join works on its own reach: what it plays is the same, and the rest of a long script is not gone through', () => {
+  let reads = 0;
+  const c = 1800000, far = (p) => ({ at: p.at, get pos() { reads++; return p.pos; } });
+  const pts = Array.from({ length: 36000 }, (_, i) => ({ at: i * 100 + 50, pos: i % 2 ? (i * 100 < c ? 90 : 60) : (i * 100 < c ? 10 : 35) }));
+  const near = (p) => Math.abs(p.at - c) < 20000, long = pts.map((p) => (near(p) ? p : far(p)));
+  for (const type of ['crossfade', 'bridge', 'hold', 'hard']) for (const tidy of [true, false]) {
+    const p = { ...joinParams({}), type, tidy }, want = joinFx(pts.filter(near), c, p);
+    reads = 0;
+    const got = joinFx(long, c, p);
+    assert.equal(reads, 0, `${type}: points far from the cut were read`);
+    same(got.filter(near), want, type);
+    assert.equal(got.filter((x) => !near(x)).length, long.filter((x) => !near(x)).length);
+    if (type === 'crossfade' && tidy) assert.notEqual(got, long);
+  }
+});
+
+test('the ceiling at many cuts: one after another gives what all at once gives, and the script given stays as it was', () => {
+  const pts = Array.from({ length: 4000 }, (_, i) => ({ at: i * 90, pos: (i * 37) % 101 })), was = JSON.stringify(pts), cuts = Array.from({ length: 59 }, (_, i) => (i + 1) * 6000);
+  const all = capSeams(pts, cuts, { maxSpeed: 400 }).out, one = cuts.reduce((s, c) => capSeams(s, [c], { maxSpeed: 400 }).out, pts);
+  assert.notEqual(all, pts);
+  same(all, one);
+  assert.equal(JSON.stringify(pts), was);
 });
