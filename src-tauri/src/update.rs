@@ -29,6 +29,7 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::UpdaterExt;
@@ -39,7 +40,9 @@ pub const PLACEHOLDER: &str = "PLACEHOLDER";
 pub const PORTABLE_TARGET: &str = "windows-x86_64-portable";
 /// The only names a portable update zip may hold.
 pub const UPDATE_FILES: [&str; 2] = ["Pawscript.exe", "code.zip"];
-const OLD_EXE: &str = "Pawscript.old.exe";
+/// Where the swap sets the running exe aside: the second name is for an update put in again before the restart (the page
+/// was loaded anew), when the first is the exe that still runs.
+const OLD_EXES: [&str; 2] = ["Pawscript.old.exe", "Pawscript.old2.exe"];
 
 /// How this copy takes an update.
 #[derive(Debug, PartialEq)]
@@ -96,6 +99,12 @@ fn configured(app: &AppHandle) -> bool {
   key_configured(app.config().plugins.0.get("updater").and_then(|v| v.get("pubkey")).and_then(|v| v.as_str()))
 }
 
+/// The updater's requests give up on a server that stopped answering, as every other download does (models.rs client):
+/// without it a check or a download on a dead connection never ended, and Updates stayed busy until Pawscript was closed.
+fn patient(b: reqwest::ClientBuilder, quiet: Duration) -> reqwest::ClientBuilder {
+  b.connect_timeout(Duration::from_secs(20)).read_timeout(quiet)
+}
+
 fn plugin_error(e: tauri_plugin_updater::Error) -> Error {
   match e {
     tauri_plugin_updater::Error::Reqwest(_) => Error::new("offline", "No connection to GitHub: check the network, then try again"),
@@ -118,7 +127,7 @@ pub async fn update_check(app: AppHandle, pending: tauri::State<'_, Pending>) ->
   if !found.configured {
     return Ok(found);
   }
-  let mut b = app.updater_builder();
+  let mut b = app.updater_builder().configure_client(|c| patient(c, Duration::from_secs(60)));
   if found.portable {
     b = b.target(PORTABLE_TARGET);
   }
@@ -204,8 +213,9 @@ pub fn apply_portable(dir: &Path, exe: &Path, zip: &[u8]) -> Result<()> {
   tar(["-xf", "update.zip"])?;
 
   // the swap: the running exe aside, the new one in its place; back again on any failure
-  let old = setup.join(OLD_EXE);
-  let _ = fs::remove_file(&old);
+  let free = |p: &PathBuf| fs::remove_file(p).map_or_else(|e| e.kind() == std::io::ErrorKind::NotFound, |_| true);
+  let [first, second] = OLD_EXES.map(|n| setup.join(n));
+  let old = if free(&first) { first } else { let _ = free(&second); second };
   fs::rename(exe, &old).at(exe)?;
   if let Err(e) = fs::rename(stage.join("Pawscript.exe"), exe) {
     let _ = fs::rename(&old, exe);
@@ -225,7 +235,9 @@ pub fn apply_portable(dir: &Path, exe: &Path, zip: &[u8]) -> Result<()> {
 /// At start: the exe an earlier update set aside (it ran then; nothing runs it now).
 pub fn clean_after_update() {
   if let Way::Portable(dir) = way() {
-    let _ = fs::remove_file(dir.join(".setup").join(OLD_EXE));
+    for n in OLD_EXES {
+      let _ = fs::remove_file(dir.join(".setup").join(n));
+    }
   }
 }
 
@@ -309,8 +321,44 @@ mod tests {
     apply_portable(&dir, &exe, &zip).unwrap();
     assert_eq!(fs::read(&exe).unwrap(), b"new exe");
     assert_eq!(fs::read(dir.join("code.zip")).unwrap(), b"new code");
-    assert_eq!(fs::read(dir.join(".setup").join(OLD_EXE)).unwrap(), b"old exe");
+    assert_eq!(fs::read(dir.join(".setup").join(OLD_EXES[0])).unwrap(), b"old exe");
     assert!(!dir.join(".setup").join("update").exists());
+  }
+
+  /// The page was loaded anew after the update went in: the check offers it again, while the exe set aside still runs.
+  #[cfg(windows)]
+  #[test]
+  fn an_update_put_in_twice_before_the_restart_goes_in() {
+    let (t, dir, exe) = folder();
+    fs::copy(Path::new(&std::env::var("SystemRoot").unwrap()).join(r"System32\ping.exe"), &exe).unwrap();
+    let mut running = std::process::Command::new(&exe).args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+    let zip = zip_of(t.path(), &[("Pawscript.exe", b"new exe"), ("code.zip", b"new code")]);
+    let got = [apply_portable(&dir, &exe, &zip), apply_portable(&dir, &exe, &zip)];
+    let _ = running.kill();
+    let _ = running.wait();
+    assert!(got.iter().all(|r| r.is_ok()), "{got:?}");
+    assert_eq!((fs::read(&exe).unwrap(), fs::read(dir.join("code.zip")).unwrap()), (b"new exe".to_vec(), b"new code".to_vec()));
+  }
+
+  /// A server that takes the request and then says nothing, or stops halfway through the file.
+  #[test]
+  fn a_silent_server_ends_the_request() {
+    use std::io::{Read, Write};
+    crate::models::client().unwrap(); // installs the TLS provider
+    for said in ["", "HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nhalf"] {
+      let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+      let url = format!("http://{}/latest.json", server.local_addr().unwrap());
+      std::thread::spawn(move || {
+        let (mut s, _) = server.accept().unwrap();
+        let _ = s.read(&mut [0; 1024]);
+        let _ = s.write_all(said.as_bytes());
+        std::thread::sleep(Duration::from_secs(20));
+      });
+      let client = patient(reqwest::Client::builder(), Duration::from_millis(300)).build().unwrap();
+      let t = std::time::Instant::now();
+      let got = tauri::async_runtime::block_on(async { client.get(url).send().await?.bytes().await });
+      assert!(got.is_err() && t.elapsed() < Duration::from_secs(10), "{said:?}: {got:?} after {:?}", t.elapsed());
+    }
   }
 
   #[test]
