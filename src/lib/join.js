@@ -341,7 +341,7 @@ export function capSeams(s, cuts, { maxSpeed, grid } = {}, fixed = null) {
       const done = f.every((q, i) => !i || ok(f[i - 1], q));
       const gl = !done && L > 0 && !pinned(out[L]) && c - out[L - 1].at <= REACH, gr = !done && R < out.length - 1 && !pinned(out[R]) && out[R + 1].at - c <= REACH;
       if (done || !(gl || gr)) {
-        if (f.some((q, i) => q !== out[L + i])) out = [...out.slice(0, L), ...f, ...out.slice(R + 1)];
+        if (f.some((q, i) => q !== out[L + i])) { if (out === s) out = s.slice(); for (let i = 0; i <= n; i++) out[L + i] = f[i]; }   // one copy for all the cuts
         if (!done) held.push({ at: c, speed: Math.round(worst(f)) });
         break;
       }

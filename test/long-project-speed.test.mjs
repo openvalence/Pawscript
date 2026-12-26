@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rangePlan, turnStats } from '../src/lib/autorange.js';
 import { baseTurns } from '../src/lib/fx.js';
-import { joinsOf, cutsOf, joinFx, joinParams } from '../src/lib/join.js';
+import { joinsOf, cutsOf, joinFx, joinParams, capSeams } from '../src/lib/join.js';
 import { median } from '../src/lib/gen/util.js';
 import { modSpans } from '../src/lib/autorange-env.js';
 import { sceneTags, ownTags } from '../src/features/timeline/acts.js';
@@ -118,4 +118,12 @@ test('a Join works on its own reach: what it plays is the same, and the rest of 
     assert.equal(got.filter((x) => !near(x)).length, long.filter((x) => !near(x)).length);
     if (type === 'crossfade' && tidy) assert.notEqual(got, long);
   }
+});
+
+test('the ceiling at many cuts: one after another gives what all at once gives, and the script given stays as it was', () => {
+  const pts = Array.from({ length: 4000 }, (_, i) => ({ at: i * 90, pos: (i * 37) % 101 })), was = JSON.stringify(pts), cuts = Array.from({ length: 59 }, (_, i) => (i + 1) * 6000);
+  const all = capSeams(pts, cuts, { maxSpeed: 400 }).out, one = cuts.reduce((s, c) => capSeams(s, [c], { maxSpeed: 400 }).out, pts);
+  assert.notEqual(all, pts);
+  same(all, one);
+  assert.equal(JSON.stringify(pts), was);
 });
