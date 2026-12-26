@@ -25,7 +25,7 @@ for s in "$lib/libcufile.so.0" "$site/nvidia/nvshmem/lib/libnvshmem_host.so.3"; 
   n=$(basename "$s"); like=$(echo "$n" | sed -E 's/^lib([a-z]+).*/\1/')   # cufile, nvshmem
   # the names PyTorch's own libraries ask of it, each a function that stops the process: nothing here calls one. With the version they ask for.
   nm -D --undefined-only "$site"/torch/lib/*.so | grep -oE " (${like}|${like^}|cuFile)[A-Za-z0-9_]*(@[A-Za-z0-9_.]+)?$" | tr -d ' ' | sort -u > "$b/names" || true
-  v=$(grep -oE '@.*' "$b/names" | tr -d '@' | sort -u | head -1)
+  v=$(grep -oE '@.*' "$b/names" | tr -d '@' | sort -u | head -1) || true
   { echo "/* Pawscript's stand-in for $n (dev/linux/make-runtime.sh): empty on purpose. */"; sed -E 's/@.*//' "$b/names" | sort -u | sed 's/.*/void &(void) { __builtin_trap(); }/'; } > "$b/s.c"
   echo "${v:-PAWSCRIPT} { global: *; };" > "$b/s.map"
   gcc -shared -fPIC -o "$s" "$b/s.c" -Wl,-soname,"$n" ${v:+-Wl,--version-script="$b/s.map"} -nostdlib; echo "$n: a stand-in with $(wc -l < "$b/names") names, version ${v:-none}"
