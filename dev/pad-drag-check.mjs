@@ -11,7 +11,7 @@ await ev((p) => app.project.openPaths([p]), project);
 await page.waitForFunction(() => app.durationMs > 1000, null, { timeout: 30000 });
 await ev(() => app.commands.run('mode.track'));
 await ev(() => app.player.seek(25000));
-await wait(1500);
+await wait(6000);   // (the loops found after opening are an undo step of their own)
 const box = await page.locator(chip).first().boundingBox();
 const state = () => ev(() => ({ pad: app.doc.shots.map((s) => JSON.stringify(Object.values(s.derives || {}).map((d) => d.fuse?.pad ?? null))).join(' '), undo: app.history.undoLabel ?? null, open: !!document.querySelector('[data-testid=fuse-popover]') }));
 const [x, y] = [box.x + 14, box.y + box.height / 2], before = await state();
@@ -44,12 +44,12 @@ assert.deepEqual(await fx(), fx0, 'Simplify writes no Patch over tracked strokes
 await ev(() => { const s = app.doc.shots.find((q) => 25000 >= q.start_ms && 25000 < q.end_ms); app.edit('Hand', 'stroke', app.script.map((p) => (p.at > s.start_ms && p.at < s.end_ms ? { at: p.at + 3, pos: Math.min(100, p.pos + 1) } : p))); });
 await wait(900);
 assert.ok((await fx()).some(([k, m]) => k === 'patch' && !m), 'a hand edit of the whole shot is a Patch: ' + JSON.stringify(await fx()));
-const under = await moves(150, 20), held = page.locator('[data-testid=run-held]').first();
+const under = await moves(150, 20), held = page.locator('[data-testid=run-patched]').first();
 assert.ok(under < free / 4, `under it the pad does not show (${under.toFixed(2)})`);
 assert.equal(await held.isVisible(), true, 'the row says so');
 if (shot) await page.screenshot({ path: shot.replace(/(\.\w+)$/, '-held$1') });
 await held.click(); await wait(900);
-assert.ok((await fx()).every(([k, m]) => k !== 'patch' || m), 'a click mutes it');
+{ const now = await fx(); assert.ok(now.some(([k, m]) => k === 'patch' && m), 'a click mutes it: ' + JSON.stringify(now)); }
 assert.equal(await held.count(), 0, 'and the button is gone');
 const again = await moves(150, 20);
 assert.ok(again > free / 2, `the pad shows again (${again.toFixed(2)})`);

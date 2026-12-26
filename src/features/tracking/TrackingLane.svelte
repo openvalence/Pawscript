@@ -879,7 +879,7 @@
   <Toolbar label="The run piece's controls" class="runrow k-runbar pick" data-testid="run-controls" oncontextmenu={rowMenu}>
     {#if pickRun && (piece || ctl.has('modifier'))}
       <span class="rhead" data-testid="run-controls-label" style:color={tr.ghost(pickRun.id)?.color || pickRun.color}>{@render runChip()}</span>
-      {#if held}<Button size="sm" class="held" icon="warning" data-testid="run-held" tip={`A Patch holds the points on ${held.pct} % of this shot\nThe run's settings and new tracks don't show under it\nClick to mute the Patch`} onclick={() => muteFx(app, held.ids)}>Patch on top</Button>{/if}
+      {#if held}<Button size="sm" class="patched" icon="warning" data-testid="run-patched" tip={`A Patch holds the points on ${held.pct} % of this shot\nThe run's settings and new tracks don't show under it\nClick to mute the Patch`} onclick={() => muteFx(app, held.ids)}>Patch on top</Button>{/if}
       {#each runGroups.filter((g) => inRow(g.key)) as g (g.key)}<span class="g" data-group={g.key}>{@render g.snip('row')}</span>{/each}
     {:else}
       <span class="none" data-testid="run-controls-none">{tr.runs.length ? 'No run plays at the playhead' : 'No run yet'}</span>
@@ -1088,7 +1088,7 @@
   /* what the row shows changes with the playhead and the picks: each chip keeps room for its usual words, so the controls right
      of it stay where they are (a longer word still gets its width) */
   :global(.runrow .runchip) { min-width: 6.5rem; justify-content: flex-start; }
-  :global(.runrow .held) { color: var(--warn-ink); }
+  :global(.runrow .patched) { color: var(--warn-ink); }
   :global(.runrow .k-chip.src) { min-width: 8.5rem; }
   :global(.runrow .k-chip.vs) { min-width: 6.75rem; }
   :global(.runrow .k-chip.fsd) { min-width: 5.75rem; }

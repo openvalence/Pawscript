@@ -144,3 +144,27 @@ test('a fusion drag let go (paw-0apju): its points come in turns of the thread a
   q.drag(0.8); q.app.undo(); G.rederive(q.tr); await q.made(); assert.equal(q.script(), want[-0.4], 'the undo meanwhile');
   q.drag(0.8); await q.made(); assert.equal(q.script(), want[0.8]);
 });
+
+// Owner 2026-12-26: "the stroke does not change, at all". The camera-corrected centers were made anew in every turn, the analysis kept per
+// center with them, so every turn started over and none ended. 0.3.0 had it on every shot with its camera set, too long for one turn.
+test('a fusion control on a shot with its camera removed is made: its turns go on from the last one', async () => {
+  const { fitAll: fits } = await server.ssrLoadModule('/src/lib/stroke-shape.js'), P = await server.ssrLoadModule('/src/features/tracking/fitpool.js'), F = await server.ssrLoadModule('/src/lib/signal-source.js');
+  const p = await project(), d = { ...M0, source: 'fused', cam: { mode: 'auto' } };
+  p.app.doc.shots = [{ ...p.app.doc.shots[0], derives: { run2: d } }]; G.rederive(p.tr);
+  const run = p.tr.run('run2'), first = Object.keys(run.channels).find((k) => /^sem_.*_x$/.test(k)), a = F.fusionInput(run, [d]), b = F.fusionInput({ ...run }, [{ ...d }]);
+  assert.notEqual(a.channels[first], run.channels[first], 'the camera is taken out of the centers');
+  assert.equal(a.channels[first], b.channels[first], 'made once');
+  assert.notEqual(F.fusionInput(run, [{ ...d, cam: { mode: 'auto', strength: 40 } }]).channels[first], a.channels[first], 'another camera setting: other centers');
+  assert.notEqual(F.fusionInput({ ...run, channels: { ...run.channels, [first]: { ...run.channels[first] } } }, [d]).channels[first], a.channels[first], 'tracked again: other centers');
+  p.tr.fits = P.createFitPool(() => ({ postMessage(l) { setTimeout(() => this.onmessage({ data: fits(l) })); } }));
+  const was = p.script(), real = performance.now.bind(performance); let skip = 0;
+  performance.now = () => real() + (skip += 20);   // a slow machine: every turn is over after one step
+  try {
+    p.tr.setFuse(0, { pad: { x: 0.9, y: 0.1 } }, { run: 'run2' }); G.rederive(p.tr);
+    let turns = 0; const how = p.tr._ahead;
+    while (p.tr._ahead === how && how && turns < 3000) { turns++; skip = 0; await new Promise((r) => setTimeout(r, 1)); if (how.t0) how.t0 = performance.now(); }   // (its time limit is not what ends it here)
+    assert.ok(turns < 3000, `it ended after ${turns} turns`);
+  } finally { performance.now = real; }
+  for (let i = 0; p.app.looking() && i < 200; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.notEqual(p.script(), was, 'and the stroke changed');
+});

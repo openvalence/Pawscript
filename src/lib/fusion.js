@@ -1149,7 +1149,7 @@ function fuseForward(run, idx, { aspect = 16 / 9, axis = null, fuse = null, acts
   if (hit && hit.oc === oc) return hit.out;
   if (M.mix?.mk !== mk || M.mix.oc !== oc) M.mix = { mk, oc, mix: fuseMix(run, idx, { aspect, axis, fuse, acts, roles, orient, loopMs, sceneSign, M }) };
   const X = M.mix.mix;
-  if (turn && X) { X.steps ??= howOf(X); while (!X.how && performance.now() < turn.until) X.how = X.steps.next().value; if (!X.how) turn.more = true; }
+  if (turn && X) { X.steps ??= howOf(X); if (!X.how) do X.how = X.steps.next().value; while (!X.how && performance.now() < turn.until); if (!X.how) turn.more = true; }   // (a step at least: what comes before it can take a whole turn on a long shot)
   const out = X && withHow(X, live, M);
   if (!live) { if (M.res.size >= 8) M.res.delete(M.res.keys().next().value); M.res.set(mk, { oc, out }); if (out) M.how = out.info.how; }
   return out;
