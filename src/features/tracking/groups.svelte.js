@@ -311,6 +311,7 @@ class GroupsTool {
     else if (this.#list === this.#own) return;   // the tool's own step: it set the active group itself
     if (this.active >= this.groups.length) this.active = this.groups.length - 1;
     this.#keepArmed();   // an undo / redo changed the list: the active index may name another group, or none
+    this.picker = null;   // ... and the picker's too: its choice would name another group
   }
   get #list() { return this.mod ? this.app.doc.fx : this.app.doc.shots; }
   #own = null;   // the document's list (#list) as the tool's last #put left it
