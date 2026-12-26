@@ -5,6 +5,7 @@
 import { cleanFiles, freedText } from './clean.js';
 import { pathKey } from './project-logic.js';
 import { runsPath } from '../lib/runs-file.js';
+import { theBin } from '../lib/system.js';
 
 // per app (each tab's own document: one tab's estimate never shows on another's menu)
 const estimates = new WeakMap(), ats = new WeakMap();   // ats: not state, written from a when (read while a menu renders)
@@ -113,7 +114,7 @@ export async function cleanProject(app, { runs = false } = {}) {
       if (file && (await size(be, file.path))) {
         const bytes = await size(be, file.path), where = await be.removeRecoverably(file.path);
         freed.push({ kind: 'runs', bytes });
-        notes.push(where === 'recycle-bin' ? 'The old .pawruns is in the Recycle Bin.' : `The old .pawruns was moved to ${where}.`);
+        notes.push(where === 'recycle-bin' ? `The old .pawruns is in ${theBin()}.` : `The old .pawruns was moved to ${where}.`);
         // paw-lacf: what "remove tracker runs" keeps, said (the list still shows them; a small .pawruns is written at once)
         notes.push('The runs stay in the project with their points and channels; only their frame data is gone (re-track a shot to rebuild it).');
       }

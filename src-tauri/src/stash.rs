@@ -117,12 +117,128 @@ mod cred {
     Ok(())
   }
 }
-#[cfg(not(windows))]
+/// The desktop's password store on Linux (the Secret Service: GNOME Keyring, KWallet), over the session bus.
+#[cfg(target_os = "linux")]
+#[cfg_attr(test, allow(dead_code))]
+mod cred {
+  use crate::error::{Error, Result};
+  use gio::glib::{variant::ObjectPath, Variant};
+  use gio::prelude::*;
+  use std::collections::HashMap;
+  use std::time::{Duration, Instant};
+
+  const ROOT: &str = "/org/freedesktop/secrets";
+  const NONE: Option<&gio::Cancellable> = None;
+  type Secret = (ObjectPath, Vec<u8>, Vec<u8>, String);
+
+  struct Store {
+    bus: gio::DBusConnection,
+    session: ObjectPath,
+  }
+  fn bad(what: &str) -> Error {
+    Error::new("io", format!("The desktop's password store couldn't {what} the Stash API key"))
+  }
+  impl Store {
+    fn open() -> Result<Self> {
+      let bus = gio::bus_get_sync(gio::BusType::Session, NONE).map_err(|e| Error::new("io", e.to_string()))?;
+      let mut s = Store { bus, session: ObjectPath::try_from(ROOT).unwrap() };
+      let missing = || Error::new("unsupported", "The Stash API key is kept in the desktop's password store, and none is running. KDE Wallet and GNOME Keyring are two of them");
+      let (_, session) = s.ask(ROOT, "Service.OpenSession", &("plain", "".to_variant()).to_variant()).ok().and_then(|v| v.get::<(Variant, ObjectPath)>()).ok_or_else(missing)?;
+      s.session = session;
+      Ok(s)
+    }
+    fn ask(&self, path: &str, method: &str, args: &Variant) -> std::result::Result<Variant, gio::glib::Error> {
+      let (iface, name) = method.split_once('.').unwrap();
+      self.bus.call_sync(Some("org.freedesktop.secrets"), path, &format!("org.freedesktop.Secret.{iface}"), name, Some(args), None, gio::DBusCallFlags::NONE, 60_000, NONE)
+    }
+    /// The store asks the person itself (its own window) when it is locked: up to a minute for the answer.
+    fn unlock(&self, what: &[ObjectPath]) -> Result<()> {
+      let (_, prompt) = self.ask(ROOT, "Service.Unlock", &(what.to_vec(),).to_variant()).ok().and_then(|v| v.get::<(Vec<ObjectPath>, ObjectPath)>()).ok_or_else(|| bad("unlock"))?;
+      if prompt.as_str() == "/" {
+        return Ok(());
+      }
+      self.ask(prompt.as_str(), "Prompt.Prompt", &("",).to_variant()).map_err(|_| bad("unlock"))?;
+      let t = Instant::now();
+      while t.elapsed() < Duration::from_secs(60) {
+        let locked = what.iter().any(|p| {
+          let q = ("org.freedesktop.Secret.Collection", "Locked").to_variant();
+          let v = self.bus.call_sync(Some("org.freedesktop.secrets"), p.as_str(), "org.freedesktop.DBus.Properties", "Get", Some(&q), None, gio::DBusCallFlags::NONE, 5_000, NONE);
+          v.ok().and_then(|v| v.get::<(Variant,)>()).and_then(|v| v.0.get::<bool>()).unwrap_or(true)
+        });
+        if !locked {
+          return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(300));
+      }
+      Err(Error::new("io", "The desktop's password store stayed locked, so the Stash API key was not reached"))
+    }
+    fn keyring(&self) -> Result<ObjectPath> {
+      let (c,) = self.ask(ROOT, "Service.ReadAlias", &("default",).to_variant()).ok().and_then(|v| v.get::<(ObjectPath,)>()).filter(|c| c.0.as_str() != "/").ok_or_else(|| bad("find a place for"))?;
+      Ok(c)
+    }
+    fn items(&self, target: &str) -> Result<Vec<ObjectPath>> {
+      let find = || self.ask(ROOT, "Service.SearchItems", &(named(target),).to_variant()).ok().and_then(|v| v.get::<(Vec<ObjectPath>, Vec<ObjectPath>)>()).ok_or_else(|| bad("look for"));
+      let (open, locked) = find()?;
+      if open.is_empty() && !locked.is_empty() {
+        self.unlock(&[self.keyring()?])?;
+        return Ok(find()?.0);
+      }
+      Ok(open)
+    }
+  }
+  fn named(target: &str) -> HashMap<String, String> {
+    HashMap::from([("application".into(), "app.pawscript".into()), ("target".into(), target.into())])
+  }
+
+  pub fn write(target: &str, secret: &str) -> Result<()> {
+    let s = Store::open()?;
+    let c = s.keyring()?;
+    s.unlock(std::slice::from_ref(&c))?;
+    let props = HashMap::from([
+      ("org.freedesktop.Secret.Item.Label".to_string(), "Pawscript: Stash API key".to_variant()),
+      ("org.freedesktop.Secret.Item.Attributes".to_string(), named(target).to_variant()),
+    ]);
+    let value: Secret = (s.session.clone(), Vec::new(), secret.as_bytes().to_vec(), "text/plain; charset=utf8".into());
+    s.ask(c.as_str(), "Collection.CreateItem", &(props, value, true).to_variant()).map(drop).map_err(|_| bad("save"))
+  }
+
+  pub fn read(target: &str) -> Result<Option<String>> {
+    let s = Store::open()?;
+    let Some(item) = s.items(target)?.into_iter().next() else { return Ok(None) };
+    let (v,) = s.ask(item.as_str(), "Item.GetSecret", &(s.session.clone(),).to_variant()).ok().and_then(|v| v.get::<(Secret,)>()).ok_or_else(|| bad("read"))?;
+    String::from_utf8(v.2).map(Some).map_err(|_| Error::new("io", "The Stash API key in the password store is not text: set it again"))
+  }
+
+  /// Deletes it; one that is not there is fine.
+  pub fn delete(target: &str) -> Result<()> {
+    let s = Store::open()?;
+    for item in s.items(target)? {
+      s.ask(item.as_str(), "Item.Delete", &().to_variant()).map_err(|_| bad("remove"))?;
+    }
+    Ok(())
+  }
+
+  /// By hand, in a session with a password store: <test binary> --ignored password_store
+  #[cfg(test)]
+  #[test]
+  #[ignore]
+  fn password_store() {
+    let t = "Pawscript test";
+    delete(t).unwrap();
+    assert_eq!(read(t).unwrap(), None);
+    write(t, "one").unwrap();
+    write(t, "two é").unwrap();
+    assert_eq!(read(t).unwrap().as_deref(), Some("two é"));
+    delete(t).unwrap();
+    assert_eq!(read(t).unwrap(), None);
+  }
+}
+#[cfg(not(any(windows, target_os = "linux")))]
 #[cfg_attr(test, allow(dead_code))]
 mod cred {
   use crate::error::{Error, Result};
   fn none() -> Error {
-    Error::new("unsupported", "The Stash API key is kept in Windows Credential Manager, which this system doesn't have")
+    Error::new("unsupported", "There is no place to keep the Stash API key on this system yet")
   }
   pub fn write(_: &str, _: &str) -> Result<()> {
     Err(none())

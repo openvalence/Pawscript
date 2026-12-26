@@ -9,6 +9,7 @@ import { stashClient, mapPath, toStashPath } from '../lib/stash.js';
 import { writeSource, isLibraryPath, readSource, SOURCE_FILE } from './library-store.js';
 import { isScriptOf } from './sources.js';
 import { dirName, fileName, joinPath, pathKey, stem } from './project-logic.js';
+import { onLinux, theBin } from '../lib/system.js';
 
 const errText = (e) => e?.message || String(e);
 const trim = (p) => String(p || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
@@ -132,10 +133,10 @@ export async function offerRemove(app, ctx) {
   const detail = ctx.kind === 'stash' ? [
     'Any choice makes the Paw file the Stash scene\'s primary file.',
     ctx.trash ? `Stash moves removed files to its trash folder, ${ctx.trash}, in both cases.` : `Remove permanently deletes ${ctx.name} through Stash. Remove with backup needs a Stash trash folder, and none is set.`,
-    !ctx.share ? 'The funscripts beside it stay, because Stash\'s delete only removes the video file.' : scripts ? `The funscripts beside it get the same choice: ${scripts}. With backup they go to the Recycle Bin, or from a network drive to Pawscript's backups folder.` : '',
+    !ctx.share ? 'The funscripts beside it stay, because Stash\'s delete only removes the video file.' : scripts ? `The funscripts beside it get the same choice: ${scripts}. With backup they go to ${theBin()}, or from a network drive to Pawscript's backups folder.` : '',
   ] : [
     `Remove permanently deletes ${[ctx.name, scripts].filter(Boolean).join(', ')}.`,
-    'Remove with backup sends them to the Recycle Bin, and Windows asks first about one too large for it. From a network drive they are copied to Pawscript\'s backups folder instead.',
+    `Remove with backup sends them to ${theBin()}${onLinux() ? '' : ', and Windows asks first about one too large for it'}. From a network drive they are copied to Pawscript's backups folder instead.`,
   ];
   return app.choose({
     title: 'Remove the original video?',
@@ -197,7 +198,7 @@ export async function removeOriginal(app, ctx, choice) {
     try {
       const where = await (choice === 'delete' ? be.remove(p) : be.removeRecoverably(p));
       // off a fixed drive there is no Recycle Bin: the shell moved it into its backups folder, said with where it went
-      done.push(fileName(p) + (choice !== 'backup' ? '' : where === 'recycle-bin' ? ' (Recycle Bin)' : where ? ` (moved to ${where})` : ''));
+      done.push(fileName(p) + (choice !== 'backup' ? '' : where === 'recycle-bin' ? (onLinux() ? ' (trash)' : ' (Recycle Bin)') : where ? ` (moved to ${where})` : ''));
       if (where === 'recycle-bin') binned = true;
       if (p === ctx.video) gone = true;
     } catch (e) {
@@ -216,7 +217,7 @@ export async function removeOriginal(app, ctx, choice) {
     }
   }
   // Windows asks before deleting a file too large for the Recycle Bin for good; a yes there can't be seen from here
-  const nuke = binned ? 'If Windows asked to delete one for good and you said yes, that one is not in the Recycle Bin' : '';
+  const nuke = binned && !onLinux() ? 'If Windows asked to delete one for good and you said yes, that one is not in the Recycle Bin' : '';
   app.toast([done.length ? `Removed: ${done.join(', ')}` : '', nuke, failed.length ? `Not removed: ${failed.join(', ')}` : ''].filter(Boolean).join('\n'), failed.length ? 'error' : 'ok', failed.length ? { timeout: 0 } : {});
   return { done, failed };
 }

@@ -373,7 +373,7 @@ export const SCHEMA = {
   // project in the library, <library>/<oshash>/ (library-store.js); with no library (an older shell) the projects folder
   'project.newIn':       { default: 'beside', group: 'Projects & tabs', label: 'New projects go', doc: 'Where a document with no project is first kept', choices: [['beside', 'Beside the video'], ['appData', 'Library']] },
   // paw-tghb8: read by the shell (commands.rs library_dir) when absolute; empty or relative = the default
-  'library.dir':         { default: '', type: 'string', folder: true, private: true, valid: (v) => typeof v === 'string', group: 'Projects & tabs', label: 'Library folder', doc: 'Empty: %LOCALAPPDATA%\\Pawscript\\Library' },
+  'library.dir':         { default: '', type: 'string', folder: true, private: true, valid: (v) => typeof v === 'string', group: 'Projects & tabs', label: 'Library folder', doc: globalThis.__PAW_OS__ === 'linux' ? 'Empty: ~/.local/share/Pawscript/Library' : 'Empty: %LOCALAPPDATA%\\Pawscript\\Library' },
   // paw-tghb8: library mode's Stash (lib/stash.js, features/stash/StashGroup.svelte); the API key is in Credential Manager
   'stash.url':           { default: '', type: 'string', private: true, group: 'Projects & tabs', label: 'Stash server', doc: "Stash's address and port, empty for no Stash",
     read: (v) => (v.trim() && !v.includes('://') ? `http://${v.trim()}` : v) },   // nas:9999 as typed: the shell and the links need the scheme

@@ -49,6 +49,7 @@ import { downloadScene } from './stash-open.js';
 import { moveAll, movedKey, movedRefs, leftText } from './library-fold.js';
 import { playheadFrameStart } from '../lib/lane.js';
 import { cleanMicroOpts } from './settings.svelte.js';
+import { onLinux, theBin } from '../lib/system.js';
 
 /** The name a document's project gets in the library and in the app data projects folder, before its -<id> (#places, #projectOf):
  *  the video's, in any script, cut where the ids and endings behind it would be over the 255 a file name may be */
@@ -788,7 +789,7 @@ class Project {
     if (!hosts.length || r.some((e) => L.pathKey(e.path) === L.pathKey(path)) || isLibraryPath(path, await this.#libraryRoot())) return true;
     const placed = await this.#projectsDir().catch(() => null);   // where Pawscript puts a project itself
     if (placed && L.pathKey(path).startsWith(L.pathKey(placed) + '/')) return true;
-    return this.app.confirm({ title: `Connect to ${hosts.join(', ')}?`, message: `${L.fileName(path)} names files on another computer. Windows signs in there to look for them.`,
+    return this.app.confirm({ title: `Connect to ${hosts.join(', ')}?`, message: `${L.fileName(path)} names files on another computer. ${onLinux() ? 'Your system' : 'Windows'} signs in there to look for them.`,
       detail: 'Cancel if you do not know this address.', ok: 'Connect' });
   }
 
@@ -2219,7 +2220,7 @@ class Project {
       const gone = [], moved = new Set();
       let stuck = false;
       for (const f of stale) {
-        try { const where = await this.be.removeRecoverably(f.path); moved.add(L.pathKey(f.path)); gone.push(`${L.fileName(f.path)} moved to ${where === 'recycle-bin' ? 'the Recycle Bin' : where}`); }
+        try { const where = await this.be.removeRecoverably(f.path); moved.add(L.pathKey(f.path)); gone.push(`${L.fileName(f.path)} moved to ${where === 'recycle-bin' ? theBin() : where}`); }
         catch (e) { stuck = true; gone.push(`${L.fileName(f.path)} could not be moved (${errText(e)})`); }
       }
       // the axis no longer has a file (Pack reads the published scripts through d.files)

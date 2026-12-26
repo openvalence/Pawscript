@@ -26,6 +26,7 @@
 <script>
   import { Button, IconButton, TextField } from '../../ui/kit/index.js';
   import { SCHEMA } from '../../app/settings.svelte.js';
+  import { onLinux } from '../../lib/system.js';
 
   let { app } = $props();
   let key = $state(''), saved = $state(false), busy = $state(false), status = $state(''), bad = $state(false);
@@ -53,7 +54,7 @@
   <div class="line">
     <TextField size="sm" type="password" bind:value={key} label="Stash API key" placeholder={saved ? 'Saved' : 'None saved'} onenter={run} />
     <Button size="sm" icon="link" loading={busy} disabled={busy} onclick={run} tip="Save the API key and test the Stash server">Connect</Button>
-    {#if saved}<Button size="sm" onclick={forget} tip="Remove the API key from Windows Credential Manager">Forget key</Button>{/if}
+    {#if saved}<Button size="sm" onclick={forget} tip="Remove the API key from {onLinux() ? 'the password store' : 'Windows Credential Manager'}">Forget key</Button>{/if}
   </div>
   {#if status}<p class:err={bad} class:k-hint={!bad} data-testid="stash-status">{status}</p>{/if}
   <span class="lbl" data-help="settings-reference#projects--tabs/stash-paths">{SCHEMA['stash.paths'].label}</span>

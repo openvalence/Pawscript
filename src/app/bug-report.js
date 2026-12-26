@@ -5,6 +5,7 @@
 
 import { APP_VERSION, APP_BUILD } from '../lib/provenance.js';
 import { CONTACT as ISSUES } from './release.js';
+import { onLinux } from '../lib/system.js';
 
 /** Where a report goes (the address lives in release.js); shown in About and at the top of every report. Issues there
  *  are public, which is why the report carries no file names. */
@@ -78,6 +79,7 @@ export function webglGpu() {
   } catch { return ''; }
 }
 async function windowsOf(nav = globalThis.navigator) {
+  if (onLinux()) return `Linux, WebKit ${/Version\/(\S+)/.exec(nav?.userAgent)?.[1] ?? '?'}`;
   try {
     const v = (await nav?.userAgentData?.getHighEntropyValues?.(['platformVersion']))?.platformVersion;
     if (v) return `Windows ${parseInt(v, 10) >= 13 ? '11' : '10'} (platform ${v})`;
@@ -104,7 +106,7 @@ export function reportText({ m, errs = [], sidecar = null, names = [], contact =
     contact,
     '',
     `Version: ${build}`,
-    `Windows: ${S(m.windows)}`,
+    `${onLinux() ? 'System' : 'Windows'}: ${S(m.windows)}`,
     ...m.gpus.map((g) => `GPU: ${S(g)}`),
     `Tracker runtime: ${S(m.runtime)}`,
     `Last sidecar error: ${side}`,

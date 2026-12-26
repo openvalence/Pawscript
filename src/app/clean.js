@@ -6,6 +6,7 @@
 
 import { pathKey, fileName } from './project-logic.js';
 import { fmtBytes } from './pack.js';
+import { theBin } from '../lib/system.js';
 
 const LABEL = { scrub: 'scrub cache', proxy: 'proxy', remux: 'scrub copy', thumbs: 'filmstrip', peaks: 'waveform', frametimes: 'frame times',
   probe: 'video facts', repeats: 'repeated frames', still: 'project page still', scan: 'shot-link scan', runs: 'tracker run frames',
@@ -51,7 +52,7 @@ export function mayRemove(path, { runs = false, dataDir = '' } = {}) {
 export function cleanTip(est, { runs = false } = {}) {
   if (est?.shell === false) return 'Needs an app restart / update: this build of the shell cannot clean one project yet';
   const what = runs
-    ? 'Also removes every tracker run\'s frame data (the .pawruns goes to the Recycle Bin, or into the backups folder on a drive without one). The accepted script points stay as they are; changing anything derived from the runs (re-composing a shot, Adjust, groups, Fusion) needs re-tracking.'
+    ? 'Also removes every tracker run\'s frame data (the .pawruns goes to ' + theBin() + ', or into the backups folder on a drive without one). The accepted script points stay as they are; changing anything derived from the runs (re-composing a shot, Adjust, groups, Fusion) needs re-tracking.'
     : 'Removes what this project keeps cached (scrub cache, proxies, filmstrip, waveform, scan results); all but the proxies rebuild when needed. Never the video, the project, the .funscript files or the tracker runs.';
   if (!est?.items) return what;
   const items = runs && est.runsBytes ? [...est.items, { kind: 'runs', bytes: est.runsBytes }] : est.items;

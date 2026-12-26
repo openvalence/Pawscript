@@ -4,5 +4,8 @@
   ],
   "src-tauri/src/files.rs": [
     "cancellable"
+  ],
+  "src-tauri/src/stash.rs": [
+    "cancellable"
   ]
 }

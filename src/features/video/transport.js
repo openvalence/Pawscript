@@ -1,5 +1,6 @@
 // transport.js -- pure readout formatting for the transport bar and HUD, the typed-time resolver.
 import { parseTime } from './frames.js';
+import { onLinux } from '../../lib/system.js';
 
 export const TIME_FMTS = [
   { id: 'ms', label: 'Minutes : seconds', short: 'm:s' },
@@ -59,7 +60,7 @@ export const defaultProxy = (sizes, want = 720) => sizes.find((h) => h <= want) 
 /** Settings key of a video's proxies ({use, of, made}), by the video's path like the position bar's. */
 export const proxyKey = (path) => (path ? 'video.proxy:' + path : '');
 
-const CODEC ="The webview can't play this file (codec or container not supported). H.264/AAC in MP4, VP9 or AV1 in WebM play everywhere; HEVC needs the Windows HEVC extension.";
+const CODEC ="The webview can't play this file (codec or container not supported). H.264/AAC in MP4, VP9 or AV1 in WebM play everywhere; HEVC needs " + (onLinux() ? 'a GStreamer decoder for it.' : 'the Windows HEVC extension.');
 /**
  * The error card for a failed media element -> {code, message, canProxy, canLocate}. code = MediaError code;
  * o.shown = this file was showing before the error; o.cut = only the first part of the file is there;
