@@ -44,9 +44,15 @@ export function targetLoop(app) {
 const put = (app, loop) => { app.doc.loops = app.doc.loops.map((l) => (l.id === loop.id ? loop : l)).sort((a, b) => a.t0 - b.t0); };
 const untiled = ({ tiledTo, endPos, srcKey, tiledHand, cont, shifted, ...rest }) => rest;
 
+/** loop with its tiles ending where his next loop starts: one he marked inside them has that stretch, its points are not tiles any more. */
+const ownTiles = (app, loop) => {
+  const { hi } = L.roomOf(app.doc.loops.filter((l) => l.id === loop.id || !l.auto), loop, Infinity);
+  return loop.tiledTo > hi ? { ...loop, tiledTo: hi, endPos: null } : loop;
+};
 /** Tile `loop` (+ option patch) up to `end` and store tiledTo / srcKey. quiet: no toasts (batch). -> result or null. */
 export function applyTiles(app, loop, end, label = 'Tile loop', patch = {}, quiet = false) {
-  const lp = { ...loop, ...patch }, axis = axisOf(app, lp);
+  const lp = ownTiles(app, { ...loop, ...patch }), axis = axisOf(app, lp);
+  if (lp.tiledTo < loop.tiledTo) end = Math.min(end, lp.tiledTo);
   const r = L.buildTiles(axisScript(app, axis), lp, end, gen, { frameMs: fmOf(app), join: lp.join, vary: lp.variation, maxSpeed: CEILING.maxSpeed });
   if (r.error) { app.toast(r.error, 'warn'); return null; }
   app.transact(label, () => {
@@ -193,7 +199,7 @@ export function removeTiles(app, id) {
   if (!loop || !L.isTiled(loop)) return;
   const axis = axisOf(app, loop);
   app.transact('Remove loop tiles', () => {
-    app.edit('Remove loop tiles', axis, L.withoutTiles(axisScript(app, axis), loop, periodFor(app, loop)));
+    app.edit('Remove loop tiles', axis, L.withoutTiles(axisScript(app, axis), ownTiles(app, loop), periodFor(app, loop)));
     put(app, untiled(loop));
   });
 }
