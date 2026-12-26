@@ -105,4 +105,8 @@ test('the real guide answers what people type', () => {
   real.get('tips'); real.get('interface');   // pages read before the others do not come first
   assert.equal(real.search('autorange')[0].topic.id, 'autorange#autorange');
   for (const [q, want] of [['knot', /^Knot/], ['upside down', /upside down/i], ['script is upside down', /upside down/i], ['no graphics card', /no graphics card/i], ['too deep', /too deep/i], ['export', /^Export/], ['where are my files', /^Where files are|^Files/], ['dark mode', /^Theme/], ['no sound', /no sound/i]]) assert.match(real.search(q)[0].topic.names[0], want, q);
+  // a key of one letter: its row on the Keys page, never the letter over a part of the glossary
+  for (const k of ['T', 'F', 'K', 'g']) assert.equal(real.search(k)[0].topic.names.join(), k.toUpperCase(), k);
+  assert.ok(!real.search('T', 400).some((x) => /^(glossary|messages)#t$/.test(x.topic.id)));
+  for (const q of ['hotkey', 'hotkeys']) assert.match(real.search(q)[0]?.topic.id ?? '', /^keys#/, q);
 });
