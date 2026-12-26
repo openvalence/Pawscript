@@ -234,3 +234,25 @@ test('posAt interpolates the last command (live readout); reset forgets the tran
   sch.tick(4000, { script: STROKES, playing: true, rate: 1, mediaMs: 2200 });
   assert.ok(sent.at(-1).durMs >= SLOW_MS);
 });
+
+test('Invert or Range changed while it plays or in a scrub: the device eases over, never across the stroke at its top speed', () => {
+  const sc = [{ at: 0, pos: 90 }, { at: 2000, pos: 95 }, { at: 2200, pos: 90 }, { at: 60000, pos: 90 }];
+  for (const [change, to] of [[{ invert: true }, 0.1], [{ lo: 0, hi: 20 }, 0.18]]) {
+    for (const playing of [true, false]) {
+      const sent = [], s = createScheduler({ send: (c) => sent.push(c) });
+      s.configure({ maxSpeed: 400, minIntervalMs: 0 });
+      let t = 0;
+      const run = (ms) => { for (const end = t + ms; t < end; t += 5) s.tick(t, { script: sc, playing, rate: 1, mediaMs: playing ? t : Math.floor(t / 100) }); };
+      run(3500);
+      const n = sent.length, from = s.posAt(t);
+      assert.ok(from > 0.85);
+      s.configure(change);
+      run(playing ? 57000 : 6000);
+      const moves = sent.slice(n);
+      assert.ok(moves.length, JSON.stringify({ change, playing }));
+      let at = from;
+      for (const m of moves) { assert.ok(Math.abs(m.pos - at) * 100000 / m.durMs <= 41, `${JSON.stringify({ change, playing })}: ${at} -> ${m.pos} in ${m.durMs} ms`); at = m.pos; }
+      if (playing) assert.ok(Math.abs(at - to) < 0.02, `arrives: ${at}`);
+    }
+  }
+});
