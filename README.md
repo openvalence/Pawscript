@@ -28,7 +28,7 @@ Pawscript makes funscripts from video. It follows the motion in the picture and 
 
 A tracked shot stays adjustable, and tracking it again keeps the adjustments. The result is a draft until a person has checked it.
 
-**Flow track** runs at 15x real time on a Radeon RX 9070 XT, so one hour of video takes 4 minutes. This was measured on six live action videos.
+**Flow track** runs at 37x real time on an NVIDIA RTX 4090, so one hour of video takes under 2 minutes, after about 6 minutes for finding the shots. A Radeon RX 9070 XT takes 14 minutes for both. This was measured on live action videos.
 
 Scripts also play on devices from inside the program, over Bluetooth, serial and HID. `Shift+Esc` stops the device at once.
 

@@ -14,8 +14,8 @@ These times help to plan the work. [How fast it is](speed.md) has more of them.
 
 | Job | How long it takes |
 |---|---|
-| **Detect**, finding the shots | About a sixth of the video's length on a Radeon RX 9070 XT |
-| **Flow track**, a draft of the whole video | On the same card, 4 minutes for one hour of video |
+| **Detect**, finding the shots | About a tenth of the video's length on an NVIDIA RTX 4090 |
+| **Flow track**, a draft of the whole video | On the same card, under 2 minutes for one hour of video |
 | **Fusion track**, one shot with painted parts | About as long as the shot plays, or a few times that. A 12 second shot takes seconds to a minute |
 
 Fusion track needs a [supported graphics card](requirements.md#graphics-cards). Without one, leave out steps 5 and 6. The tour does the same, and every other step works on any PC. For your own video, [Script without a supported card](tracking.md#script-without-a-supported-card) then takes the place of the painting in step 9.

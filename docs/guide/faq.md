@@ -23,7 +23,7 @@ This page has short answers to what people ask before and after they install Paw
 : A first pass is a start and not a finished script. An untouched quick pass reaches a turn score of 0.82 on 32 clips from the six live action videos of a public benchmark. Pawscript never learned from them. On 18 animated videos that it was never tuned on, the score is 0.57 for 3D and 0.43 for 2D. A score of 1.00 matches the turns of a script made by a person. [Why a person still checks](how-it-works.md#why-a-person-still-checks) explains the difference.
 
 **How long it takes**
-: One hour of video takes about 4 minutes for the quick pass on a Radeon RX 9070 XT, and about 10 minutes before that to find the shots. Correcting and shaping usually take longer than that and depend on the video. [How fast it is](speed.md) has the details.
+: On an NVIDIA RTX 4090, one hour of video takes about 6 minutes to find the shots and under 2 minutes for the quick pass. A Radeon RX 9070 XT takes 14 minutes for both. Correcting and shaping usually take longer than that and depend on the video. [How fast it is](speed.md) has the details.
 
 **Time saved against scripting by hand**
 : Not measured. The trackers place the turns, and what is left is direction, depth and the shots they got wrong. That is little work on a steady shot and more on fast or hidden motion. [Try it on a video you have scripted](editing.md#try-it-on-a-video-you-have-scripted) shows it for your own kind of video.
@@ -37,7 +37,7 @@ This page has short answers to what people ask before and after they install Paw
 : Windows 10 or 11, 64-bit. The installer needs Windows 10 version 2004 or newer. No admin rights are needed.
 
 **Mac and Linux**
-: Not available.
+: Not yet. They are planned next.
 
 **NVIDIA cards**
 : GTX 16xx, RTX 20xx and newer, with driver 580 or newer. Everything works on them. GTX 10xx and older cards run the program without the trackers that need a card.
@@ -109,13 +109,13 @@ This page has short answers to what people ask before and after they install Paw
 : Each axis has a lane of its own and its own file, such as `clip.roll.funscript`. Surge, sway, twist, roll and pitch can be read from a tracked shot with **Secondary axes from the run**, and every axis can be edited by hand. See [Other axes](editing.md#other-axes).
 
 **Watching the finished script**
-: Any program that plays funscripts can use the file, as long as the script and the video have the same name and lie in the same folder. Pawscript plays it too, on the screen and [on a device](playback.md). PawPlayer, a player from the same project, is not out yet.
+: Any program that plays funscripts can use the file, as long as the script and the video have the same name and lie in the same folder. Pawscript plays it too, on the screen and [on a device](playback.md). [PawPlayer](https://github.com/openvalence/PawPlayer/releases/latest), a player from the same project, plays it too. It is an early version, for Windows and for 64-bit Android phones.
 
 **Playing on a device**
 : Pawscript plays the stroke on toys over Bluetooth, USB and serial, through Buttplug, and on Valence hubs. It does not play vibration or rotation on a toy. `Shift+Esc` stops the device. Read [Before a device moves](playback.md#before-a-device-moves) first.
 
 **Sharing a script**
-: Send the `.funscript` to somebody who has the same video, and a `.paw` to somebody who does not. Do not send the `.pawproj`, because players cannot read it. See [What to share](publish.md#what-to-share).
+: Send the `.funscript` to somebody who has the same video, and a `.paw` to somebody who does not. Do not send the `.pawproj`. Players cannot read it, and it holds the full path of your video, which often has your Windows user name in it. A `.paw` holds no paths. See [What to share](publish.md#what-to-share).
 
 **Rights to a script**
 : Yours. Scripts, projects and packs belong to the person who made them, and may be shared or sold. The license covers the program and not what you make with it.

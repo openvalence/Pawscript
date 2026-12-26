@@ -21,7 +21,7 @@ Pawscript has three trackers. They can be mixed in one video, because each shot 
 
 | Tracker | What it follows | What it needs | Time it takes |
 |---|---|---|---|
-| **Flow track** | The strongest motion of the whole picture | Nothing painted and no graphics card | One hour of video in 4 minutes, measured on a Radeon RX 9070 XT. Longer without a supported card |
+| **Flow track** | The strongest motion of the whole picture | Nothing painted and no graphics card | One hour of video in under 2 minutes, measured on an NVIDIA RTX 4090. Longer without a supported card |
 | **Fusion track** (`T`) | The parts that you paint, mixed into one stroke | A painted frame and a [supported card](requirements.md#graphics-cards) | About as long as the shot plays, or a few times that |
 | **Track part** (`Ctrl+T`) | The outline of one painted part | One painted part. Without a supported card it follows a box instead of the outline | Depends on the [model size](tracking-reference.md#track-part-settings) |
 

@@ -162,7 +162,7 @@ If all changes are in one shot, the commit is for that shot alone, and the title
 
 PawPlayer is a separate program that plays a video together with its script. **Open in PawPlayer** opens the video there at the playhead, with the script as it is now.
 
-> **Note:** PawPlayer is not out yet, and there is no download. Without it, watch the script in the [device view](playback.md#on-the-screen).
+> **Note:** PawPlayer is an early version for Windows, and you [download it](https://github.com/openvalence/PawPlayer/releases/latest) separately. Without it, watch the script in the [device view](playback.md#on-the-screen).
 
 Nothing is published or exported. PawPlayer gets a temporary copy with every axis, the modifiers and Autorange. The copy is not written beside the video or in the library. Pawscript deletes it at a later start, once it is a day old. Playback in Pawscript pauses when PawPlayer opens.
 
@@ -194,7 +194,7 @@ A funscript only fits the video it was made for. If the other copy has a longer 
 
 > **Warning:** A `.paw` holds your project as well as the finished script. Before you send one, read [what is in it](#the-paw-file).
 
-Do not send the `.pawproj`, `.pawruns` or `.pawhistory` files. A player does not read them, because they are Pawscript's own work files.
+Do not send the `.pawproj`, `.pawruns` or `.pawhistory` files. A player does not read them, because they are Pawscript's own work files. The `.pawproj` also holds the full path of your video, which often has your Windows user name in it.
 
 ## Export
 
