@@ -242,7 +242,7 @@ export const setBandPiece = (app, p, patch, label = 'Autorange: piece') => editO
 export function resetBand(app, scope, p = null) {
   const T = actionParts(timelineOf(app));   // paw-t09g: each action in a shot has its own band
   if (scope === 'all') {
-    app.transact('Autorange: everything back to auto', () => { writeOv(app, { bands: [], keys: [] }); patchFinish(app, { baked: undefined }); app.doc.marks = app.doc.marks.map((m) => { if (m.range === undefined) return m; const { range: _r, ...r } = m; return r; }); });
+    app.transact('Autorange: everything back to auto', () => { patchFinish(app, { bands: [], keys: [] }); patchFinish(app, { baked: undefined }); app.doc.marks = app.doc.marks.map((m) => { if (m.range === undefined) return m; const { range: _r, ...r } = m; return r; }); });
     return true;
   }
   let [t0, t1] = [p.t0, p.t1];
@@ -258,7 +258,7 @@ export function resetBand(app, scope, p = null) {
 export function dropOrphans(app) {
   const r = orphans(ovOf(app), app.doc.timeline);
   if (!r.dropped) return 0;
-  app.transact('Autorange: drop hand edits of a deleted shot', () => writeOv(app, r.ov));
+  app.transact('Autorange: drop hand edits of a deleted shot', () => patchFinish(app, { bands: r.ov.bands, keys: r.ov.keys }));   // never writeOv: with Autorange off it would turn it on by itself
   app.toast(`Autorange: ${r.dropped} hand-made piece${r.dropped === 1 ? '' : 's'} / key${r.dropped === 1 ? '' : 's'} dropped (their action is gone)`, 'warn', { action: { label: 'Undo', run: () => app.undo() } });
   return r.dropped;
 }

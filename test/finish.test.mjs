@@ -226,6 +226,20 @@ test('paw-2ud in the app: split at the playhead, merge back, reset; each one und
   assert.equal(app.doc.finish.bands.length, 2, 'the toast undoes the drop');
 });
 
+test('with Autorange off, a deleted shot or a reset of the bands leaves it off: what plays stays the points', () => {
+  const off = () => { const app = mkApp({ fx: [], finish: { autorange: true, joins: { off: true } } }); R.splitBand(app, 50000); R.setAutorange(app, false); return app; };
+  const app = off();
+  app.transact('delete scene', () => { app.doc.shots = app.doc.shots.slice(0, 2); });
+  assert.equal(R.dropOrphans(app), 2);
+  assert.equal(app.doc.finish.autorange, false);
+  assert.deepEqual(app.doc.finish.bands, []);
+  const app2 = off(), was = finalScript(app2.doc, 'stroke', app2.finishEnv());
+  R.resetBand(app2, 'all');
+  assert.equal(app2.doc.finish.autorange, false);
+  assert.deepEqual(app2.doc.finish.bands, []);
+  assert.deepEqual(finalScript(app2.doc, 'stroke', app2.finishEnv()), was);
+});
+
 test('paw-2lp7.4: an old fill on an off-screen shot is the bridge now (not a fill); paw-x7w7: it plays live, and Flatten writes it with what plays', async () => {
   const TS = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
   const gapped = base.filter((p) => p.at < 20000 || p.at >= 26000);
