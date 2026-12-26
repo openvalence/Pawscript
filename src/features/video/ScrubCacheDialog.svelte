@@ -9,8 +9,7 @@
   const P = $derived(app.player), GiB = 2 ** 30;
   let info = $state(null), busy = $state(false);
 
-  const src = $derived(P.media?.path || '');   // paw-mh1a: the file playing (a proxy has its own scrub cache)
-  const sc = $derived(P.scrubCache?.src === src ? P.scrubCache : null);
+  const src = $derived(P.cacheFile), sc = $derived(P.cacheState);   // paw-mh1a: the file playing's (a proxy has its own scrub cache)
   $effect(() => {   // on open, and when a build ends
     if (!P.cacheDialog || sc?.state === 'building') return;
     Promise.resolve(app.backend?.mediaCacheInfo?.()).then((i) => (info = i ?? null), () => (info = null));

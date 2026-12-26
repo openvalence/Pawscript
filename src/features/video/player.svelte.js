@@ -846,6 +846,11 @@ export class Player {
   }
 
   // ---- scrub cache (backend.scrubCache: all-intra copy in the media cache, so any jump decodes one frame) ----
+  /** The file playing (a proxy has a scrub cache of its own) and its cache, for what shows them. media is plain state: url, which changes
+   *  with every file, is what a reader hears of. Without it the dialog kept asking for a proxy's cache after the original was back. */
+  get cacheFile() { return (this.url && this.media?.path) || ''; }
+  get cacheState() { const src = this.cacheFile; return src && this.scrubCache?.src === src ? this.scrubCache : null; }
+
   /** Start (or fetch from the media cache) the scrub cache of the file playing in the background; force = even with
    *  setting video.scrubCache off. One build at a time: a build for another file is canceled. paw-mh1a: a proxy playing
    *  gets its own, from the proxy (its size, lighter on heavy files); the media cache keys entries by file, so the original's
