@@ -437,8 +437,9 @@ export function mergeAdded(run, { result, frames, groups, t_ms, frameMs = 1000 /
   const shaft0 = () => { const h = { ...(sc?.shaft || {}) }; for (const cn of rd.values()) delete h[cn]; return { ...h, ...shOut }; };
   const scenesOut = sc && (Object.keys(recOut).length || rd.size || Object.keys(shOut).length) ? scOut.map((s, i) => (i === k ? { ...s, groups: recs0(), ...(Object.keys(shaft0()).length ? { shaft: shaft0() } : {}) } : s)) : scOut;
   const seeds = [...prior, ...added], again = names.filter((nm) => asSeed.has(nm));
+  const share = Object.fromEntries(names.map((nm) => { let m = 0; for (let j = i0; j < i1; j++) if (raw[nm].x?.[j] === raw[nm].x?.[j]) m++; return [nm, i1 > i0 && raw[nm].x ? m / (i1 - i0) : 0]; }));   // how much of the shot the call saw each part in
   const note = { code: 'groups_added', message: `added ${names.map((nm) => (asSeed.has(nm) ? nm + ' (another seed)' : nm)).join(', ')} from ${Math.round(t_ms)} ms${span ? `, tracked ${Math.round(span[0])}–${Math.round(span[1])} ms` : ''}`, data: { names, t_ms: Math.round(t_ms), span, ...(again.length ? { seeds: again } : {}) } };
-  return { patch: { channels, frames: { ...F, ov }, scenes: scenesOut, groupSeeds: seeds, notes: [...(run.notes || []), note] }, names, chans: names.map((nm) => rd.get(nm) || (asSeed.has(nm) ? chanName(run, k, nm) : nm)), span, seeds: again };
+  return { patch: { channels, frames: { ...F, ov }, scenes: scenesOut, groupSeeds: seeds, notes: [...(run.notes || []), note] }, names, chans: names.map((nm) => rd.get(nm) || (asSeed.has(nm) ? chanName(run, k, nm) : nm)), span, seeds: again, share };
 }
 
 /**

@@ -10,7 +10,7 @@ import pytest
 
 import make_video as mv
 from pawtrack.cli import clamp_direction
-from pawtrack.points import LOST_MS, lost_stop
+from pawtrack.points import LOST_MS, lost_rows, lost_stop
 
 POINTS = SimpleNamespace(id="cotracker_points", params=[{"key": "seed_frame"}])
 BOX_TRACKER = SimpleNamespace(id="lk_box", params=[{"key": "axis"}])
@@ -55,6 +55,20 @@ def test_lost_stop_walks_from_the_seed():
     assert lost_stop(vis, ts, ts[100], "backward", None, 20) is None
     vis, ts = vis_rows(lost=[(0, 120, slice(None))])            # lost at the seed itself: keep everything
     assert lost_stop(vis, ts, ts[100], "backward", None, 20) is None
+
+
+def test_a_part_that_is_covered_and_seen_again_is_a_gap_and_not_the_end():
+    # owner 2026-12-26: a part added to a run was covered for half a second at 0.5 s, and the other 25 s of the shot had none of it
+    spans = lambda m: [(int(a), int(b)) for a, b in zip(np.flatnonzero(np.diff(np.r_[0, m, 0]) == 1), np.flatnonzero(np.diff(np.r_[0, m, 0]) == -1))]
+    vis, ts = vis_rows(lost=[(30, 50, slice(None)), (70, 72, slice(None))])
+    assert spans(lost_rows(vis, ts, ts[10], None, 20)) == [(30, 50)], "a blink is no loss"
+    assert spans(lost_rows(vis, ts, ts[60], None, 20)) == [(30, 50)], "the same from the other side"
+    vis, ts = vis_rows(lost=[(30, 50, slice(None)), (55, 120, slice(None))])
+    assert spans(lost_rows(vis, ts, ts[10], None, 20)) == [(30, 120)], "5 frames of it are no return"
+    vis, ts = vis_rows(lost=[(0, 120, slice(None))])
+    assert not lost_rows(vis, ts, ts[100], None, 20).any(), "lost at the seed itself: keep everything"
+    vis, ts = vis_rows(lost=[(0, 30, slice(0, 4))])
+    assert spans(lost_rows(vis, ts, ts[100], np.array([1] * 4 + [0] * 16), 20)) == [(0, 30)], "the pinned group's points count"
 
 
 @pytest.fixture(scope="session")

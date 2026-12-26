@@ -214,6 +214,7 @@ function fuseAdded(tr, run0, run, spans) {
   tr.app.doc.shots = on(tr.scenes);
   tr.app.history?.rebase?.('shots', on);
 }
+const THIN = 0.2;   // a part seen in less of its shot than this is said
 /** Track groups (one sidecar call per run scene and seed frame: v4.45 groups_only over that run scene) and merge each into
  *  run (lib/runs-add.js mergeAdded; a part the run has: another seed, stitched). -> {run, added: [names], again: [names
  *  re-anchored], failed, canceled} | {moved}. */
@@ -231,7 +232,7 @@ export async function addGroups(tr, run0, groups, { owner = '', tracker = null, 
     by.get(key).groups.push(g);
   }
   let run = run0, failed = '', canceled = false;
-  const added = [], again = [], spans = [], into = new Map([[run0.id, run0]]);   // into: the runs it went into, as they were
+  const added = [], again = [], thin = [], spans = [], into = new Map([[run0.id, run0]]);   // into: the runs it went into, as they were
   for (const b of by.values()) {
     const sc = run.scenes, a = Math.round(Math.max(run.range.start, sc[b.k]?.start_ms ?? run.range.start, span?.start ?? -Infinity)), e = Math.round(Math.min(run.range.end, b.k + 1 < sc.length ? sc[b.k + 1].start_ms : run.range.end, span?.end ?? Infinity));
     if (!(b.t_ms >= a && b.t_ms < e)) { failed = `${b.groups.map((g) => g.name).join(', ')}: their frame is outside the run`; continue; }
@@ -271,10 +272,11 @@ export async function addGroups(tr, run0, groups, { owner = '', tracker = null, 
       tr.patchRun(h.id, size(h, Array.isArray(h.painted) ? { ...o.patch, painted: paintedOf(b.groups, h.painted, o.chans) } : o.patch));
     }
     spans.push([a, e]);
-    added.push(...m.names); again.push(...(m.seeds || []).map((nm) => ({ name: nm, t_ms: b.t_ms })));
+    added.push(...m.names); thin.push(...m.names.filter((nm) => m.share[nm] < THIN).map((nm) => `${partLabel(nm)} was seen in ${Math.max(1, Math.round(100 * m.share[nm]))} % of the shot`)); again.push(...(m.seeds || []).map((nm) => ({ name: nm, t_ms: b.t_ms })));
     app.usage?.note('tracking:addEnd', { run: run.id, added: m.names.join(','), span: m.span, ...(m.seeds?.length ? { seeds: m.seeds.join(',') } : {}) });
   }
   if (tr.path === path && !app.player.playing) app.player.seek(home);
+  if (thin.length) app.toast(`${thin.join('. ')}. Paint it on a frame where it shows well too, then press {track.gridFrame}`, 'warn', { timeout: 12000 });   // else the run says it has the part, and the pad has next to nothing to mix (owner 2026-12-26)
   for (const id of into.keys()) if (pre?.has(id)) pre.get(id).links = tr.links;   // the links before the step below (the step's undo restores only what it changed)
   const main = run.id;
   if (added.length) for (const [id, run0] of into) {

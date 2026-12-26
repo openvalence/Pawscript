@@ -2080,7 +2080,7 @@ class GroupsTool {
       this.seeder = res.frames ? res : null;
       if (res.namer !== undefined) this.namer = res.namer;
       if (res.score?.pending) setTimeout(() => this.refreshScore(), 8000);
-      this.refreshCompare();   // paw-855t: the other datasets' heads on these labels (not awaited: the Train is done)
+      if (!auto) this.refreshCompare();   // paw-855t: the other datasets' heads on these labels (not awaited: the Train is done). Only after a Train he pressed: it took 4 minutes on his library
       app.usage?.note('tracking:seederTrain', { frames: res.frames || 0, videos: res.videos || 0, images: res.images || 0, changed: !!res.changed, sec: res.s, auto });
       if (!auto || res.changed) app.toast(res.frames ? `Suggestions ${res.changed ? 'trained' : 'up to date'}: ${res.frames} painted frames from ${res.videos} source${res.videos === 1 ? '' : 's'}${res.images ? ` (${res.images} image${res.images === 1 ? '' : 's'}${res.negatives ? `, ${res.negatives} with nothing to label` : ''})` : ''}${usedParts(res)}${res.changed && res.s != null ? ` (${res.s} s)` : ''}${hasScore(res.score) ? `; ${scoreLine(res.score)}` : ''}` : 'Seeder: no painted groups in the library yet', 'quiet');
       return res;

@@ -12,7 +12,7 @@ import os
 
 import numpy as np
 
-from pawtrack import seeder, seedscore
+from pawtrack import progress, seeder, seedscore
 
 
 def _trained(head, ds):
@@ -75,6 +75,7 @@ def compare(req, emit=lambda e: None):
         use = h.use & only
         preds = {}
         for f in test:
+            progress.check()
             fe, grid = feats[(f["key"], f["t"])]
             size = (seeder.MASK_W, max(8, round(seeder.MASK_W * f["H"] / f["W"])))
             preds[f["id"]] = seeder.regions(h.heat(fe, grid), size, use, thr=h.thr)

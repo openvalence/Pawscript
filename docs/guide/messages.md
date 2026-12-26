@@ -694,6 +694,9 @@ A finished track is summed up in one message, such as **212 script points from 2
 **Track every action: ...**
 : The list of tracks has ended. The message counts the runs that were made and what is left. If parts must be painted first, the list opens again and shows where.
 
+**Top torso was seen in 2 % of the shot. Paint it on a frame where it shows well too, then press ...**
+: A part that was added to a run was visible in less than a fifth of the shot, so **Fused** can mix it only there. Paint the same part on a later frame and track again. Both paintings then count as one part. The same message appears for any part.
+
 **Tracker models missing**
 : `T` and **Track part** need them, and editing does not. Press **Download** in the status bar.
 

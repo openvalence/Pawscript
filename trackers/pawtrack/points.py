@@ -1512,12 +1512,21 @@ def wrap(run, roi, frames, p, conf_of, local_support, work_wh=None, grow=1.0):  
                            f"{'' if st['thr'] is not None else ' (all: no twos/threes in the lookahead)'}",
              {"mode": mode, "step": int(h["step"]), "ratio": float(h["ratio"]), "tracked": int(new.sum()),
               "frames": len(rows)})
-    if p.get("groups_only"):  # v4.45: both ways from the groups' frame, each way stops where their points are lost
-        vis_, ts_ = [r[2] for r in rows], [r[0] for r in rows]
-        kb, kf = (lost_stop(vis_, ts_, seed_t, w, sem_all, n, alive) for w in ("backward", "forward"))
-        a, b = kb[0] if kb else 0, kf[1] if kf else len(rows)
-        if (a, b) != (0, len(rows)):
+    if p.get("groups_only"):  # v4.45: both ways from the groups' frame, each way as far as their points are ever seen again
+        lost = lost_rows([r[2] for r in rows], [r[0] for r in rows], seed_t, sem_all, n, alive)
+        a, b = 0, len(rows)
+        if lost.any():
             from pawtrack.trackers import note
+            seen = np.flatnonzero(~lost)
+            a, b = int(seen[0]), int(seen[-1]) + 1
+            hid = np.asarray(sem_all) > 0
+            for k in np.flatnonzero(lost[a:b]) + a:   # hidden and found again (a part that goes in, or behind another): a gap, no made-up places
+                vis = np.array(rows[k][2])
+                vis[np.flatnonzero(hid[:len(vis)])] = False
+                rows[k] = (*rows[k][:2], vis, *rows[k][3:])
+            if lost[a:b].any():
+                note("hidden", f"group points hidden for {int(lost[a:b].sum())} frames and found again", {"frames": int(lost[a:b].sum())})
+        if (a, b) != (0, len(rows)):
             note("lost", f"group points lost: kept {int(rows[a][0])}..{int(rows[b - 1][0])} ms ({len(rows) - (b - a)} frames dropped)",
                  {"t0_ms": int(rows[a][0]), "t1_ms": int(rows[b - 1][0]), "dropped": len(rows) - (b - a)})
             rows = rows[a:b]
@@ -1611,13 +1620,35 @@ LOST_FRAC = 0.25  # v4.15 direction runs: the tracked points are lost when fewer
 LOST_MS = 500     # ... for this long
 
 
-def lost_stop(vis, ts, seed_t, direction, sem=None, n=None, alive=None):
-    """v4.15: where a one-way run (direction forward / backward from the seed frame) loses its points. vis: per row
-    the visibility of every output point (rows sorted forward in time); the tracked points are the pinned ones (sem > 0)
-    when there are any, else the n original seed points. Walking from the seed away in the direction, the first span of
-    at least LOST_MS where their visible share is below LOST_FRAC: the run stops at its start. alive (T, N) (re-seeding):
-    the share is of the points alive on that row (a re-seeding group keeps its count). -> (a, b) the rows to keep
-    (backward: a > 0, b = len; forward: a = 0, b < len), or None (never lost)."""
+def lost_rows(vis, ts, seed_t, sem=None, n=None, alive=None):
+    """lost_stop for a groups_only call, whose groups re-seed: the rows where its points are lost, walking from the seed both ways. Lost: the share
+    under LOST_FRAC for LOST_MS or more; back once it is over it for LOST_MS or more (a blink of a few points is no return). -> (T,) bool. Until
+    0.3.1 the first loss ended the part: one thrust that covered it for half a second, and the rest of the shot had none (owner 2026-12-26)."""
+    out = np.zeros(len(vis), bool)
+    share = shares(vis, sem, n, alive)
+    if share is None:
+        return out
+    ts, low = np.asarray(ts, float), share < LOST_FRAC
+    s = int(np.argmin(np.abs(ts - seed_t)))
+    for order in (range(s, -1, -1), range(s, len(ts))):
+        order, gone, k = list(order), False, 0
+        while k < len(order):
+            j = k
+            while j + 1 < len(order) and low[order[j + 1]] == low[order[k]]:
+                j += 1
+            if abs(ts[order[j]] - ts[order[k]]) >= LOST_MS:
+                gone = bool(low[order[k]])
+                if gone and k == 0:
+                    return np.zeros(len(vis), bool)   # lost at the seed itself: keep everything (the seeding failed, not the tracking)
+            if gone:
+                out[order[k:j + 1]] = True
+            k = j + 1
+    return out if (~out).sum() >= 2 else np.zeros(len(vis), bool)
+
+
+def shares(vis, sem=None, n=None, alive=None):
+    """The visible share per row of the tracked points: the pinned ones (sem > 0) when there are any, else the n original seed points; with alive
+    (T, N) (re-seeding), of those alive on that row. None without points."""
     if not len(vis):
         return None
     V = np.array([np.asarray(v, bool) for v in vis])
@@ -1625,7 +1656,19 @@ def lost_stop(vis, ts, seed_t, direction, sem=None, n=None, alive=None):
     idx = np.flatnonzero(sem > 0) if sem is not None and (sem > 0).any() else np.arange(min(n or V.shape[1], V.shape[1]))
     if not len(idx):
         return None
-    share = V[:, idx].mean(1) if alive is None else V[:, idx].sum(1) / np.maximum(np.asarray(alive, bool)[:, idx].sum(1), 1)
+    return V[:, idx].mean(1) if alive is None else V[:, idx].sum(1) / np.maximum(np.asarray(alive, bool)[:, idx].sum(1), 1)
+
+
+def lost_stop(vis, ts, seed_t, direction, sem=None, n=None, alive=None):
+    """v4.15: where a one-way run (direction forward / backward from the seed frame) loses its points. vis: per row
+    the visibility of every output point (rows sorted forward in time); the tracked points are the pinned ones (sem > 0)
+    when there are any, else the n original seed points. Walking from the seed away in the direction, the first span of
+    at least LOST_MS where their visible share is below LOST_FRAC: the run stops at its start. alive (T, N) (re-seeding):
+    the share is of the points alive on that row (a re-seeding group keeps its count). -> (a, b) the rows to keep
+    (backward: a > 0, b = len; forward: a = 0, b < len), or None (never lost)."""
+    share = shares(vis, sem, n, alive)
+    if share is None:
+        return None
     ts = np.asarray(ts, float)
     s = int(np.argmin(np.abs(ts - seed_t)))
     order = range(s, -1, -1) if direction == "backward" else range(s, len(ts))
