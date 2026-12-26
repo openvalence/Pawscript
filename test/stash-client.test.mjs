@@ -287,3 +287,23 @@ test('endless scroll: pages follow each other, none twice, none past the end, a 
   assert.deepEqual(got, [[1, 'a'], [2, 'a']]);
   await keep.first({ ...filt }); assert.deepEqual(got.at(-1), [1, 'b']);
 });
+
+test('a scene without a file (its file is gone from Stash) is a card like the others, on no path of this PC', () => {
+  const c = sceneCard({ id: '9', title: null, files: [], paths: {} }, '/pawview');
+  assert.equal(c.title, 'Scene 9');
+  assert.equal(mapPath([{ stash: '/data', local: 'D:/share/data' }], c.stashPath), null);
+  assert.equal(mapPath([], c.stashPath), null);
+});
+
+test('guessMappings: a Stash on Windows, its paths written with backslashes', async () => {
+  const f = await start({ roots: ['D:\\Media\\', 'E:\\'], scenes: [{ id: '1', title: 'clip-1' }, { id: '2', title: 'clip-2' }], files: [
+    { id: '11', path: 'D:\\media\\a\\clip-1.mp4', size: 200003, oshash: oshash(1), sceneId: '1' }, { id: '12', path: 'E:\\clip-2.mp4', size: 200004, oshash: oshash(2), sceneId: '2' }] });
+  const c = stashClient(be(), f.url), sizes = { 'D:/media/a/clip-1.mp4': 200003, 'E:/clip-2.mp4': 200004 };
+  assert.deepEqual((await c.filesUnder('D:\\Media\\', -1)).map((x) => x.id), ['11']);
+  const pairs = await guessMappings({ stashGraphql: graphqlOver('k1'), exists: async (p) => p === 'D:/' || p === 'E:/', stat: async (p) => ({ is_file: p in sizes, size: sizes[p] ?? 0 }) }, c);
+  assert.deepEqual(pairs, [{ stash: 'D:\\Media\\', local: 'D:/Media' }, { stash: 'E:\\', local: 'E:/' }]);
+  assert.equal(mapPath(pairs, 'D:\\media\\a\\clip-1.mp4'), 'D:/Media/a/clip-1.mp4');
+  assert.equal(mapPath(pairs, 'E:\\clip-2.mp4'), 'E:/clip-2.mp4');
+  // a folder of a Stash on Linux keeps its case
+  assert.equal(mapPath([{ stash: '/data', local: 'D:/x' }], '/Data/a.mp4'), null);
+});
