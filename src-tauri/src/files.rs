@@ -606,13 +606,19 @@ pub struct SaveResult {
   pub unchanged: bool,
 }
 
-/// `video.funscript` -> `video.funscript.bak`, then `video.funscript.2.bak`, ...
+/// `video.funscript` -> `video.funscript.bak`, then `video.funscript.2.bak`, ... (the name's end cut where both together would
+/// be over the 255 a file name may be: without a backup the save itself is refused).
 pub fn bak_name(name: &str, n: u32) -> String {
-  if n <= 1 {
-    format!("{name}.bak")
-  } else {
-    format!("{name}.{n}.bak")
-  }
+  let end = if n <= 1 { ".bak".to_string() } else { format!(".{n}.bak") };
+  let mut len = end.len();
+  let name: String = name
+    .chars()
+    .take_while(|c| {
+      len += c.len_utf16();
+      len <= 255
+    })
+    .collect();
+  name + &end
 }
 
 /// Copies `current` (the bytes now at `path`) to the first free `.bak` name, or
@@ -801,6 +807,19 @@ mod tests {
     assert!(got.ends_with("-p.pawruns"), "{got}");
     assert_eq!(fs::read(&got).unwrap(), b"PAWRUNS1 runs");
     assert_eq!(remove_recoverably(&aside, &aside, 0).unwrap_err().code, "invalid_input");
+  }
+
+  /// A script whose name leaves no room for `.bak` can still be saved over, and what it held is kept.
+  #[test]
+  fn a_name_with_no_room_for_bak_still_gets_its_backup() {
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join(format!("{}.funscript", "n".repeat(245)));
+    fs::write(&p, b"foreign").unwrap();
+    let r = write_with_backup(&places(t.path()), &p, b"ours", 3, None).unwrap();
+    assert_eq!(fs::read(r.first_backup.unwrap()).unwrap(), b"foreign");
+    fs::write(&p, b"foreign again").unwrap();
+    let r = write_with_backup(&places(t.path()), &p, b"ours again", 3, None).unwrap();
+    assert_eq!(fs::read(r.first_backup.unwrap()).unwrap(), b"foreign again");
   }
 
   /// Names a scripter's files really have, one near the 255 a file name may be, a folder past the old 260 limit, and all of it
