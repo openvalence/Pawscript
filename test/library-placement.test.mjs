@@ -218,3 +218,25 @@ test('Library folder changed: the same tab places in the new folder', async () =
   assert.match(project.path, /^E:\/lib2\/[0-9a-f]{16}\/other\.pawproj$/);
   assert.equal(project.isLibrary, true);
 });
+
+test('source.json was damaged (a power cut): the project in that folder is not written over when its video is opened again', async () => {
+  const { be, app, project } = setup();
+  await project.openPaths([V]); add(app, 1000); await project.flush(); await project.close();
+  const was = be.files.get(`${LIB}/clip.pawproj`);
+  be.files.set(`${LIB}/source.json`, '\0\0\0\0');
+  const again = setup({ be });
+  again.app.settings.set('recent', []);
+  await again.project.openPaths([V]); add(again.app, 2000); await again.project.flush();
+  assert.equal(be.files.get(`${LIB}/clip.pawproj`), was);
+  await again.project.close();
+});
+
+test('Remove from Recent keeps the still of a project that is tagged or in a folder: its card still shows it', () => {
+  const { be, app, project } = setup();
+  const P1 = 'C:/clips/clip.pawproj', P2 = 'C:/clips/b.pawproj', still = (n) => `D:/data/thumbs/${n}-1.jpg`, entry = (path, n) => ({ path, kind: 'project', openedAt: 1, thumb: still(n), thumbKey: n });
+  for (const n of ['a', 'b']) be.files.set(still(n), 'jpg');
+  app.settings.set('recent', [entry(P1, 'a'), entry(P2, 'b')]);
+  app.settings.set('library', { folders: [], items: [{ ...entry(P1, 'a'), folder: null, tags: ['night'] }] });
+  project.removeRecent(P1); project.removeRecent(P2);
+  assert.deepEqual([...be.files.keys()].filter((p) => p.includes('/thumbs/')), [still('a')]);
+});

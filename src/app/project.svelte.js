@@ -267,7 +267,8 @@ class Project {
   removeRecent(path) {
     const e = this.recent.find((x) => L.pathKey(x.path) === L.pathKey(path));
     this.app.settings.set('recent', removeRecent(this.recent, path));
-    if (e?.thumb && L.pathKey(e.thumb).includes('/thumbs/')) quiet(this.app.backend.remove?.(e.thumb));   // our own cached still only, never the user's files
+    const filed = readLibrary(this.app.settings.get('library')).items.some((i) => i.thumb && L.pathKey(i.thumb) === L.pathKey(e?.thumb || ''));   // its card in a folder or with a tag still shows it
+    if (e?.thumb && !filed && L.pathKey(e.thumb).includes('/thumbs/')) quiet(this.app.backend.remove?.(e.thumb));   // our own cached still only, never the user's files
   }
   pinRecent(path, on = true) { this.app.settings.set('recent', pinRecent(this.recent, path, on)); }
   /** Re-check which recent entries still exist (sets `missing`). */

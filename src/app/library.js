@@ -21,7 +21,10 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 /** A tag as stored: trimmed, inner spaces collapsed, at most 40 characters ('' = none). */
 export const cleanTag = (t) => String(t ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
-const cleanTags = (tags) => (Array.isArray(tags) ? tags : []).map(cleanTag).filter((t, i, a) => t && a.findIndex((x) => same(x, t)) === i).slice(0, MAX_TAGS);
+/** What was typed as tags: commas separate them, as in the panel's Tags field. */
+export const typedTags = (s) => String(s ?? '').split(',').map(cleanTag).filter(Boolean);
+const uniqueTags = (tags) => (Array.isArray(tags) ? tags : []).map(cleanTag).filter((t, i, a) => t && a.findIndex((x) => same(x, t)) === i);
+const cleanTags = (tags) => uniqueTags(tags).slice(0, MAX_TAGS);
 
 /** The library from the stored value; anything that does not fit is dropped, never thrown. */
 export function readLibrary(raw) {
@@ -102,6 +105,7 @@ export const itemCard = (i) => ({ key: pathKey(i.path), path: i.path, kind: i.ki
  */
 export function linkedCards(listing, known = []) {
   const files = (listing || []).filter((e) => e && !e.is_dir && typeof e.path === 'string');
+  known = [...known].reverse();   // of two cards for one video or path the first one counts (a recent card before its stored item): a Map keeps the last
   const byVideo = new Map(known.filter((c) => c.kind === 'project' && c.video).map((c) => [pathKey(c.video), c]));
   const byPath = new Map(known.filter((c) => c.path).map((c) => [pathKey(c.path), c]));
   const projByStem = new Map(files.filter((e) => /\.pawproj$/i.test(e.name)).map((e) => [stemKey(pathKey(e.path)), e.path]));
@@ -200,4 +204,4 @@ export function filterCards(cards, { q = '', tags = [], status = [], base = '', 
     && (!need.length || need.every((s) => wordsOf(c, at).includes(s))));
 }
 /** The tags on these cards, once each, by name. */
-export const tagsOf = (cards) => cleanTags(cards.flatMap((c) => c.tags || [])).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+export const tagsOf = (cards) => uniqueTags(cards.flatMap((c) => c.tags || [])).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));

@@ -39,10 +39,12 @@ async function sourceIn(be, folder) {
   return (await be.exists(f)) ? readSource(await be.readText(f)) : null;
 }
 
-/** A folder whose source.json names a project that is there. */
+/** A folder whose source.json names a project that is there. One that can't be made out (a power cut leaves zeros) can stand for
+ *  any project in the folder: with one there it is taken, so nothing is written over it. */
 export async function folderTaken(be, folder) {
   const s = await sourceIn(be, folder);
-  return !!s && !!(await be.exists(joinPath(folder, s.project)));
+  if (s) return !!(await be.exists(joinPath(folder, s.project)));
+  return !!(await be.exists(joinPath(folder, SOURCE_FILE))) && (await be.listDir(folder, { ext: '.pawproj' })).some((e) => !e.is_dir);
 }
 
 /** Where a project of the video {oshash, q1} goes: {taken: its library project} when it has one, else {folder}: the plain
@@ -77,16 +79,19 @@ export async function findLibraryProject(be, root, { oshash, q1 }) {
 
 const listOrNone = (be, dir, opts) => be.listDir(dir, opts).catch((e) => { if (e?.code === 'not_found') return []; throw e; });
 
-/** One level of the root: [{folder, oshash, project, source, mediaBytes}] for each oshash folder with a readable source.json. */
+/** One level of the root: [{folder, oshash, project, source, mediaBytes}] for each oshash folder with a readable source.json. A folder
+ *  that can't be read is left out, never the whole list; throws when that leaves nothing. */
 export async function listLibrary(be, root) {
   const out = [];
+  let err = null;
   for (const e of await listOrNone(be, root)) {
     const m = e.is_dir && FOLDER.exec(e.name);
     if (!m) continue;
-    const source = await sourceIn(be, e.path);
+    const source = await sourceIn(be, e.path).catch((x) => { err = x; return null; });
     if (!source) continue;
-    const mediaBytes = (await listOrNone(be, joinPath(e.path, 'media'))).reduce((n, f) => n + (f.is_dir ? 0 : f.size || 0), 0);
+    const mediaBytes = (await listOrNone(be, joinPath(e.path, 'media')).catch(() => [])).reduce((n, f) => n + (f.is_dir ? 0 : f.size || 0), 0);
     out.push({ folder: e.path, oshash: m[1], project: joinPath(e.path, source.project), source, mediaBytes });
   }
+  if (err && !out.length) throw err;
   return out;
 }

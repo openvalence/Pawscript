@@ -247,3 +247,19 @@ test('sortCards: by what the card shows; a card without the value goes last in b
   assert.deepEqual(names('status', true), ['clip 2', 'Alpha', 'Clip 10']);
   assert.deepEqual(names('nonsense'), names('title'));
 });
+
+test('tagsOf: every tag of the library, past the 50 one card can have', () => {
+  assert.equal(tagsOf(Array.from({ length: 80 }, (_, i) => ({ tags: ['t' + i] }))).length, 80);
+});
+
+test('a tagged project in a linked folder keeps what its recent card knows: the changes kept from a crash, the pin', () => {
+  const p = 'D:/v/a.pawproj', video = 'D:/v/a.mp4', listing = [video, p].map((path) => ({ path, name: path.split('/').pop(), is_dir: false, size: 1, mtime_ms: 1 }));
+  const live = { key: p.toLowerCase(), path: p, kind: 'project', name: 'a', video, openedAt: 2, pinned: true, autosave: { id: 'x' }, unsaved: false };
+  let lib = addDir(readLibrary(null), 'D:/v').lib;
+  const id = lib.folders[0].id;
+  const [before] = viewCards(id, { cards: [live], lib, listing });
+  lib = addTag(lib, live, 'night');
+  const [after] = viewCards(id, { cards: [live], lib, listing });
+  assert.deepEqual([before.autosave, before.pinned], [{ id: 'x' }, true]);
+  assert.deepEqual([after.autosave, after.pinned, after.tags], [{ id: 'x' }, true, ['night']]);
+});
