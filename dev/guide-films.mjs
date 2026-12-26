@@ -281,7 +281,7 @@ export const FILMS = {
       await s.wait(900);
     },
   },
-  // the fusion pad is dragged to the right and back, then the depth is taken from the visible part of the rod: the line follows
+  // the fusion pad's handle is dragged to the right and back, then the depth is taken from the visible part of the rod: the line follows
   'loop-mix': {
     size: [1040, 692], settings: QUIET,
     async ready(s, g) {
@@ -294,11 +294,11 @@ export const FILMS = {
     async run(s) {
       await s.wait(500);
       await s.click('[data-testid="fuse-group"]', { then: 500 });
-      const pad = await s.at('[data-testid="fuse-standing-pad"] .box');
+      const pad = await s.at('[data-testid="fuse-standing-pad"] .dot');   // the handle rests where the automatic mix sits, at the left
       await s.move(pad); await s.wait(200);
       await s.down();
-      await s.move([pad[0] + 52, pad[1] + 4], { ms: 1100 }); await s.wait(700);
-      await s.move([pad[0] - 12, pad[1] + 2], { ms: 1000 }); await s.wait(300);
+      await s.move([pad[0] + 86, pad[1] - 34], { ms: 1300 }); await s.wait(700);
+      await s.move(pad, { ms: 1100 }); await s.wait(300);
       await s.up(); await s.wait(500);
       await s.click('[data-testid="fuse-depth-shaft"]', { then: 900 });
       s.poster();
