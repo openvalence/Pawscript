@@ -342,3 +342,45 @@ test('pasteSnippet at the playhead, fit to range', () => {
   pasteSnippet(app, sn, { fit: true });
   assert.ok(app.doc.axes.stroke.some((a) => a.at === 5000 && a.pos === 90));
 });
+
+// The lane's lock keeps the points as they are (docs/guide: "Protects the points of the active lane from every edit"): Alt+I, Alt+P,
+// Alt+V and the panels' fields too, not only the lane's own keys and drags
+test('a locked lane keeps its points: transforms, batch rows, the point fields and a pasted snippet', () => {
+  const app = mockApp({ stroke: zig(5), roll: zig(5) }), said = [];
+  app.laneEditable = (axis) => axis !== 'stroke';
+  app.toast = (m) => said.push(m);
+  app.doc.selection = { axis: 'stroke', ats: new Set([100, 200]) };
+  const was = app.doc.axes.stroke, roll = app.doc.axes.roll;
+  assert.deepEqual([applyTransform(app, op('invert'), {}, 'selection')].map((r) => [r.ok, r.changed]), [[false, false]]);
+  assert.equal(applyBatch(app, 'shift', 20), null);
+  assert.equal(applyPoint(app, 100, { pos: 3 }), 100);
+  assert.equal(pasteSnippet(app, makeSnippet(S([0, 10], [50, 90]), 'S')), 0);
+  assert.equal(app.doc.axes.stroke, was);
+  assert.equal(said.length, 3, 'each says why (a transform by its result)');
+  assert.ok(applyTransform(app, op('selectTurns'), {}, 'selection').ok, 'selecting is no edit');
+  assert.ok(applyTransform(app, op('invert'), {}, 'all').changed);
+  assert.equal(app.doc.axes.stroke, was, 'All axes leaves the locked one alone');
+  assert.notEqual(app.doc.axes.roll, roll);
+});
+
+// The lane's own paste, nudge and stretch never put a point past the video's end (cmdlogic.js clipToEnd); these did, and such a
+// point plays nowhere and makes the timeline longer than the video
+test('no transform, shift, typed time or snippet puts a point past the end of the video', () => {
+  const said = [], make = () => { const app = mockApp({ stroke: zig(5) }, { media: { path: 'v.mp4' } }); app.durationMs = 450; app.toast = (m) => said.push(m); app.doc.selection = { axis: 'stroke', ats: new Set([300, 400]) }; return app; };
+  const last = (app) => app.doc.axes.stroke.at(-1).at;
+  let app = make();
+  assert.deepEqual(applyBatch(app, 'shift', 200), [350, 450], 'a shift stops with the last point at the end, as the arrow keys do');
+  assert.equal(applyBatch(app, 'shift', 200), null);
+  assert.equal(applyBatch(app, 'shift', -100)[0], 250);
+  app = make();
+  assert.equal(applyPoint(app, 400, { at: 9000 }), 450);
+  app = make();
+  applyTransform(app, op('stretch'), { factor: 3, anchor: 'start' }, 'selection');
+  assert.equal(last(app), 300); assert.deepEqual([...app.doc.selection.ats], [300]);
+  assert.match(said.at(-1), /^1 point past the end of the video dropped$/);
+  app = make();
+  assert.equal(pasteSnippet(app, makeSnippet(S([0, 10], [100, 90]), 'S'), {}, 420), 1);
+  assert.equal(last(app), 420);
+  app = make(); app.doc.media = null;
+  assert.deepEqual(applyBatch(app, 'shift', 200), [500, 600], 'no video, no end');
+});
