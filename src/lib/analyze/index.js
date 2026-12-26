@@ -5,4 +5,5 @@ export * from './profiles.js';
 export * from './compare.js';
 export { arrays, clipped, turns, percentile } from './util.js';
 export * from './kinematics.js';
-export { loadKinetic, kineticLoaded, kineticVersion, kineticError } from './kinetic/driver.js';
+export * from './device-model.js';
+export { loadKinetic, kineticLoaded } from './kinetic/driver.js';

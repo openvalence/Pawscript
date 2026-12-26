@@ -44,7 +44,7 @@ const stroke = Array.from({ length: 20 }, (_, i) => ({ at: i * 100, pos: i % 2 ?
 const fixture = (loaded) => ({
   mode: 'refine', durationMs: loaded ? 10000 : 0, mediaMs: loaded ? 10000 : 0, view: { start: 0, span: 10000 }, follow: true, tasks: [],
   doc: { axes: loaded ? { stroke } : {}, activeAxis: 'stroke', selection: { axis: 'stroke', ats: new Set() }, media: loaded ? { path: 'x.mp4', durationMs: 10000, fps: 30 } : null,
-    range: null, plan: [], fx: [], scenes: [], chapters: [], bookmarks: [], loops: [], ghosts: [], cuts: [], acts: [] },
+    range: null, plan: [], fx: [], scenes: [], bookmarks: [], loops: [], ghosts: [], cuts: [], acts: [] },
   get script() { return this.doc.axes[this.doc.activeAxis] || []; },
   settings: { get: (k, d) => d, set() {} }, player: { timeMs: 0, frameMs: 1000 / 30, playing: false, rate: 1, loop: null },
   history: { canUndo: false, canRedo: false }, tabs: { home: false }, backend: {}, toast() {}, select() {}, edit() {}, transact(l, f) { f(); }, panelsIn: () => [],
@@ -91,7 +91,7 @@ test('guard: the same predicate, carrying its reason; whyNot falls back to it', 
 
 test('every non-hidden command (and every one a Here list names) with a `when` carries a reason', () => {
   const reg = load(fixture(true));
-  assert.ok(guarded(reg).length > 300, 'loaded the real lists');
+  assert.ok(guarded(reg).length > 250, 'loaded the real lists');
   assert.deepEqual(silent(reg).map((c) => `${c.source} ${c.id}`), []);
 });
 

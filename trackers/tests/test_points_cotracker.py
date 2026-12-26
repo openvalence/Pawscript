@@ -3,14 +3,17 @@ below (check_proj / check_blob / check_rod) are run on TAPNext++ by test_points_
 private test_cotracker_glue.py (paw-uekm); they need the model's extra and a CUDA GPU (deselect with -m "not gpu")."""
 import importlib.util
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 import make_video as mv
-from pawtrack.points import CHANNELS, channels, seed_axis, seed_points, stroke_proj, translation, wrap
+from pawtrack.points import CACHE, CHANNELS, channels, seed_axis, seed_points, stroke_proj, translation, wrap
+from pawtrack.trackers.tapnext_points import CK as TAP_CK
 from test_cli import DUR_MS, TWO, run, video  # noqa: F401 (video = fixture)
 
+TAP256 = CACHE / "tapnext" / TAP_CK["256"][1]
 BLOB_BOX = {"kind": "box", "x": (mv.CX - 28) / mv.W, "y": (mv.CY - 28) / mv.H, "w": 56 / mv.W, "h": 56 / mv.H}
 
 
@@ -21,8 +24,12 @@ def cuda_with(mod):
     return torch.cuda.is_available()
 
 
-def gpu(mod):
-    return lambda f: pytest.mark.gpu(pytest.mark.skipif(not cuda_with(mod), reason=f"needs the {mod} extra and CUDA")(f))
+def gpu(mod, *checkpoints):
+    """checkpoints: files the test reads; a missing one skips it (never downloaded by a test)."""
+    missing = [str(c) for c in checkpoints if not Path(c).is_file()]
+    return lambda f: pytest.mark.gpu(pytest.mark.skipif(
+        not cuda_with(mod), reason=f"needs the {mod} extra and CUDA")(pytest.mark.skipif(
+            bool(missing), reason=f"checkpoints missing from the models folder (PAWTRACK_MODELS): {', '.join(missing)}")(f)))
 
 
 def test_seed_and_channels():
@@ -217,7 +224,7 @@ def corr(pairs, truth):
 
 
 def check_blob(tracker, video, **params):
-    """Two clicks (blob centre + static anchor): p0_y follows the blob to a few px, dist01 follows the
+    """Two clicks (blob center + static anchor): p0_y follows the blob to a few px, dist01 follows the
     distance; a grid in a box on the blob: centroid_y follows it. Across the cut the core re-seeds."""
     res = track(tracker, video, TWO, DUR_MS, **params)[-1]
     gt = lambda t: mv.blob_y(t / 1000) / mv.H

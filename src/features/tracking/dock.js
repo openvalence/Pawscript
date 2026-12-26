@@ -1,4 +1,4 @@
-// dock.js -- the tracker dock's facts (TrackerDock.svelte, paw-ufv): the channels the frame on show has (one per colour
+// dock.js -- the tracker dock's facts (TrackerDock.svelte, paw-ufv): the channels the frame on show has (one per color
 // slot of the blobs view: pinned parts, motion groups g1..g4, still points, unassigned) and per channel the few numbers
 // a scripter weighs a tracker by: how much it moves on the stroke axis, how well it follows the run's stroke, how many
 // of its points were lost. Pure (test/tracking-dock.test.mjs).
@@ -23,7 +23,7 @@ export const slotKey = (slot, sn) => (slot < 4 ? 'g' + (slot + 1) : slot === 4 ?
  */
 export function dockChannels(run, fr, tMin = -Infinity, tMax = Infinity) {
   if (!fr?.ov?.length) return [];
-  const has = lostShares(fr, tMin, tMax), sn = semNames(run), out = [];
+  const has = lostShares(fr, tMin, tMax), sn = semNames(run, fr), out = [];
   const t = fr.t[Math.max(0, Math.min(fr.t.length - 1, lowerBound(fr.t, tMin)))], names = run ? sceneGroups(run, sceneAt(run.scenes || [], t)) : {};
   const seen = new Set(), part = (name, s) => {
     if (seen.has(name)) return;
@@ -32,7 +32,7 @@ export function dockChannels(run, fr, tMin = -Infinity, tMax = Infinity) {
   };
   for (let s = 6; s < SLOTS; s++) if (fin(has[s])) part(sn[s - 6] || '#' + (s - 5), s);
   // pinned groups the frames' points do not name (a .pawruns written before paw-u4q kept x, y, v and the group only):
-  // from their centre channels, where they have data in the scene
+  // from their center channels, where they have data in the scene
   for (const k in run?.channels || {}) {
     if (!k.startsWith('sem_') || !k.endsWith('_x')) continue;
     const name = k.slice(4, -2), X = run.channels[k];
@@ -70,7 +70,7 @@ export function axisUnit(run, tMin, tMax, aspect = 1) {
 }
 
 // series helpers (NaN gaps)
-function highPass(v, t, ms) {   // v minus its centred moving average over ms
+function highPass(v, t, ms) {   // v minus its centered moving average over ms
   const n = v.length, cs = new Float64Array(n + 1), cn = new Float64Array(n + 1), out = new Float64Array(n);
   for (let k = 0; k < n; k++) { const ok = fin(v[k]); cs[k + 1] = cs[k] + (ok ? v[k] : 0); cn[k + 1] = cn[k] + (ok ? 1 : 0); }
   for (let k = 0, a = 0, b = 0; k < n; k++) {
@@ -118,8 +118,8 @@ export function lostShares(fr, tMin, tMax) {
 
 const statCache = new WeakMap();
 /**
- * One channel's facts over its run scene [tMin, tMax): {moves (robust stroke-band size of its centre on the stroke axis,
- * camera removed, frame heights; NaN without a centre channel), agree (|correlation| of that motion with the run's
+ * One channel's facts over its run scene [tMin, tMax): {moves (robust stroke-band size of its center on the stroke axis,
+ * camera removed, frame heights; NaN without a center channel), agree (|correlation| of that motion with the run's
  * stroke there: ref {t, v}, the lane trace / samples; 0..1, NaN when unknown), lost (the share of its points hidden,
  * averaged over the scene's frames; NaN without frames)}. Cached per run, channel and scene.
  */

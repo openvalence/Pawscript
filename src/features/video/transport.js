@@ -1,9 +1,8 @@
-// transport.js -- pure readout formatting for the transport bar and HUD, the typed-time resolver, and the
-// focus hook commands use to open the time field (Ctrl+G): `focusTimeField(text?)`.
+// transport.js -- pure readout formatting for the transport bar and HUD, the typed-time resolver.
 import { parseTime } from './frames.js';
 
 export const TIME_FMTS = [
-  { id: 'ms', label: 'Minutes : seconds', short: 'ms' },
+  { id: 'ms', label: 'Minutes : seconds', short: 'm:s' },
   { id: 'frames', label: 'Frames', short: 'frm' },
   { id: 'tc', label: 'Timecode', short: 'tc' },
   { id: 'sec', label: 'Seconds', short: 'sec' },
@@ -63,18 +62,21 @@ export const proxyKey = (path) => (path ? 'video.proxy:' + path : '');
 const CODEC ="The webview can't play this file (codec or container not supported). H.264/AAC in MP4, VP9 or AV1 in WebM play everywhere; HEVC needs the Windows HEVC extension.";
 /**
  * The error card for a failed media element -> {code, message, canProxy, canLocate}. code = MediaError code;
+ * o.shown = this file was showing before the error; o.cut = only the first part of the file is there;
  * o.probed = the probe found a video stream (or there is no file to probe); o.stat = backend.stat of the file
  * ({exists, size}) when known; o.proxy / o.locate = the backend can make a proxy / open a file dialog.
  * The webview reports a missing, an empty and an undecodable file alike (code 4): the stat and the probe tell
  * them apart, and a proxy is only offered for a file whose video stream ffprobe could read.
  */
-export function mediaError(code, { path = '', probed = true, stat = null, proxy = false, locate = false, detail = '' } = {}) {
+export function mediaError(code, { path = '', probed = true, stat = null, proxy = false, locate = false, detail = '', shown = false, cut = false } = {}) {
   if (stat && !stat.exists) return { code: 'missing', message: `File not found: ${path}`, canProxy: false, canLocate: locate };
   // paw-tjy6: a file that is there but cannot be read is not a moved one: no "Locate video…"
   if (stat && !stat.size) return { code: 'empty', message: `Empty file (0 bytes), can't be read as a video: ${path}`, canProxy: false, canLocate: false };
   if (stat?.exists) locate = false;
   const canProxy = proxy && probed && !!path;
   const msg = code === 4 ? (probed ? CODEC : "This file can't be read as a video")
+    : code === 3 && cut ? 'The file is cut off here. Download or copy it again.'
+    : code === 3 && shown ? 'The picture was lost, and loading the video again did not bring it back. The graphics driver may have restarted, or the file is damaged at this point. Save, then restart Pawscript.'
     : code === 3 ? 'The video failed to decode (damaged file or unsupported profile).'
     : code === 2 ? 'The video could not be read (file moved or unreadable).' : 'Playback failed: ' + (detail || code);
   return { code, message: msg + (canProxy ? ' A playable proxy can be made.' : ''), canProxy, canLocate: locate && !probed && !!path };
@@ -86,9 +88,3 @@ export function noPicture({ path = '', probed = true, proxy = false } = {}) {
   const canProxy = proxy && probed && !!path;
   return { code: 0, message: 'No video track Pawscript can show' + (canProxy ? ', a playable proxy can be made' : ''), canProxy };
 }
-
-// ---- the time-field hook: the mounted Transport registers, commands call ----
-let hook = null;
-export function setTimeFieldHook(fn) { hook = fn; return () => { if (hook === fn) hook = null; }; }
-/** Open the transport's time field for typing (optional prefill). false when no transport is mounted. */
-export const focusTimeField = (text) => (hook ? (hook(text), true) : false);

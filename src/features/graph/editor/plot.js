@@ -5,15 +5,15 @@ import { cssVar } from '../../../ui/kit/color.js';
 import { kindOf } from '../../timeline/kinds.js';
 
 const cache = new Map();
-/** A theme token's colour, cached until clearColors() (call it on a theme change). */
+/** A theme token's color, cached until clearColors() (call it on a theme change). */
 export function tok(name) {
   let c = cache.get(name);
   if (c == null) { c = cssVar(name) || '#888'; cache.set(name, c); }
   return c;
 }
 export const clearColors = () => cache.clear();
-export const TYPE_COLOR = { script: 'sky', signal: 'green', spans: 'yellow', number: 'grey', any: 'violet' };
-export const seriesHex = (key) => tok(`--series-${key || 'grey'}`);
+export const TYPE_COLOR = { script: 'sky', signal: 'green', spans: 'yellow', number: 'gray', map: 'orange', any: 'violet' };
+export const seriesHex = (key) => tok(`--series-${key || 'gray'}`);
 
 /** Prepare a canvas for CSS size w x h at the device pixel ratio; returns its 2d context (transform set). */
 export function fitCanvas(cv, w, h) {
@@ -31,6 +31,7 @@ export function fitCanvas(cv, w, h) {
  */
 export function drawValue(ctx, w, h, type, value, t0, t1, o = {}) {
   if (value == null || !(t1 > t0)) return;
+  if (type === 'map') { if (value.v && value.w > 0 && value.h > 0) drawMap(ctx, w, h, value); return; }
   if ((type === 'signal') !== !!value.v) return;   // a value of another shape than `type`: draw nothing rather than throw
   const pad = o.pad ?? 3, color = o.color || seriesHex(TYPE_COLOR[type]);
   const X = (t) => ((t - t0) / (t1 - t0)) * w;
@@ -122,6 +123,25 @@ export function fmtT(ms) {
 }
 
 /** A readout of a value at time t: 'pos 62', 'span climax', '0.41' ('' when unknown). */
+/** A map's gray picture made already (labeling/chainworker.js makes it with the map, off the main thread): map -> ImageBitmap. */
+export const mapBitmaps = new WeakMap();
+/** A map as a gray picture (0 black, 1 white), fitted into w x h with its aspect, cells unsmoothed. */
+function drawMap(ctx, w, h, m) {
+  let t = mapBitmaps.get(m);
+  if (!t) mapBitmaps.set(m, (t = grayCanvas(m)));
+  const s = Math.min(w / m.w, h / m.h), dw = m.w * s, dh = m.h * s;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(t, (w - dw) / 2, (h - dh) / 2, dw, dh);
+}
+function grayCanvas(m) {
+  const px = new Uint8ClampedArray(m.w * m.h * 4);
+  for (let i = 0; i < m.v.length; i++) { const g = Math.round(255 * Math.min(1, Math.max(0, m.v[i]))); px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g; px[i * 4 + 3] = 255; }
+  const t = document.createElement('canvas');
+  t.width = m.w; t.height = m.h;
+  t.getContext('2d').putImageData(new ImageData(px, m.w, m.h), 0, 0);
+  return t;
+}
+
 export function readout(type, v) {
   if (v == null) return '';
   if (typeof v === 'number') return Number.isFinite(v) ? fmtNum(v) : 'gap';

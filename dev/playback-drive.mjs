@@ -19,15 +19,13 @@ try {
   await p.goto('http://localhost:5680/dev/playback.html');
   await p.waitForFunction(() => window.H && window.H.app.player.ready, null, { timeout: 20000 });
 
-  // the panel: open the Device tab if the right dock has tabs
-  const tab = p.getByRole('tab', { name: 'Device' });
-  if (await tab.count()) await tab.first().click();
+  await ev(() => H.app.showPanel('playback'));
   await p.getByRole('button', { name: 'Connect' }).first().click();
   await p.waitForFunction(() => H.P.devices.length === 2 && H.P.deviceIndex === 0, null, { timeout: 5000 });
   ok('connect + scan: 2 devices, the stroker picked, the vibrator listed but not selectable');
   assert.equal(await p.getByRole('option', { name: /Fake vibrator/ }).isDisabled(), true);
 
-  // play 3 s from 5 s with playback on, under the planner profile (no speed clamp: every span lands on a knot)
+  // play 3 s from 5 s with playback on, under the planner profile (1200 u/s: every span lands on a knot)
   await ev(() => { H.P.setProfile('nucleus-capstan'); H.P.setEnabled(true); H.app.player.seek(5000); });
   await wait(300);
   await ev(() => { H.F.log.length = 0; H.app.player.play(); });
@@ -57,9 +55,9 @@ try {
   await ev(() => H.app.player.seek(20000));
   await wait(400);
   const sc = await ev(() => H.F.log.slice(-1)[0]);
-  // the playhead lands on a frame, not on 20000 exactly: compare with the script where it is
+  // the playhead lands on a frame, not on 20000 exactly: compare with the script where it is (half a percent: the clock and the frame differ)
   const want = await ev(() => { const s = H.app.doc.axes.stroke, t = H.app.player.timeMs; let i = s.findIndex((a) => a.at > t); const a = s[i - 1], c = s[i]; return Math.round((a.pos + (c.pos - a.pos) * (t - a.at) / (c.at - a.at)) * 100); });
-  assert.ok(Math.abs(sc.position - want) <= 1, `scrub went to ${sc.position}, playhead is at ${want}`);
+  assert.ok(Math.abs(sc.position - want) <= 50, `scrub went to ${sc.position}, playhead is at ${want}`);
   ok('paused seek: the device follows the playhead (' + sc.position + ')');
 
   // range + invert, under the conservative generic profile (250 u/s clamp)
@@ -72,14 +70,18 @@ try {
   ok('range 20-80 % + invert: every position inside [2000, 8000] steps');
   await ev(() => { H.P.set('range', [0, 100]); H.P.set('invert', false); H.P.setEnabled(false); });
 
-  // preview range (playback off): plays the I/O range once, then playback is off again
+  // preview range: nothing with playback off (paw-wjpsx); on, it plays the I/O range once
   await ev(() => { H.app.doc.range = { t0: 30000, t1: 31500 }; H.F.log.length = 0; });
+  await p.keyboard.press('Control+Shift+Space');
+  await wait(500);
+  assert.deepEqual(await ev(() => [H.F.log.length, H.app.player.playing]), [0, false], 'preview with playback off');
+  await ev(() => { H.P.setEnabled(true); });
   await p.keyboard.press('Control+Shift+Space');
   await p.waitForFunction(() => H.app.player.playing, null, { timeout: 3000 });
   await p.waitForFunction(() => !H.P.previewing, null, { timeout: 5000 });
   const pv = await ev(() => ({ n: H.F.log.length, enabled: H.P.enabled, t: H.app.player.timeMs }));
-  assert.ok(pv.n > 2 && pv.enabled === false, JSON.stringify(pv));
-  ok(`preview range (Ctrl+Shift+Space): ${pv.n} commands, playback back off, playhead parked at ${Math.round(pv.t)}`);
+  assert.ok(pv.n > 2 && pv.enabled === true, JSON.stringify(pv));
+  ok(`preview range (Ctrl+Shift+Space): ${pv.n} commands, playhead parked at ${Math.round(pv.t)}`);
 
   // panic key while playing
   await ev(() => { H.P.setEnabled(true); H.app.player.play(); });

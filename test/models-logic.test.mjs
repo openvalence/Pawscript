@@ -4,9 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  parseManifest, safePath, rows, modelState, rowState, toFetch, runtimeNeeded, modelsReady, matchFile, otherVersion, baseUrl,
-  MODELS_BASE_URL, fmtBytes, isRuntime, chooseRuntime, isHosted, rateMeter, fmtSpeed,
-} from '../src/features/models/logic.js';
+  parseManifest, safePath, rows, modelState, rowState, toFetch, runtimeNeeded, runtimeOlder, modelsReady, matchFile, otherVersion, baseUrl,
+  MODELS_BASE_URL, fmtBytes, isRuntime, chooseRuntime, isHosted, rateMeter, fmtSpeed, errorWords } from '../src/features/models/logic.js';
 
 const shipped = JSON.parse(readFileSync(new URL('../src/features/models/manifest.json', import.meta.url), 'utf8'));
 const h = (c) => c.repeat(64);
@@ -16,7 +15,7 @@ const man = (models) => ({ kind: 'pawscript.models/1', version: 1, models });
 test('the shipped manifest: valid, the runtime pinned, taggerine manual, no CoTracker', () => {
   const m = parseManifest(shipped);
   const ids = m.models.map((x) => x.id);
-  for (const id of ['sam2.1-tiny', 'sam2.1-small', 'sam2.1-base_plus', 'sam2.1-large', 'tapnext-256', 'tapnext-512', 'hydra-3.5', 'taggerine', 'runtime']) assert.ok(ids.includes(id), id);
+  for (const id of ['sam2.1-tiny', 'sam2.1-small', 'sam2.1-base_plus', 'sam2.1-large', 'tapnext-256', 'tapnext-512', 'hydra-3.5', 'vjepa2.1-b', 'taggerine', 'runtime']) assert.ok(ids.includes(id), id);
   assert.ok(!ids.some((id) => /cotracker/i.test(id)), 'CoTracker3 is never in the manifest');
   const rt = m.models.find(isRuntime);
   assert.match(rt.version, /^runtime \d{4}-\d\d-\d\d /);
@@ -26,7 +25,7 @@ test('the shipped manifest: valid, the runtime pinned, taggerine manual, no CoTr
   assert.ok(tag.downloadPage.startsWith('https://huggingface.co/lodestones/taggerine'));
   assert.ok(tag.files.every((f) => !f.url && /^[0-9a-f]{64}$/.test(f.sha256)), 'pinned, never uploaded');
   assert.deepEqual(tag.files.map((f) => f.path.split('/').pop()), ['tagger_proto.safetensors', 'tagger_vocab.json']);
-  for (const x of m.models) assert.ok(x.licenceUrl?.startsWith('https://'), `${x.id} links its licence`);
+  for (const x of m.models) assert.ok(x.licenseUrl?.startsWith('https://'), `${x.id} links its license`);
   assert.deepEqual(m.models.filter((x) => x.required && !isRuntime(x)).map((x) => x.id), ['sam2.1-tiny', 'sam2.1-small', 'tapnext-256']);
 });
 
@@ -38,7 +37,7 @@ test('paths that leave the models folder, and broken manifests, are refused', ()
   assert.throws(() => parseManifest(man([model('a', [['a.pt', 1, 'nothex']])])), /SHA-256/);
   assert.throws(() => parseManifest(man([model('a', [['a.pt', 1, h('a')]]), model('a', [['b.pt', 1, h('b')]])])), /id twice/);
   assert.throws(() => parseManifest(man([{ ...model('m', [['m.bin', 5]]), source: 'manual' }])), /download page/);
-  assert.throws(() => parseManifest(man([{ ...model('a', [['a.pt', 1, h('a')]]), licenceUrl: 'http://x' }])), /licenceUrl/);
+  assert.throws(() => parseManifest(man([{ ...model('a', [['a.pt', 1, h('a')]]), licenseUrl: 'http://x' }])), /licenseUrl/);
 });
 
 test('states: missing, installed, damaged by size or by hash, partly there', () => {
@@ -54,6 +53,9 @@ test('states: missing, installed, damaged by size or by hash, partly there', () 
   const half = { '.cache/sam2/a.pt': { exists: true, bytes: 100 }, '.cache/sam2/b.pt': { exists: false, part: 20 } };
   assert.deepEqual(toFetch(m, half).files.map((f) => f.path), ['.cache/sam2/b.pt']);
   assert.equal(toFetch(m, half).bytes, 30);
+  for (const [partSha, left] of [[m.files[1].sha256, 30], [h('9'), 50], [null, 50]]) {   // a part of another version, or of an unknown one, is not continued
+    assert.equal(toFetch(m, { ...half, '.cache/sam2/b.pt': { exists: false, part: 20, partSha } }).bytes, left, String(partSha));
+  }
 });
 
 test('a manual model in another version is installed, and said so', () => {
@@ -93,6 +95,9 @@ test('the runtime: downloaded only for the shared build, when none or another ve
   assert.equal(runtimeNeeded({ portable: true, runtimes: [RT('runtime', { zip: true })] }, entry), false, 'runtime.zip (or parts) beside the exe: the setup unpacks it');
   assert.equal(runtimeNeeded({ portable: true, runtimes: [RT('runtime', { python: true, installed: OLD + '\r\n' })] }, entry), false, 'the same version');
   assert.equal(runtimeNeeded({ portable: true, runtimes: [RT('runtime', { python: true, installed: 'runtime 2026-11-17 python3.12.12' })] }, entry), true, 'an update that needs a new runtime');
+  assert.equal(runtimeOlder({ portable: true, runtimes: [RT('runtime', { python: true, installed: 'runtime 2026-11-17 python3.12.12' })] }, entry), true, 'Not now: the one of the version before goes on');
+  assert.equal(runtimeOlder({ portable: true, runtimes: [RT('runtime')] }, entry), false, 'none there: nothing to go on with');
+  assert.equal(runtimeOlder({ portable: true, runtimes: [RT('runtime', { python: true, installed: OLD })] }, entry), false, 'the right one is there');
   assert.equal(runtimeNeeded({ portable: true, runtimes: [RT('runtime', { python: true, installed: OLD })] }, { id: 'runtime-rocm', version: 'x' }), false, 'a shell that does not know this runtime');
 });
 
@@ -159,4 +164,10 @@ test('download speed: smoothed, time left hidden until it settles, one written f
   assert.equal(fmtSpeed({ rate: 640e3, left: 400 }), '640 KB/s · 1.0 s left');
   assert.equal(fmtSpeed({ rate: 0, left: null }), '');
   assert.equal(fmtSpeed(), '');
+});
+
+test('paw-628y: an error in words: the HTTP library\'s own text is left out', () => {
+  assert.equal(errorWords({ code: 'offline', message: 'No connection to dl.openvalence.org: check the network, then try again (error sending request for url (https://dl.openvalence.org/pawscript/v1/runtime-2026-11-18-d9930152.zip))' }),
+    'No connection to dl.openvalence.org: check the network, then try again');
+  assert.equal(errorWords({ message: 'x.pt did not check out (12 bytes, SHA-256 ab)' }), 'x.pt did not check out (12 bytes, SHA-256 ab)', 'what the app itself says stays whole');
 });

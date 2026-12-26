@@ -1,8 +1,8 @@
 // simdraw.js -- drawing for the machine preview beside the video (Simulator.svelte). Pure geometry helpers plus two
-// canvas painters that take a 2D context, a reusable state object and resolved theme colours. Nothing here
+// canvas painters that take a 2D context, a reusable state object and resolved theme colors. Nothing here
 // allocates per frame: geometry and the sim result are written into objects the caller keeps.
 //
-// Speed colours are not defined here: the caller passes the ramp (S.ramp, colour strings slow -> fast, the same
+// Speed colors are not defined here: the caller passes the ramp (S.ramp, color strings slow -> fast, the same
 // buckets the lanes draw with, from the review heat settings) and the speed at its top (S.max). The device limit
 // (S.limit, units/s; S.mode 'hard' | 'planner') only marks "over".
 
@@ -23,7 +23,7 @@ export const clampLead = (ms) => Math.round(Math.max(400, Math.min(6000, Number(
 
 /** Graph geometry for a w x h canvas (CSS px), written into g. paw-gwmd: the rail is docked to the edge beside the
  *  video (side 'right': the panel's left edge; 'left': its right edge) and the script's next `lead` ms flow in from the
- *  far edge toward it (g.dir: +1 time runs rightward from the rail, -1 leftward). No lead (folded): the rail centred.
+ *  far edge toward it (g.dir: +1 time runs rightward from the rail, -1 leftward). No lead (folded): the rail centered.
  *  hw: the meteor head's half width (wider than the tw track it rides). Margins: the tip label above, the hilt below. */
 export function simGeometry(g, w, h, lead, side = 'right') {
   g.left = 6; g.right = w - 6; g.top = 15; g.bot = h - 21;
@@ -101,14 +101,14 @@ export function simInto(out, script, t) {
 /** The machine's speed is a central difference over SPEED_WIN ms of its plan (steadier than per-tick speeds). */
 export const SPEED_WIN = 40;
 
-// ---- speed colours ----
+// ---- speed colors ----
 /** Ramp index for a speed: the lanes' bucket rule (round to the nearest of n buckets, 0..max). */
 export const rampIndex = (speed, max, n) => {
   const b = Math.floor((speed / (max > 0 ? max : 400)) * (n - 1) + 0.5);
   return b < 0 || !(b === b) ? 0 : b >= n ? n - 1 : b;
 };
 export const rampColor = (ramp, max, speed) => ramp[rampIndex(speed, max, ramp.length)];
-/** n colour strings for a scale name or stop list, from the analyze scales (used when the lanes' ramp is absent). */
+/** n color strings for a scale name or stop list, from the analyze scales (used when the lanes' ramp is absent). */
 export const rampOf = (scale = 'heat', n = 12) =>
   Array.from({ length: n }, (_, i) => { const [r, g, b] = colorAt(scale, i / (n - 1)); return `rgb(${r},${g},${b})`; });
 
@@ -132,7 +132,7 @@ export function axesGrid(n, w) {
   return { cols, rows, height: rows * AXIS_CELL_H };
 }
 
-/** Theme colours the painters need, from CSS tokens (read on mount and on a theme change). `get(name)` reads one. */
+/** Theme colors the painters need, from CSS tokens (read on mount and on a theme change). `get(name)` reads one. */
 export function readColors(get, seriesKeys = []) {
   const v = (n, f) => get(n) || f;
   const mono = v('--mono', 'monospace'), font = v('--font', 'sans-serif');
@@ -266,7 +266,7 @@ export function drawGraph(ctx, S, C) {
   for (const p of [0, 100]) ctx.fillRect(nowX - hw / 2, Math.round(Y(p)), hw, 1);
   ctx.font = C.mono9; ctx.textAlign = 'center'; ctx.fillStyle = C.ghost;
   const lx = clamp(nowX, g.left + 12, g.right - 12);
-  ctx.textBaseline = 'bottom'; ctx.fillText('tip', lx, top - 5);
+  ctx.textBaseline = 'alphabetic'; ctx.fillText('tip', lx, top - 8);   // its descender clear of the rail's top line (top - 4.5)
   ctx.textBaseline = 'top'; ctx.fillText(w >= 64 ? '0 hilt' : '0', clamp(nowX, g.left + 16, g.right - 16), bot + 9);
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
 
@@ -370,7 +370,7 @@ export function drawAxes(ctx, axes, t, w, h, C) {
         ctx.moveTo(cx, cy); ctx.lineTo(cx + s * (r * 0.5), cy - c * (r * 0.5));
       } else if (kind === 'pitch') {   // side view: a nose pointing right, up for positive
         ctx.moveTo(cx - 3 * c, cy + 3 * s); ctx.lineTo(cx + c * (r - 1), cy - s * (r - 1));
-      } else {                          // twist: a needle from the centre, up = neutral
+      } else {                          // twist: a needle from the center, up = neutral
         ctx.moveTo(cx, cy); ctx.lineTo(cx + s * (r - 2), cy - c * (r - 2));
       }
       ctx.stroke();

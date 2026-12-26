@@ -1,7 +1,7 @@
 // The data family's pure parts: row selection, sorting, column templates, tree flattening.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectRows, compareValues, nextSort, sortRows, trackOf, minWidthOf, flattenTree } from '../src/ui/kit/data.js';
+import { selectRows, compareValues, nextSort, sortRows, trackOf, minWidthOf } from '../src/ui/kit/data.js';
 
 const K = ['a', 'b', 'c', 'd', 'e'];
 const keys = (s) => [...s].sort();
@@ -55,22 +55,4 @@ test('trackOf / minWidthOf', () => {
   assert.equal(trackOf('2fr'), '2fr');
   assert.equal(trackOf(), 'minmax(0, 1fr)');
   assert.equal(minWidthOf([{ width: 120 }, { width: 'minmax(200px, 1fr)' }, { width: '1fr' }, {}, { width: '64px' }]), 384);
-});
-
-test('flattenTree: levels, sets, parents, only open branches', () => {
-  const nodes = [
-    { id: 'p', label: 'Project', children: [
-      { id: 'x', label: 'Stroke', children: [{ id: 'c1', label: 'Intro' }, { id: 'c2', label: 'Outro' }] },
-      { id: 'y', label: 'Roll', children: [{ id: 'c3', label: 'Mid' }] },
-    ] },
-    { id: 'q', label: 'Other' },
-  ];
-  const f = flattenTree(nodes, new Set(['p', 'x']));
-  assert.deepEqual(f.map((r) => r.node.id), ['p', 'x', 'c1', 'c2', 'y', 'q']);
-  assert.deepEqual(f.map((r) => r.level), [1, 2, 3, 3, 2, 1]);
-  assert.deepEqual(f.map((r) => r.parent), [-1, 0, 1, 1, 0, -1]);
-  assert.deepEqual(f.map((r) => `${r.posinset}/${r.setsize}`), ['1/2', '1/2', '1/2', '2/2', '2/2', '2/2']);
-  assert.deepEqual(f.map((r) => r.expandable), [true, true, false, false, true, false]);
-  assert.equal(f[4].open, false);
-  assert.deepEqual(flattenTree(nodes, new Set(['x'])).map((r) => r.node.id), ['p', 'q'], 'closed parent hides open child');
 });

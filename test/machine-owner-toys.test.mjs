@@ -6,13 +6,13 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { ownerList, ownerEntries, ownerToy, ownerThumb } from '../src/features/machine/owner.js';
 import { knotOf, radiusAt } from '../src/features/machine/toys.js';
 import { makeContext } from '../src/features/machine/physics.js';
-import { toyBend } from '../src/features/machine/centreline.js';
+import { toyBend } from '../src/features/machine/centerline.js';
 
 const DIR = new URL('../src/features/machine/toys/owner/', import.meta.url);
 const sample = { toys: [
   { id: 'own-a', name: 'A', firmness: '3', sizes: [{ value: 'S', label: 'S', length_mm: 200, usable_mm: 180, profile: [[0, 8], [100, 15], [150, 25], [170, 14], [200, 30]], knot: { from_mm: 120, to_mm: 170 } },
     { value: 'L', label: 'L', length_mm: 300, usable_mm: 280, profile: [[0, 10], [300, 30]], knot: null }] },
-  { id: 'own-b', name: 'B', sizes: [{ length_mm: 150, profile: [[0, 5], [150, 20]], outline: [[0, -6, 6], [150, -25, 25]], centre: [[0, 0], [0, 200], [0, 0]] }] },
+  { id: 'own-b', name: 'B', sizes: [{ length_mm: 150, profile: [[0, 5], [150, 20]], outline: [[0, -6, 6], [150, -25, 25]], center: [[0, 0], [0, 200], [0, 0]] }] },
   { id: 'own-a', name: 'duplicate', sizes: [{ length_mm: 100, profile: [[0, 1], [100, 2]] }] },
   { name: 'no id', sizes: [{ length_mm: 100, profile: [[0, 1], [100, 2]] }] },
   { id: 'no-sizes', sizes: [{ length_mm: 5, profile: [] }] },

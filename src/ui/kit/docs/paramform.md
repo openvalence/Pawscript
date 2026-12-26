@@ -26,7 +26,7 @@ values; event log).
 | Prop | Default | |
 |---|---|---|
 | `schema` | `[]` | `Param[]` (below) |
-| `values` | `{}` | bindable. Normalised with `normalizeValues` on mount, whenever the schema changes, and whenever an outside write leaves it incomplete or invalid (no events fire for that). Keys the schema does not know survive. Works unbound too. |
+| `values` | `{}` | bindable. Normalized with `normalizeValues` on mount, whenever the schema changes, and whenever an outside write leaves it incomplete or invalid (no events fire for that). Keys the schema does not know survive. Works unbound too. |
 | `compact` | `true` | `true`: one row per param, the label left in a column shared by the whole form (side panels); below 250 px of form width the rows stack on their own (see Look). `false`: label above the control, hint printed under it, at every width. |
 | `collapsible` | `true` | named groups render as `Section`s (open). `false`: a static caps head; same rhythm and closing hairline. The unnamed group always comes first, without a head. |
 | `onchange(values, key)` | | every change, live (each scrub step, each arrow repeat, each slider move). |
@@ -118,7 +118,7 @@ Force the Select with `control: 'select'` when a choice set will grow.
   after its control. A Section's head (toggle, then "Reset group" when shown) comes before its rows.
 - Each control keeps its own keys: NumberField ArrowUp/Down ±step (Shift ×10, Alt ×0.1), PageUp/Down ×10,
   Enter commits typed text, Escape reverts it; Slider arrows, PageUp/Down, Home/End; Switch Space;
-  Select Enter/Space/ArrowDown opens, arrows + Enter pick, letters typeahead (also closed), Escape closes;
+  Select Enter/Space/ArrowDown opens, arrows + Enter pick, letters typeahead while open, Escape closes;
   SegmentedControl arrows / Home / End move and select.
 - Reset buttons: Enter or Space. A held arrow is one commit when the key is released.
 

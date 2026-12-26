@@ -6,11 +6,11 @@
   video, its head a meteor (Phosphor's comet: glow and tail = where and how fast, a flash of light on each reversal), and
   the script's next ui.simLead ms flowing in from the far edge toward it (wheel over it to change how far), plus small
   indicators for the other axes that have actions.
-  Machine preview (app.devicePreview.on, the device profile has kinematics): the carriage follows the planner's motion
+  Device preview (app.devicePreview.on, the device profile has kinematics): the carriage follows the planner's motion
   (the whole-script plan, at the profile's stroke length), the commanded script position is a hollow marker, and the
   mini timeline shows the planner's band and its misses with the main timeline's painters (lanes/render.js). Readouts:
   position, speed in mm/s against the profile's limit, the commanded position, and "can't follow" while the machine
-  cannot reach the point it is heading to. The speed readout's colour = the review heat settings (the lanes' line ramp).
+  cannot reach the point it is heading to. The speed readout's color = the review heat settings (the lanes' line ramp).
   One draw per frame on screen (app.player.shownMs, paw-o60v.8.1: playing, each presented frame; paused or scrubbing, the
   frame shown, never the pointer's time ahead of it), and whenever the document, the machine motion or the settings change.
 -->
@@ -31,7 +31,7 @@
   import { SIM_MIN_W, SIM_MAX_W, clampSimWidth, makeSimState, drawGraph, drawAxes, axesGrid, axisKind, readColors,
     rampColor, rampOf, simDebug, clampLead, makeGlow } from './simdraw.js';
 
-  // Optional links to the review (heat settings) and lanes (line ramp, axis colours, the machine painters) features,
+  // Optional links to the review (heat settings) and lanes (line ramp, axis colors, the machine painters) features,
   // guarded like the lanes do: the simulator works without them.
   const mods = import.meta.glob(['../review/state.svelte.js', '../lanes/render.js'], { eager: true });
   const pick = (k) => Object.values(mods).find((m) => typeof m[k] === 'function')?.[k];
@@ -51,7 +51,7 @@
   const empty = $derived(!(cmd?.length));
   const seriesOf = (id, i) => axisSeries?.(id) || SERIES_KEYS[i % 8];
 
-  // ---- speed colours and the device limit (one source: the review heat settings and the device profile) ----
+  // ---- speed colors and the device limit (one source: the review heat settings and the device profile) ----
   const profile = $derived((app.settings.values, app.review?.profile ?? app.devicePreview?.profile
     ?? getProfile(app.settings.get('review.profile', 'generic'), app.settings.get('review.profiles', []))));
   const limit = $derived({ max: effectiveMaxSpeed(profile), mode: limitsMode(profile) });
@@ -64,7 +64,7 @@
   // speeds in mm/s at the profile's stroke when it has kinematics (the plan's stroke), else in units/s
   const mm = $derived(profile?.kinematics?.strokeMm || 0);
   const limShown = $derived(Math.round(mm ? profile.kinematics.vMax : limit.max));
-  const unit = $derived(mm ? 'mm/s' : 'u/s');
+  const unit = $derived(mm ? 'mm/s' : 'pos/s');
 
   // ---- machine preview (app.devicePreview = {on, ghost: {samples, misses, clamps, axis}, engine}) ----
   const dp = $derived(app.devicePreview);
@@ -93,7 +93,7 @@
   // last written readout values (null = write next frame); attribute values start dynamic so the compiler keeps
   // the CSS that matches their later values
   let lastP = null, lastSp = null, lastRaw = null, lastCol = null, lastDir = null, lastOver = null, lastMiss = null;
-  const dir0 = 'hold', over0 = undefined, miss0 = undefined;
+  const dir0 = undefined, over0 = undefined, miss0 = undefined;
 
   // ---- sizing: canvases follow their boxes at devicePixelRatio ----
   const observe = (fn) => (node) => {
@@ -112,7 +112,7 @@
     fit(cv, gw, gh);
     if (ac) fit(ac, gw, grid.height);
     S.fadeX = NaN;
-    lastP = lastSp = lastRaw = lastCol = lastDir = lastOver = lastMiss = lastAt = null;   // fresh readout elements after a remount
+    lastP = lastSp = lastRaw = lastCol = lastDir = lastOver = lastMiss = null; lastAt = undefined;   // fresh readout elements after a remount (lastAt: null is a value, no live trace)
   });
   $effect(() => {   // theme tokens for the canvases, from the panel's own subtree (the lanes' painters: theirs)
     themeTick;
@@ -168,8 +168,8 @@
     if (over !== lastOver) { lastOver = over; if (over) root.dataset.over = over; else delete root.dataset.over; }
     const miss = !!(ok && out.miss);
     if (miss !== lastMiss) { lastMiss = miss; if (miss) root.dataset.miss = ''; else delete root.dataset.miss; }
-    const dir = ok ? out.dir : 0;
-    if (dirEl && dir !== lastDir) { lastDir = dir; dirEl.dataset.dir = dir > 0 ? 'out' : dir < 0 ? 'in' : 'hold'; }
+    const dir = ok ? out.dir : null;
+    if (dirEl && dir !== lastDir) { lastDir = dir; dirEl.dataset.dir = dir == null ? '' : dir > 0 ? 'out' : dir < 0 ? 'in' : 'hold'; }
   }
 
   /** The "tracking" flag: shown while the preview follows the live trace of a track in progress (dataset, so playback never
@@ -214,28 +214,28 @@
 </script>
 
 {#if ui.sim}
-  <div class="vsim" class:fold data-side={side} style:width="{width}px" bind:this={root} role="group" aria-label="Machine preview"
+  <div class="vsim" class:fold data-side={side} style:width="{width}px" bind:this={root} role="group" aria-label="Device view"
     data-over={over0} data-miss={miss0} data-unapplied={miss0} {@attach sizedRoot}>
     <div class="head">
       {#if fold}
-        <IconButton icon={side === 'right' ? 'chevron-left' : 'chevron-right'} label="Expand the machine preview" size="sm" onclick={() => setFold(false)} />
+        <IconButton icon={side === 'right' ? 'chevron-left' : 'chevron-right'} label="Expand the device view" size="sm" onclick={() => setFold(false)} />
       {:else}
         <span class="sw" style:background="var(--series-{seriesOf(axisId, 0)})" aria-hidden="true"></span>
         <span class="axis">{axisId}</span>
         <span class="grow"></span>
-        <Popover bind:open={settingsOpen} title="Machine preview" placement={side === 'right' ? 'bottom-end' : 'bottom-start'} class="sim-pop">
-          {#snippet trigger({ props })}<IconButton {...props} icon="tune" label="Machine preview settings" size="sm" />{/snippet}
+        <Popover bind:open={settingsOpen} title="Device view" placement={side === 'right' ? 'bottom-end' : 'bottom-start'} class="sim-pop">
+          {#snippet trigger({ props })}<IconButton {...props} icon="tune" label="Device view settings" size="sm" />{/snippet}
           <div class="form">
             {#if dp}
               <Switch size="sm" label="Follow the device planner" checked={!!dp.on} disabled={!dp.available && !dp.on} onchange={(on) => dp.toggle?.(on)} />
               <p class="k-hint">{dp.available === false ? `The ${profile.name || 'device'} profile has no kinematics: the rail shows the script.` : `The carriage moves as the planner would move the machine, at the ${profile.name || 'device'} profile's ${mm} mm stroke.`}</p>
             {/if}
             <Field inline label="Side">{#snippet children(f)}<SegmentedControl id={f?.id} size="sm" full label="Side" options={SIDES} value={side} onchange={(v) => setUi({ simSide: v })} />{/snippet}</Field>
-            <p class="k-hint">Wheel over the graph: how far ahead the script shows (now {spanS} s). Drag the inner edge: width. The speed readout's colour follows the review heatmap scale; the limit is the {profile.name || 'device'} profile's ({limShown} {unit}).</p>
+            <p class="k-hint">Wheel over the graph: how far ahead the script shows (now {spanS} s). Drag the inner edge: width. The speed readout's color follows the review heatmap scale; the limit is the {profile.name || 'device'} profile's ({limShown} {unit}).</p>
           </div>
         </Popover>
         <IconButton icon={side === 'right' ? 'chevron-right' : 'chevron-left'} label="Fold to the rail" size="sm" onclick={() => setFold(true)} />
-        <IconButton icon="close" label="Hide the machine preview" shortcut={hideKey} size="sm" onclick={hide} />
+        <IconButton icon="close" label="Hide the device view" shortcut={hideKey} size="sm" onclick={hide} />
       {/if}
     </div>
     {#if ghost && !fold}
@@ -245,7 +245,7 @@
     {/if}
     <div class="graph" {@attach sized} {@attach wheelSpan}>
       <canvas bind:this={graphCv} aria-hidden="true"></canvas>
-      {#if empty && !fold}<div class="empty"><span>No actions on {axisId}</span></div>{/if}
+      {#if empty && !fold}<div class="empty"><span>No points on {axisId}</span></div>{/if}
       {#if !fold}<span class="unap" {@attach tooltip(unapTip)}>tracking</span>{/if}
       {#if ghost && !fold}<span class="miss" {@attach tooltip('Target trimmed over 2 units, or held at the stroke end')}>can't follow</span>{/if}
     </div>
@@ -263,7 +263,7 @@
       {#if showAxes}
         <canvas class="axes" bind:this={axesCv} style:height="{grid.height}px" aria-hidden="true"></canvas>
       {/if}
-      <Splitter class="sim-edge" orientation="vertical" label="Machine preview width" value={width} min={SIM_MIN_W} max={SIM_MAX_W}
+      <Splitter class="sim-edge" orientation="vertical" label="Device view width" value={width} min={SIM_MIN_W} max={SIM_MAX_W}
         reverse={side === 'right'} onresize={(v) => (dragW = v)} oncommit={(v) => { dragW = null; if (v !== ui.simWidth) setUi({ simWidth: v }); }}
         onreset={() => setUi({ simWidth: 168 })} />
     {/if}

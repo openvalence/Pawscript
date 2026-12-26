@@ -12,7 +12,7 @@ NEW = ("shoulder", "forearm", "shin")
 
 
 def test_new_parts_are_appended_and_paired():
-    assert seeder.PARTS[:len(OLD)] == OLD and tuple(seeder.PARTS[len(OLD):]) == NEW
+    assert seeder.PARTS[:len(OLD)] == OLD and tuple(seeder.PARTS[len(OLD):len(OLD) + len(NEW)]) == NEW   # taxonomy v3 appends after them
     for p in NEW:
         assert p in partlabel.PAIRED and seeder.MAXN[p] == 4
     assert partlabel.sits_on("c1_forearm_l", "c1_shoulder_l") and partlabel.sits_on("c1_shin_r", "c1_thighs_r") and partlabel.sits_on("c1_paws_l", "c1_shin_l")

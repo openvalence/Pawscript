@@ -1,7 +1,7 @@
 // The shared store the timeline overview / status bar read. Import it, or listen to the window event.
 //
 //   import { reviewMarkers } from '../review/markers.svelte.js'
-//   reviewMarkers.items    [{ id, axis, t0, t1, severity: 'error'|'warn'|'info', kind }]   non-ignored problems, sorted by t0
+//   reviewMarkers.items    [{ id, axis, t0, t1, severity: 'error'|'warn'|'info', kind, message }]   problems, sorted by t0
 //                          (all axes in scope; filter on `axis === app.doc.activeAxis` for the active lane)
 //   reviewMarkers.counts   { total, error, warn, info }                                     for badges and the status bar
 //   reviewMarkers.diff     [{ id, t0, t1, what: 'extra'|'missing'|'differs' }]              compare view: where script and ghost disagree

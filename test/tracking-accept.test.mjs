@@ -48,7 +48,7 @@ test('empty ghost, or nothing inside the range: unchanged, same array', () => {
   assert.equal(merged.script, S);
 });
 
-test('into an empty axis; sloppy ghost input is normalised', () => {
+test('into an empty axis; sloppy ghost input is normalized', () => {
   const { script, ats } = acceptGhost([], [{ at: 10.4, pos: 120 }, { at: 5, pos: -3 }, { at: 5, pos: 40 }, { at: NaN, pos: 1 }], {});
   assert.ok(isValid(script));
   assert.deepEqual(script, [{ at: 5, pos: 40 }, { at: 10, pos: 100 }]);

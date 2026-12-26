@@ -8,22 +8,24 @@ async function tool() {
   const { fileURLToPath } = await import('node:url');
   const { createServer } = await import('vite');
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
-  const M = await server.ssrLoadModule('/dev/mock-app.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js');
-  const T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js'), GJ = await server.ssrLoadModule('/src/features/tracking/groups.js');
-  const doc = { ...M.sampleDoc(), scenes: [{ start_ms: 0, end_ms: 30000 }], ghosts: [] };
-  doc.media = { ...(doc.media || {}), path: 'C:\clip.mp4' };
-  const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() });
-  const tr = app.tracking = T.trackingFor(app); app.mode = 'track'; app.player.timeMs = 1000;
-  const G = GS.groupsFor(app);
-  app.toast = () => {};
-  G.toggle(true);
-  const { w, h } = G.size;
-  const disc = (cx, cy, r) => { const a = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < r ? 1 : 0; return GJ.encodeMask({ w, h, a }); };
-  let answer = null;
-  tr.job = () => Promise.resolve({ result: { mask_wh: [w, h], masks: answer() } });
-  const dab = async (nx, ny, { erase = false, force = false } = {}) => { const ok = G.begin(nx, ny, erase, 1, force); if (ok) { G.end(); await new Promise((r) => setTimeout(r, 5)); } return ok; };
-  const count = (g, ref) => { const a = G.maskFor(g).a, b = ref ? G.maskFor(ref).a : null; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] >= 0.5 && (!b || b[i] >= 0.5)) n++; return n; };
-  return { server, app, G, w, h, disc, dab, count, setAnswer: (f) => { answer = f; }, GJ };
+  try {
+    const M = await server.ssrLoadModule('/dev/mock-app.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js');
+    const T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js'), GJ = await server.ssrLoadModule('/src/features/tracking/groups.js');
+    const doc = { ...M.sampleDoc(), shots: [{ start_ms: 0, end_ms: 30000 }], ghosts: [] };
+    doc.media = { ...(doc.media || {}), path: 'C:\clip.mp4' };
+    const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() });
+    const tr = app.tracking = T.trackingFor(app); app.mode = 'track'; app.player.timeMs = 1000;
+    const G = GS.groupsFor(app);
+    app.toast = () => {};
+    G.toggle(true);
+    const { w, h } = G.size;
+    const disc = (cx, cy, r) => { const a = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < r ? 1 : 0; return GJ.encodeMask({ w, h, a }); };
+    let answer = null;
+    tr.job = () => Promise.resolve({ result: { mask_wh: [w, h], masks: answer() } });
+    const dab = async (nx, ny, { erase = false, force = false } = {}) => { const ok = G.begin(nx, ny, erase, 1, force); if (ok) { G.end(); await new Promise((r) => setTimeout(r, 5)); } return ok; };
+    const count = (g, ref) => { const a = G.maskFor(g).a, b = ref ? G.maskFor(ref).a : null; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] >= 0.5 && (!b || b[i] >= 0.5)) n++; return n; };
+    return { server, app, G, w, h, disc, dab, count, setAnswer: (f) => { answer = f; }, GJ };
+  } catch (e) { server.close(); throw e; }   // paw-us5qj: a load that throws leaves no server behind; not awaited: with a module that never finishes loading, close() never returns
 }
 
 test('a knot grown on top of the penis is not clipped by it (once it is a knot); unassigned it is; the parent keeps its shape', async () => {
@@ -42,6 +44,7 @@ test('a knot grown on top of the penis is not clipped by it (once it is a knot);
     assert.equal(G.groups.length, 2);
     assert.equal(count(g, G.groups[0]), 0, 'unassigned: nothing is known about it, the penis is excluded');
     G.assign(1, { who: 'c1', part: 'knot', side: null }); G.pick(1);
+    await new Promise((r) => setTimeout(r, 400));   // past the double-dab window (that is grow to fill, no SAM call)
     assert.ok(await dab(0.5, 0.64));   // another dab on the group, now a knot
     g = G.groups.find((x) => x.name === 'c1_knot');
     const over = count(g, G.groups.find((x) => x.name === 'c1_penis'));
@@ -58,7 +61,7 @@ test('the exclusion between unrelated groups stays; Ctrl lifts it for the stroke
     assert.ok(await dab(0.5, 0.5)); G.assign(0, { who: 'c1', part: 'penis', side: null });
     G.app.settings.set('tracking.groups.grow', true);
     const penis = G.groups[0];
-    // SAM's mask for a dab at (0.52, 0.5): a disc centred there, half over the penis
+    // SAM's mask for a dab at (0.52, 0.5): a disc centered there, half over the penis
     t.setAnswer(() => [{ mask: disc(w * 0.52, h * 0.5, 30), score: 0.9, area: 0 }]);
     assert.ok(await dab(0.62, 0.5, { force: false }));   // off the penis (a new unassigned group)
     const a = G.groups.find((g) => g !== penis);

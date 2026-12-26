@@ -69,7 +69,7 @@ async function tool() {
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
   const M = await server.ssrLoadModule('/dev/mock-app.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js');
   const T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
-  const doc = { ...M.sampleDoc(), scenes: [{ start_ms: 0, end_ms: 30000 }], ghosts: [] };
+  const doc = { ...M.sampleDoc(), shots: [{ start_ms: 0, end_ms: 30000 }], ghosts: [] };
   const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() });
   app.tracking = T.trackingFor(app); app.mode = 'track'; app.player.timeMs = 1000;
   const G = GS.groupsFor(app);
@@ -87,7 +87,7 @@ test('store: an erase stroke across a spill\'s neck leaves one piece, one undo s
     dab(m, w * 0.3, h * 0.5, h * 0.12); dab(m, w * 0.6, h * 0.5, h * 0.08); stroke(m, [w * 0.3, h * 0.5], [w * 0.6, h * 0.5], 2.5);
     const g = { ...G.groups[0], mask: encodeMask(m), poly: fitPoly(m).poly };
     G.cache.set(g, m);
-    app.transact('setup', () => { app.doc.scenes = [{ ...app.doc.scenes[0], groups: [g] }]; });
+    app.transact('setup', () => { app.doc.shots = [{ ...app.doc.shots[0], groups: [g] }]; });
     const n0 = app._history.entries.length;
     G.begin(0.45, 0.3, true); for (let k = 1; k <= 10; k++) G.move(0.45, 0.3 + k * 0.04); G.end();
     const after = G.maskFor(G.groups[0]);

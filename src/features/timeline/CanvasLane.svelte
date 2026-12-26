@@ -4,7 +4,7 @@
   // focuses it; a press or Tab anywhere else moves focus away and clears it. Commands that reuse a core key
   // (Delete, digits, Ctrl+D, Shift+M, Enter...) require tl.focus === their lane, so the point editor's keys win
   // everywhere else. The focused lane shows a ring and its name, so the user can see where keys will go.
-  if (typeof MutationObserver === 'function') new MutationObserver(() => tl.themeTick++).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-density'] });
+  if (typeof MutationObserver === 'function') new MutationObserver(() => tl.themeTick++).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-density', 'data-dither'] });
   // Space held (observed, never handled: the keymap owns Space = play / pause): Space+drag pans, as on the axis lanes
   let spaceHeld = false;
   if (typeof window !== 'undefined') {
@@ -27,15 +27,15 @@
   import { edgeFollow } from '../../lib/edge-scroll.js';
   import { selTarget } from '../../lib/selmodal.js';
   import HoverTip from './HoverTip.svelte';
+  import { helpAt } from '../help/at.js';
   import OutOfRange from './OutOfRange.svelte';
 
-  // tag: the row's always-visible name, top-right (the shell's row title only shows on hover). Lanes pass null
-  // while their empty-state hint is showing, since the hint names the row itself.
   // follow: a drag on this row (one the row holds the pointer for) pans the view near / past its edges (lib/edge-scroll.js);
   // off on the Overview, which maps the whole video.
   // select: {box(t0, y0, t1, y1, mode)}: the row's own box hit (times in ms, y in px), for B / C (lib/selmodal.js: C on a row
   // of intervals selects what the circle touches, the box of it)
-  let { app, lane, paint, label = lane, tag = null, cursor = 'default', wheel = true, playhead = true, oob = true, hoverText = null, follow = true, select = null,
+  // focusTag: the "<name> · keys" tag while the row holds keyboard focus (off on the Shots row, paw-168y.2: its ring says it)
+  let { app, lane, paint, label = lane, cursor = 'default', wheel = true, playhead = true, oob = true, hoverText = null, help = null, follow = true, select = null, focusTag = true,
     onpointerdown, onpointermove, onpointerup, onpointercancel, onpointerleave, ondblclick, oncontextmenu, children } = $props();
 
   $effect.pre(() => bindApp(app));
@@ -46,11 +46,11 @@
   let tick = $state(0);
   $effect(() => { if (!playhead || !app.player.playing) return; let id = 0; const f = () => { tick++; id = requestAnimationFrame(f); }; id = requestAnimationFrame(f); return () => cancelAnimationFrame(id); });
   const head = $derived(playhead && w ? (tick, app.player.timeMs, app.player.scrubTime, X(app.view, w, headMs(app.player))) : -1);
-  // paw-ef73.22: the grey frame cursor: the frame that contains the playhead, snapped to its start (setting timeline.frameCursor)
+  // paw-ef73.22: the gray frame cursor: the frame that contains the playhead, snapped to its start (setting timeline.frameCursor)
   const fcur = $derived(w ? (tick, app.player.timeMs, app.player.scrubTime, frameCursorOf(app.settings?.get?.('timeline.frameCursor', 'full'), lane === 'ruler', app.view, w, app.player.heldFrame >= 0 ? app.player.clock.timeOf(app.player.heldFrame) : headMs(app.player), gridOf(app.player))) : null);
   const snapX = $derived(tl.snap && w ? X(app.view, w, tl.snap.t) : -1);
 
-  let release = null, dead = false;   // dead: this gesture was cancelled (Esc): ignore its moves and release
+  let release = null, dead = false;   // dead: this gesture was canceled (Esc): ignore its moves and release
   // paw-ef73.7: the view gestures every row shares, whatever is under the pointer (the axis lanes' own, LaneView):
   // middle-drag or Space+drag pans; the wheel zooms / pans (wheelView). The row's handlers never see a pan.
   let pan = null;   // {x0, view0}
@@ -88,8 +88,12 @@
     if (!(dead && e.buttons)) onpointermove?.(e);
     if (edge && e.isTrusted && !dead && canvas.hasPointerCapture?.(e.pointerId)) { lastE = e; edge.move(e.clientX); }   // only a drag the row took the pointer for
   }
+  // F1 on the row: help(t, x, e) -> what is there ({hit, name}, features/help/at.js), from the row's own hit test
+  const helpHere = helpAt((e) => { const x = localX(e, canvas); return help?.(xToMs(app.view, w, x), x, e); });
   function up(e) { if (pan) { pan = null; return; } endEdge(false); const d = dead; dead = false; release?.(); release = null; if (!d) onpointerup?.(e); }
   function pcancel(e) { if (pan) { pan = null; return; } endEdge(!dead); const d = dead; dead = false; release?.(); release = null; if (!d) onpointercancel?.(e); }
+  // the row lost the pointer mid-gesture (another element took it, the window went away): cancel it, so its draft goes
+  function lost(e) { if (pan) { pan = null; return; } if (release && !dead) pcancel(e); }
   function leave(e) { if (tl.hover?.lane === lane) tl.hover = null; onpointerleave?.(e); }
   $effect(() => () => endEdge(false));   // the row unmounted mid-drag: no pan loop left behind
   $effect(() => (select && canvas ? selTarget({ el: canvas, box: (x0, y0, x1, y1, mode) => select.box(xToMs(app.view, w, x0), y0, xToMs(app.view, w, x1), y1, mode) }) : undefined));
@@ -106,17 +110,17 @@
 <!-- a canvas editing surface: it must take keyboard focus so lane-scoped keys know where they go -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="tl-lane" class:focused={tl.focus === lane} data-tl-lane={lane} bind:this={root} bind:clientWidth={w} bind:clientHeight={h} tabindex="0" role="application" aria-roledescription="timeline lane" aria-label={label}
-  onfocusin={() => (tl.focus = lane)} onfocusout={(e) => { if (!root?.contains(e.relatedTarget) && tl.focus === lane) tl.focus = null; }}>
-  <canvas bind:this={canvas} style:cursor onpointerdown={down} onpointermove={move} onpointerup={up}
-    onpointercancel={pcancel} onpointerleave={leave} onauxclick={(e) => e.button === 1 && e.preventDefault()} ondblclick={(e) => ondblclick?.(e)} oncontextmenu={(e) => oncontextmenu?.(e)}></canvas>
+  onfocusin={() => (tl.focus = lane)} onfocusout={(e) => { if (!root?.contains(e.relatedTarget) && tl.focus === lane) tl.focus = null; }}
+  oncontextmenu={(e) => { if (e.target === root) oncontextmenu?.(e); }}><!-- the ContextMenu key / Shift+F10 on the focused row: the row's menu (clientX 0) -->
+  <canvas bind:this={canvas} {@attach helpHere} style:cursor onpointerdown={down} onpointermove={move} onpointerup={up}
+    onpointercancel={pcancel} onlostpointercapture={lost} onpointerleave={leave} onauxclick={(e) => e.button === 1 && e.preventDefault()} ondblclick={(e) => ondblclick?.(e)} oncontextmenu={(e) => oncontextmenu?.(e)}></canvas>
   {#if oob}<OutOfRange {app} />{/if}   <!-- paw-g56v: outside 0..end hatched (not on the Overview: it maps the whole video) -->
-  {#if tag}<span class="rtag k-caps" aria-hidden="true">{tag}</span>{/if}
   {#if snapX >= 0 && snapX <= w}<div class="snap" style:transform="translateX({snapX - 0.5}px)" {@attach tooltip(tl.snap.label)}></div>{/if}
   {#if fcur}<div class="fcur" class:ruler={lane === 'ruler'} data-frame-cursor data-x={fcur.x} style:transform="translateX({fcur.x}px)" aria-hidden="true">{#if fcur.block}<span class="fblk" style:width="{fcur.w}px"></span><span class="fnum">{fcur.n}</span>{/if}</div>{/if}
   {#if head >= 0 && head <= w}<div class="head" style:transform="translateX({head - 0.5}px)"></div>{/if}
   {@render children?.({ w, h })}
   {#if tl.hover?.lane === lane}<HoverTip {app} />{/if}
-  {#if tl.focus === lane}<div class="ftag" aria-hidden="true">{label} · keys</div>{/if}
+  {#if focusTag && tl.focus === lane}<div class="ftag" aria-hidden="true">{label} · keys</div>{/if}
 </div>
 
 <style>
@@ -124,11 +128,6 @@
   .tl-lane.focused { box-shadow: inset 0 0 0 1px var(--focus); }
   .ftag { position: absolute; right: 0; bottom: 0; z-index: 2; pointer-events: none; padding: 0 5px; font: 500 var(--fs-1)/13px var(--font); letter-spacing: .08em;
     text-transform: uppercase; color: var(--on-accent); background: var(--focus); border-top-left-radius: var(--radius); }
-  /* top-right: lane text is left-aligned in its blocks, so the right edge is the free corner; the shell's hover
-     "hide" chip (same title) covers it on hover. Under the playhead / snap guide (earlier in the DOM, no z-index);
-     a soft lane-coloured backing keeps it legible. 9px like .ftag. */
-  .rtag { position: absolute; right: 0; top: 0; pointer-events: none; padding: 0 var(--space-2); font-size: var(--fs-1); line-height: 12px;
-    color: var(--tx-mut); background: color-mix(in srgb, var(--bg-sunken) 72%, transparent); border-bottom-left-radius: var(--radius); }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
   .fcur { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; pointer-events: none; background: color-mix(in srgb, var(--tx-mut) 38%, transparent); }
   .fcur.ruler { background: color-mix(in srgb, var(--tx-mut) 80%, transparent); }

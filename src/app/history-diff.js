@@ -2,26 +2,26 @@
 // stage 2): the commit dialog's list, each history entry's summary, the scope of a commit (one shot, one scene, or the
 // project) and the restore of one section. Pure (test/app-commit.test.mjs).
 //
-// A state is the app.load() shape (project-logic.js appDocFrom of a parsed .pawproj): axes {id: [{at, pos}]}, scenes (the
-// flat shot list), fx, acts, loops, plan, bookmarks, chapters, graphs, finish, repeats, ghosts, project.{extra, settings}.
+// A state is the app.load() shape (project-logic.js appDocFrom of a parsed .pawproj): axes {id: [{at, pos}]}, shots, marks,
+// detail, fx, loops, bookmarks, graphs, finish, repeats, ghosts, project.{extra, settings}.
 // Both sides of a diff come through the same parse, so derived fields compare equal.
 //
-// Sections are the NEWER state's shots (a scene = a run of joined shots, timeline/shots.js). A change inside one shot's
-// time span [start_ms, end_ms) belongs to that shot; a change of the shot list itself (cuts), of chapters, graphs, the
+// Sections are the NEWER state's shots (a scene = an action run: the shots under one base mark, timeline/read.js). A change inside one shot's
+// time span [start_ms, end_ms) belongs to that shot; a change of the shot list itself (cuts), of graphs, the
 // finishing stack, settings or a block without times belongs to the project. scope: {kind: 'shot' | 'scene', i, t0, t1,
 // label} when every change falls in one shot / one scene, else {kind: 'project'}. An entry with a section scope describes
 // that section on its own (its snapshot holds the whole document; restoreSection takes only the span), so a section can
 // later carry its own versions without a new format.
 
-import { sceneRuns, sceneNo } from '../features/timeline/shots.js';
+import { actionRuns } from '../features/timeline/read.js';
 import { fmtMs } from '../lib/video.js';
+import { markLabel } from '../features/timeline/families.js';
 import { normRanges } from '../lib/run-ranges.js';
 
 const RUN = new Set(['tracker', 'modrun']);
-const SHOT_DERIVED = new Set(['carried', 'positioning', 'scene_describe', 'structure']);
-const BLOCK_NAME = { timeline: 'Ruler mode', transitions: 'Fades and dissolves', tracking: 'Tracking axis', loopLinks: 'Loop crop links', review: 'Review marks set aside', draft: 'Draft steps', director: 'Director', assist: 'Assist answers' };
+const BLOCK_NAME = { timeline: 'Ruler mode', transitions: 'Fades and dissolves', tracking: 'Tracking axis', loopLinks: 'Loop crop links', review: 'Review marks set aside' };
 // paw-vhcd: a shot's facts in words (never the field names); anything else is the shot's details
-const FACT_WORD = { tags: 'tags', describe: 'tags', groups: 'painted groups', range: 'Autorange band', tease: 'tease mark', offers: 'merge offers', detail: 'Detail', signal: 'source', derives: 'source', fill: 'fill', camera: 'camera', kind: 'kind', transition: 'transition', split: 'cut kind', loop: 'loop', cum: 'cum mark', sign: 'direction', join: 'scene', view: 'view' };
+const FACT_WORD = { tags: 'tags', describe: 'tags', groups: 'painted groups', derives: 'source', camera: 'camera', kind: 'kind', transition: 'transition', loop: 'loop', cum: 'cum mark', sign: 'direction', type: 'camera type', cutaway: 'cutaway' };
 const SKIP_EXTRA = new Set(['scriptFiles', 'published']);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const json = (v) => JSON.stringify(v ?? null);
@@ -52,7 +52,7 @@ function diffAxes(a = {}, b = {}, at) {
     for (const p of x) if (!now.has(p.at)) at(p.at, k, 'del');
   }
 }
-/** Lists of things with ids and times (fx, acts, loops, plan, bookmarks, chapters): added / removed / changed. */
+/** Lists of things with ids and times (fx, marks, loops, bookmarks): added / removed / changed. */
 function diffById(a = [], b = [], fn, keyOf = (e) => e?.id) {
   const body = (e) => json(keyOf === idKey ? e : { ...e, id: undefined });
   const old = new Map((a || []).filter((e) => keyOf(e) != null).map((e) => [keyOf(e), e])), seen = new Set();
@@ -66,20 +66,22 @@ function diffById(a = [], b = [], fn, keyOf = (e) => e?.id) {
   for (const [k, o] of old) if (!seen.has(k)) fn('removed', o);
 }
 const idKey = (e) => e?.id;
-// action regions made from the shots of a file that had none get new ids at every parse: matched by their place instead
-const spanKey = (e) => (e && Number.isFinite(e.t0) ? `${e.t0}|${e.t1}|${e.layer ?? ''}` : null);
-const cutsOf = (shots) => shots.map((s) => `${s.start_ms}|${s.end_ms}|${s.join === true ? 1 : 0}`).join(',');
-const shotFacts = (s) => Object.fromEntries(Object.entries(s || {}).filter(([k]) => !SHOT_DERIVED.has(k)));
+// detail overrides have no ids: matched by their place
+const spanKey = (e) => (e && Number.isFinite(e.t0) ? `${e.t0}|${e.t1}` : null);
+const cutsOf = (shots) => shots.map((s) => `${s.start_ms}|${s.end_ms}`).join(',');
+/** The timeline (read.js) of an app.load() state. */
+const timelineOf = (d, shots) => ({ shots, marks: d.marks || [], fx: d.fx || [], detail: d.detail, dur: d.media?.durationMs || shots.at(-1)?.end_ms || 0 });
+const MARK_WORD = { base: 'action', second: 'second action', mod: 'modifier' };
 
 /**
  * a: the older state (null = nothing), b: the newer. -> {groups: [{scope, lines: [text]}] (project first, then shots in
  * time order), scope, empty, shots: [indices touched]}.
  */
-export function diffDocs(a, b) {
+export function diffDocs(a, b, refs = null) {
   a ||= {}; b ||= {};
-  const shots = b.scenes || [], runs = sceneRuns(shots), buckets = new Map(), proj = [];
+  const shots = b.shots || [], runs = actionRuns(timelineOf(b, shots)), buckets = new Map(), proj = [];
   // a bucket per shot (key = its index) or per scene (key 'scene:<first shot>': a thing spanning shots of one scene)
-  const bucket = (i, run = null) => { const k = run ? 'scene:' + run[0] : i; if (!buckets.has(k)) buckets.set(k, { pts: {}, items: [], scope: run ? sceneScope(shots, run) : shotScope(shots, i), lo: run ? run[0] : i, hi: run ? run[1] : i }); return buckets.get(k); };
+  const bucket = (i, run = null) => { const k = run ? 'scene:' + run[0] : i; if (!buckets.has(k)) buckets.set(k, { pts: {}, items: [], scope: run ? sceneScope(shots, run, runs.indexOf(run)) : shotScope(shots, i), lo: run ? run[0] : i, hi: run ? run[1] : i }); return buckets.get(k); };
   const where = (t0, t1 = t0) => (shots.length ? shotOf(shots, t0, t1) : -1);
   // points: counted per section and axis
   const outside = { pts: {}, items: [] }, across = [];
@@ -99,13 +101,18 @@ export function diffDocs(a, b) {
   const runName = (id) => { const n = (b.ghosts || []).concat(a.ghosts || []).find((g) => g.id === id)?.name || id, m = /#\d+$/.exec(n); return m ? 'run ' + m[0] : n; };
   for (const [id, g] of runsB) if (!runsA.has(id)) { const s = span(g); item(s?.[0], s?.[1], `${runName(id)} tracked`); }
   for (const [id, g] of runsA) if (!runsB.has(id)) { const s = span(g); item(s?.[0], s?.[1], `${runName(id)} removed`); }
+  // refs = [a's, b's] {run id: record hash}: a flip, a source or a color is in the run's record, not in the document
+  for (const [id, g] of runsB) if (runsA.has(id) && refs?.[0]?.[id] && refs[1]?.[id] && refs[0][id] !== refs[1][id]) { const s = span(g); item(s?.[0], s?.[1], `${runName(id)} changed`); }
   const timed = (word, at = (e) => [e.t0, e.t1], name = () => word) => (verb, e) => { const [t0, t1] = at(e); item(t0, t1, `${name(e)} ${verb}${verb !== 'changed' && Number.isFinite(t0) ? ' at ' + fmtMs(t0) : ''}`); };
-  diffById(a.fx, b.fx, timed('modifier', undefined, (e) => (e.kind === 'spurt' ? 'spurt marker' : e.kind || 'modifier')));
-  diffById(a.acts, b.acts, timed('action region', undefined, (e) => `${e.kind ? e.kind + ' ' : ''}region`), spanKey);
+  // an effect a mark owns (fx.on) is said by its mark: added or removed with it, a change to it is the mark changed
+  const owned = (d) => { const ids = new Set((d.marks || []).map((m) => m.id)); return [(d.fx || []).filter((e) => e.on == null || !ids.has(e.on)), (d.marks || []).map((m) => ({ ...m, fx: (d.fx || []).filter((e) => e.on === m.id) }))]; };
+  const [fxA, marksA] = owned(a), [fxB, marksB] = owned(b);
+  diffById(fxA, fxB, timed('modifier', undefined, (e) => (e.kind === 'spurt' ? 'spurt marker' : e.kind || 'modifier')));
+  diffById(marksA, marksB, timed('action', (e) => [e.t0, e.t1 ?? e.t0], (e) => `${e.kind === 'moment' ? 'moment' : MARK_WORD[e.kind] || 'action'} ${markLabel(e) || e.tag}`));
+  diffById(a.detail?.spans, b.detail?.spans, timed('Detail override'), spanKey);
   // paw-1ysd: which run plays where (by id; named after the run's ghost)
   diffById(a.runRanges || [], b.runRanges || [], timed('run range', undefined, (e) => `${runName(e.run)} range`), (e) => (e ? `${e.run}|${e.t0}|${e.t1}` : null));
   diffById(a.loops, b.loops, timed('loop'));
-  diffById(a.plan, b.plan, timed('plan segment', undefined, (e) => `plan ${e.kind || 'segment'}`));
   diffById(a.bookmarks, b.bookmarks, timed('bookmark', (e) => [e.at, e.at]));
   // the run links (tracking 'links' block: {t0, t1, run, channel}) sit in time too
   const linksOf = (d) => (Array.isArray(d.project?.extra?.links?.scenes) ? d.project.extra.links.scenes : []);
@@ -114,24 +121,25 @@ export function diffDocs(a, b) {
     for (const l of linksOf(b)) if (!la.has(lk(l))) item(l.t0, l.t1, `${runName(l.run)} plays here`);
     for (const l of linksOf(a)) if (!lb.has(lk(l))) item(l.t0, l.t1, `${runName(l.run)} no longer plays here`); }
   // the shot list: its cuts are the project's; a shot's own facts (tags, range, detail ...) are that shot's
-  const sa = a.scenes || [];
+  const sa = a.shots || [];
   if (cutsOf(sa) !== cutsOf(shots)) {
     const ca = new Set(sa.slice(1).map((s) => s.start_ms)), cb = new Set(shots.slice(1).map((s) => s.start_ms));
     const add = [...cb].filter((t) => !ca.has(t)).length, del = [...ca].filter((t) => !cb.has(t)).length;
-    proj.push(`Shots: ${[add && plural(add, 'cut') + ' added', del && plural(del, 'cut') + ' removed', !add && !del && 'scenes regrouped'].filter(Boolean).join(', ')}`);
+    proj.push(`Shots: ${[add && plural(add, 'cut') + ' added', del && plural(del, 'cut') + ' removed', !add && !del && 'shot ends moved'].filter(Boolean).join(', ')}`);
   } else {
     shots.forEach((s, i) => {
-      const x = shotFacts(sa[i]), y = shotFacts(s), keys = [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((k) => json(x[k]) !== json(y[k]));
+      const x = sa[i] || {}, y = s, keys = [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((k) => json(x[k]) !== json(y[k]));
       const words = [...new Set(keys.map((k) => FACT_WORD[k] || 'details'))];
       if (keys.length) bucket(i).items.unshift(`${words.slice(0, 4).join(', ')}${words.length > 4 ? ' …' : ''} changed`);
     });
   }
-  diffById(a.chapters, b.chapters, (verb, e) => proj.push(`Chapter ${e.name ? '“' + e.name + '” ' : ''}${verb}`));
-  if (json(a.graphs || []) !== json(b.graphs || [])) proj.push('Graphs changed');
+  if (json({ ...a.detail, spans: 0 }) !== json({ ...b.detail, spans: 0 })) proj.push('Detail default changed');
   if (a.finish != null && b.finish != null && json(a.finish) !== json(b.finish)) proj.push('Finishing changed');   // absent = an older file, written with the default
   if (json(a.repeats) !== json(b.repeats)) proj.push('Repeated frames changed');
   if (json(a.project?.settings || {}) !== json(b.project?.settings || {})) proj.push('Project settings changed');
-  const ea = a.project?.extra || {}, eb = b.project?.extra || {};
+  // paw-o01ir: Review writes its block with no rule in it too (review/state.svelte.js): a state without the block is the same
+  const extraOf = (d) => { const { review, ...x } = d.project?.extra || {}; return review?.ignore?.ids?.length || review?.ignore?.kinds?.length ? { ...x, review } : x; };
+  const ea = extraOf(a), eb = extraOf(b);
   for (const k of new Set([...Object.keys(ea), ...Object.keys(eb)])) if (k !== 'links' && !SKIP_EXTRA.has(k) && json(ea[k]) !== json(eb[k])) proj.push(`${BLOCK_NAME[k] || k} changed`);
   const lines = (bk) => [...Object.entries(bk.pts).map(([axis, c]) => ptsText(axis, c)), ...bk.items];
   const groups = [];
@@ -143,7 +151,7 @@ export function diffDocs(a, b) {
   let scope = PROJECT;
   if (!proj.length && !outLines.length && !across.length && bks.length) {
     if (lo === hi) scope = shotScope(shots, lo);
-    else { const run = runs.find(([a0, a1]) => lo >= a0 && hi <= a1); if (run) scope = sceneScope(shots, run); }
+    else { const run = runs.find(([a0, a1]) => lo >= a0 && hi <= a1); if (run) scope = sceneScope(shots, run, runs.indexOf(run)); }
   }
   return { groups, scope, empty: !groups.length, shots: bks.length ? Array.from({ length: hi - lo + 1 }, (_, k) => lo + k) : [] };
 }
@@ -152,7 +160,8 @@ function ptsText(axis, c) {
   return n ? `${n} point${c.add + c.del === 1 ? '' : 's'} on ${axis}${c.mov ? `, ${c.mov} moved` : ''}` : `${plural(c.mov, 'point')} moved on ${axis}`;
 }
 export const shotScope = (shots, i) => ({ kind: 'shot', i, t0: shots[i].start_ms, t1: shots[i].end_ms, label: `Shot ${i + 1}` });
-export const sceneScope = (shots, [lo, hi]) => ({ kind: 'scene', i: sceneNo(shots, lo), t0: shots[lo].start_ms, t1: shots[hi].end_ms, shots: [lo, hi], label: `Scene ${sceneNo(shots, lo) + 1}` });
+/** n: the run's place among the action runs. */
+export const sceneScope = (shots, [lo, hi], n) => ({ kind: 'scene', i: n, t0: shots[lo].start_ms, t1: shots[hi].end_ms, shots: [lo, hi], label: `Action run ${n + 1}` });
 
 /** The diff as stored in an index entry: a few lines per group, capped. */
 export const compactChanges = (d, { groups = 24, lines = 8 } = {}) => d.groups.slice(0, groups).map((g) => ({ scope: g.scope, lines: g.lines.slice(0, lines).concat(g.lines.length > lines ? [`… ${g.lines.length - lines} more`] : []) }));
@@ -161,15 +170,16 @@ export const changesText = (groups = []) => groups.map((g) => `${scopeLabel(g.sc
 
 /** What a state holds, for the history list: {pts: {axis: n}, runs: [ids], shots: n}. */
 export function summaryOf(d) {
-  return { pts: Object.fromEntries(Object.entries(d?.axes || {}).filter(([, s]) => s?.length).map(([k, s]) => [k, s.length])), runs: (d?.ghosts || []).filter(isRun).map((g) => g.id), shots: d?.scenes?.length || 0 };
+  return { pts: Object.fromEntries(Object.entries(d?.axes || {}).filter(([, s]) => s?.length).map(([k, s]) => [k, s.length])), runs: (d?.ghosts || []).filter(isRun).map((g) => g.id), shots: d?.shots?.length || 0 };
 }
 export const summaryText = (s) => (s ? [...Object.entries(s.pts || {}).map(([k, n]) => `${n.toLocaleString('en')} on ${k}`), s.runs?.length ? plural(s.runs.length, 'run') : '', s.shots ? plural(s.shots, 'shot') : ''].filter(Boolean).join(' · ') : '');
 
 /**
- * Restore one section [t0, t1) of `then` into `now` (both app.load shapes; now = doc.read() plus scenes): points inside the
- * span come from then, every point outside stays as it is; modifiers, regions, loops, plan segments and bookmarks lying
- * wholly inside the span come from then (those crossing its edges stay); a shot inside the span with the same cut in both
- * takes then's facts (the cuts themselves are the project's). -> {[key]: value} only for what differs ('axes.<id>' per axis).
+ * Restore one section [t0, t1) of `then` into `now` (both app.load shapes; now = doc.read() plus axes): points inside the
+ * span come from then, every point outside stays as it is; modifiers, loops and Detail / source overrides lying wholly inside
+ * the span come from then (those crossing its edges stay), and the marks starting inside it; a shot inside the span with the
+ * same cut in both takes then's facts (the cuts themselves are the project's). -> {[key]: value} only for what differs
+ * ('axes.<id>' per axis).
  */
 export function restoreSection(now, then, { t0, t1, last = false }) {
   const inT = (t) => t >= t0 && (t < t1 || (last && t === t1)), inside = (e) => Number.isFinite(e?.t0) && Number.isFinite(e?.t1) && e.t0 >= t0 && e.t1 <= t1;
@@ -181,12 +191,19 @@ export function restoreSection(now, then, { t0, t1, last = false }) {
     const same = next.length === cur.length && next.every((p, i) => p === cur[i] || (p.at === cur[i].at && p.pos === cur[i].pos));
     if (!same) out['axes.' + k] = next;
   }
+  // as they were inside, as they are outside; an id in both (an entry moved across the edge since then) kept once, as it was
   const swap = (key, test) => {
-    const cur = now[key] || [], old = then[key] || [];
-    const next = [...cur.filter((e) => !test(e)), ...old.filter(test)].sort((x, y) => (x.t0 ?? x.at) - (y.t0 ?? y.at));
+    const cur = now[key] || [], old = then[key] || [], back = old.filter(test), ids = new Set(back.map((e) => e?.id).filter((id) => id != null));
+    const next = [...cur.filter((e) => !test(e) && !ids.has(e?.id)), ...back].sort((x, y) => (x.t0 ?? x.at) - (y.t0 ?? y.at));
     if (json(next) !== json(cur)) out[key] = next;
   };
-  swap('fx', inside); swap('acts', inside); swap('loops', inside); swap('plan', inside);
+  // a mark goes by its start; the effects it owns (fx.on) go with it, wherever they reach
+  const markIn = (e) => Number.isFinite(e?.t0) && inT(e.t0), owners = new Set([...(now.marks || []), ...(then.marks || [])].filter(markIn).map((m) => m.id));
+  swap('fx', (e) => inside(e) || (e?.on != null && owners.has(e.on))); swap('marks', markIn); swap('loops', inside);
+  for (const k of ['detail']) {   // {spans, default?}: the spans inside the span as they were, the default as it is
+    const cur = now[k]?.spans || [], next = [...cur.filter((e) => !inside(e)), ...(then[k]?.spans || []).filter(inside)].sort((x, y) => x.t0 - y.t0);
+    if (json(next) !== json(cur)) out[k] = { ...now[k], spans: next };
+  }
   swap('bookmarks', (e) => Number.isFinite(e?.at) && inT(e.at));
   // paw-1ysd: the run ranges inside the section as they were (those straddling an edge clipped to it); outside, as they are
   if (Array.isArray(now.runRanges) || Array.isArray(then.runRanges)) {
@@ -205,9 +222,9 @@ export function restoreSection(now, then, { t0, t1, last = false }) {
     const norm = normRanges(next);
     if (json(norm) !== json(normRanges(cur))) out.runRanges = norm;
   }
-  const shots = now.scenes || [], was = new Map((then.scenes || []).map((s) => [`${s.start_ms}|${s.end_ms}`, s]));
+  const shots = now.shots || [], was = new Map((then.shots || []).map((s) => [`${s.start_ms}|${s.end_ms}`, s]));
   let changed = false;
-  const next = shots.map((s) => { const o = s.start_ms >= t0 && s.end_ms <= t1 ? was.get(`${s.start_ms}|${s.end_ms}`) : null; if (o && json(shotFacts(o)) !== json(shotFacts(s))) { changed = true; return { ...o, join: s.join }; } return s; });
-  if (changed) out.scenes = next;
+  const next = shots.map((s) => { const o = s.start_ms >= t0 && s.end_ms <= t1 ? was.get(`${s.start_ms}|${s.end_ms}`) : null; if (o && json(o) !== json(s)) { changed = true; return o; } return s; });
+  if (changed) out.shots = next;
   return out;
 }

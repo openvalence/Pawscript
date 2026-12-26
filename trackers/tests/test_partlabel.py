@@ -24,6 +24,33 @@ def test_heat_maps_gpu():
         assert lab in PL.VOCAB and m.ndim == 2 and 0 <= m.min() and m.max() <= 1.0 + 1e-6
 
 
+def test_cam_pass_runs_on_the_math_attention_kernel():
+    """paw-w78sf: the CAM's backward through the memory-efficient SDPA kernel is nondeterministic (Track did not repeat);
+    the head pass is pinned to the math kernel. A stand-in model records the kernels allowed inside its head pass."""
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+    from pawtrack import describe as D
+    seen = []
+
+    class M:
+        labels = [SimpleNamespace(label="penis")]
+        head = SimpleNamespace(logit=False)
+
+        def select_labels(self, tags):
+            pass
+
+        def forward_head(self, x, valid):
+            b = torch.backends.cuda
+            seen.append((b.math_sdp_enabled(), b.mem_efficient_sdp_enabled(), b.flash_sdp_enabled(), b.cudnn_sdp_enabled()))
+            return x.sum((1, 2))[:, None] * 2
+
+    feats = torch.ones(1, 4, 3)
+    out = D._cams(M(), feats, None, (2, 2), ["penis"])
+    assert seen == [(True, False, False, False)]
+    assert out["penis"].shape == (2, 2) and np.allclose(out["penis"], 6.0)
+    assert torch.backends.cuda.mem_efficient_sdp_enabled(), "the pin ends with the pass: other models keep their kernels"
+
+
 # ---- v4.13: the previous shot's groups as a clue (partlabel.match_prior), synthetic, no models ----
 def _g(name, who, part, cx, cy, side=None, r=0.05):
     return {"name": name, "who": who, "part": part, "side": side, "poly": [[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r]], "pinned": True, "source": "tagger"}

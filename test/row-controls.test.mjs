@@ -7,7 +7,7 @@ const ch = (v) => ({ t: v.map((_, i) => i * 33), v });
 
 test('a shot run keeps the shot controls; a modifier run gets its own', () => {
   const shot = rowControls({ id: 'r1', tracker: 'sam2_mask' });
-  for (const c of ['source', 'pair', 'against', 'baseline', 'flips']) assert.ok(shot.includes(c), c);
+  for (const c of ['source', 'pair', 'against', 'where', 'size', 'flips']) assert.ok(shot.includes(c), c);
   assert.ok(!shot.includes('retrack'));
   assert.deepEqual(rowControls({ id: 'r2', mod: 'fx1', tracker: 'sam2_mask' }), ['modifier', 'measure', 'correct', 'retrack', 'delete']);
   assert.deepEqual(rowControls({ id: 'r3', mod: 'fx1', tracker: 'tapnext_points' }), ['modifier', 'measure', 'retrack', 'delete']);

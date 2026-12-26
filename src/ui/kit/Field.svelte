@@ -1,7 +1,7 @@
 <!--
   Field: a label, the control, a hint or an error, wired for assistive tech. The control comes as a snippet that
   receives { id, describedby, labelledby }: put `id` and `aria-describedby` on the control (native inputs are
-  then labelled by <label for>; custom ones such as Slider or RadioGroup also take aria-labelledby).
+  then labeled by <label for>; custom ones such as Slider also take aria-labelledby).
 
   <Field label="Offset" hint="Shifts every action">
     {#snippet children({ id, describedby })}<NumberField {id} aria-describedby={describedby} bind:value unit="ms" />{/snippet}

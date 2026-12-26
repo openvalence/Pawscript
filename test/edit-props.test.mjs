@@ -42,7 +42,7 @@ function genParams(r, o) {
   return p;
 }
 const mulberry = E.rng;
-// ops whose documented behaviour touches unselected actions (ripple, range clearing, replace within tolerance)
+// ops whose documented behavior touches unselected actions (ripple, range clearing, replace within tolerance)
 const TOUCHES_UNSELECTED = new Set(['rippleInsert', 'rippleDelete', 'repeatSelection', 'repeatLastStroke', 'setPoint', 'numberKey', 'changeStrokeRate', 'duplicate']);
 
 function checkResult(o, s, sel, params, res) {
@@ -64,7 +64,7 @@ function checkResult(o, s, sel, params, res) {
   });
 }
 
-test(`every catalogue op: valid output, no mutation, unselected untouched (${N} random scripts, defaults + random params)`, () => {
+test(`every catalog op: valid output, no mutation, unselected untouched (${N} random scripts, defaults + random params)`, () => {
   const r = mulberry(12345);
   let checks = 0;
   for (let k = 0; k < N; k++) {
@@ -124,7 +124,7 @@ test('inverse pairs and identities', () => {
       // seeded ops reproducible, and independent of the other selected points
       const seed = Math.floor(r() * 1e6), j1 = E.jitter(s, sel, { timeMs: 25, amp: 8, seed }), j2 = E.jitter(s, sel, { timeMs: 25, amp: 8, seed });
       eq(j1, j2, 'jitter reproducible');
-      eq(E.humanise(s, sel, { seed }), E.humanise(s, sel, { seed }), 'humanise reproducible');
+      eq(E.humanize(s, sel, { seed }), E.humanize(s, sel, { seed }), 'humanize reproducible');
       // simplify/thin only ever remove
       const have = new Set(s.map((a) => a.at + ':' + a.pos));
       for (const out of [E.simplify(s, sel, { tolerance: 3 }), E.thinMinGap(s, sel, { minGapMs: 120 }), E.keepExtremes(s, sel), E.removeMicroReversals(s, sel, { threshold: 6 })]) {
@@ -157,7 +157,7 @@ test('turns/strokes invariants', () => {
     for (let i = 0; i < T.length; i++) {
       assert.ok(i === 0 || (T[i].i > T[i - 1].i && T[i].kind !== T[i - 1].kind));
       const a = s[T[i].i];
-      if (i && i < T.length - 1) { // interior turns are real extremes of their stroke: >= both neighbours (tops) / <= (bottoms)
+      if (i && i < T.length - 1) { // interior turns are real extremes of their stroke: >= both neighbors (tops) / <= (bottoms)
         const ref = T[i].kind === 'top' ? Math.max : Math.min;
         assert.equal(ref(a.pos, s[T[i - 1].i].pos, s[T[i + 1].i].pos), a.pos);
       }
@@ -187,7 +187,7 @@ test('timings on a 100 000-action script', () => {
   }
   rows.sort((a, b) => b[1] - a[1]);
   console.log('  ms on 100k actions, whole script, default params:\n  ' + rows.map(([id, ms]) => `${id} ${ms.toFixed(1)}`).join(', '));
-  const simple = ['invert', 'scale', 'offset', 'shift', 'stretch', 'reverse', 'nudgePos', 'setPos', 'normalise', 'quantize', 'capSpeed', 'jitter', 'extremes', 'alignExtremes'];
+  const simple = ['invert', 'scale', 'offset', 'shift', 'stretch', 'reverse', 'nudgePos', 'setPos', 'normalize', 'quantize', 'capSpeed', 'jitter', 'extremes', 'alignExtremes'];
   for (const [id, ms] of rows) if (simple.includes(id)) budget(ms < 150, `${id} took ${ms.toFixed(0)} ms`);
   for (const [id, ms] of rows) budget(ms < 3000, `${id} took ${ms.toFixed(0)} ms`);
   // selection on a big script, ats-style

@@ -5,7 +5,7 @@
 import { connectTestApp } from './cdp-connect.mjs';
 
 const [clip, out = '.'] = process.argv.slice(2);
-// fresh fixtures beside the clip every run: a hand-made stroke script with an unknown key and a chapter, a roll axis
+// fresh fixtures beside the clip every run: a hand-made stroke script with an unknown key and another tool's chapter (kept as it is: the file has no metadata.pawscript yet), a roll axis
 import { writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, basename } from 'node:path';
 {
@@ -42,7 +42,7 @@ async function answer(answers, ms = 6000) {
   }
   return seen;
 }
-const doc = () => ev(() => ({ n: app.doc.axes.stroke?.length ?? 0, roll: app.doc.axes.roll?.length ?? 0, dirty: app.doc.dirty, undo: app.history.undoLabel, redo: app.history.redoLabel, chapters: app.doc.chapters.length, ghosts: app.doc.ghosts.length }));
+const doc = () => ev(() => ({ n: app.doc.axes.stroke?.length ?? 0, roll: app.doc.axes.roll?.length ?? 0, dirty: app.doc.dirty, undo: app.history.undoLabel, redo: app.history.redoLabel, ghosts: app.doc.ghosts.length }));
 
 // ---- 1. open ----
 await ev(() => app.project.close({ force: true }));   // a test never answers Discard (that needs a real click); force keeps the autosave
@@ -53,7 +53,7 @@ const seen = await answer({ Recover: 1, Found: 0 });
 await opening;
 await wait(800);
 let d = await doc();
-check('open video with sibling scripts', d.n > 0 && d.roll > 0 && d.chapters > 0 && !d.dirty, JSON.stringify({ seen, ...d }));
+check('open video with sibling scripts', d.n > 0 && d.roll > 0 && !d.dirty, JSON.stringify({ seen, ...d }));
 await shot('e1-open');
 
 // ---- 2. edit, undo, redo through keys ----
@@ -75,7 +75,7 @@ check('Ctrl+Alt+S publishes', !d.dirty, JSON.stringify(d));
 {
   const { readFileSync, existsSync } = await import('node:fs');
   const f = JSON.parse(readFileSync(clip.replace(/\.[^.]+$/, '.funscript'), 'utf8'));
-  check('saved file keeps unknown keys + chapters, original backed up', f.myUnknownKey?.keep === 'me' && f.metadata?.chapters?.length === 1 && f.actions.length === n0 + 1 && existsSync(clip.replace(/\.[^.]+$/, '.funscript.bak')));
+  check('saved file keeps unknown keys + the other tool\'s chapters, original backed up', f.myUnknownKey?.keep === 'me' && f.metadata?.chapters?.length === 1 && f.actions.length === n0 + 1 && existsSync(clip.replace(/\.[^.]+$/, '.funscript.bak')));
 }
 await ev(() => app.project.close()); await wait(300);
 const re = ev((p) => app.project.openVideo(p), clip); await answer({ Recover: 1, Found: 0 }); await re; await wait(500);
@@ -181,7 +181,7 @@ const L0 = await ev(() => app.layout.cur.left.collapsed);
 await key('Control+b'); await wait(300);
 check('Ctrl+B toggles the left dock', (await ev(() => app.layout.cur.left.collapsed)) !== L0);
 await key('Control+b');
-// (the docks are areas since 626bf75, labelled by their panel: the right dock is the area painted against the window's right
+// (the docks are areas since 626bf75, labeled by their panel: the right dock is the area painted against the window's right
 // edge, unfolded first)
 await ev(() => app.layout.toggle('right', true)); await wait(300);
 await ev(() => app.layout.size('right', 420)); await wait(300);
@@ -189,27 +189,6 @@ const rightW = await ev(() => Math.max(0, ...[...document.querySelectorAll('sect
 check('right dock resizes', rightW >= 400, `${Math.round(rightW)} px`);
 await shot('e9-docks');
 await ev(() => app.layout.size('right', 330));
-
-// ---- 10. assist: questions -> answer two by key -> undo one ----
-if (await ev(() => !!app.commands.get('assist.open'))) {
-  await key('Control+3');
-  await ev(() => app.commands.run('track.detectScenes'));
-  for (let i = 0; i < 60 && (await ev(() => app.tasks.length)) > 0; i++) await wait(150);
-  await wait(500);
-  await ev(() => app.commands.run('assist.regenerate')); await wait(300);
-  await key('F6'); await wait(600);
-  const open = await ev(() => !!document.querySelector('dialog[open]'));
-  await shot('e10-assist');
-  const h0 = await ev(() => app.history.index);
-  await key('ArrowLeft'); await wait(400); await key('ArrowLeft'); await wait(400);
-  const h1 = await ev(() => app.history.index);
-  await shot('e10-assist-answered');
-  await key('Control+z'); await wait(300);
-  const h2 = await ev(() => app.history.index);
-  check('assist opens, two answers by key (an answer that changes nothing makes no entry), Ctrl+Z takes one back', open && h1 > h0 && h2 === h1 - 1, JSON.stringify({ open, h0, h1, h2 }));
-  await key('Escape'); await wait(300);
-  check('Esc closes the assist overlay', !(await ev(() => !!document.querySelector('dialog[open]'))));
-}
 
 console.log('\nconsole errors:', errors.length ? errors.slice(0, 10) : 'none');
 console.log(results.filter((r) => r[0] === 'FAIL').length + ' failed of ' + results.length);

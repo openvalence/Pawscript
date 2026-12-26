@@ -1,6 +1,6 @@
 // dev/direction-check.mjs -- paw-vtec: a whole-scene flip acts on the run's SIGNAL, in the REAL window (your test
 // instance: node dev/test-app.mjs start ...; CDP_* env). Two synthetic runs over two shots (0-4 s, 4-8 s) on their own
-// channel, an asymmetric stroke (a rest at the deep turn, fast in / slow out) with the default Detail (+ Midpoint + Hold):
+// channel, an asymmetric stroke (a rest at the deep turn, fast in / slow out) with the default Detail (By render, e1fd7018):
 // run A tracked the right way up (its points kept, the run removed: only B painted), run B upside down in shot 2. It asserts, with a real key press (F at the playhead):
 //   1. before: B's holds in shot 2 sit at the out end; after F: at the deep end (pos < 50), B's ghost = A's ghost point
 //      for point, B's Tracker-row trace (painted pixels) changed over shot 2 only (the flipped signal is drawn);
@@ -37,7 +37,7 @@ try {
     tr.runs = []; app.doc.ghosts = []; tr.select('');
     app.setMode('track');
     app.doc.media = { ...app.doc.media, width: 1920, height: 1080 };
-    app.doc.scenes = [{ start_ms: 0, end_ms: 4000 }, { start_ms: 4000, end_ms: 8000 }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: 4000 }, { start_ms: 4000, end_ms: 8000 }]);
     const T = Array.from({ length: 240 }, (_, i) => Math.round((i * 1000) / 30));
     const shape = (t) => { const u = (t % 1000) / 1000; return u < 0.35 ? 0 : u < 0.8 ? ((u - 0.35) / 0.45) ** 0.5 : 1 - ((u - 0.8) / 0.2) ** 2; };
     const mk = (n, inv) => D.makeRun({ n, tracker: { id: 'lk_box', name: 'LK box' }, params: {}, range: { start: 0, end: 8000 }, roi: null,
@@ -71,7 +71,8 @@ try {
   const same = (p, q) => JSON.stringify(p) === JSON.stringify(q);
   const good = await page.evaluate(() => GOOD), base = await page.evaluate(() => sig(B)), W = await page.evaluate(() => snap());
   const h0 = await page.evaluate(() => holds(B));
-  ok(h0.length >= 3 && h0.every((p) => p > 50), `before: B's holds in shot 2 at the out end (${h0})`);
+  // e1fd7018 (paw-na9u): the default Detail is By render, which keeps a hold only where the dwell renders as one (two in shot 2 here, was three or more)
+  ok(h0.length >= 2 && h0.every((p) => p > 50), `before: B's holds in shot 2 at the out end (${h0})`);
   ok(!same(base, good), 'before: B differs from A');
 
   // ---- 1. F at the playhead (shot 2) ----
@@ -83,7 +84,7 @@ try {
   await pressF();
   ok(same(await page.evaluate(() => TR.run(B).flips), [1]), 'F flipped scene 2 of B');
   const h1 = await page.evaluate(() => holds(B));
-  ok(h1.length >= 3 && h1.every((p) => p < 50), `after F: the holds at the deep end (${h1})`);
+  ok(h1.length >= 2 && h1.every((p) => p < 50), `after F: the holds at the deep end (${h1})`);
   ok(same(await page.evaluate(() => sig(B)), good), 'after F: B\'s ghost = A\'s (tracked the right way up), point for point');
   const c1 = await page.evaluate(() => changedCols()), px = (ms) => Math.round((ms / 8000) * W);
   // (the point markers repaint a little once the ghost is rescored after any change: their columns are left out)

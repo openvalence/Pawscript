@@ -31,11 +31,11 @@ export function tickValues(ticks, { min = 0, max = 100, step = 1 } = {}) {
 
 /**
  * Pixel placement on a track `width` px wide with a thumb `thumb` px wide: the thumb travels inside the track
- * (its centre from thumb/2 to width - thumb/2). Returns the thumb's left edge, a whole pixel.
+ * (its center from thumb/2 to width - thumb/2). Returns the thumb's left edge, a whole pixel.
  */
 export const thumbLeft = (f, width, thumb) => Math.round(clamp(f, 0, 1) * Math.max(0, width - thumb));
 
-/** The value under pointer x (relative to the track's left edge), centre-of-thumb mapping, snapped. */
+/** The value under pointer x (relative to the track's left edge), center-of-thumb mapping, snapped. */
 export function valueAt(x, width, thumb, { min = 0, max = 100, step = 1 } = {}) {
   const span = Math.max(1, width - thumb);
   return snap(min + clamp((x - thumb / 2) / span, 0, 1) * (max - min), { min, max, step });
@@ -59,6 +59,21 @@ export function numberChars({ min = -Infinity, max = Infinity, step = 1, decimal
   const f = format || ((v) => formatNumber(v, { step, decimals }));
   if (!Number.isFinite(min) || !Number.isFinite(max)) return 6;
   return Math.max(String(f(min)).length, String(f(max)).length, 1);
+}
+
+/** A formatted value as [number, unit] ('35 %' -> ['35', ' %']), so the unit is drawn in the one quiet unit style; words and
+ *  anything with a second number stay whole. */
+export function valueParts(text) {
+  const m = String(text ?? '').match(/^([−+-]?\d[\d.,:\u00a0]*)(\s*[a-zµ%°×/][^\d]*)$/i);
+  return m ? [m[1], m[2]] : [String(text ?? ''), ''];
+}
+
+/** The tip a numeric control gets from its label when the caller gives none: what it is, its value, its ends. */
+export function valueTip({ label, value, min, max, format }) {
+  if (!label) return '';
+  const lo = Number.isFinite(min) ? format(min) : '', hi = Number.isFinite(max) ? format(max) : '';
+  if (/\/ ?\d/.test(value)) return `${label}: ${value}`;   // '120 / 18000' already says its end
+  return `${label}: ${value}` + (lo && hi && lo !== hi ? `\n${lo} to ${hi}` : '');
 }
 
 /** Display decimals for a number field: `decimals`, else the step's, else one finer when a fine nudge left one. */

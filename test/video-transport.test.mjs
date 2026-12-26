@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtRate, fmtFps, nextFmt, loopInfo, resolveTime, focusTimeField, setTimeFieldHook, proxyProgress } from '../src/features/video/transport.js';
+import { fmtRate, fmtFps, nextFmt, loopInfo, resolveTime, proxyProgress } from '../src/features/video/transport.js';
 
 test('readouts', () => {
   assert.equal(fmtRate(1), '1×');
@@ -27,16 +27,6 @@ test('resolveTime', () => {
   assert.deepEqual(resolveTime('#99999', p), { frame: 1799 });
   assert.deepEqual(resolveTime('00:00:01:15', p), { frame: 45 });
   assert.equal(resolveTime('nope', p), null);
-});
-
-test('time field hook', () => {
-  assert.equal(focusTimeField(), false);
-  let got;
-  const off = setTimeFieldHook((t) => { got = t ?? 'open'; });
-  assert.equal(focusTimeField('+1s'), true);
-  assert.equal(got, '+1s');
-  off();
-  assert.equal(focusTimeField(), false);
 });
 
 test('proxyProgress', () => {

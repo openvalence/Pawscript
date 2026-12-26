@@ -25,7 +25,7 @@ def frame(k):
 
 def fake(pan, seen=None):
     """Honest about time: every point sits at its scene position + pan(k), k = the frame's own index read from the
-    image (a reversed pass gets the frames in reverse). Honours Reseed like the real runners."""
+    image (a reversed pass gets the frames in reverse). Honors Reseed like the real runners."""
     def run(fr, seed, reseed=None):
         base, last = None, None
         for t, img in fr:

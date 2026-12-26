@@ -1,11 +1,9 @@
-// paw-3uyu: the crop matcher (lib/crop-match.js), the proposal rules that use it (lib/scenes-continue.js proposeSpans /
-// withProposals) and its offer (repeat-scenes cropOffers). Pictures are flat-shaded shapes rendered at 3x and cut to a
-// window, so a crop is the same picture re-framed.
+// paw-3uyu: the crop matcher (lib/crop-match.js) (Task 2.2: the proposals that used it, proposeSpans, and its scene offer,
+// repeat-scenes cropOffers, went with the scene merges). Pictures are flat-shaded shapes rendered at 3x and cut to a window,
+// so a crop is the same picture re-framed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resize, pyramid, matchFrames, matchShots, cropLink, linkShots, loopPhase, loopLinks, linkBox, printSize, grey, CROP_MATCH } from '../src/lib/crop-match.js';
-import { proposeSpans, proposeContinues, withProposals, continuations } from '../src/lib/scenes-continue.js';
-import { cropOffers } from '../src/features/timeline/repeat-scenes.js';
+import { resize, pyramid, matchFrames, matchShots, cropLink, linkShots, loopPhase, loopLinks, linkBox, printSize, gray, CROP_MATCH } from '../src/lib/crop-match.js';
 
 const W = 128, H = 72, K = 3;
 const rng = (seed) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
@@ -94,51 +92,8 @@ test('linkShots: pairs within the gap, cached by key, stops when step says so', 
   assert.deepEqual([...c2], [...cache]);
 });
 
-test('printSize keeps the aspect; grey is luma', () => {
+test('printSize keeps the aspect; gray is luma', () => {
   assert.deepEqual(printSize(1280, 720), { w: 128, h: 72 });
   assert.deepEqual(printSize(640, 480), { w: 128, h: 96 });
-  assert.ok(Math.abs(grey(Uint8Array.from([255, 255, 255, 255]), 1, 1).d[0] - 1) < 1e-6);
-});
-
-// ---- the proposal rules ----
-const sc = (n) => Array.from({ length: n }, (_, i) => ({ start_ms: i * 1000, end_ms: (i + 1) * 1000 }));
-/** dist from a table of "same" pairs (i last ≈ j first): 0 there, 0.3 elsewhere. */
-const distOf = (same = []) => (i, j) => (same.some(([a, b]) => a === i && b === j) ? 0 : 0.3);
-
-test('the owner\'s case: A B A\'(crop of A) B\'(= B) C -> A\' continues A across B; B\' is not proposed across A\'', () => {
-  const L = sc(5), dist = distOf([[1, 3]]), crop = (i, j) => (i === 0 && j === 2 ? { scale: 1.97, score: 0.97 } : null);
-  assert.deepEqual(proposeSpans(L, null, { dist }).map((p) => [p.a, p.c]), [[1, 3]], 'before: the face shots matched, the crop called a cutaway');
-  assert.deepEqual(proposeSpans(L, null, { dist, crop }).map((p) => [p.a, p.c, p.crop?.scale]), [[0, 2, 1.97]]);
-  assert.deepEqual(proposeContinues(L, null, { dist, crop }), [2000]);
-});
-
-test('a shot that re-frames a shot before the action is never the cutaway', () => {
-  const L = sc(4), dist = distOf([[1, 3]]), crop = (i, j) => (i === 0 && j === 2 ? { scale: 2, score: 0.96 } : null);
-  L[2] = { ...L[2], continues: false };   // the owner said no to 0 [1] 2
-  assert.deepEqual(proposeSpans(L, null, { dist, crop }).map((p) => [p.a, p.c]), [], '2 is the action re-framed: 1 [2] 3 not offered');
-  assert.deepEqual(proposeSpans(L, null, { dist }).map((p) => [p.a, p.c]), [[1, 3]], 'without the link it was');
-});
-
-test('an insert linked to either side is not an insert; two inserts between a crop pair', () => {
-  const L = sc(5), dist = distOf();
-  assert.deepEqual(proposeSpans(L, null, { dist, crop: (i, j) => (i === 0 && j === 2 ? {} : i === 1 && j === 2 ? {} : null) }), []);
-  const two = proposeSpans(L, null, { dist, crop: (i, j) => (i === 0 && j === 3 ? { scale: 1.5 } : null) });
-  assert.deepEqual(two.map((p) => [p.a, p.c]), [[0, 3]]);
-  const live = withProposals(L, new Map([[3000, 0]]));
-  assert.equal(live[3].continues, 'auto');
-  assert.ok(live[1].tags.includes('offscreen') && live[2].tags.includes('offscreen'));
-  assert.deepEqual(continuations(live).map((c) => [c.a, c.b0, c.b1, c.c]), [[0, 1, 2, 3]]);
-  assert.equal(withProposals(L, new Set([2000]))[1].tags[0], 'offscreen', 'a Set still means one insert');
-});
-
-test('cropOffers: "same footage as shot N · crop" on the later shot\'s scene boundary, taken like same footage', () => {
-  const L = sc(4), offers = cropOffers(L, [{ a: { start_ms: 0 }, b: { start_ms: 2000 }, scale: 1.97, score: 0.97, tighter: 'b' }]);
-  assert.equal(offers.length, 1);
-  assert.equal(offers[0].t, 2000);
-  assert.match(offers[0].text, /^Same footage as shot 1 · crop ×2\.0/);
-  const r = offers[0].run(L);
-  assert.equal(r[1].join, true);
-  assert.equal(r[2].join, true);
-  const joined = L.map((s, k) => (k === 1 || k === 2 ? { ...s, join: true } : s)), none = cropOffers(joined, [{ a: { start_ms: 0 }, b: { start_ms: 2000 }, scale: 2, score: 0.97, tighter: 'b' }]);
-  assert.equal(none.length, 0, 'already one scene');
+  assert.ok(Math.abs(gray(Uint8Array.from([255, 255, 255, 255]), 1, 1).d[0] - 1) < 1e-6);
 });

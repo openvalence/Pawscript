@@ -1,6 +1,6 @@
 <!--
   Palette: the node search (Shift+A, double-click, right-click, typing on the canvas, a wire dropped on empty
-  canvas). Browsing is the nested group tree with Favourites and Recent first; typing ranks every item with the
+  canvas). Browsing is the nested group tree with Favorites and Recent first; typing ranks every item with the
   local fuzzy matcher (title, aliases, group, param labels, help) and flattens the list. A details pane shows
   the active item's help, ports and params. Keyboard complete: focus stays in the search box; Up/Down walk,
   Right/Left open and close a group, Enter places, Shift+Enter stars, Esc closes.
@@ -29,7 +29,7 @@
     const top = [];
     const f = favs.map((k) => byKey.get(k)).filter(Boolean);
     const r = recent.map((k) => byKey.get(k)).filter((it) => it && !favSet.has(it.key)).slice(0, 6);
-    if (f.length) top.push({ name: '★ Favourites', items: f, groups: [], open: true });
+    if (f.length) top.push({ name: '★ Favorites', items: f, groups: [], open: true });
     if (r.length) top.push({ name: 'Recent', items: r, groups: [], open: true });
     return [...top, ...nestItems(items)];
   });
@@ -97,7 +97,7 @@
     if (at < text.length) out.push([text.slice(at), false]);
     return out;
   }
-  const chip = (t) => `var(--series-${TYPE_COLOR[t] || 'grey'})`;
+  const chip = (t) => `var(--series-${TYPE_COLOR[t] || 'gray'})`;
 </script>
 
 <div class="gpal k-pop" role="dialog" aria-label={title} tabindex="-1" bind:this={box} bind:offsetWidth={w} bind:offsetHeight={h}
@@ -132,7 +132,7 @@
               {#each r.it.outs.slice(0, 3) as t, j (j)}<i style:--tc={chip(t)}></i>{/each}
             </span>
             {#if onfav && !r.it.preset && r.it.type !== undefined}
-              <button type="button" class="gpal-fav" tabindex="-1" aria-pressed={favSet.has(r.it.key)} aria-label="Favourite"
+              <button type="button" class="gpal-fav" tabindex="-1" aria-pressed={favSet.has(r.it.key)} aria-label="Favorite"
                       onclick={(e) => { e.stopPropagation(); onfav(r.it.key); }}>{favSet.has(r.it.key) ? '★' : '☆'}</button>
             {/if}
           </div>
@@ -147,7 +147,7 @@
     <aside class="gpal-detail" aria-live="polite">
       {#if active}
         <div class="gpal-dt">{active.title}</div>
-        <div class="gpal-dg">{active.group}{#if active.type} · <code>{active.type}</code>{/if}</div>
+        <div class="gpal-dg">{active.group}{#if active.type}{' · '}<code>{active.type}</code>{/if}</div>
         {#if active.help}<p class="gpal-dh">{active.help}</p>{/if}
         {#if active.def}
           <div class="gpal-ports">
@@ -158,7 +158,7 @@
           {#if active.params.length}<div class="gpal-dp"><span class="k-caps">Params</span> {active.params.slice(0, 8).join(' · ')}{active.params.length > 8 ? ' …' : ''}</div>{/if}
           {#if active.variant}<div class="gpal-dp"><span class="k-caps">Recipe</span> {active.variant.title}</div>{/if}
         {:else if active.preset}
-          <div class="gpal-dp"><span class="k-caps">Preset</span> {active.preset.nodes.length} nodes{#if active.preset.tags?.length} · {active.preset.tags.join(', ')}{/if}</div>
+          <div class="gpal-dp"><span class="k-caps">Preset</span> {active.preset.nodes.length} nodes{#if active.preset.tags?.length}{' · '}{active.preset.tags.join(', ')}{/if}</div>
         {/if}
       {:else}
         <p class="gpal-dh">Pick a node to see what it does.</p>

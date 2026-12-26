@@ -43,7 +43,7 @@ try {
     app.setMode('track');
     app.doc.media = { ...app.doc.media, width: 1920, height: 1080, hash: { algo: 'q1', value: 'smartcusp001' } };
     app.doc.project = { ...(app.doc.project || {}), path: 'C:\\pawtest\\smart-cusp.pawproj' };
-    app.doc.scenes = [{ start_ms: 0, end_ms: END, tags: ['anal', 'penetration'] }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: END, tags: ['anal', 'penetration'] }]);
     const T = chans.who_pair_proj.map(([t]) => t);
     const run = D.makeRun({ n: 4, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: END }, roi: null,
       result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: END - 100, pos: 100 }], channels: chans, notes: [],
@@ -101,7 +101,7 @@ try {
   // 3. the Adjust strip
   const line = page.locator('[data-testid="shaft-direction"]');
   // 145370e (paw-p8o2): the Adjust strip lives only in the band under the stroke lane: unfold it (its ▾) when it is folded
-  if (!(await line.count())) await page.evaluate(() => document.querySelector('[data-testid="inspector-more"]')?.click());
+  if (!(await line.count())) await page.evaluate(() => document.querySelector('[data-testid="run-range"] .body')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
   await settle();
   if (await line.count()) {
     const s = await line.innerText();

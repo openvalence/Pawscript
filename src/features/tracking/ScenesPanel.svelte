@@ -1,90 +1,73 @@
 <script>
-  // The Actions panel (left dock, the Scenes tab's own; paw-2lp7.5: it was the Scenes panel; the owner: "the idea being you set up
+  // The Shots panel (left dock, the Scenes tab's own; paw-2lp7.5: it was the Scenes panel; the owner: "the idea being you set up
   // your scenes completely before tracking with little need to go back and adjust"): Detect / Describe all with the running
-  // job's progress; "Accept N proposals" while the strip shows dashed ones; the recent actions (the 1-9 keys) as numbered chips;
-  // then one row per action region in time order (its colour, words, layer, time, shots covered, tracked coverage) and one row
-  // per gap ("no action · 0:42–0:51"). A row selects its region (or a gap's shots) and brings the timeline to it, a region
-  // selected on the strip opens its row; the open row has the region's tag chips (RegionChips) and its shots, one line each
-  // (number, time, cut / camera move, camera glyph, view, status; click = that shot), and the current shot's Describe and boxes.
+  // job's progress, the project cards, then every shot, one line each (number, time, cut / camera move, camera glyph, view,
+  // status; click = that shot), and the current shot's Describe and boxes (the selected shot, else the one at the playhead).
+  // Task 2.1: the action region rows, gap rows, proposals and recent-action chips went with the action strip.
   // Scene options (cut_*, loop incl. loop_min_confidence, describe) in one closed group at the bottom. State: trackingFor(app).
   import Icon from '../../ui/kit/Icon.svelte';
   import { taggerShown } from '../../lib/content.js';
   import Button from '../../ui/kit/Button.svelte';
+  import ProgressBar from '../../ui/kit/ProgressBar.svelte';
   import { cmd } from '../../app/cmd.js';
+  import { fmtKeys } from '../../app/keymap.js';
   import Section from '../../ui/kit/Section.svelte';
   import ParamForm from '../../ui/kit/ParamForm.svelte';
   import { tooltip } from '../../ui/kit/tooltip.js';
   import { paramSchema } from '../../lib/protocol.js';
   import { fmtSpanTime, fmtDuration } from '../../lib/time-format.js';
-  import { runForScene } from '../../lib/runs.js';
-  import { tl, scenesOf, durOf, sceneSelected, selOf } from '../timeline/state.svelte.js';
-  import { sceneTags, sceneCamera, tagLabel, tagColor, TAG } from '../timeline/acts.js';
-  import { shotLabel, sameTake, selShot, selExtend, selToggle } from '../timeline/shots.js';
-  import { applySel } from '../timeline/commands-scenes.js';
+  import { tl, timelineOf, sceneSelected } from '../timeline/state.svelte.js';
+  import { tagLabel, tagColor, TAG } from '../timeline/acts.js';
+  import { shotView } from '../timeline/read.js';
+  import { shotCamera } from '../timeline/shotlist.js';
+  import { shotLabel } from '../timeline/shots.js';
+  import { shotClick } from '../timeline/commands-scenes.js';
   import { sceneStatus } from '../timeline/scenes.js';
-  import { kindOf } from '../timeline/kinds.js';
-  import { gapsOf, regionWords } from '../timeline/regions.js';
-  import { regionKind } from '../timeline/actions-strip.js';
-  import { selectAct, acceptAllActs, mruOf, shotsUnder } from '../timeline/acts-edit.js';
-  import { acts as actCmds } from '../timeline/commands-acts.js';
-  import RegionChips from '../timeline/RegionChips.svelte';
   import { trackingFor } from './tracking.svelte.js';
+  import ProjectCards from './ProjectCards.svelte';
+  import Switch from '../../ui/kit/Switch.svelte';
+  import SegmentedControl from '../../ui/kit/SegmentedControl.svelte';
+  import { liveOf, setLive, setCamera, mergeOne } from './live-action.js';
 
   let { app } = $props();
   // svelte-ignore state_referenced_locally
   const tr = trackingFor(app);   // app never changes for a mounted panel
   tr.ensureListed();
 
-  const list = $derived(scenesOf(app));
-  const key = (id) => app.commands.keysFor(id)?.[0] || '';
+  const T = $derived(timelineOf(app));
+  const list = $derived(T.shots);
+  const live = $derived(liveOf(app));
+  const CAMERA_OPTS = [
+    { value: 'static', label: 'Static', tip: 'Fixed mount: no camera removal' },
+    { value: 'handheld', label: 'Moving', tip: 'A camera in the hand; Fusion track removes its motion' },
+    { value: 'pov', label: 'POV', tip: 'Camera on a performer: its motion is part of the action' },
+  ];
+  const key = (id) => fmtKeys(app.commands.keysFor(id)?.[0] || '');
   const short = fmtSpanTime;   // a span's end, m:ss.d
   const pct = (x) => Math.round(x * 100) + ' %';
   const cur = $derived(tr.currentScene);
   // the running job: a bar and '43 % · 1:20 left · 0:12' (a hung describe must be visible)
   const working = $derived(['scenes', 'describe', 'loop'].includes(tr.busy));
   const frac = $derived(tr.progress.total ? tr.progress.done / tr.progress.total : null);
+  // what the buttons that started a job fill with: detect its own share, Describe all the shots done and the running one's share
+  const detecting = $derived(tr.busy === 'scenes' ? frac : null);
+  const describing = $derived(tr.busy === 'describe' && tr.batch ? Math.min(1, (tr.batch.done + (frac || 0)) / tr.batch.total) : null);
   let now = $state(Date.now());
   $effect(() => { if (!tr.startedAt) return; now = Date.now(); const iv = setInterval(() => (now = Date.now()), 1000); return () => clearInterval(iv); });
   const elapsed = $derived(tr.startedAt ? Math.max(0, Math.round((now - tr.startedAt) / 1000)) : 0);
   const mmss = (s) => fmtDuration(s * 1000);
   const BUSY = { scenes: 'Detecting shots', describe: 'Describing', loop: 'Looking for a loop' };
 
-  const acts = $derived(app.doc.acts || []);
-  const proposals = $derived(acts.filter((r) => r.auto).length);
-  const mru = $derived(mruOf(app));
-  /** The regions and the gaps, in time order (a region before the ones above it). */
-  const rows = $derived([
-    ...acts.map((r) => ({ r, t0: r.t0, t1: r.t1, k: r.kind === 'positioning' ? 0.5 : r.layer, shots: shotsUnder(app, r), st: sceneStatus({ start_ms: r.t0, end_ms: r.t1 }, app.script, null) })),
-    ...(list.length ? gapsOf(acts, durOf(app), 50).map((g) => ({ gap: true, t0: g.t0, t1: g.t1, k: 0 })) : []),
-  ].sort((a, b) => a.t0 - b.t0 || a.k - b.k));
-  // the open row: the selected region, kept open while one of its shots is picked
-  let openId = $state(null), listEl = $state(null);
-  $effect(() => { if (tl.act) openId = tl.act; });
-  $effect(() => { const id = tl.act; if (id && listEl) listEl.querySelector(`[data-act="${id}"]`)?.scrollIntoView?.({ block: 'nearest' }); });
-  const where = (r) => (r.kind === 'positioning' ? 'eased, out of range' :r.layer ? `layer ${r.layer}${r.kind === 'act' ? ` · ${r.mix ?? 'mix'}` : ''}` : '');
-  /** Per shot: its view chip, camera, run status. */
+  /** Per shot: its view chip (read.js shotView: a carried cutaway reads offscreen), camera (shotCamera; none for a
+   *  static one, nothing moves), run status. */
   const shotRow = (i) => {
-    const s = list[i], view = sceneTags(s).find((t) => TAG[t].cat === 'view') ?? null;
-    return { s, i, view, cam: sceneCamera(s), st: sceneStatus(s, app.doc.axes[app.doc.activeAxis] || [], tr.ghost(runForScene(s, tr.links, tr.ghosts))), take: sameTake(s) };
+    const s = list[i], view = shotView(T, i);
+    return { s, i, view, cam: shotCamera(s), st: sceneStatus(s, app.doc.axes[app.doc.activeAxis] || [], tr.ghost(tr.shotRunOf(s)?.id ?? '')) };
   };
-  const STATUS_TIP = { none: 'Not tracked yet (the active axis has no points over half of it)', accepted: 'Baked: the active axis has permanent points over it', ghost: 'A tracker run covers it: it plays live (Bake makes it permanent)' };
+  const STATUS_TIP = { none: 'Not tracked: the active axis has points over less than half', accepted: 'Baked: the active axis has permanent points over it', ghost: 'A tracker run covers it and plays live; Bake keeps it' };
   const STATUS_WORD = { none: 'not tracked', accepted: 'baked', ghost: 'live' };   // paw-x7w7: the words; the state ids stay
-  /** A gap: its shots selected (N or 1-9 then put an action over them), the playhead to its start. */
-  function pickGap(g) {
-    const sh = list.flatMap((s, i) => (Math.min(s.end_ms, g.t1) - Math.max(s.start_ms, g.t0) > (s.end_ms - s.start_ms) / 2 ? [i] : []));
-    selectAct(app, null);
-    openId = null;
-    if (sh.length) applySel(app, { active: sh[0], shots: sh }, 'panel-gap');
-    else app.player.seek(g.t0);
-  }
-  /** A shot line: like a click on the Shots strip (Shift = the run from the active shot, Ctrl = in / out). */
-  function pickShot(i, e) {
-    tl.act = null;
-    if (e?.shiftKey) return applySel(app, selExtend(list, selOf(), i), 'panel-shift', { seek: false });
-    if (e?.ctrlKey || e?.metaKey) return applySel(app, selToggle(list, selOf(), i), 'panel-ctrl', { seek: false });
-    applySel(app, selShot(i), 'panel-shot');
-  }
-  const detailShot = (sh) => (sh.includes(cur) ? cur : sh[0]);
+  /** A shot line: the same click as on the Shots row (commands-scenes.js shotClick: Ctrl = extend, Shift = toggle, Alt = the run). */
+  const pickShot = (i, e) => shotClick(app, e, list, i);
 </script>
 
 {#snippet opts(title, schema, vals)}
@@ -97,98 +80,74 @@
 <div class="scp k-scroll">
   <section class="top">
     <div class="acts">
-      <Button size="sm" grow {...cmd(app, 'track.detectScenes', undefined, { tip: tr.listed ? 'Find the cuts (replaces the shots)' : 'The tracker is not available' })}>Detect</Button>
-      <Button size="sm" grow {...cmd(app, 'track.describeAll', undefined, { tip: tr.describeParams ? 'Describe every shot: tags and boxes' : tr.listed ? 'Describe is not installed' : 'The tracker is not available' })}>Describe all</Button>
+      <Button size="sm" grow progress={detecting} {...cmd(app, 'track.detectScenes', undefined, { tip: !tr.listed ? 'The tracker is not available' : live ? 'Find hard cuts only; your cut edits are kept' : 'Find the cuts and each shot\'s camera; your edits are kept' })}>Detect</Button>
+      <Button size="sm" grow progress={describing} {...cmd(app, 'track.describeAll', undefined, { tip: tr.describeParams ? 'Describe every shot: tags and boxes' : tr.listed ? 'Describe is not installed' : 'The tracker is not available' })}>Describe all</Button>
+      <!-- paw-s9kq: Flow field over the whole video once, then the Track tab with the doubtful stretches hatched -->
+      <Button size="sm" grow {...cmd(app, 'track.flowPass', undefined, { tip: tr.flowTracker ? 'Track the whole video, then open the Track tab' : tr.listed ? 'Flow track is not installed' : 'The tracker is not available' })}>Flow track</Button>
     </div>
+    <div class="row">
+      <span class="grow" {@attach tooltip('Live footage: hard cuts only, no loop or held-frame search')}><Switch size="sm" label="Live action" checked={!!live} onchange={(on) => setLive(app, on)} /></span>
+      {#if live && list.length > 1}<Button size="sm" onclick={() => mergeOne(app)} tip="Join every shot into one; groups, actions and runs are kept">Merge to one shot</Button>{/if}
+    </div>
+    {#if live}
+      <SegmentedControl size="sm" full label="Camera" value={live.camera} onchange={(v) => setCamera(app, v)} options={CAMERA_OPTS} />
+    {/if}
     {#if working}
-      <div class="bar" role="progressbar" aria-valuenow={frac == null ? undefined : Math.round(frac * 100)} aria-valuemin="0" aria-valuemax="100"><i style:width={(frac ?? 0) * 100 + '%'}></i></div>
-      <p class="k-hint num">{BUSY[tr.busy]}{tr.batch ? ` shot ${Math.min(tr.batch.done + 1, tr.batch.total)} of ${tr.batch.total}` : tr.busyScene >= 0 && tr.busy !== 'scenes' ? ` shot ${tr.busyScene + 1}` : ''} · {tr.progressLabel} · {mmss(elapsed)} ({key('track.cancel') || 'Esc'} stops)</p>
+      <ProgressBar value={frac} aria-label={BUSY[tr.busy]} />
+      <p class="k-hint num">{BUSY[tr.busy]}{tr.batch ? ` shot ${Math.min(tr.batch.done + 1, tr.batch.total)} of ${tr.batch.total}` : tr.busyScene >= 0 && tr.busy !== 'scenes' ? ` shot ${tr.busyScene + 1}` : ''} · {tr.progressLabel} · {mmss(elapsed)} ({key('track.cancel') || 'Esc'} stops, after it clears a selection)</p>
     {/if}
-    {#if tr.listed && !tr.describeParams}<p class="k-hint">Describe is not installed (needs the describe extra and a CUDA GPU).</p>{/if}
-    {#if proposals}
-      <Button size="sm" variant="primary" icon="check" onclick={() => acceptAllActs(app)} tip="Accept every proposed action region">Accept {proposals} proposal{proposals === 1 ? '' : 's'}</Button>
-    {/if}
-    {#if mru.length}
-      <div class="mru" role="group" aria-label="Recent actions">
-        {#each mru as t, k (k)}
-          <button type="button" class="m" onclick={() => actCmds.mru(app, k + 1)} {@attach tooltip(`${regionWords({ kind: 'act', tags: t })} on the selection`, String(k + 1))}>
-            <b class="num">{k + 1}</b><i style:background={regionKind({ kind: 'act', tags: t }) ? kindOf(regionKind({ kind: 'act', tags: t })).color : 'var(--tx-ghost)'}></i>{regionWords({ kind: 'act', tags: t })}
+    {#if tr.listed && !tr.describeParams}<p class="k-hint">Describe is not available: it needs an NVIDIA or AMD graphics card.</p>{/if}
+  </section>
+  <ProjectCards {app} />
+
+  <div class="list">
+    {#if list.length}
+      {@const d = cur}
+      {@const ds = list[d]}
+      {@const inf = tr.sceneInfo[d] || {}}
+      <div class="shots">
+        {#each list.map((_, i) => shotRow(i)) as sh (sh.s.start_ms)}
+          <button class="shot" class:on={sceneSelected(sh.i)} class:act={tl.scene === sh.i && sceneSelected(sh.i)} class:cur={sh.i === d} onclick={(e) => pickShot(sh.i, e)} aria-label="Shot {shotLabel(list, sh.i)}">
+            <b class="num" aria-hidden="true">{shotLabel(list, sh.i)}</b>
+            <span class="num t" aria-hidden="true">{short(sh.s.start_ms)}–{short(sh.s.end_ms)}</span>
+            {#if sh.i > 0}<span class="k-hint d" aria-hidden="true" {@attach tooltip('A cut before this shot: the tracker reseeds there')}>cut</span>{/if}
+            {#if sh.cam && TAG[sh.cam].icon}<svg class="cam" viewBox="0 0 16 16" width="12" height="12" role="img" aria-label="camera: {tagLabel(sh.cam)}" {@attach tooltip(`Camera: ${tagLabel(sh.cam)}`)}><path d={TAG[sh.cam].icon} /></svg>{/if}
+            {#if sh.view}<span class="chip" aria-hidden="true"><i style:background={tagColor(sh.view === 'offscreen' ? 'cutaway' : sh.view)}></i>{tagLabel(sh.view)}</span>{/if}
+            {#if tr.sceneInfo[sh.i]?.error}<span class="k-hint err" aria-hidden="true" {@attach tooltip(tr.sceneInfo[sh.i].error)}>error</span>{/if}
+            <span class="st st-{sh.st.state} num" aria-hidden="true" {@attach tooltip(STATUS_TIP[sh.st.state])}>{STATUS_WORD[sh.st.state]}{sh.st.state !== 'none' ? ' ' + pct(sh.st.cover) : ''}</span>
           </button>
         {/each}
       </div>
-    {/if}
-  </section>
-
-  <div class="list" bind:this={listEl}>
-    {#each rows as row (row.gap ? `g${row.t0}` : row.r.id)}
-      {#if row.gap}
-        <button type="button" class="gap num" onclick={() => pickGap(row)} {@attach tooltip(`No action here, click to select its shots (${key('timeline.acts.new') || 'N'} or 1–9 tag them)`)}>no action · {short(row.t0)}–{short(row.t1)}</button>
-      {:else}
-        {@const r = row.r}
-        {@const open = openId === r.id}
-        {@const kid = regionKind(r)}
-        <div class="act" class:sel={tl.act === r.id} class:open class:layered={r.layer > 0 || r.kind === 'positioning'} class:prop={r.auto} data-act={r.id}>
-          <button class="head" onclick={() => { selectAct(app, r, { seek: true }); openId = r.id; }} aria-expanded={open} aria-label="Action {regionWords(r)}">
-            <span class="l1">
-              <i class="sw" class:hatch={r.kind === 'positioning'} style:background={kid ? kindOf(kid).color : null}></i>
-              <b class="w" class:untagged={r.kind === 'act' && !r.tags.length}>{regionWords(r)}{r.auto ? '?' : ''}</b>
-              {#if where(r)}<span class="k-hint d">{where(r)}</span>{/if}
-              <span class="st st-{row.st.state} num" {@attach tooltip(STATUS_TIP[row.st.state])}>{STATUS_WORD[row.st.state]} {pct(row.st.cover)}</span>
-            </span>
-            <span class="l2 num k-hint">{short(r.t0)}–{short(r.t1)} · {row.shots.length} shot{row.shots.length === 1 ? '' : 's'}{row.shots.length ? ` (${shotLabel(list, row.shots[0])}${row.shots.length > 1 ? `–${shotLabel(list, row.shots.at(-1))}` : ''})` : ''}{r.auto ? ' · proposed' : ''}</span>
-          </button>
-          {#if open}
-            {@const d = detailShot(row.shots)}
-            {@const ds = list[d]}
-            {@const inf = tr.sceneInfo[d] || {}}
-            <div class="body">
-              <RegionChips {app} id={r.id} compact />
-              {#if row.shots.length}
-                <div class="shots">
-                  {#each row.shots.map(shotRow) as sh (sh.s.start_ms)}
-                    <button class="shot" class:on={sceneSelected(sh.i)} class:act={tl.scene === sh.i && sceneSelected(sh.i)} class:cur={sh.i === d} onclick={(e) => pickShot(sh.i, e)} aria-label="Shot {shotLabel(list, sh.i)}">
-                      <b class="num">{shotLabel(list, sh.i)}</b>
-                      <span class="num t">{short(sh.s.start_ms)}–{short(sh.s.end_ms)}</span>
-                      {#if sh.i > 0}<span class="k-hint d" {@attach tooltip(sh.take ? 'Camera move before it, tracked through' : 'Cut before it, reseeded')}>{sh.take ? 'camera move' : 'cut'}</span>{/if}
-                      {#if sh.cam && TAG[sh.cam].icon}<svg class="cam" viewBox="0 0 16 16" width="12" height="12" role="img" aria-label="camera: {tagLabel(sh.cam)}" {@attach tooltip(`Camera: ${tagLabel(sh.cam)}`)}><path d={TAG[sh.cam].icon} /></svg>{/if}
-                      {#if sh.view}<span class="chip"><i style:background={tagColor(sh.view)}></i>{tagLabel(sh.view)}</span>{/if}
-                      {#if tr.sceneInfo[sh.i]?.error}<span class="k-hint err" {@attach tooltip(tr.sceneInfo[sh.i].error)}>error</span>{/if}
-                      <span class="st st-{sh.st.state} num">{sh.st.state === 'none' ? 'none' : STATUS_WORD[sh.st.state]}{sh.st.state !== 'none' ? ' ' + pct(sh.st.cover) : ''}</span>
-                    </button>
-                  {/each}
-                </div>
-              {/if}
-              {#if inf.error}<p class="err-line" {@attach tooltip(inf.error)}><Icon name="error" size={14} /><span class="grow ell2">{inf.error}</span></p>{/if}
-              {#if ds}
-                <div class="row">
-                  <span class="k-hint num">shot {shotLabel(list, d)}</span>
-                  {#if inf.busy}<span class="k-hint num">{inf.busy === 'describe' ? 'describing' : 'looping'}{tr.busy === inf.busy && tr.busyScene === d ? '' : ' · queued'}</span>{/if}
-                  {#if tr.describeParams}<Button size="sm" variant="ghost" onclick={() => tr.describeScene(d)} disabled={inf.busy === 'describe'} tip={tr.locked ? 'Queued after the running job' : 'Tags and boxes for this shot'}>{ds.describe ? 'Describe again' : 'Describe'}</Button>{/if}
-                </div>
-                {#if app.settings.get('content.taggerTags') !== false && ds.describe?.tags?.some((t) => t.box && taggerShown(t.tag))}
-                  <div class="tags">
-                    {#each ds.describe.tags.filter((t) => t.box && taggerShown(t.tag)).slice(0, 8) as tg (tg.tag)}
-                      <span class="tag">
-                        <span>{tg.tag} <i class="num">{tg.score.toFixed(2)}</i></span>
-                        <Button size="sm" variant="ghost" pressed={!!tr.shownBoxes[d + ':' + tg.tag]} onclick={() => tr.toggleBox(d, tg.tag)} tip="Draw this box on the video">Show</Button>                      </span>
-                    {/each}
-                  </div>
-                {/if}
-              {/if}
+      {#if ds}
+        <div class="body">
+          {#if inf.error}<p class="err-line" {@attach tooltip(inf.error)}><Icon name="error" size={14} /><span class="grow ell2">{inf.error}</span></p>{/if}
+          <div class="row">
+            <span class="k-hint num">shot {shotLabel(list, d)}</span>
+            {#if inf.busy}<span class="k-hint num">{inf.busy === 'describe' ? 'describing' : 'looping'}{tr.busy === inf.busy && tr.busyScene === d ? '' : ' · queued'}</span>{/if}
+            {#if tr.describeParams}<Button size="sm" variant="ghost" onclick={() => tr.describeScene(d)} disabled={inf.busy === 'describe'} tip={tr.locked ? 'Queued after the running job' : 'Tags and boxes for this shot'}>{ds.describe ? 'Describe again' : 'Describe'}</Button>{/if}
+          </div>
+          {#if app.settings.get('content.taggerTags') !== false && ds.describe?.tags?.some((t) => t.box && taggerShown(t.tag))}
+            <div class="tags">
+              {#each ds.describe.tags.filter((t) => t.box && taggerShown(t.tag)).slice(0, 8) as tg (tg.tag)}
+                <span class="tag">
+                  <span>{tg.tag} <i class="num">{tg.score.toFixed(2)}</i></span>
+                  <Button size="sm" variant="ghost" pressed={!!tr.shownBoxes[d + ':' + tg.tag]} onclick={() => tr.toggleBox(d, tg.tag)} tip="Draw this box on the video">Show</Button>
+                </span>
+              {/each}
             </div>
           {/if}
         </div>
       {/if}
     {:else}
-      <p class="k-hint empty">Detect the shots, then mark what happens: drag on the Actions strip, or select shots and press {key('timeline.acts.new') || 'N'} (1–9: a recent action).</p>
-    {/each}
+      <p class="k-hint empty">No shots: open a video first.</p>
+    {/if}
   </div>
 
   <Section title="Shot options" open={false} class="opts">
-    {@render opts('Shot detection', tr.sceneParams, tr.sceneVals)}
-    {@render opts('Loop (also sent with Track: loop_fold auto)', tr.loopParams, tr.loopVals)}
+    {@render opts('Shot detection', tr.sceneParams.filter((p) => p.key !== 'cut_live'), tr.sceneVals)}
+    {@render opts('Loops (Fusion track uses this too)', tr.loopParams, tr.loopVals)}
     {@render opts('Describe', tr.describeParams, tr.describeVals)}
-    {#if !tr.sceneParams.length && !tr.loopParams.length && !tr.describeParams}<p class="k-hint">{tr.listed ? 'No options.' : 'The tracker sidecar is not listed yet.'}</p>{/if}
+    {#if !tr.sceneParams.length && !tr.loopParams.length && !tr.describeParams}<p class="k-hint">{tr.listed ? 'No options.' : 'The tracker list has not loaded yet.'}</p>{/if}
   </Section>
 </div>
 
@@ -196,32 +155,12 @@
   .scp { height: 100%; overflow-y: auto; display: flex; flex-direction: column; font-size: var(--fs-2); }
   section.top { display: grid; gap: var(--space-3); padding: var(--space-5); border-bottom: 1px solid var(--line-1); }
   .acts, .row { display: flex; gap: var(--space-3); align-items: center; }
+  .acts { gap: var(--space-2); }
+  .acts > :global(*) { flex-basis: auto; }   /* by their words, so a narrow dock cuts none */
   .grow { flex: 1; min-width: 0; }
   .num { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-  .bar { height: 2px; background: var(--line-2); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: var(--reality); box-shadow: var(--glow-reality); transition: width var(--t-quick) linear; }
-  .mru { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
-  .m { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-1); color: var(--tx-val); padding: 0 var(--space-2); border: var(--bw) solid var(--line-2); border-radius: var(--radius); height: var(--ctl-h-sm, 22px); }
-  .m:hover { color: var(--tx-hi); border-color: var(--line-4); }
-  .m b { color: var(--tx-mut); font-weight: 500; }
-  .m i { width: 7px; height: 7px; border-radius: var(--radius); flex: none; }
   .list { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); align-content: start; }
   .empty { padding: var(--space-3) var(--space-1); }
-  .gap { text-align: left; font-size: var(--fs-1); color: var(--tx-ghost); padding: var(--space-1) var(--space-3); border: var(--bw) dashed var(--line-1); border-radius: var(--radius); }
-  .gap:hover { color: var(--tx-val); border-color: var(--line-3, var(--line-2)); }
-  .act { border: 1px solid var(--line-1); border-radius: var(--radius); background: var(--bg); }
-  .act.layered { margin-left: var(--space-5); }
-  .act.prop { border-style: dashed; }
-  .act.sel { border-color: var(--sel-line); background: var(--bg-card); }
-  .head { display: grid; gap: 0; width: 100%; text-align: left; padding: var(--space-2) var(--space-3); color: inherit; }
-  .l1 { display: flex; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; overflow: hidden; }
-  .l1 > * { white-space: nowrap; }
-  .l2 { font-size: var(--fs-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sw { width: 9px; height: 9px; border-radius: var(--radius); flex: none; background: var(--tx-ghost); }
-  .sw.hatch { background: repeating-linear-gradient(135deg, var(--tx-mut) 0 1px, transparent 1px 3px); }
-  .w { color: var(--tx-hi); font-weight: 500; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .act:not(.sel) .w { color: var(--tx-val); }
-  .w.untagged { color: var(--tx-mut); font-weight: 400; }
   .t { color: var(--tx-val); }
   .d { font-size: var(--fs-1); }
   .cam { flex: none; fill: none; stroke: var(--tx-mut); stroke-width: 1.6; }

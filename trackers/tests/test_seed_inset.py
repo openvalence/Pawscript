@@ -9,7 +9,7 @@ from pawtrack import cli, partlabel, seeder, seedsam
 from pawtrack import points as C
 
 WHOLE = {"kind": "box", "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
-W, H = 512, 288   # the motion pass's grey (FLOW_W wide)
+W, H = 512, 288   # the motion pass's gray (FLOW_W wide)
 
 
 def disc(r, cx=256, cy=144, w=W, h=H):
@@ -22,7 +22,7 @@ def depth(m):
     return cv2.distanceTransform(np.pad(m, 1).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)[1:-1, 1:-1]
 
 
-def grey(seed):
+def gray(seed):
     return np.random.default_rng(seed).integers(0, 255, (H, W)).astype(np.uint8)
 
 
@@ -47,12 +47,12 @@ def test_points_lie_inside_the_eroded_mask_never_on_the_outline():
     e, info = C.inset_mask(m, C.SEED_INSET, 32)
     d = depth(m)
     assert not info["relaxed"] and e.sum() < m.sum() and d[e].min() >= info["px"], "every kept pixel is at least the inset inside the edge"
-    g = grey(0)
+    g = gray(0)
     for gp in (16, 40):
-        s, sem, _ = C.box_seeds(WHOLE, {"box_points": 40, "box_seed": "grid", "group_points": gp}, g, None, {"hips": m}, ids={"hips": 5})
+        s, sem, _ = C.box_seeds(WHOLE, {"box_points": 40, "box_seed": "grid", "group_points": gp}, g, {"hips": m}, ids={"hips": 5})
         p = at(s[sem == 5])
         assert len(p) == gp and (d[p[:, 1], p[:, 0]] >= info["px"] - 0.01).all(), "seed points keep the inset from the painted outline"
-    s0, sem0, _ = C.box_seeds(WHOLE, {"box_points": 40, "box_seed": "grid", "group_points": 40, "seed_inset": 0}, g, None, {"hips": m}, ids={"hips": 5})
+    s0, sem0, _ = C.box_seeds(WHOLE, {"box_points": 40, "box_seed": "grid", "group_points": 40, "seed_inset": 0}, g, {"hips": m}, ids={"hips": 5})
     p0 = at(s0[sem0 == 5])
     assert d[p0[:, 1], p0[:, 0]].min() < info["px"], "inset 0: points may sit nearer the edge (only the old 1 px erode)"
 
@@ -74,7 +74,7 @@ def test_a_part_too_small_is_relaxed_never_eroded_to_nothing():
     assert (e == one).all() and info["relaxed"] and info["px"] == 0, "under half a pixel: the whole mask"
     assert not C.inset_mask(np.zeros((H, W), bool), 15, 4)[0].any(), "an empty mask stays empty"
     rec = {}
-    s, sem, _ = C.box_seeds(WHOLE, {"box_points": 20, "box_seed": "grid", "group_points": 8, "seed_inset": 40}, grey(1), None, {"tip": disc(4)}, ids={"tip": 5}, rec=rec)
+    s, sem, _ = C.box_seeds(WHOLE, {"box_points": 20, "box_seed": "grid", "group_points": 8, "seed_inset": 40}, gray(1), {"tip": disc(4)}, ids={"tip": 5}, rec=rec)
     assert (sem == 5).sum() > 0 and rec["tip"]["relaxed"], "the group is seeded, and the record says its inset was relaxed"
 
 
@@ -83,7 +83,7 @@ def test_parent_seeds_outside_its_child_with_the_inset_too():
     penis[80:200, 80:430] = True
     knot[110:170, 250:360] = True
     rec = {}
-    s, sem, _ = C.box_seeds(WHOLE, {"box_points": 40, "box_seed": "grid", "group_points": 30}, grey(2), None, {"c1_penis": penis, "c1_knot": knot},
+    s, sem, _ = C.box_seeds(WHOLE, {"box_points": 40, "box_seed": "grid", "group_points": 30}, gray(2), {"c1_penis": penis, "c1_knot": knot},
                             ids={"c1_penis": 4, "c1_knot": 5}, rec=rec)
     p, k = at(s[sem == 4]), at(s[sem == 5])
     assert len(p) and len(k)
@@ -96,7 +96,7 @@ def test_the_stored_shape_is_not_changed_and_training_targets_ignore_the_inset()
     poly = [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]]
     mk = lambda: cli.parse_groups([{"name": "hips", "who": "c1", "part": "hips", "poly": poly}])
     before = mk()
-    C.box_seeds(WHOLE, {"box_points": 20, "box_seed": "grid", "group_points": 10, "seed_inset": 40}, grey(3), None,
+    C.box_seeds(WHOLE, {"box_points": 20, "box_seed": "grid", "group_points": 10, "seed_inset": 40}, gray(3),
                 {"c1_hips": partlabel.poly_mask(poly, W, H)}, ids={"c1_hips": 4})
     assert mk() == before and before[0]["poly"] == [list(map(float, q)) for q in poly]
     # seeder.targets reads the label masks as stored: no tracker parameter is in its path, and its positives are the mask's own coverage

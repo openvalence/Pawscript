@@ -1,5 +1,5 @@
 // dev/review.js -- harness for the Review panels: the real mock app, a document seeded with known problems,
-// a strip that draws the script and the shared problem markers, and the four panels side by side.
+// a strip that draws the script and the shared problem markers, and the three panels side by side.
 // window.app / window.H are set for Playwright.
 import { mount } from 'svelte';
 import { Button, Select, setTheme, setDensity, THEMES, DENSITIES } from '../src/ui/kit/index.js';
@@ -32,7 +32,6 @@ export function seededDoc() {
   const D = sampleDoc({ minutes: 2 });
   return {
     ...D, axes: { stroke: s, roll: strokes(20, 1500, 3000, 30, 70) }, activeAxis: 'stroke',
-    chapters: [{ id: 'c1', t0: 0, t1: 45000, name: 'Intro', color: '#4DA6FF' }, { id: 'c2', t0: 45000, t1: 100000, name: 'Main', color: '#A78BFA' }],
     ghosts: [{ id: 'g1', name: 'Tracker run 1', color: '#3CEBC0', script: ghost, visible: true, source: { kind: 'tracker' } }],
     media: { ...D.media, durationMs: 120000 },
   };
@@ -52,13 +51,12 @@ export function bigScript(n = 100000) {
 
 const backend = {
   ...mockBackend(),
-  score: async (req) => ({ error: null, cancelled: false, result: {
-    overall: { f1: 0.81, precision: 0.88, recall: 0.75, tp: 60, fp: 8, fn: 20, lag_ms: 40, dt_median_ms: 33, dt_p90_ms: 90, dt_bias_ms: 12, r_pos: 0.93, r_vel: 0.71, sign: 1 },
-    scenes: (req.scenes ?? []).map((s, i) => ({ ...s, t0: s.start_ms, t1: s.end_ms, f1: 0.9 - i * 0.2, lag_ms: 20 * i, sign: 1 })) } }),
+  score: async () => ({ error: null, canceled: false, result: {
+    overall: { f1: 0.81, precision: 0.88, recall: 0.75, tp: 60, fp: 8, fn: 20, lag_ms: 40, dt_median_ms: 33, dt_p90_ms: 90, dt_bias_ms: 12, r_pos: 0.93, r_vel: 0.71, sign: 1 } } }),
 };
 const app = createMockApp({ commands, doc: seededDoc(), backend });
 const rv = getReview(app), cmp = getCompare(app);
-rv.flush();
+rv.recompute();
 
 const cols = document.getElementById('cols');
 for (const p of panels) {
@@ -89,12 +87,12 @@ function draw() {
   if (sel) { c.strokeStyle = tok('--tx-hi'); c.strokeRect(X(sel.t0) - 1.5, 0.5, Math.max(3, X(sel.t1) - X(sel.t0)) + 3, 7); }
   c.fillStyle = tok('--highlight'); c.fillRect(X(app.player.timeMs), 0, 1, h);
   const k = reviewMarkers.counts;
-  info.textContent = `${s.length} actions · problems ${k.total} (E${k.error} W${k.warn} I${k.info}) · ${rv.lastMs.toFixed(1)} ms · t=${(app.player.timeMs / 1000).toFixed(1)}s`;
+  info.textContent = `${s.length} actions · problems ${k.total} (E${k.error} W${k.warn} I${k.info}) · t=${(app.player.timeMs / 1000).toFixed(1)}s`;
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
 
-const load = (doc) => { app.load(doc); rv.flush(); };
+const load = (doc) => { app.load(doc); rv.recompute(); };
 const loadBig = () => { const d = seededDoc(); d.axes.stroke = bigScript(); d.media = { ...d.media, durationMs: d.axes.stroke.at(-1).at + 5000 }; load(d); };
 
 // ---- bar: theme / density (also ?theme=light|contrast&density=compact|comfortable), the two loaders ----

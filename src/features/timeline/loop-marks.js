@@ -3,8 +3,8 @@
 // to pick the preferred frame ... matching frames across scenes or the whole script become a caret ... if a loop in one
 // scene/cut is found elsewhere, those shots are linked ... we merge the loops at the bottom into the shots, they get the
 // solid then dashed for every repeat".
-//   colours      one colour per loop footage (repeats.js families): a fixed colour-blind-safe palette (Okabe-Ito order),
-//                the video's loop footages in time order take it in turn, so neighbours differ; the same footage shares it
+//   colors      one color per loop footage (repeats.js families): a fixed color-blind-safe palette (Okabe-Ito order),
+//                the video's loop footages in time order take it in turn, so neighbors differ; the same footage shares it
 //   passes       a Loops-row loop {t0, t1, tiledTo?, auto?} as passes on the frames: the cycle, then its repeats
 //   pick         the preferred frame: frames into the cycle (loop.pick), the same phase in every pass; not its start or end
 //   carets       the repeated pictures outside every loop: runs of consecutive frames, one caret each
@@ -18,8 +18,8 @@ import { frameAt, frameTime, frameLen, msToX } from '../../lib/lane.js';
 import { loopInfo, periodOf, isTiled, toFrame } from './loops.js';
 import { occurrencesOf, occurrenceAt, familyOf, familyMembers } from './repeats.js';
 
-// ---- colours ----
-/** Okabe-Ito (colour-blind safe as a set); consecutive entries are safe pairs side by side. Dark ground, light ground. */
+// ---- colors ----
+/** Okabe-Ito (color-blind safe as a set); consecutive entries are safe pairs side by side. Dark ground, light ground. */
 export const LOOP_PALETTE = {
   dark: ['#E69F00', '#56B4E9', '#F0E442', '#CC79A7', '#2FC79A', '#F07A3A', '#6E9CFF'],
   light: ['#B07800', '#1F7FB8', '#8C8000', '#A8528A', '#007A5A', '#C24E00', '#2F5FC8'],
@@ -29,9 +29,9 @@ export const isAuto = (l) => !!l?.auto && l.t0 === l.auto.t0 && l.t1 === l.auto.
 /** Where a loop's passes end: its tiles, an automatic loop's last pass, else its cycle. */
 export const loopEnd = (l) => (isTiled(l) ? l.tiledTo : isAuto(l) ? l.auto.end : l.t1);
 
-/** Colour index per loop. loops: [{id, t0, group}] (group: footage family key, -1 = none); families: every family key of
- *  the video in time order (repeats: its loops' order), so a footage keeps its colour whatever loops are marked. A loop
- *  with no footage takes the next free entry after its neighbour. Neighbours in time (different footage) never share one.
+/** Color index per loop. loops: [{id, t0, group}] (group: footage family key, -1 = none); families: every family key of
+ *  the video in time order (repeats: its loops' order), so a footage keeps its color whatever loops are marked. A loop
+ *  with no footage takes the next free entry after its neighbor. Neighbors in time (different footage) never share one.
  *  -> Map id -> index into LOOP_PALETTE. */
 export function loopColorIndex(loops = [], families = []) {
   const N = LOOP_PALETTE.dark.length, rank = new Map(), byGroup = new Map(), out = new Map();
@@ -122,7 +122,7 @@ export function caretRuns(ix, spans = [], runEnd) {
     return { t: r.t, t1: r.t1, ids: [...r.ids], fam };
   });
 }
-/** Where pictures `ids` play: their occurrences as time spans, neighbours within a frame merged. -> [{t0, t1}]. */
+/** Where pictures `ids` play: their occurrences as time spans, neighbors within a frame merged. -> [{t0, t1}]. */
 export function spansOf(ix, ids, runEnd) {
   const all = [...new Set(ids)].flatMap((id) => occurrencesOf(ix, id)).sort((a, b) => a.t - b.t), out = [];
   for (const o of all) {
@@ -131,8 +131,6 @@ export function spansOf(ix, ids, runEnd) {
   }
   return out;
 }
-/** A family's pictures (repeats.js familyMembers). */
-export const picturesOfFamily = familyMembers;
 
 /** Linked shots: per loop family on the timeline (fams), the shots where >= min(3, its pictures) of its pictures start
  *  (pics: repeat-scenes.js shotPictures, a Set per shot). -> Map shot index -> {fams: [family keys], others: [shot indices]}

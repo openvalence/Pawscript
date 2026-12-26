@@ -5,8 +5,8 @@
 const snapTo = (v, g) => Math.round(v / g) * g;
 
 /**
- * Align rects: 'left' | 'right' | 'top' | 'bottom' | 'hcenter' (centres on one vertical line) | 'vcenter'.
- * Not grid-snapped: card sizes are measured, so snapping would undo exact edges and centres.
+ * Align rects: 'left' | 'right' | 'top' | 'bottom' | 'hcenter' (centers on one vertical line) | 'vcenter'.
+ * Not grid-snapped: card sizes are measured, so snapping would undo exact edges and centers.
  */
 export function align(rects, mode) {
   if (rects.length < 2) return [];

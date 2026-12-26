@@ -93,7 +93,7 @@ test('usage: fileSink appends to the day file, keeps what was there, never clobb
   assert.equal(keep.get('/d/usage-2026-11-09.jsonl'), 'precious\n');
 });
 
-test('usage: noteFx itemises effect adds, removes and edits', () => {
+test('usage: noteFx itemizes effect adds, removes and edits', () => {
   const u = new Usage(null, 100);
   const a = { id: 'f1', kind: 'orgasm', t0: 0, t1: 2000, params: {} }, b = { id: 'f2', kind: 'spurt', t0: 500, t1: 500, params: { mode: 'x' } };
   noteFx(u, [], [a, b]);
@@ -125,4 +125,24 @@ test('usage: an error from the dev server hot reload is app:hmr, every other win
   assert.equal(fromHotReload(own), false);
   assert.equal(fromHotReload(null), false);
   assert.equal(fromHotReload('x'), false);
+});
+
+// a record's own fields never overwrite the session, time or kind (ui:ctl's surface once landed in s: fake sessions 'panel', 'row')
+// (scenes:splitShot, tracking:groupsFill, tracking:split once logged a video time as t, mods:correct a seed index as k):
+// recent feeds a feedback note's context, and a dropped field is warned about, never silent
+test('usage: data cannot overwrite t / s / k in the line, the tap or recent; the caller is warned', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const u = new Usage(null, 10), tapped = [];
+  u.tap = (e) => tapped.push(e);
+  u.note('ui:ctl', { s: 'panel', t: 'x', k: 'y', c: 'Accept' });
+  const line = JSON.parse(u.lines[0]);
+  assert.deepEqual([line.s, line.k, line.c], [u.sid, 'ui:ctl', 'Accept']);
+  assert.match(line.t, /^\d{4}-\d\d-\d\dT/);
+  assert.deepEqual([tapped[0].s, tapped[0].k, typeof tapped[0].t], [u.sid, 'ui:ctl', 'number']);
+  assert.deepEqual([u.recent[0].k, typeof u.recent[0].t, u.recent[0].c], ['ui:ctl', 'number', 'Accept']);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /ui:ctl/);
+  u.note('scenes:splitShot', { at: 1234 });   // the renamed callers' shape: no warning
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(u.recent[1].at, 1234);
 });

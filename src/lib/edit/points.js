@@ -33,7 +33,7 @@ export function deletePoints(script, sel) {
 }
 
 /** Move by dt ms and dpos. collide: 'moved' (moved points win, may pass others) | 'clamp' (stay between unselected
- *  neighbours). frameMs>0 snaps the new times to the frame grid (frameOrigin offsets the grid). */
+ *  neighbors). frameMs>0 snaps the new times to the frame grid (frameOrigin offsets the grid). */
 export function movePoints(script, sel, opts) {
   const { dt = 0, dpos = 0, collide = 'moved', frameMs = 0, frameOrigin = 0 } = O(opts);
   return retime(script, sel, (a) => frameSnap(a.at + fin(dt, 0), frameMs, frameOrigin), {

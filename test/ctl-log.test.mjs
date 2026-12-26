@@ -31,13 +31,13 @@ test('ctlLog notes ui:ctl with the surface (a [data-surface] inside the root win
   const root = { addEventListener: (t, f) => (on[t] = f), removeEventListener: (t) => delete on[t], contains: () => true };
   const off = ctlLog(app, 'panel', (c) => after.push(c))(root);
   const sub = { dataset: { surface: 'panel.fusion' } };
-  const btn = el({ text: 'Accept' }), pin = el({ ctl: 'relationship pin', surface: sub }), pad = el({ label: 'Fusion pad: centre', role: 'slider', surface: sub });
+  const btn = el({ text: 'Accept' }), pin = el({ ctl: 'relationship pin', surface: sub }), pad = el({ label: 'Fusion pad: center', role: 'slider', surface: sub });
   on.click({ type: 'click', target: btn });
   on.pointerdown({ type: 'pointerdown', target: btn });   // a button logs on its click only
   on.click({ type: 'click', target: pin });
   on.pointerdown({ type: 'pointerdown', target: pad });
   on.click({ type: 'click', target: pad });               // a slider logs on its press only
-  assert.deepEqual(notes, [['ui:ctl', { c: 'Accept', s: 'panel' }], ['ui:ctl', { c: 'relationship pin', s: 'panel.fusion' }], ['ui:ctl', { c: 'Fusion pad', s: 'panel.fusion' }]]);
+  assert.deepEqual(notes, [['ui:ctl', { c: 'Accept', on: 'panel' }], ['ui:ctl', { c: 'relationship pin', on: 'panel.fusion' }], ['ui:ctl', { c: 'Fusion pad', on: 'panel.fusion' }]]);
   assert.deepEqual(after, ['Accept', 'relationship pin', 'Fusion pad']);
   off();
   assert.deepEqual(Object.keys(on), []);

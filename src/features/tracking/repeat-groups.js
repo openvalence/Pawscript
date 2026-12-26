@@ -7,7 +7,6 @@
 // or a stored run's seeded points rebuilt as groups that seed exactly those points (seedGroups, PROTOCOL v4.21). Copies
 // carry source 'repeat' / 'run' and `from` (groups.js isCopy): never extra training examples of the same picture.
 import { takeGroups, setTakeGroups, isSuggested, newMask, stroke, fitPoly, encodeMask, splitName } from './groups.js';
-import { takeRange } from '../timeline/shots.js';
 import { sceneIndexAt } from '../timeline/scenes.js';
 import { occurrenceAt } from '../timeline/repeats.js';
 import { frameAt, frameLen } from '../../lib/lane.js';
@@ -15,7 +14,7 @@ import { overlayIndex, sceneAt } from '../../lib/runs.js';
 import { sceneGroups } from '../../lib/runs-channel.js';
 import { seedIds, ownsAt } from '../../lib/runs-add.js';
 
-const takeOf = (scenes, i) => takeRange(scenes, i)?.[0] ?? -1;   // a take by its first shot
+const takeOf = (scenes, i) => (scenes?.[i] ? i : -1);   // a take is one shot (Task 6.3: no camera splits)
 /** Frame time -> a group's t_ms inside that frame (the sidecar takes the frame at or before a time). */
 export const stampIn = (t) => Math.ceil(t - 1e-6);
 /** The repeat occurrence (repeats.js) of the frame at time t, or null. frameMs here and below: the frame grid (lane.js: the
@@ -33,7 +32,7 @@ export function repeatTargets(scenes, i, occ) {
     const k = takeOf(scenes, j);
     if (seen.has(k)) continue;
     seen.add(k);
-    (takeGroups(scenes, j).length ? skipped : targets).push({ shot: j, t: o.t });
+    (takeGroups({ shots: scenes }, j).length ? skipped : targets).push({ shot: j, t: o.t });
   }
   return { targets, skipped };
 }
@@ -80,11 +79,11 @@ export function repeatCandidates(ix, candidates, frameMs, chosen = new Set(), sp
 
 // ---- filling an empty take from a matching frame (paw-8mf4) ----
 /** [t0, t1) of the take shot i is in. */
-const takeSpan = (scenes, i) => { const r = takeRange(scenes, i); return r ? [scenes[r[0]].start_ms, scenes[r[1]].end_ms] : null; };
-/** [t0, t1) of shot i itself: a take of several shots (camera moves) is filled / painted from the selected shot's frames (paw-do8a). */
+const takeSpan = (scenes, i) => (scenes?.[i] ? [scenes[i].start_ms, scenes[i].end_ms] : null);
+/** [t0, t1) of shot i itself (a take is one shot now: the same span as takeSpan). */
 const shotSpan = (scenes, i) => (scenes?.[i] ? [scenes[i].start_ms, scenes[i].end_ms] : null);
 /** A take's key (its first shot's start, ms): what the project remembers per take. */
-export const takeKey = (scenes, i) => { const r = takeRange(scenes, i); return r ? Math.round(scenes[r[0]].start_ms) : null; };
+export const takeKey = (scenes, i) => (scenes?.[i] ? Math.round(scenes[i].start_ms) : null);
 /** Frame time t as a group stamp inside [t0, t1) (stampIn, never past the take's ends). */
 const stampInside = (t, sp) => Math.min(Math.ceil(sp[1]) - 1, Math.max(Math.ceil(sp[0]), stampIn(t)));
 /** The occurrences starting inside [t0, t1), by bucket id (time order). */
@@ -100,14 +99,32 @@ function occIn(ix, t0, t1) {
 export function runSeeds(run, t, frameMs) {
   const i = overlayIndex(run?.frames, t, 1.5 * (frameLen(frameMs) || 1000 / 30)), pts = i >= 0 ? run.frames.ov[i]?.pts : null;
   if (!pts?.length) return null;
-  const names = {};
-  for (const [key, r] of Object.entries(sceneGroups(run, sceneAt(run.scenes || [], t)))) if (key.startsWith('sem_') && r?.source === 'user' && Number.isInteger(r.id)) names[r.id] = key.slice(4);
-  const out = {};
-  const own = new Set(Object.values(names));
-  for (const [id, l] of seedIds(run)) if (!names[id] && own.has(l[0].name)) names[id] = l[0].name;   // paw-o74b.1: a part's other seeds (their own ids)
-  const tt = run.frames.t[i];
+  const names = seedNames(run, t), out = {}, tt = run.frames.t[i];
   for (const q of pts) { const n = names[q[5]]; if (n && q[2] > 0 && ownsAt(run, q[5], tt)) (out[n] ||= []).push([q[0], q[1]]); }   // a seed's points where it owns the frames
   return out;
+}
+/** paw-4gys: the same points paired by slot between the run's frames at t0 and t1 (visible and owned on both): {name: {A,
+ *  B}} (a fit of the part's move), {} without both frames. */
+export function seedPairs(run, t0, t1, frameMs) {
+  const tol = 1.5 * (frameLen(frameMs) || 1000 / 30), i = overlayIndex(run?.frames, t0, tol), j = overlayIndex(run?.frames, t1, tol);
+  const p = i >= 0 ? run.frames.ov[i]?.pts : null, q = j >= 0 ? run.frames.ov[j]?.pts : null, out = {};
+  if (!p?.length || !q?.length) return out;
+  const names = seedNames(run, t1), ta = run.frames.t[i], tb = run.frames.t[j];
+  for (let k = 0; k < Math.min(p.length, q.length); k++) {
+    const n = names[q[k][5]];
+    if (!n || q[k][5] !== p[k][5] || !(p[k][2] > 0 && q[k][2] > 0) || !ownsAt(run, q[k][5], ta) || !ownsAt(run, q[k][5], tb)) continue;
+    const e = (out[n] ||= { A: [], B: [] });
+    e.A.push([p[k][0], p[k][1]]); e.B.push([q[k][0], q[k][1]]);
+  }
+  return out;
+}
+/** Pinned id -> the owner's group name in run at t (sem_<name> with source 'user', PROTOCOL v4.11; a part's other seeds too). */
+function seedNames(run, t) {
+  const names = {};
+  for (const [key, r] of Object.entries(sceneGroups(run, sceneAt(run.scenes || [], t)))) if (key.startsWith('sem_') && r?.source === 'user' && Number.isInteger(r.id)) names[r.id] = key.slice(4);
+  const own = new Set(Object.values(names));
+  for (const [id, l] of seedIds(run)) if (!names[id] && own.has(l[0].name)) names[id] = l[0].name;   // paw-o74b.1: a part's other seeds (their own ids)
+  return names;
 }
 
 /** What fills take i: every frame of shot i (the selected one, of a take of several) that is an exact repeat of (1) a frame another take's groups are painted on, or
@@ -124,7 +141,7 @@ export function findFill(scenes, i, ix, frameMs, { runs = [], chosen = new Set()
   const add = (id, c) => { for (const o of mine.get(id) || []) out.push({ ...c, t: stampInside(o.t, sp), id, loop: chosen.has(id) }); };
   for (let j = 0; j < (scenes?.length || 0); j++) {
     if (takeOf(scenes, j) !== j || j === own) continue;
-    const gs = takeGroups(scenes, j), g = gs.find((x) => Number.isFinite(x.t_ms)), o = g && occurrenceAtTime(ix, g.t_ms, frameMs);
+    const gs = takeGroups({ shots: scenes }, j), g = gs.find((x) => Number.isFinite(x.t_ms)), o = g && occurrenceAtTime(ix, g.t_ms, frameMs);
     if (o) add(o.id, { kind: 'repeat', shot: j, from: g.t_ms, groups: gs, parts: gs.length });
   }
   for (const r of runs || []) {
@@ -145,7 +162,7 @@ export function findFill(scenes, i, ix, frameMs, { runs = [], chosen = new Set()
 }
 
 /** A run's seed points -> groups on frame t (source 'run', from, points: what Track seeds, PROTOCOL v4.21); mask = discs
- *  around the points (radius 0.6 x their median nearest-neighbour spacing, 1.5 px .. 4 % of the height) and poly its
+ *  around the points (radius 0.6 x their median nearest-neighbor spacing, 1.5 px .. 4 % of the height) and poly its
  *  outline: their footprint for drawing and editing (a convex hull would swallow the background between parts), never
  *  a reshaped outline. size = the masks' size (groups.js maskSize). */
 export function seedGroups(seeds, t, from, size) {
@@ -169,10 +186,10 @@ export function fillTake(scenes, i, f, size) {
   return setTakeGroups(scenes, i, f.kind === 'run' ? seedGroups(f.seeds, f.t, f.from, size) : asCopies(f.groups, f.t));
 }
 
-/** The best frame of take i to paint on (paw-8mf4), from shot i's own frames (paw-do8a): those that repeat elsewhere, ranked by the other takes without
+/** The best frame of take i to paint on (paw-8mf4), from shot i's own frames: those that repeat elsewhere, ranked by the other takes without
  *  groups their repeats reach (each fills from it), then the owner's picked loop frame (chosen), then how often the
  *  picture repeats, then the earliest. -> {t (a stamp inside the take), id, covers, repeats, loop} or null (no frame of
- *  the take repeats: the old seed-frame behaviour). win: {a, b} (seed-window.js): only frames in it (after a fade in, past a
+ *  the take repeats: the old seed-frame behavior). win: {a, b} (seed-window.js): only frames in it (after a fade in, past a
  *  lead-in). */
 export function bestPaintFrame(scenes, i, ix, chosen = new Set(), win = null) {
   let sp = shotSpan(scenes, i);
@@ -184,7 +201,7 @@ export function bestPaintFrame(scenes, i, ix, chosen = new Set(), win = null) {
     const takes = new Set();
     for (const o of ix.buckets[id].occ) {
       const j = sceneIndexAt(scenes, stampIn(o.t)), k = j >= 0 ? takeOf(scenes, j) : -1;
-      if (k >= 0 && k !== own && !takeGroups(scenes, j).length) takes.add(k);
+      if (k >= 0 && k !== own && !takeGroups({ shots: scenes }, j).length) takes.add(k);
     }
     const c = { t: occ[0].t, id, covers: takes.size, repeats: ix.buckets[id].occ.length, loop: chosen.has(id) };
     if (!best || (c.covers - best.covers || c.loop - best.loop || c.repeats - best.repeats) > 0) best = c;   // ties: the earlier

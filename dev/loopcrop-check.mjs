@@ -6,13 +6,15 @@
 // shot 12.
 //   1. prepare: Detect -> after the background pass ONE loop link (via 'loops'), shot 1 <-> shot 12, x1.8, shift 3, spot checks;
 //      both shots show a HOLLOW chain (painted: fewer pixels than the solid one the same link draws without `via`), the same loop
-//      colour on the Shots strip, the tip "same loop as shot 1, this one re-framed ×1.8: matched on all 12 frames, N spot checks
+//      color on the Shots strip, the tip "same loop as shot 1, this one re-framed ×1.8: matched on all 12 frames, N spot checks
 //      ok"; Track shot 1 (fake box tracker) -> shot 12 is offered from shot 1 through the far link (the fake tracker's passes
 //      differ, so the guard holds it back: not for the link), "Fill this shot from its linked shot" fills it ("cropped ×1.8"),
 //      painted on the Tracker lane; saved: the project holds the loopLinks block.
 //   2. (restart the app with the same --id) check: opened again: the link is there and shot 12's derived run with it, no loop
 //      pair matched again (no 'loops:cropPair' usage note), painted.
 //   node dev/loopcrop-check.mjs prepare|check <clip.mp4> <out dir>
+// Task 2.1: actions-strip.js is gone; the shot band is the whole Shots row now (no header strip, no action bands).
+const stripLayout = () => ({ sh: -1, y1: 0, main: { y0: 0, y1: 0 }, layers: [] });
 import { readFileSync, mkdirSync } from 'node:fs';
 import { connectTestApp } from './cdp-connect.mjs';
 
@@ -31,7 +33,8 @@ const answer = () => ev(() => { const d = app.dialog; if (!d) return; const t = 
 const settle = async (pred, n = 60) => { for (let k = 0; k < n; k++) { await answer(); if (await ev(pred).catch(() => false)) return true; await wait(500); } return false; };
 const T12 = [55000, 60000];
 const farLinks = () => ev(() => window.__pawDev.trackingFor(app).shotLinks.links.filter((l) => l.via === 'loops').map((l) => ({ a: l.a.start_ms, b: l.b.start_ms, scale: +l.scale.toFixed(2), tighter: l.tighter, frames: l.frames, checks: l.checks, weak: !!l.weak, loops: l.loops.map((p) => ({ shift: p.shift, n: p.periodA, score: +p.score.toFixed(3), margin: +p.margin.toFixed(3) })) })));
-const fill = () => ev(() => { const tr = window.__pawDev.trackingFor(app), r = tr.runs.find((x) => x.derived); return r ? { id: r.id, from: r.derived.from, what: r.derived.what, name: r.name, color: r.color, pts: r.points.at.length, start: r.range.start } : null; });
+// a run's color is a theme variable since a942f48e (paw-m477k, 'var(--series-pink)'): resolved to #rrggbb as painted
+const fill = () => ev(() => { const tr = window.__pawDev.trackingFor(app), r = tr.runs.find((x) => x.derived); const hex = (c) => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = c?.startsWith('var(') ? getComputedStyle(document.documentElement).getPropertyValue(c.slice(4, -1)).trim() : c; return x.fillStyle; }; return r ? { id: r.id, from: r.derived.from, what: r.derived.what, name: r.name, color: hex(r.color), pts: r.points.at.length, start: r.range.start } : null; });
 const paint = () => ev(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 async function lanePixels(lane) {
   await paint();
@@ -64,7 +67,9 @@ try {
     ev((p) => app.project.openVideo(p, { force: true }), clip).catch(() => {});
     ok(await settle(() => app.doc.media && app.player.ready && app.player.vw > 0), 'the clip opened');
     await ev(() => { app.setMode('scenes'); app.player.pause(); app.setView({ start: 0, span: 60000 }); });
-    const det = await ev(async () => { const r = await window.__pawDev.trackingFor(app).detectScenes(); return { error: r?.error ?? null, n: app.doc.scenes.length }; });
+    // the tracker list a fresh page runs holds every job (busy 'list': Detect says "Busy: Listing trackers."): waited for, as a user would (paw-mawd)
+    await settle(() => !window.__pawDev.trackingFor(app).busy);
+    const det = await ev(async () => { const r = await window.__pawDev.trackingFor(app).detectScenes(); return { error: r?.error ?? null, n: app.doc.shots.length }; });
     ok(det.n === 12, `Detect: twelve shots ${JSON.stringify(det)}`);
     ok(await settle(() => (app.doc.loops || []).filter((l) => l.auto).length >= 2, 120), `the repeats marked the loops (${await ev(() => (app.doc.loops || []).filter((l) => l.auto).length)})`);
     const t0 = Date.now();
@@ -78,11 +83,12 @@ try {
     ok(k?.checks?.n >= 10 && k.checks.ok >= 0.8 * k.checks.n, `spot checks of the later passes: ${k?.checks?.ok} / ${k?.checks?.n}`);
     // painted: the chains (with the links vs with them taken away) and hollow vs solid
     const SC0 = await lanePixels('scenes');
-    const H = SC0.h, sh = Math.max(12, Math.round(H * 0.58)), y1 = sh + 1, bh = Math.max(5, Math.min(8, Math.round((H - y1) * 0.32))), ly0 = y1 + 2 + bh, by = y1 + 2 + Math.floor(bh / 2);
-    await ev(() => { const tr = window.__pawDev.trackingFor(app); window.__keep = tr.shotLinks; tr.shotLinks = { links: [], inserts: tr.shotLinks.inserts }; });
+    const H = SC0.h, y1 = stripLayout(H, 0).y1,   // paw-168y.2: the shot band under the header strip
+       bh = Math.max(5, Math.min(8, Math.round((H - y1) * 0.32))), ly0 = y1 + 2 + bh, by = y1 + 2 + Math.floor(bh / 2);
+    await ev(() => { const tr = window.__pawDev.trackingFor(app); window.__keep = tr.shotLinks; tr.shotLinks = { links: [] }; });
     await wait(400);
     const SCoff = await lanePixels('scenes');
-    await ev(() => { const tr = window.__pawDev.trackingFor(app); tr.shotLinks = { links: window.__keep.links.map((l) => ({ ...l, via: undefined })), inserts: window.__keep.inserts }; });
+    await ev(() => { const tr = window.__pawDev.trackingFor(app); tr.shotLinks = { links: window.__keep.links.map((l) => ({ ...l, via: undefined })) }; });
     await wait(400);
     const SCsolid = await lanePixels('scenes');
     await ev(() => { window.__pawDev.trackingFor(app).shotLinks = window.__keep; });
@@ -94,7 +100,7 @@ try {
     ok(s1.n > c1.n * 1.15 && s12.n > c12.n * 1.15, `hollow: fewer pixels than the solid chain the same link draws (${c1.n} vs ${s1.n}, ${c12.n} vs ${s12.n})`);
     const mid = (t) => Math.round((t / 60000) * SC.w);
     const colA = SC.at(mid(0) + 3, by), colB = SC.at(mid(55000) + 3, by), offA = SCoff.at(mid(0) + 3, by), offB = SCoff.at(mid(55000) + 3, by);
-    ok(hueDiff(colA, colB) < 12 && Math.max(...colB) - Math.min(...colB) > 60, `the same loop colour on both shots' loop bands (${colA} / ${colB}; without the link ${offA} / ${offB})`);
+    ok(hueDiff(colA, colB) < 12 && Math.max(...colB) - Math.min(...colB) > 60, `the same loop color on both shots' loop bands (${colA} / ${colB}; without the link ${offA} / ${offB})`);
     const box = await ev(() => { const e = document.querySelector('[data-tl-lane="scenes"]').getBoundingClientRect(); return { x: e.left, y: e.top }; });
     await page.mouse.move(box.x + c12.x, box.y + c12.y); await wait(400);
     const tip = await ev(() => document.querySelector('.k-tip .txt')?.textContent || '');
@@ -109,7 +115,7 @@ try {
       const tr = window.__pawDev.trackingFor(app);
       for (let k = 0; k < 40 && !tr.trackers.length; k++) await new Promise((r) => setTimeout(r, 250));
       tr.selectTracker('fake.box'); tr.roi = { kind: 'box', x: 0.3, y: 0.3, w: 0.3, h: 0.3, t_ms: 100 };
-      const s = app.doc.scenes[0], r = await tr.trackRange({ tracker: 'fake.box', range: { t0: s.start_ms, t1: s.end_ms }, roi: tr.roi, params: tr.params, scenes: 'document' });
+      const s = app.doc.shots[0], r = await tr.trackRange({ tracker: 'fake.box', range: { t0: s.start_ms, t1: s.end_ms }, roi: tr.roi, params: tr.params, scenes: 'document' });
       return r?.run?.id || r?.error || 'none';
     });
     ok(/^run\d+$/.test(tracked), `shot 1 tracked (${tracked})`);
@@ -132,14 +138,14 @@ try {
     await ev(() => { window.__notes = []; const u = app.usage; if (u && !u.__hooked) { const o = u.note.bind(u); u.note = (n, ...a) => { window.__notes.push(n); return o(n, ...a); }; u.__hooked = true; } });
     const t0 = Date.now();
     ev((f) => app.project.openProject(f, { force: true }), proj).catch(() => {});
-    ok(await settle(() => app.doc.project?.path && app.doc.scenes.length === 12 && app.player.ready), `opened ${proj}`);
+    ok(await settle(() => app.doc.project?.path && app.doc.shots.length === 12 && app.player.ready), `opened ${proj}`);
     ok(await settle(() => window.__pawDev.trackingFor(app).shotLinks.links.some((l) => l.via === 'loops'), 40), `the loop link is there on load (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
     await ev(() => { app.setMode('track'); app.player.pause(); app.setView({ start: 0, span: 60000 }); });
     let F = null;
     for (let k = 0; k < 80 && !F; k++) { F = await fill(); if (!F) await wait(500); }
     ok(F && /cropped ×1\.8/.test(F.what), `shot 12's derived run is there (${F?.name} · ${F?.what}, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
     if (F) { await wait(500); const px = await trackerPixels(...T12, rgb(F.color)); ok(px.cols > px.width * 0.5, `painted on the Tracker lane over shot 12 (${px.cols} of ${px.width} columns)`); }
-    await wait(25000);   // the neighbour pass and the loop pass run again meanwhile
+    await wait(25000);   // the neighbor pass and the loop pass run again meanwhile
     const L = await farLinks(), notes = await ev(() => window.__notes);
     ok(L.length === 1 && L[0].b === 55000, `still one loop link after the background passes (${L.length})`);
     ok(!notes.includes('loops:cropPair'), `no loop pair matched again (${notes.filter((n) => n.startsWith('loops')).join(', ') || 'no loop notes'})`);

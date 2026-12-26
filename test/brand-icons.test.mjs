@@ -1,5 +1,5 @@
 // The Pawscript mark (paw-mpor): every candidate has its four sources, built on Valence's tile, the in-app glyph
-// is one colour (currentColor, so it follows the theme), and the active set is one candidate's copy
+// is one color (currentColor, so it follows the theme), and the active set is one candidate's copy
 // (dev/make-icons.mjs writes it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ test('each candidate: app/small/16 on the #111318 rounded tile, a currentColor g
     }
     const m = read(`pawscript-${x}-mono.svg`);
     assert.match(m, /viewBox="0 0 16 16"/);
-    assert.doesNotMatch(m, /#[0-9a-f]{3,6}\b|<rect/i, `${x}-mono: no fixed colour, no tile`);
+    assert.doesNotMatch(m, /#[0-9a-f]{3,6}\b|<rect/i, `${x}-mono: no fixed color, no tile`);
     assert.match(m, /currentColor/);
   }
 });

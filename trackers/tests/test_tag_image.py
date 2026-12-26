@@ -9,6 +9,8 @@ def test_count_scores_keeps_count_tags_and_best_pairings():
     assert out["duo"] == 0.9 and out["solo"] == 0.1 and out["duo_focus"] == 0.5
     assert set(out) - set(describe.COUNT_TAGS) == {"male/female", "male/male"}   # top 2; "cat" and "a/b" are not pairings
     assert "cat" not in out and "a/b" not in out
+    out = describe.count_scores(["solo", "anal_penetration", "dildo", "cat"], [0.9, 0.7, 0.6, 0.9])
+    assert out == {"solo": 0.9, "anal_penetration": 0.7, "dildo": 0.6}
 
 
 def test_tag_image_is_a_command_and_validates():

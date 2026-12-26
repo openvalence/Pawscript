@@ -1,95 +1,39 @@
-// Blank scenes, fades / dissolves and the structure tags (intro / idle / after / outro): acts.js, the plan skip,
-// the hold bridge (lib/scenes-continue.js), migration and the tracking store's ghosts.
+// Blank shots, fades / dissolves and the endings (intro / idle / after / outro): read.js, the plan skip, the hold bridge
+// (lib/scenes-continue.js) and the tracking store's ghosts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autoTags, sceneTags, sceneView, isBlank, isInternal, isOffscreen, toggleTag, migrateScene, structureAuto, withStructure, sceneStructure,
-  skipReason, sceneCamera, tintOf } from '../src/features/timeline/acts.js';
-import { transitionText, chipsOf } from '../src/features/timeline/scenes.js';
-import { cleanScenes } from '../src/app/project-logic.js';
+import { shotView, shotSkip } from '../src/features/timeline/read.js';
+import { transitionText } from '../src/features/timeline/scenes.js';
 import { planTracks } from '../src/lib/track-plan.js';
-import { bridgeScript, holdScript, afterScript, withProposals, proposeContinues, setContinues, continuations, REST } from '../src/lib/scenes-continue.js';
+import { bridgeScript, holdScript, afterScript, REST } from '../src/lib/scenes-continue.js';
+import { docT, fromScenes, T, shots, base } from './timeline-fixtures.mjs';
 
 const sc = (...xs) => { let t = 0; return xs.map((x) => { const s = { start_ms: t, end_ms: t + 1000, ...x }; t += 1000; return s; }); };
-const D = (acts, extra = {}) => ({ tags: [], summary: { acts, positions: [], views: [], count: 'duo', species: ['wolf'], rating: 'explicit', ...extra } });
-const ANAL = { describe: D(['anal_penetration']) };
 
-test('blank: detected from scene.kind, one view at most (it replaces a describe view), user-overridable like the others', () => {
-  const b = { start_ms: 0, end_ms: 1000, kind: 'blank' };
-  assert.deepEqual(autoTags(b), ['blank']);
-  assert.equal(sceneView(b), 'blank'); assert.ok(isBlank(b));
-  const xray = { ...b, describe: { tags: [{ tag: 'x-ray_view', score: 0.9 }], summary: { acts: [], views: ['x-ray_view'] } } };
-  assert.equal(sceneView(xray), 'blank');                                       // a black screen shows no x-ray
-  const off = { ...b, tags: toggleTag(b, 'offscreen') };
-  assert.equal(sceneView(off), 'offscreen'); assert.ok(isOffscreen(off) && !isBlank(off));
-  assert.equal(sceneView({ ...b, tags: toggleTag(b, 'blank') }), null);         // removed: '-blank'
-  const plain = { start_ms: 0, end_ms: 1000 }, on = { ...plain, tags: toggleTag(plain, 'blank') };
-  assert.equal(sceneView(on), 'blank');
-  assert.equal(sceneView({ ...on, tags: toggleTag(on, 'internal') }), 'internal');   // exclusive
-  assert.ok(isInternal({ ...on, tags: toggleTag(on, 'internal') }));
-  assert.equal(sceneView({ start_ms: 0, end_ms: 1, kind: 'still' }), null);       // a still is a scene, not a view
-});
-
-test('structure: intro before the first act, after / outro behind the last, blanks stay blank, idle never detected', () => {
-  const L = sc({ kind: 'still' }, { kind: 'blank' }, { describe: D([]) }, ANAL, { describe: D([]) }, { kind: 'blank' }, { describe: D([], { count: 'unknown', species: [] }) }, { kind: 'still' });
-  assert.deepEqual(structureAuto(L), ['intro', null, 'intro', null, 'after', null, 'outro', 'outro']);
-  const W = withStructure(L);
-  assert.equal(withStructure(L), W);                                            // cached per list
-  assert.equal(withStructure(W), W);
-  assert.deepEqual(W.map(sceneStructure), ['intro', null, 'intro', null, 'after', null, 'outro', 'outro']);
-  assert.deepEqual(sceneTags(W[1]), ['blank']);
-  assert.equal(tintOf(W[0]), 'fade-in'); assert.equal(tintOf(W[4]), 'afterglow'); assert.equal(tintOf(W[7]), 'outro');
-  // an undescribed scene is unknown: it stops the intro run; with no sex act a quiet tail is outro, not after
-  assert.deepEqual(structureAuto(sc({ describe: D([]) }, {}, { describe: D([]) }, ANAL)), ['intro', null, null, null]);
-  assert.deepEqual(structureAuto(sc({ describe: D(['kissing']) }, { describe: D([]) })), [null, 'outro']);
-  // no act anywhere: only stills at the very ends
-  assert.deepEqual(structureAuto(sc({ kind: 'still' }, { kind: 'blank' }, {}, { describe: D([]) }, { kind: 'still' })), ['intro', null, null, null, 'outro']);
-  assert.deepEqual(structureAuto([]), []);
-  // the user's word wins: a removed or replaced structure tag
-  assert.equal(sceneStructure({ ...W[0], tags: ['-intro'] }), null);
-  assert.equal(sceneStructure({ ...W[0], tags: toggleTag(W[0], 'idle') }), 'idle');
-  assert.equal(sceneStructure({ ...W[4], tags: toggleTag(W[4], 'outro') }), 'outro');
-  // a stored structure is derived data: recomputed, never trusted
-  assert.equal(withStructure([{ ...L[3], structure: 'intro' }])[0].structure, undefined);
-});
-
-test('migration: Detect scenes kind / transition survive; a stored structure is dropped; old one-kind overrides still migrate', () => {
-  const b = { start_ms: 0, end_ms: 900, kind: 'blank', transition: { in: 'fade', out: 'cut', in_ms: 600 } };
-  assert.equal(migrateScene(b), b);
-  assert.deepEqual(cleanScenes([b, { start_ms: 900, end_ms: 2000, kind: 'still', structure: 'outro' }]),
-    [b, { start_ms: 900, end_ms: 2000, kind: 'still' }]);
-  assert.deepEqual(migrateScene({ start_ms: 0, end_ms: 1, kind: 'knotting' }).tags, ['knotting']);
-  assert.deepEqual(migrateScene({ start_ms: 0, end_ms: 1, kind: 'blank', view: 'internal' }), { start_ms: 0, end_ms: 1, kind: 'blank', tags: ['internal'] });
+test('blank: from the Detect shot kind; it beats a detected internal view, a cutaway under the action or an internal set by hand beats it', () => {
+  const b = { kind: 'blank' }, xray = { tags: [{ tag: 'x-ray_view', score: 0.9 }], summary: { acts: [], views: ['x-ray_view'] } };
+  const view = (facts, marks = []) => shotView(T({ shots: shots([1000, 1000, 1000], [{}, facts, {}]), marks }), 1);
+  assert.equal(view(b), 'blank');
+  assert.equal(view({ ...b, describe: xray }), 'blank', 'a black screen shows no x-ray');
+  assert.equal(view({ describe: xray }), 'internal');
+  assert.equal(view({ ...b, cutaway: 'scene' }, [base('AN1', 0)]), 'offscreen', 'a cutaway under the action continues: bridged');
+  assert.equal(view({ ...b, tags: ['internal'] }), 'internal', 'set by hand');
+  assert.equal(view({ kind: 'still' }), null, 'a still is a shot, not a view');
 });
 
 test('plan: blank -> skip "blank: hold", structure -> skip "…: nothing to track, generated"; a blank cutaway stays out of the action item', () => {
-  const trackers = [{ id: 'lk_box', name: 'LK', roi: 'none' }], base = { trackers, trackerId: 'lk_box' };
-  const L = withStructure(sc({ kind: 'still' }, { tags: ['anal'] }, { kind: 'blank' }, { tags: ['anal'], continues: true }, { kind: 'still' }));
-  const p = planTracks(L, { ...base, internal: isInternal, offscreen: isOffscreen, skip: skipReason, camera: sceneCamera });
+  const trackers = [{ id: 'lk_box', name: 'LK', roi: 'none' }], opts = { trackers, trackerId: 'lk_box' };
+  const p = planTracks(fromScenes(sc({ kind: 'still' }, { tags: ['anal'] }, { kind: 'blank', join: true }, { tags: ['anal'], join: true }, { kind: 'still' })), opts);   // the stills at the ends: guessed endings, left holding still
   assert.deepEqual(p.map((x) => [x.label, x.action, x.reason]), [
-    ['S1', 'skip', 'intro: nothing to track, generated'],
+    ['S1', 'skip', 'intro: a guess, holds still'],
     ['S2 + S4', 'track', 'continues across S3 (blank)'],
     ['S3', 'skip', 'blank: hold'],
-    ['S5', 'skip', 'outro: nothing to track, generated']]);
+    ['S5', 'skip', 'outro: a guess, holds still']]);
   assert.deepEqual(p[1].segments, [[1000, 2000], [3000, 4000]]);
-  // the raw-tag defaults agree
-  assert.deepEqual(planTracks(L, base).map((x) => x.action), ['skip', 'track', 'skip', 'skip']);
-  assert.equal(skipReason({ tags: ['idle'] }), 'idle: nothing to track, generated');
-  assert.equal(skipReason({ tags: ['offscreen'] }), 'off-screen: bridged from the neighbors');
-  assert.equal(skipReason({}), '');
-});
-
-test('continuity over a blank: proposed when the acts match (or the pictures say so), never turned off-screen', () => {
-  const L = sc({ tags: ['anal', 'penetration'] }, { kind: 'blank' }, { tags: ['anal', 'penetration'] });
-  const P = withProposals(L, null, { blank: isBlank });
-  assert.equal(P[2].continues, 'auto'); assert.ok(isBlank(P[1]) && !isOffscreen(P[1]));
-  assert.deepEqual(continuations(P).map((c) => [c.a, c.b0, c.b1, c.c]), [[0, 1, 1, 2]]);
-  assert.equal(withProposals(sc({ tags: ['anal'] }, { kind: 'blank' }, { tags: ['oral'] }))[2].continues, undefined);   // a blank is not the user's word
-  const g = (v) => new Float32Array(256).fill(v), prints = [{ first: g(0.5), last: g(0.5) }, { first: g(0), last: g(0) }, { first: g(0.5), last: g(0.5) }];
-  const U = sc({}, { kind: 'blank' }, {});
-  assert.deepEqual(proposeContinues(U, prints), [2000]);
-  const Q = withProposals(U, new Set([2000]));
-  assert.equal(Q[2].continues, 'auto'); assert.equal(Q[1].tags, undefined);
-  assert.equal(setContinues(U, 2, true)[1].tags, undefined);                    // stays blank, not off-screen
+  const skip = (facts, marks) => shotSkip(T({ shots: shots([1000, 1000, 1000], [{}, facts, {}]), marks }), 1);
+  assert.equal(skip({ cutaway: 'scene' }, [base('AN1', 0)]), 'cutaway: bridged from the shots around it');
+  assert.equal(skip({ cutaway: 'scene' }, []), 'cutaway: muted, nothing carried');
+  assert.equal(skip({}, [base('AN1', 0)]), '');
 });
 
 test('bridge hold: eases to the level before, stays, eases into the level after; holdScript / afterScript shapes', () => {
@@ -110,13 +54,12 @@ test('bridge hold: eases to the level before, stays, eases into the level after;
   assert.ok(tail.length >= 1 && tail.every((p) => p.pos === tail[0].pos));
 });
 
-test('transition text and the still chip', () => {
+test('transition text', () => {
   assert.deepEqual(transitionText({ transition: { in: 'cut', out: 'fade', out_ms: 600 } }), ['fade out 0.6 s']);
   assert.deepEqual(transitionText({ transition: { in: 'dissolve', out: null, in_ms: 480 } }), ['dissolve in 0.5 s']);
   assert.deepEqual(transitionText({ kind: 'blank', transition: { in: 'fade', out: 'fade', in_ms: 600, out_ms: 800 } }),
-    ['faded out of the scene before 0.6 s', 'fades into the next scene 0.8 s']);
+    ['faded out of the shot before 0.6 s', 'fades into the next shot 0.8 s']);
   assert.deepEqual(transitionText({}), []);
-  assert.ok(chipsOf({ kind: 'still' }).some((c) => c.text.includes('still')));
 });
 
 test('tracking store: hold ghosts over a blank cutaway and the intro / outro, live like a bridge, Bake makes it permanent (paw-x7w7)', async () => {
@@ -127,8 +70,8 @@ test('tracking store: hold ghosts over a blank cutaway and the intro / outro, li
     const M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
     const strokes = (t0, t1) => { const out = []; for (let t = t0, k = 0; t <= t1; t += 400, k++) out.push({ at: t, pos: k % 2 ? 90 : 10 }); return out; };
     const doc = { ...M.sampleDoc(), axes: { stroke: [...strokes(3000, 10000), ...strokes(12000, 20000)] }, activeAxis: 'stroke', ghosts: [],
-      scenes: [{ start_ms: 0, end_ms: 3000, kind: 'still' }, { start_ms: 3000, end_ms: 10100, tags: ['anal', 'penetration'] }, { start_ms: 10100, end_ms: 11900, kind: 'blank' },
-        { start_ms: 11900, end_ms: 20100, tags: ['anal', 'penetration'], continues: true }, { start_ms: 20100, end_ms: 24000, kind: 'still' }] };
+      ...docT([{ start_ms: 0, end_ms: 3000, kind: 'still' }, { start_ms: 3000, end_ms: 10100, tags: ['anal', 'penetration'] }, { start_ms: 10100, end_ms: 11900, kind: 'blank', join: true },
+        { start_ms: 11900, end_ms: 20100, tags: ['anal', 'penetration'], join: true }, { start_ms: 20100, end_ms: 24000, kind: 'still' }]) };
     const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() }), tr = T.trackingFor(app);
     assert.deepEqual(tr.bridges.map((b) => [b.t0, b.t1, b.mode]), [[0, 3000, 'intro'], [10100, 11900, 'hold'], [20100, 24000, 'outro']]);
     const [intro, hold, outro] = tr.bridges;

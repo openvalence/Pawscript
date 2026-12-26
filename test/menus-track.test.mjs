@@ -31,7 +31,7 @@ const { default: editorCommands } = await import(new URL('app/editor-commands.js
 const { menuModel } = await import(new URL('app/menus.js', root));
 const { channelWord, channelHasData, labelOf } = await import(new URL('lib/runs-channel.js', root));
 const { bindSettings } = await import(new URL('lib/content.js', root));
-const FIRST = ['palette', 'assist', 'tracking', 'timeline', 'review', 'inspector', 'graph', 'video', 'lanes'];
+const FIRST = ['palette', 'tracking', 'timeline', 'review', 'inspector', 'video', 'lanes'];
 const featDir = new URL('features/', root);
 const features = readdirSync(featDir).filter((f) => existsSync(new URL(`${f}/commands.js`, featDir))).sort();
 const rank = (f) => { const i = FIRST.indexOf(f); return i < 0 ? FIRST.length : i; };
@@ -51,38 +51,71 @@ const track = (dev) => menus(dev).find((m) => m.label === 'Track').items;
 const ids = (items) => items.flatMap((it) => (it.items ? ids(it.items) : it.id ? [it.id] : []));
 
 // the Track menu's commands at 8991d13, before the regrouping
-const BEFORE = ['assist.open', 'assist.regenerate', 'assist.reapply', 'assist.orientGhosts', 'assist.clearDecisions', 'track.gridFrame', 'track.run', 'track.full',
-  'track.beside', 'track.plan', 'track.cancel', 'tracking.axisDraw', 'tracking.groups', 'tracking.groupsSuggest', 'tracking.groupsCopyFrom', 'tracking.groupsSwap',
+const BEFORE = ['track.gridFrame', 'track.run',
+  'track.plan', 'track.cancel', 'tracking.axisDraw', 'tracking.groups', 'tracking.groupsSuggest', 'tracking.groupsCopyFrom', 'tracking.groupsSwap',
   'tracking.groupsCircle', 'tracking.groupsGrow', 'tracking.groupsKnot', 'tracking.groupsGrowFill', 'tracking.groupsAutoFill', 'tracking.groupsRetrain',
-  'tracking.axisClear', 'track.signalOverride', 'tracking.checkCamera', 'track.flipAtPlayhead', 'track.flipToEnd', 'track.flipRange', 'track.forward',
-  'track.backward', 'track.both', 'tracking.followPlayhead', 'track.stabilise', 'track.flipRun', 'track.simplifyDetail', 'track.simplifyAccept',
-  'tracking.anchorIn', 'tracking.anchorOut', 'tracking.anchorMid', 'tracking.shaftOut', 'tracking.shaftHilt', 'tracking.shaftMark.wentIn',
-  'tracking.shaftMark.knotIn', 'tracking.shaftMark.knotOut', 'tracking.shaftMark.pulledOut', 'tracking.shaftData', 'tracking.shaftScorecard',
-  'tracking.retrack', 'tracking.bake', 'tracking.bakeRun', 'tracking.bakeAll', 'tracking.unbake', 'track.export', 'track.detectScenes', 'track.describeAll',
-  'track.describeRanges', 'track.loopScene', 'track.searchLoops', 'track.rangeToScene', 'track.listTrackers', 'tracking.deriveAxes',
-  'tracking.addAxisLanes', 'tracking.fillFromLink', 'tracking.fillDismiss', 'tracking.fillDetach', 'tracking.flipAxis', 'graph.show', 'graph.new',
-  'graph.add', 'graph.bake', 'director.run', 'director.show', 'director.cancel', 'director.exportTrace', 'draft.run', 'draft.show', 'draft.cancel'];
-const DEV = ['tracking.shaftMark.wentIn', 'tracking.shaftMark.knotIn', 'tracking.shaftMark.knotOut', 'tracking.shaftMark.pulledOut', 'tracking.shaftScorecard',
-  'director.run', 'director.show', 'director.cancel', 'director.exportTrace'];
+  'tracking.axisClear', 'tracking.checkCamera', 'track.flipAtPlayhead',
+  'tracking.followPlayhead', 'track.simplifyDetail', 'track.simplifyAccept',
+  'tracking.anchorIn', 'tracking.anchorOut', 'tracking.anchorMid', 'tracking.shaftOut', 'tracking.shaftHilt',
+  'tracking.shaftData',
+  'tracking.retrack', 'tracking.bake', 'tracking.unbake', 'track.export', 'track.detectScenes', 'track.describeAll',
+  'track.rangeToScene', 'tracking.deriveAxes',
+  'tracking.addAxisLanes', 'tracking.fillFromLink', 'tracking.fillDismiss', 'tracking.fillDetach', 'tracking.flipAxis'];
 
 test('every command the Track menu had is still reachable: a menu of a production build, else the palette', () => {
   const inMenu = new Set(menus(false).flatMap((m) => ids(m.items)));
   const palette = new Set(list.filter((c) => !c.hidden).map((c) => c.id));
   assert.deepEqual(BEFORE.filter((id) => !inMenu.has(id) && !palette.has(id)), [], 'unreachable');
-  assert.deepEqual(BEFORE.filter((id) => !inMenu.has(id)), DEV, 'only the dev tools leave the menus (they stay in the palette)');
-  const dev = new Set(ids(track(true)));
-  assert.deepEqual(BEFORE.filter((id) => !dev.has(id)), [], 'a dev build lists every one of them under Track');
+  assert.deepEqual(BEFORE.filter((id) => !inMenu.has(id)), ['tracking.retrack'], 'only Re-track leaves the menus (it stays in the palette)');
+  const dev = new Set(ids(track(true))), view = new Set(ids(menus(true).find((m) => m.label === 'View').items));
+  const MOVED = ['tracking.followPlayhead', 'tracking.shaftData'];   // A24: the preview toggles moved to View
+  assert.deepEqual(BEFORE.filter((id) => !dev.has(id)), [...MOVED, 'tracking.retrack'], 'a dev build lists every other one of them under Track');
+  assert.deepEqual(MOVED.filter((id) => !view.has(id)), [], 'the preview toggles are under View');
 });
 
-test('Track: at most 12 entries at its top level (the everyday commands, then a submenu per job; the rest under Advanced)', () => {
-  const top = track(false).filter((it) => !it.separator);
-  assert.ok(top.length <= 12, `${top.length} entries`);
-  assert.deepEqual(top.filter((it) => !it.items).map((it) => it.id), ['track.gridFrame', 'track.run', 'track.plan', 'track.cancel', 'tracking.groups', 'track.flipAtPlayhead', 'tracking.bake']);
-  assert.deepEqual(top.filter((it) => it.items).map((it) => it.label), ['Groups', 'Direction and anchors', 'Runs, ranges and scenes', 'Bake and export', 'Advanced']);
-  const adv = top.find((it) => it.label === 'Advanced').items;
-  assert.ok(adv.some((it) => it.label === 'Draft') && !adv.some((it) => it.label === 'Director'), 'Draft nested in Advanced; the Director only in a dev build');
-  assert.equal(top.find((it) => it.label === 'Groups').items[0].label, 'Suggest (learned seeder + tagger)', 'the Groups prefix dropped inside its submenu');
-  assert.equal(list.find((c) => c.id === 'track.gridFrame').title, 'Track the selected shot or range');
+test('Track: the D4 order at the top, then a submenu per job; the rest under Advanced', () => {
+  const top = track(false);
+  const rows = top.filter((it) => !it.separator && !it.items);
+  // Groups (Tab), Track (T), Track part (Ctrl+T), Track every action (Shift+T), Stop tracking (Esc) | Flip, Bake (Split: its submenu, K)
+  assert.deepEqual(rows.map((it) => [it.id, it.label]), [['tracking.groups', 'Groups'], ['track.gridFrame', 'Fusion track'], ['track.run', 'Track part'], ['track.plan', 'Track every action'],
+    ['track.cancel', 'Stop tracking'], ['track.flipAtPlayhead', 'Flip at the playhead'], ['tracking.bake', 'Bake']]);
+  assert.equal(top.findIndex((it) => it.separator) , 5, 'a separator after Stop tracking');
+  const subs = top.filter((it) => it.items);
+  assert.deepEqual(subs.map((it) => it.label), ['In the Groups tool', 'Direction, splits and anchors', 'Runs, ranges and shots', 'Bake and export', 'Advanced']);
+  assert.ok(top.filter((it) => !it.separator).length <= 12, 'at most 12 rows at the top level (dev/menus-check.mjs)');
+  const dir = ids(subs.find((it) => it.label === 'Direction, splits and anchors').items);
+  assert.ok(dir.includes('track.splitRun') && dir.includes('track.renormHere'), 'split and re-normalize are in the direction submenu');
+  assert.ok(ids(subs.find((it) => it.label === 'Runs, ranges and shots').items).includes('tracking.checkCamera'));
+  assert.ok(!ids(top).includes('tracking.retrack'), 'Re-track has no menu row');
+  const groups = subs.find((it) => it.label === 'In the Groups tool').items;
+  assert.equal(groups[0].label, 'Suggest (learned suggestions + tagger)');
+  assert.ok(groups.every((it) => !it.label?.startsWith('Groups: ')), 'the Groups prefix dropped inside its submenu');
+  const names = top.filter((it) => !it.separator).map((it) => it.label);
+  assert.equal(new Set(names).size, names.length, 'no two entries with one name');
+});
+
+test('palette and Edit menu: the Apply twins have no row, Transform tools nest by the catalog groups, the dead commands are gone', () => {
+  const twins = list.filter((c) => /^tool\..+\.apply$/.test(c.id));
+  assert.ok(twins.length > 40 && twins.every((c) => c.hidden), 'every Apply twin is hidden (bindable, no row)');
+  assert.ok(!list.some((c) => c.id === 'quick.run' || c.id === 'quick.open' || c.id === 'help.hintsShow' || c.id === 'help.hintsHide'));
+  const edit = menus(true).find((m) => m.label === 'Edit').items.find((it) => it.label === 'Transform tools');
+  assert.ok(edit?.items.some((it) => it.items && /^(Amplitude|Time|Points)$/.test(it.label)), 'groups by name: ' + edit?.items.map((i) => i.label));
+});
+
+test('Edit menu: its submenus have readable names, not the code\'s group ids', () => {
+  const edit = menus(false).find((m) => m.label === 'Edit').items, labels = (items) => items.flatMap((it) => (it.items ? [it.label, ...labels(it.items)] : []));
+  const names = labels(edit);
+  assert.deepEqual(names.filter((l) => ['Selmode', 'Xform', 'Effects'].includes(l)), []);
+  for (const l of ['Select mode', 'Grab, scale, rotate', 'Modifiers and hand edits', 'Modifier settings']) assert.ok(names.includes(l), l + ': ' + names);
+  assert.deepEqual(edit.find((it) => it.label === 'Timeline').items.find((it) => it.label === 'Modifier settings').items.map((it) => it.id.split('.')[0]), ['timeline', 'timeline', 'timeline']);
+});
+
+test('help menu: What is this? first, hints one checkbox row, diagnostics under Developer in a dev build only', () => {
+  const dev = menus(true).find((m) => m.label === 'Help').items, rel = menus(false).find((m) => m.label === 'Help').items;
+  assert.equal(dev.find((it) => it.id)?.id, 'help.this');
+  assert.ok(ids(dev).includes('help.hints') && !list.some((c) => c.id === 'help.hintsHide'));
+  assert.ok(dev.some((it) => it.label === 'Developer' && ids(it.items).includes('feedback.copyPath')));
+  assert.ok(!rel.some((it) => it.label === 'Developer') && !ids(rel).includes('feedback.copyPath'));
 });
 
 test('source menu words: no channel id in a label; a channel without data in the shot is known', () => {
@@ -100,6 +133,6 @@ test('source menu words: no channel id in a label; a channel without data in the
 test('Furry items off still renames what it renames in a source label (content.js)', () => {
   const groups = { sem_c1_paws: { label: 'c1_paws', source: 'user' } };
   bindSettings({ get: (k) => (k === 'content.furry' ? false : undefined) });
-  try { assert.equal(labelOf(groups, 'sem_c1_paws_proj'), 'Bottom feet (drawn)'); } finally { bindSettings(null); }
-  assert.equal(labelOf(groups, 'sem_c1_paws_proj'), 'Bottom paws (drawn)');
+  try { assert.equal(labelOf(groups, 'sem_c1_paws_proj'), 'Bottom foot (drawn)'); } finally { bindSettings(null); }
+  assert.equal(labelOf(groups, 'sem_c1_paws_proj'), 'Bottom foot (drawn)', 'a retired paws reads foot');
 });

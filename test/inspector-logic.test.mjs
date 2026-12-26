@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  fmtTime, parseTime, selectionStats, rangeStats, axisStats, pointInfo, resolveScope, chapterAt, runOp, diffScripts, previewStats,
+  fmtTime, parseTime, selectionStats, rangeStats, axisStats, posRangeText, pointInfo, resolveScope, runOp, diffScripts, previewStats,
   batchEdit, movePoint, normParam, defaultsFor, coerceParams, groupOps, sliderOK, makeSnippet, parseSnippets, serializeSnippets, placeSnippet,
-  snippetFromSelection, yielded,
+  snippetFromSelection, yielded, firstPointKeys,
 } from '../src/features/inspector/logic.js';
+import { numbersOf } from '../src/features/timeline/inspect-facts.js';
+import { statistics } from '../src/lib/analyze/stats.js';
 import { Registry } from '../src/app/commands.js';
 import { applyTransform, computeScope, applyBatch, applyPoint, setPreview, pasteSnippet, selectRange } from '../src/features/inspector/actions.js';
 import { OPS } from '../src/lib/edit/index.js';
@@ -19,7 +21,7 @@ const op = (id) => OPS.find((o) => o.id === id);
 function mockApp(axes, extra = {}) {
   const log = [];
   const app = {
-    doc: { axes, activeAxis: 'stroke', selection: { axis: 'stroke', ats: new Set() }, range: null, chapters: [], ghosts: [], ...extra },
+    doc: { axes, activeAxis: 'stroke', selection: { axis: 'stroke', ats: new Set() }, range: null, ghosts: [], ...extra },
     player: { timeMs: 0, frameMs: 1000 / 30 },
     edits: log,
     edit(label, axis, next) { log.push({ label, axis }); app.doc.axes = { ...app.doc.axes, [axis]: next }; },
@@ -54,11 +56,32 @@ test('selectionStats: count, span, pos, strokes/min, peak speed', () => {
   assert.equal(selectionStats(s, new Set([55555])).count, 0);
 });
 
-test('selection speed includes the segments touching the selection', () => {
+test('paw-6bief: Points, Statistics and the Inspector give the same strokes/min and peak speed for the same span, a short one too', () => {
+  // half a second a move, the wiggle under 10 at 2.6 s no stroke; what plays (a join capped the fast move into 4000) is not what is drawn
+  const drawn = S([0, 0], [500, 100], [1000, 0], [1500, 100], [2000, 0], [2500, 100], [2600, 95], [2700, 100], [3000, 0], [3900, 0], [4000, 100]);
+  const plays = drawn.map((p) => (p.at === 4000 ? { at: 4000, pos: 60 } : p));
+  const three = (t0, t1) => {
+    const ats = new Set(drawn.filter((p) => p.at >= t0 && p.at <= t1).map((p) => p.at)), a = selectionStats(drawn, ats, plays), b = rangeStats(drawn, t0, t1, plays), n = numbersOf(plays, t0, t1), st = statistics(plays, { t0, t1 });
+    const all = [[a.spm, a.peakSpeed], [b.spm, b.peakSpeed], [n.spm, n.fastest], [st.strokesPerMin, st.speed.max]].map(([x, y]) => `${Math.round(x)} ${Math.round(y)}`);
+    assert.equal(new Set(all).size, 1, `${t0} to ${t1}: ${all}`);
+    return [...all[0].split(' ').map(Number), n.strokes];
+  };
+  assert.deepEqual(three(0, 1000), [60, 200, 1], 'one stroke');
+  assert.deepEqual(three(0, 2000), [60, 200, 2], 'two');
+  assert.deepEqual(three(0, 3000), [60, 333, 3], 'three: the wiggle on top is none of them');
+  assert.deepEqual(three(500, 1500), [60, 200, 1], 'one from the top');
+  assert.deepEqual(three(0, 500), [60, 200, 1], 'half a stroke in half a second');
+  assert.deepEqual(three(3000, 3900), [0, 0, 0], 'a hold');
+  const whole = axisStats(drawn, plays), st = statistics(plays);
+  assert.deepEqual([whole.spm, whole.peakSpeed, whole.peakAt], [Math.round(st.strokesPerMin * 10) / 10, Math.round(st.speed.max), 4000]);
+  assert.equal(whole.peakSpeed, 600, 'as it plays, not the 1000 drawn');
+  assert.deepEqual([whole.count, whole.posMax], [11, 100], 'the points counted are the ones he can pick');
+});
+
+test('a selection\'s speed is its own, not the segments that lead to it', () => {
   const s = S([0, 0], [1000, 0], [1100, 100], [2000, 100]);
-  assert.equal(selectionStats(s, new Set([1000])).peakSpeed, 1000);
-  assert.equal(selectionStats(s, new Set([1100])).peakSpeed, 1000);
-  assert.equal(selectionStats(s, new Set([0])).peakSpeed, 0);
+  assert.equal(selectionStats(s, new Set([1000, 1100])).peakSpeed, 1000);
+  assert.equal(selectionStats(s, new Set([0, 1000])).peakSpeed, 0);
 });
 
 test('rangeStats / axisStats / pointInfo', () => {
@@ -66,6 +89,7 @@ test('rangeStats / axisStats / pointInfo', () => {
   assert.equal(rangeStats(s, 200, 500).count, 4);
   assert.equal(rangeStats(s, 5000, 6000).count, 0);
   assert.equal(axisStats([]).count, 0);
+  assert.equal(posRangeText(rangeStats(s, 5000, 6000)), '–', 'no points: no range, not 0–0');
   assert.equal(axisStats(s).duration, 1000);
   const p = pointInfo(s, 300);
   assert.deepEqual([p.at, p.pos, p.speedIn, p.speedOut, p.prevAt, p.nextAt], [300, 90, 800, 800, 200, 400]);
@@ -74,22 +98,18 @@ test('rangeStats / axisStats / pointInfo', () => {
   assert.equal(pointInfo(s, 7), null);
 });
 
-test('resolveScope: selection / range / chapter / axis / all', () => {
+test('resolveScope: selection / range / axis / all (no chapter scope: owner 2026-12-14)', () => {
   const stroke = zig(11), roll = S([0, 50], [500, 60]);
   const doc = { axes: { stroke, roll }, activeAxis: 'stroke', selection: { axis: 'stroke', ats: new Set([100, 200, 9999]) },
-    range: { t0: 300, t1: 600 }, chapters: [{ id: 'a', t0: 0, t1: 450, name: 'A' }, { id: 'b', t0: 500, t1: 1000, name: 'B' }] };
+    range: { t0: 300, t1: 600 } };
   let r = resolveScope(doc, 'selection');
   assert.equal(r.targets[0].ats.size, 2); assert.deepEqual([...r.targets[0].sel.ats], [100, 200]);
   r = resolveScope(doc, 'range');
   assert.deepEqual(r.targets[0].sel, { t0: 300, t1: 600 }); assert.equal(r.targets[0].ats.size, 4);
-  r = resolveScope(doc, 'chapter', 700);
-  assert.equal(r.label, 'B'); assert.deepEqual(r.targets[0].sel, { t0: 500, t1: 1000 });
-  assert.equal(chapterAt(doc.chapters, 470).id, 'a');
   r = resolveScope(doc, 'axis'); assert.equal(r.targets[0].sel, null); assert.equal(r.targets[0].ats.size, 11);
   r = resolveScope(doc, 'all'); assert.deepEqual(r.targets.map((t) => t.axis), ['stroke', 'roll']);
   assert.equal(resolveScope({ ...doc, selection: { axis: 'roll', ats: new Set([0]) } }, 'selection').empty, true);
   assert.equal(resolveScope({ ...doc, range: null }, 'range').empty, true);
-  assert.equal(resolveScope({ ...doc, chapters: [] }, 'chapter').empty, true);
   assert.match(resolveScope({ ...doc, selection: { axis: 'stroke', ats: new Set() } }, 'selection').why, /no points selected/);
 });
 
@@ -169,7 +189,7 @@ test('movePoint: time and pos', () => {
   assert.equal(movePoint(s, 999, { at: 5 }).script, s);
 });
 
-test('param schema <-> form state, against the real catalogue', () => {
+test('param schema <-> form state, against the real catalog', () => {
   for (const o of OPS) {
     const d = defaultsFor(o);
     assert.deepEqual(coerceParams(o, d), d, o.id);
@@ -186,9 +206,9 @@ test('param schema <-> form state, against the real catalogue', () => {
   assert.equal(sliderOK(normParam({ key: 'k', type: 'number', min: 0, max: 100, step: 1 })), true);
 });
 
-test('groupOps: order, search, favourites', () => {
+test('groupOps: order, search, favorites', () => {
   const g = groupOps(OPS, '', ['invert', 'nope']);
-  assert.equal(g.groups[0].group, 'Favourites'); assert.deepEqual(g.groups[0].ops.map((o) => o.id), ['invert']);
+  assert.equal(g.groups[0].group, 'Favorites'); assert.deepEqual(g.groups[0].ops.map((o) => o.id), ['invert']);
   assert.equal(g.groups[1].group, 'Amplitude');
   assert.ok(g.groups.findIndex((x) => x.group === 'Density') < g.groups.findIndex((x) => x.group === 'Points'));
   const q = groupOps(OPS, 'simpl');
@@ -196,7 +216,7 @@ test('groupOps: order, search, favourites', () => {
   assert.equal(groupOps(OPS, 'zzzzz').count, 0);
 });
 
-test('snippets: make, (de)serialise, tolerant parse, place', () => {
+test('snippets: make, (de)serialize, tolerant parse, place', () => {
   const sn = makeSnippet(S([1000, 10], [1200, 90], [1400, 10]), 'Stroke');
   assert.deepEqual(sn.actions.map((a) => a.at), [0, 200, 400]); assert.equal(sn.duration, 400);
   assert.equal(makeSnippet([], 'x'), null);
@@ -278,6 +298,16 @@ test('setPreview owns only its ghosts', () => {
   const same = app.doc.ghosts; setPreview(app, []); assert.equal(app.doc.ghosts, same);
 });
 
+test('No points yet names the point keys of the keymap in use, else Add point', async () => {
+  const { Registry } = await import('../src/app/commands.js');
+  const cmds = [...[0, 9].map((k) => ({ id: 'lanes.point' + k, title: 'p' + k, keys: ['Num' + k], presetKeys: { ofs: [String(k), 'Num' + k] }, run() {} })), { id: 'lanes.addPoint', title: 'Add', keys: ['Insert'], run() {} }];
+  const keys = (preset, over = {}) => { const r = new Registry({ app: {}, getOverrides: () => over, getSetting: (k, d) => (k === 'keys.preset' ? preset : d) }); r.register(cmds, 'lanes'); return firstPointKeys((id) => r.keysFor(id)); };
+  assert.deepEqual(keys('blender'), ['Num0', 'Num9']);
+  assert.deepEqual(keys('ofs'), ['0', '9']);
+  assert.deepEqual(keys('blender', { 'lanes.point9': [] }), ['Insert']);
+  assert.deepEqual(keys('blender', { 'lanes.point9': [], 'lanes.addPoint': [] }), []);
+});
+
 test('applyBatch / applyPoint: coalesce flag, selection follows, range fallback', () => {
   const app = mockApp({ stroke: S([0, 0], [100, 50], [200, 100]) });
   app.doc.selection = { axis: 'stroke', ats: new Set([100]) };
@@ -290,6 +320,16 @@ test('applyBatch / applyPoint: coalesce flag, selection follows, range fallback'
   const app2 = mockApp({ stroke: zig(11) }); app2.doc.range = { t0: 0, t1: 200 };
   assert.deepEqual(applyBatch(app2, 'set', 50), [0, 100, 200]);
   assert.equal(selectRange(app2), 3);
+});
+
+// paw-x1gb: a shot clicked (the range = the shot), then O past it: the panel shows the range, so its rows act on the range
+test('applyBatch / selectRange act on the I-O range the panel shows over a selected shot; no range: the selection', () => {
+  const sel = (app) => { app.timelineSel = { target: () => ({ t0: 0, t1: 500 }), clear() {} }; return app; };
+  const app = sel(mockApp({ stroke: zig(11) })); app.doc.range = { t0: 0, t1: 900 };
+  assert.equal(selectRange(app), 10);
+  const app2 = sel(mockApp({ stroke: zig(11) })); app2.doc.range = { t0: 0, t1: 900 };
+  assert.equal(applyBatch(app2, 'set', 50).length, 10);
+  assert.equal(selectRange(sel(mockApp({ stroke: zig(11) }))), 6);
 });
 
 test('pasteSnippet at the playhead, fit to range', () => {

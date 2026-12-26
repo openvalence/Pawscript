@@ -1,6 +1,6 @@
 // dev/cmdbind-check.mjs -- controls bound to commands (app/cmd.js, paw-m3b6) in YOUR test instance (node dev/test-app.mjs start ...;
 // the CDP_* env it prints), real pointer presses over CDP, on what is painted:
-//  1. paw-z0ym: Undo with nothing to undo is greyed but aria-disabled (not natively disabled); hovering it shows its tooltip;
+//  1. paw-z0ym: Undo with nothing to undo is grayed but aria-disabled (not natively disabled); hovering it shows its tooltip;
 //     a right click on it opens the Quick menu entries (Add to Quick menu, the shortcut entry); a click does nothing;
 //  2. the top bar's stage switch: each segment carries data-command="mode.<tab>"; a click on Track runs mode.track (the tab
 //     changes, the palette's recent list names mode.track); its tooltip shows the key from the registry;
@@ -42,7 +42,7 @@ try {
   // ---- 1. a disabled bound control answers hover and right click ----
   const u = await ev(() => { const b = document.querySelector('button[data-command="edit.undo"]'); return b && { native: b.disabled, aria: b.getAttribute('aria-disabled'), can: app.history.canUndo }; });
   console.log('info undo: ' + JSON.stringify(u));
-  ok(!!u && !u.can && !u.native && u.aria === 'true', 'Undo with nothing to undo: greyed with aria-disabled, not native disabled');
+  ok(!!u && !u.can && !u.native && u.aria === 'true', 'Undo with nothing to undo: grayed with aria-disabled, not native disabled');
   const ub = await center('button[data-command="edit.undo"]');
   await page.mouse.move(ub.x, ub.y); await wait(900);
   const ut = await tipText();
@@ -50,7 +50,7 @@ try {
   await page.mouse.click(ub.x, ub.y, { button: 'right' }); await wait(400);
   const um = await menu();
   console.log('info right-click: ' + JSON.stringify(um));
-  ok(um?.[0] === 'Add to Quick menu' && /shortcut/.test(um?.at(-1) || ''), 'right click on the greyed Undo: the Quick menu entries');
+  ok(um?.[0] === 'Add to Quick menu' && /shortcut/.test(um?.at(-1) || ''), 'right click on the grayed Undo: the Quick menu entries');
   await page.keyboard.press('Escape'); await wait(200);
 
   // ---- 2. the stage switch runs mode.* ----
@@ -68,7 +68,7 @@ try {
   await ev(() => app.showPanel?.('tracking')); await wait(800);
   const bound = await ev(() => [...document.querySelectorAll('[data-command]')].map((e) => e.dataset.command));
   console.log('info bound in view: ' + [...new Set(bound)].sort().join(' '));
-  ok(bound.includes('track.listTrackers') || bound.includes('track.gridFrame'), 'Tracker panel / Track buttons carry their command');
+  ok(bound.includes('track.gridFrame'), 'Tracker panel / Track buttons carry their command');
   await page.screenshot({ path: join(out, 'cmdbind.png') });
 } finally { await browser.close(); }
 console.log(fails ? `${fails} FAIL` : 'all ok');

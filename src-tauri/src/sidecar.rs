@@ -4,12 +4,15 @@
 //! run is a one-shot process as before (request on stdin). Either way each
 //! stdout line of the run goes to the frontend, and each stderr line as a
 //! synthetic `{"type":"log","line":...}` line (uv installs, model loads and GPU
-//! waits are visible, and any line is a heartbeat). Every child runs in a
-//! kill-on-close process tree (a Windows Job Object), so cancel, app exit, a
-//! crash, a `tauri dev` rebuild or Task Manager never leave uv / python holding the GPU.
+//! waits are visible, and any line is a heartbeat). A stop asks first: the
+//! tracker ends at its next event, between two GPU steps, and is killed only
+//! when it has not within a limit (GRACE): a process killed inside a GPU step
+//! can take the graphics driver, and the window's picture, with it (paw-xlaxt).
+//! When the app itself goes (a crash, a `tauri dev` rebuild, Task Manager) its
+//! pipes close, which is the same ask: the tracker leaves at its next event, and
+//! ends itself after a minute if it cannot (PAWTRACK_APP, pawtrack/gpu.py).
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, LazyLock, Mutex};
@@ -19,9 +22,8 @@ use tauri::{AppHandle, Manager};
 
 // ---------------------------------------------------------------- process trees
 
-/// A process and everything it starts. Windows: a Job Object with
-/// KILL_ON_JOB_CLOSE (the kernel kills the tree when the last handle closes,
-/// i.e. when this is dropped or the app dies). Elsewhere: the pid.
+/// A process and everything it starts, for `kill`. Windows: a Job Object.
+/// Elsewhere: the pid. Dropping it (or the app's death) kills nothing.
 pub struct Tree {
   #[cfg(windows)]
   job: usize, // HANDLE; 0 = no job (creation or assignment failed): taskkill /T fallback
@@ -29,14 +31,15 @@ pub struct Tree {
 }
 
 impl Tree {
+  /// `reap`: KILL_ON_JOB_CLOSE, the kernel kills the tree when the last handle closes, i.e. when the app dies.
   #[cfg(windows)]
-  fn job() -> usize {
+  fn job(reap: bool) -> usize {
     use windows_sys::Win32::System::JobObjects::*;
     // SAFETY: plain Win32 calls on a handle we own; the struct is plain data.
     unsafe {
       let h = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-      if h.is_null() {
-        return 0;
+      if h.is_null() || !reap {
+        return h as usize;
       }
       let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
       info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -55,7 +58,7 @@ impl Tree {
   pub fn new(child: &Child) -> Tree {
     #[cfg(windows)]
     {
-      let job = Self::job();
+      let job = Self::job(false);
       Tree { job: if job != 0 && Self::adopt(job, child) { job } else { 0 }, pid: child.id() }
     }
     #[cfg(not(windows))]
@@ -90,7 +93,7 @@ impl Tree {
 impl Drop for Tree {
   fn drop(&mut self) {
     if self.job != 0 {
-      // SAFETY: closing our own handle once; KILL_ON_JOB_CLOSE reaps leftovers.
+      // SAFETY: closing our own handle once.
       unsafe { windows_sys::Win32::Foundation::CloseHandle(self.job as _) };
     }
   }
@@ -101,7 +104,7 @@ impl Drop for Tree {
 pub fn reap_on_exit(child: &Child) {
   #[cfg(windows)]
   {
-    static JOB: LazyLock<usize> = LazyLock::new(Tree::job);
+    static JOB: LazyLock<usize> = LazyLock::new(|| Tree::job(true));
     if *JOB != 0 {
       Tree::adopt(*JOB, child);
     }
@@ -109,6 +112,58 @@ pub fn reap_on_exit(child: &Child) {
   #[cfg(not(windows))]
   let _ = child;
 }
+
+// ---------------------------------------------------------------- asking a tracker to stop
+
+/// One tracker process (the serve, or a one-shot run) as what stops it sees it.
+struct Proc {
+  tree: Tree,
+  stdin: Mutex<ChildStdin>, // open while it runs: a stop is asked here
+  gone: AtomicBool,         // it exited by itself (its output ended)
+}
+
+impl Proc {
+  fn new(child: &mut Child) -> Arc<Proc> {
+    Arc::new(Proc { tree: Tree::new(child), stdin: Mutex::new(child.stdin.take().expect("piped")), gone: AtomicBool::new(false) })
+  }
+  fn write(&self, line: &serde_json::Value) -> bool {
+    lock(&self.stdin).write_all(format!("{line}\n").as_bytes()).is_ok()
+  }
+  /// `write` on a thread of its own: a process that does not read (a full pipe) never holds the caller up.
+  fn tell(self: &Arc<Self>, line: serde_json::Value) {
+    let p = self.clone();
+    std::thread::spawn(move || p.write(&line));
+  }
+  /// Waits until `done` or its exit, for `limit` at most, then kills it. The one place a tracker that runs is killed.
+  fn end(&self, limit: Duration, done: impl Fn() -> bool) {
+    let t = Instant::now();
+    while !done() && !self.gone.load(Ordering::SeqCst) {
+      if t.elapsed() >= limit {
+        return self.tree.kill();
+      }
+      std::thread::sleep(Duration::from_millis(10));
+    }
+  }
+  /// A run's stop: sends `ask` and returns at once; the process is killed when the run has not `closed` within `grace`.
+  fn stopper(self: &Arc<Self>, ask: serde_json::Value, closed: Arc<AtomicBool>, grace: Duration) -> Stop {
+    let p = self.clone();
+    Arc::new(move || {
+      p.tell(ask.clone());
+      let (p, closed) = (p.clone(), closed.clone());
+      std::thread::spawn(move || p.end(grace, || closed.load(Ordering::SeqCst)));
+    })
+  }
+}
+
+/// Ends the process from any state: a serve cancels its job and exits, a one-shot run stops at any further line.
+fn bye() -> serde_json::Value {
+  serde_json::json!({ "id": "bye", "cmd": "shutdown" })
+}
+
+/// How long a tracker that was asked may take before it is killed: to its next event (a canceled run), to its exit (the
+/// app closes or restarts, an idle serve). The longest silent step is a cold model load (about a minute). Nobody waits
+/// at the window: it shows a run as stopped at once, and on closing it is gone and a new start of the app does not wait.
+const GRACE: Duration = Duration::from_secs(60);
 
 // ---------------------------------------------------------------- the run slot
 
@@ -118,18 +173,19 @@ type Sink = Arc<dyn Fn(String) -> bool + Send + Sync>;
 struct Run {
   gen: u64,
   token: Option<String>, // the front end's id for this run (paw-1sa9): a cancel naming another id leaves it alone
-  cancelled: Arc<AtomicBool>,
-  stop: Option<Stop>, // one-shot: kill its tree; resident: cooperative cancel, kill after GRACE
+  canceled: Arc<AtomicBool>,
+  stop: Option<Stop>, // asks it to stop, kills it after GRACE (Proc::stopper); a serve still starting is killed: no GPU work yet
+  keep: Option<Stop>, // resident: ask it to stop and close with what it has (paw-0z9); one-shot: none
 }
 
-/// The current run. Each run has its own generation and cancelled flag, so a
-/// cancelled run that is still dying can never clear or mislabel the next one.
+/// The current run. Each run has its own generation and canceled flag, so a
+/// canceled run that is still dying can never clear or mislabel the next one.
 #[derive(Default)]
 pub struct Running {
   slot: Mutex<Option<Run>>,
   next: AtomicU64,
   serve: Arc<Mutex<Option<Serve>>>, // held for the whole of a resident run
-  serve_tree: Mutex<Option<Arc<Tree>>>, // the same tree, for a kill that must not wait for the run
+  procs: Mutex<Vec<Arc<Proc>>>,     // every tracker process that may still run, for a stop that must not wait for the run
   serve_off: AtomicBool,            // it failed to start once: one-shot runs for the rest of the session
 }
 
@@ -144,11 +200,11 @@ impl Running {
       return Err("a tracker run is already active".into());
     }
     let gen = self.next.fetch_add(1, Ordering::SeqCst) + 1;
-    let cancelled = Arc::new(AtomicBool::new(false));
-    *slot = Some(Run { gen, token, cancelled: cancelled.clone(), stop: None });
-    Ok((gen, cancelled))
+    let canceled = Arc::new(AtomicBool::new(false));
+    *slot = Some(Run { gen, token, canceled: canceled.clone(), stop: None, keep: None });
+    Ok((gen, canceled))
   }
-  /// False when the run was cancelled while it was starting (the caller stops it).
+  /// False when the run was canceled while it was starting (the caller stops it).
   fn attach(&self, gen: u64, stop: Stop) -> bool {
     match self.lock().as_mut() {
       Some(r) if r.gen == gen => {
@@ -158,13 +214,25 @@ impl Running {
       _ => false,
     }
   }
+  /// The run can be asked to stop and keep what it has (paw-0z9).
+  fn attach_keep(&self, gen: u64, keep: Stop) {
+    if let Some(r) = self.lock().as_mut().filter(|r| r.gen == gen) {
+      r.keep = Some(keep);
+    }
+  }
+  /// Asks the current run (only when it is `token`'s) to stop and close with what it has: it stays the current run until it
+  /// does, and a cancel still works meanwhile. False: it cannot (a one-shot process, still starting, another run).
+  pub fn keep(&self, token: &str) -> bool {
+    let keep = self.lock().as_ref().filter(|r| r.token.as_deref() == Some(token)).and_then(|r| r.keep.clone());
+    keep.inspect(|k| k()).is_some()
+  }
   fn release(&self, gen: u64) {
     let mut slot = self.lock();
     if slot.as_ref().is_some_and(|r| r.gen == gen) {
       *slot = None;
     }
   }
-  /// Cancels the current run: marks it, frees the slot, stops it (one-shot: kills its whole tree). `token`: only when
+  /// Cancels the current run: marks it, frees the slot, asks it to stop. `token`: only when
   /// the current run is that one (a cancel aimed at a run that has ended never reaches the next); None: whatever runs.
   pub fn kill(&self, token: Option<&str>) {
     let run = {
@@ -175,20 +243,38 @@ impl Running {
       slot.take()
     };
     if let Some(r) = run {
-      r.cancelled.store(true, Ordering::SeqCst);
+      r.canceled.store(true, Ordering::SeqCst);
       if let Some(stop) = r.stop {
         stop();
       }
     }
   }
-  /// App exit / window closed: cancel the run and kill the resident serve (its VRAM goes now).
-  pub fn shutdown(&self) {
+  fn add(&self, p: &Arc<Proc>) {
+    let mut g = lock(&self.procs);
+    g.retain(|p| !p.gone.load(Ordering::SeqCst));
+    g.push(p.clone());
+  }
+  /// The window closed: asks every tracker process to exit, without waiting.
+  pub fn ask_exit(&self) {
     self.kill(None);
-    if let Some(t) = self.serve_tree.lock().unwrap_or_else(|e| e.into_inner()).take() {
-      t.kill();
+    for p in lock(&self.procs).iter() {
+      p.tell(bye());
     }
   }
-  /// paw-cdot: the models folder or its files changed: an idle serve goes (Drop kills its tree, as watch_idle does), so
+  /// The app exits, restarts or updates: no tracker is left when this returns (its VRAM is free), after GRACE at most.
+  pub fn shutdown(&self) {
+    self.end_all(GRACE);
+  }
+  fn end_all(&self, limit: Duration) {
+    let t = Instant::now();
+    self.ask_exit();
+    let procs = std::mem::take(&mut *lock(&self.procs));
+    for p in procs {
+      p.end(limit.saturating_sub(t.elapsed()), || false);
+      p.tree.kill(); // what it left behind
+    }
+  }
+  /// paw-cdot: the models folder or its files changed: an idle serve goes (Drop ends it, as watch_idle does), so
   /// the next run starts one that sees them; a resident run holds the lock, and keeps its serve.
   pub fn drop_idle_serve(&self) {
     if let Ok(mut g) = self.serve.try_lock() {
@@ -201,36 +287,16 @@ impl Running {
 pub struct Exit {
   pub code: Option<i32>,
   pub stderr_tail: String,
-  pub cancelled: bool,
+  pub canceled: bool,
 }
 
 // ---------------------------------------------------------------- running
-
-/// Project root: the exe's folder when it holds `trackers/` (portable build), else in a debug build the checkout
-/// (compile-time path), else the exe's folder. A release exe carries no build-machine path (paw-59g1).
-pub fn root() -> PathBuf {
-  let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf()));
-  if let Some(d) = exe_dir.as_ref().filter(|d| d.join("trackers").is_dir()) {
-    return d.clone();
-  }
-  dev_root().or(exe_dir).unwrap_or_default()
-}
-
-#[cfg(debug_assertions)]
-fn dev_root() -> Option<PathBuf> {
-  Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."))
-}
-
-#[cfg(not(debug_assertions))]
-fn dev_root() -> Option<PathBuf> {
-  None
-}
 
 /// PAWTRACK_CMD (whitespace-split) when set: PAWTRACK_CMD="node test/fake-pawtrack.mjs" points the app at the fake
 /// sidecar. Else a bundled `python/python.exe -m pawtrack.cli` (portable build, deps installed into it), else
 /// `uv run --project trackers --extra sam2 --extra describe pawtrack` (explicit extras: they are never dropped).
 fn command() -> Command {
-  let root = root();
+  let root = crate::place::root();
   let py = crate::gpu::python_exe(&root);
   let words: Vec<String> = match std::env::var("PAWTRACK_CMD") {
     Ok(s) if !s.trim().is_empty() => s.split_whitespace().map(String::from).collect(),
@@ -240,6 +306,7 @@ fn command() -> Command {
   let mut c = Command::new(&words[0]);
   // paw-cdot: where .cache\ and .models\ are (Settings > Models; default <root>\trackers, as before)
   c.args(&words[1..]).current_dir(&root).env("PAWTRACK_MODELS", crate::models::folder());
+  c.env("PAWTRACK_APP", "1"); // the end of its stdin means this app is gone: it leaves (paw-xlaxt)
   #[cfg(windows)]
   {
     use std::os::windows::process::CommandExt;
@@ -269,18 +336,19 @@ fn lines(r: impl Read, mut f: impl FnMut(String) -> bool) -> bool {
 }
 
 /// One run of `cmd` (blocking): `send` gets every stdout line and every stderr
-/// line wrapped as a log event; false from it (the webview is gone) kills the
-/// tree, so a full pipe can never hang the run.
-pub fn run(running: &Running, token: Option<String>, mut cmd: Command, body: &str, send: &(dyn Fn(String) -> bool + Sync)) -> Result<Exit, String> {
-  let (gen, cancelled) = running.reserve(token)?;
+/// line wrapped as a log event; false from it (the webview is gone) stops the
+/// run, its output drained to the end, so a full pipe can never hang it. stdin
+/// stays open after the request: any further line asks it to stop (cli.py main).
+fn run(running: &Running, token: Option<String>, mut cmd: Command, body: &str, send: &(dyn Fn(String) -> bool + Sync), grace: Duration) -> Result<Exit, String> {
+  let (gen, canceled) = running.reserve(token)?;
   let out = (|| {
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("cannot start the tracker: {e}"))?;
-    let tree = Arc::new(Tree::new(&child));
-    let t = tree.clone();
-    if !running.attach(gen, Arc::new(move || t.kill())) {
-      tree.kill();
+    let p = Proc::new(&mut child);
+    running.add(&p);
+    let stop = p.stopper(serde_json::json!({ "cmd": "cancel" }), Arc::default(), grace);
+    if !running.attach(gen, stop.clone()) {
+      stop();
     }
-    let mut stdin = child.stdin.take().expect("piped");
     let stdout = child.stdout.take().expect("piped");
     let stderr = child.stderr.take().expect("piped");
     let (code, stderr_tail) = std::thread::scope(|s| {
@@ -298,16 +366,21 @@ pub fn run(running: &Running, token: Option<String>, mut cmd: Command, body: &st
         });
         tail
       });
-      let _ = stdin.write_all(body.as_bytes());
-      drop(stdin);
-      if !lines(stdout, send) {
-        tree.kill();
-      }
+      let _ = lock(&p.stdin).write_all(format!("{body}\n").as_bytes());
+      let mut forward = true;
+      lines(stdout, |l| {
+        if forward && !send(l) {
+          forward = false;
+          stop();
+        }
+        true
+      });
       let code = child.wait().ok().and_then(|s| s.code());
-      tree.kill(); // strays left after the sidecar exited (and their hold on the stderr pipe)
+      p.gone.store(true, Ordering::SeqCst);
+      p.tree.kill(); // strays left after the sidecar exited (and their hold on the stderr pipe)
       (code, err.join().unwrap_or_default())
     });
-    Ok(Exit { code, stderr_tail, cancelled: cancelled.load(Ordering::SeqCst) })
+    Ok(Exit { code, stderr_tail, canceled: canceled.load(Ordering::SeqCst) })
   })();
   running.release(gen);
   out
@@ -320,9 +393,8 @@ pub fn run(running: &Running, token: Option<String>, mut cmd: Command, body: &st
 /// between runs; serve itself unloads them after its own idle time, and this side kills the process after
 /// PAWTRACK_SERVE_IDLE_S (default 600) without a run, so an idle app holds no VRAM and no python.
 struct Serve {
-  tree: Arc<Tree>,
+  proc: Arc<Proc>,
   child: Child,
-  stdin: Arc<Mutex<ChildStdin>>,
   lines: mpsc::Receiver<String>, // stdout; disconnected = the process is gone
   log: Arc<Mutex<Log>>,
   last: Instant,
@@ -337,7 +409,9 @@ struct Log {
 
 impl Drop for Serve {
   fn drop(&mut self) {
-    self.tree.kill();
+    self.proc.tell(bye());
+    self.proc.end(GRACE, || false);
+    self.proc.tree.kill(); // what it left behind
     let _ = self.child.wait();
   }
 }
@@ -360,20 +434,23 @@ fn env_secs(name: &str, default: u64) -> Duration {
   Duration::from_secs(std::env::var(name).ok().and_then(|s| s.parse().ok()).unwrap_or(default))
 }
 
-/// How long a cancelled resident run may take to stop at its next event before the process is killed.
-const GRACE: Duration = Duration::from_secs(5);
-/// How long a serve that said `restart` may take to exit by itself before it is killed.
-const RESTART_WAIT: Duration = Duration::from_secs(10);
-
 /// Spawns serve and waits for its hello (stderr goes to `send` meanwhile: uv installs show). Err = it did not come up.
 fn start(mut cmd: Command, send: &Sink, running: &Running, gen: u64) -> Result<Serve, String> {
   let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("cannot start serve: {e}"))?;
-  let tree = Arc::new(Tree::new(&child));
-  let t = tree.clone();
-  running.attach(gen, Arc::new(move || t.kill())); // a cancel while it starts kills it
+  let proc = Proc::new(&mut child);
+  running.add(&proc);
+  let p = proc.clone();
+  running.attach(gen, Arc::new(move || p.tree.kill())); // a cancel while it starts kills it: before its hello nothing is on the GPU
   let (stdout, stderr) = (child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));
   let (tx, lines_rx) = mpsc::channel();
-  std::thread::spawn(move || lines(stdout, |l| tx.send(l).is_ok()));
+  let p = proc.clone();
+  std::thread::spawn(move || {
+    lines(stdout, |l| {
+      let _ = tx.send(l);
+      true
+    });
+    p.gone.store(true, Ordering::SeqCst);
+  });
   let log = Arc::new(Mutex::new(Log { send: Some(send.clone()), tail: String::new() }));
   let lg = log.clone();
   std::thread::spawn(move || {
@@ -390,8 +467,7 @@ fn start(mut cmd: Command, send: &Sink, running: &Running, gen: u64) -> Result<S
       true
     })
   });
-  let stdin = Arc::new(Mutex::new(child.stdin.take().expect("piped")));
-  let s = Serve { tree, child, stdin, lines: lines_rx, log, last: Instant::now() };
+  let s = Serve { proc, child, lines: lines_rx, log, last: Instant::now() };
   // ponytail: no hello timeout of its own; the front end's start timeout (no line for 180 s) cancels a stuck start
   let hello = s.lines.recv().map_err(|_| format!("serve exited at start\n{}", lock(&s.log).tail))?;
   let v: serde_json::Value = serde_json::from_str(&hello).unwrap_or_default();
@@ -401,7 +477,7 @@ fn start(mut cmd: Command, send: &Sink, running: &Running, gen: u64) -> Result<S
   Ok(s)
 }
 
-/// Kills the serve after `idle` without a run (checks every 15 s; a running job holds the lock, so it is never idle).
+/// Ends the serve after `idle` without a run (checks every 15 s; a running job holds the lock, so it is never idle).
 fn watch_idle(slot: Arc<Mutex<Option<Serve>>>, pid: u32, idle: Duration) {
   std::thread::spawn(move || loop {
     std::thread::sleep(Duration::from_secs(15).min(idle));
@@ -409,7 +485,7 @@ fn watch_idle(slot: Arc<Mutex<Option<Serve>>>, pid: u32, idle: Duration) {
     match g.as_ref() {
       Some(s) if s.child.id() == pid => {
         if s.last.elapsed() >= idle {
-          *g = None; // Drop kills the tree
+          *g = None; // Drop ends it
           return;
         }
       }
@@ -436,8 +512,8 @@ fn close_of(ty: &str) -> Option<i32> {
   }
 }
 
-fn cancelled_exit() -> Option<Result<Exit, String>> {
-  Some(Ok(Exit { code: None, stderr_tail: String::new(), cancelled: true }))
+fn canceled_exit() -> Option<Result<Exit, String>> {
+  Some(Ok(Exit { code: None, stderr_tail: String::new(), canceled: true }))
 }
 
 /// One run on the resident serve (started first if needed). None = serve could not start and nothing was sent: the
@@ -446,7 +522,7 @@ fn run_resident(running: &Running, token: Option<String>, cmd: impl FnOnce() -> 
   if running.serve_off.load(Ordering::SeqCst) || !request.is_object() {
     return None;
   }
-  let (gen, cancelled) = match running.reserve(token) {
+  let (gen, canceled) = match running.reserve(token) {
     Ok(x) => x,
     Err(e) => return Some(Err(e)),
   };
@@ -459,11 +535,10 @@ fn run_resident(running: &Running, token: Option<String>, cmd: impl FnOnce() -> 
     if g.is_none() {
       match start(cmd(), &send, running, gen) {
         Ok(s) => {
-          *lock(&running.serve_tree) = Some(s.tree.clone());
           watch_idle(slot.clone(), s.child.id(), env_secs("PAWTRACK_SERVE_IDLE_S", 600));
           *g = Some(s);
         }
-        Err(_) if cancelled.load(Ordering::SeqCst) => return cancelled_exit(),
+        Err(_) if canceled.load(Ordering::SeqCst) => return canceled_exit(),
         Err(e) => {
           running.serve_off.store(true, Ordering::SeqCst);
           let _ = send(serde_json::json!({ "type": "log", "line": format!("pawtrack serve unavailable, one process per run: {e}") }).to_string());
@@ -481,24 +556,18 @@ fn run_resident(running: &Running, token: Option<String>, cmd: impl FnOnce() -> 
       l.tail.clear();
     }
     let closed = Arc::new(AtomicBool::new(false));
-    let stop: Stop = {
-      let (stdin, tree, closed, id) = (s.stdin.clone(), s.tree.clone(), closed.clone(), id.clone());
-      Arc::new(move || {
-        let _ = lock(&stdin).write_all(format!("{}\n", serde_json::json!({ "id": format!("{id}-x"), "cmd": "cancel", "target": id })).as_bytes());
-        let (tree, closed) = (tree.clone(), closed.clone());
-        std::thread::spawn(move || {
-          std::thread::sleep(grace);
-          if !closed.load(Ordering::SeqCst) {
-            tree.kill(); // it did not stop at its next event (a long model load, a hang): the process goes
-          }
-        });
-      })
-    };
+    let ask = serde_json::json!({ "id": format!("{id}-x"), "cmd": "cancel", "target": id });
+    let stop = s.proc.stopper(ask.clone(), closed.clone(), grace);
     if !running.attach(gen, stop.clone()) {
-      return cancelled_exit();
+      return canceled_exit();
     }
     let (mut code, mut restart) = (None, false);
-    if lock(&s.stdin).write_all(format!("{req}\n").as_bytes()).is_ok() {
+    if s.proc.write(&req) {
+      if canceled.load(Ordering::SeqCst) {
+        s.proc.tell(ask); // canceled as the request went out: the first one may have come before it
+      }
+      let (p, id2) = (s.proc.clone(), id.clone());
+      running.attach_keep(gen, Arc::new(move || p.tell(serde_json::json!({ "id": format!("{id2}-k"), "cmd": "cancel", "target": id2, "keep": true }))));
       let mut forward = true;
       while let Ok(mut line) = s.lines.recv() {
         // results get stored (scene describe): the closing line goes out without the id, as a one-shot run's
@@ -545,15 +614,11 @@ fn run_resident(running: &Running, token: Option<String>, cmd: impl FnOnce() -> 
       code = s.child.wait().ok().and_then(|x| x.code()); // died mid-run: the next run starts a new one
       *g = None;
     } else if restart {
-      // paw-i5hm: let it finish exiting (its VRAM goes with it), bounded, then drop it (kills what is left): the next
+      // paw-i5hm: let it finish exiting (its VRAM goes with it), bounded (Drop): the next
       // run starts a new serve instead of writing to a process on its way out
-      let t = Instant::now();
-      while s.child.try_wait().ok().flatten().is_none() && t.elapsed() < RESTART_WAIT {
-        std::thread::sleep(Duration::from_millis(20));
-      }
       *g = None;
     }
-    Some(Ok(Exit { code, stderr_tail: tail, cancelled: cancelled.load(Ordering::SeqCst) }))
+    Some(Ok(Exit { code, stderr_tail: tail, canceled: canceled.load(Ordering::SeqCst) }))
   })();
   running.release(gen);
   out
@@ -581,7 +646,7 @@ pub async fn sidecar_run(app: AppHandle, request: serde_json::Value, on_line: Ch
     };
     let r = match serve_wanted().then(|| run_resident(&running, run.clone(), serve, &request, send.clone(), GRACE)).flatten() {
       Some(r) => r,
-      None => self::run(&running, run, command(), &request.to_string(), &*send),
+      None => self::run(&running, run, command(), &request.to_string(), &*send, GRACE),
     };
     let _ = on_line.send(r#"{"type":"exit"}"#.into());
     r
@@ -590,11 +655,17 @@ pub async fn sidecar_run(app: AppHandle, request: serde_json::Value, on_line: Ch
   .map_err(|e| e.to_string())?
 }
 
-/// Kills the current run's whole process tree (async: Esc must not block the window). `run`: only when the current run
+/// Cancels the current run (async: Esc must not block the window); it is killed only when it does not stop within GRACE. `run`: only when the current run
 /// is that one (sidecar_run's `run`); none: whatever runs (an older front end, the sweep after a reload).
 #[tauri::command]
 pub async fn sidecar_cancel(app: AppHandle, run: Option<String>) {
   let _ = tauri::async_runtime::spawn_blocking(move || app.state::<Running>().kill(run.as_deref())).await;
+}
+
+/// Asks the current run to stop and close with what it tracked so far (paw-0z9). False: it cannot, cancel it.
+#[tauri::command]
+pub async fn sidecar_keep(app: AppHandle, run: String) -> bool {
+  tauri::async_runtime::spawn_blocking(move || app.state::<Running>().keep(&run)).await.unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -607,11 +678,11 @@ mod tests {
     let r = Running::default();
     let (a, ca) = r.reserve(None).unwrap();
     assert!(r.reserve(None).is_err(), "one run at a time");
-    r.kill(None); // A cancelled, slot free at once
+    r.kill(None); // A canceled, slot free at once
     let (b, cb) = r.reserve(None).unwrap();
     r.release(a); // the dying A finishes late
     assert!(r.reserve(None).is_err(), "A must not clear B's slot");
-    assert!(ca.load(Ordering::SeqCst) && !cb.load(Ordering::SeqCst), "only A is cancelled");
+    assert!(ca.load(Ordering::SeqCst) && !cb.load(Ordering::SeqCst), "only A is canceled");
     r.kill(None);
     assert!(cb.load(Ordering::SeqCst));
     r.release(b);
@@ -652,7 +723,7 @@ mod tests {
           *p2.lock().unwrap() = Some(p as u32);
         }
         true
-      })
+      }, Duration::from_millis(500))
     });
     let t = Instant::now();
     let pid = loop {
@@ -667,7 +738,7 @@ mod tests {
     assert!(alive(pid) && !h.is_finished(), "a stale id must not touch the run");
     r.kill(Some("B"));
     let ex = h.join().unwrap().unwrap();
-    assert!(ex.cancelled);
+    assert!(ex.canceled);
   }
 
   #[test]
@@ -694,7 +765,7 @@ mod tests {
   fn rejected_second_run_spawns_nothing() {
     let r = Running::default();
     let _ = r.reserve(None).unwrap();
-    let e = run(&r, None, Command::new("pawscript-no-such-program"), "{}", &|_| true).unwrap_err();
+    let e = run(&r, None, Command::new("pawscript-no-such-program"), "{}", &|_| true, GRACE).unwrap_err();
     assert_eq!(e, "a tracker run is already active"); // not "cannot start": nothing was spawned
   }
 
@@ -705,13 +776,13 @@ mod tests {
     let ex = run(&r, None, node("console.error('waiting for the GPU'); console.log('{\"type\":\"result\"}')"), "{}", &|l| {
       got.lock().unwrap().push(l);
       true
-    })
+    }, GRACE)
     .unwrap();
     let got = got.into_inner().unwrap();
     let log = serde_json::json!({ "type": "log", "line": "waiting for the GPU" });
     assert!(got.iter().any(|l| serde_json::from_str::<serde_json::Value>(l).ok() == Some(log.clone())), "{got:?}");
     assert!(got.contains(&r#"{"type":"result"}"#.to_string()));
-    assert_eq!((ex.code, ex.cancelled), (Some(0), false));
+    assert_eq!((ex.code, ex.canceled), (Some(0), false));
     assert!(ex.stderr_tail.contains("waiting for the GPU"));
   }
 
@@ -719,21 +790,21 @@ mod tests {
   fn gone_frontend_kills_a_chatty_child() {
     let r = Running::default();
     let t = Instant::now();
-    let ex = run(&r, None, node("const s='x'.repeat(200)+'\\n'; for(;;) process.stdout.write(s)"), "{}", &|_| false).unwrap();
+    let ex = run(&r, None, node("const s='x'.repeat(200)+'\\n'; for(;;) process.stdout.write(s)"), "{}", &|_| false, Duration::from_millis(500)).unwrap();
     assert!(t.elapsed() < Duration::from_secs(20), "the run must end, not hang on a full pipe");
     assert_ne!(ex.code, Some(0));
     assert!(r.reserve(None).is_ok(), "slot freed");
   }
 
-  /// App death = the job handle closes: the orphaned grandchild must die with it.
+  /// App death = the job handle closes: an ffmpeg's orphaned child must die with it (reap_on_exit).
   #[cfg(windows)]
   #[test]
   fn closing_the_tree_kills_orphans() {
     let mut c = Command::new("cmd");
     c.args(["/C", "node", "-e", "console.log(process.pid); setInterval(()=>{},1000)"]).stdout(Stdio::piped());
     let mut child = c.spawn().unwrap();
-    let tree = Tree::new(&child);
-    assert_ne!(tree.job, 0, "job object assigned");
+    let tree = Tree { job: Tree::job(true), pid: child.id() };
+    assert!(tree.job != 0 && Tree::adopt(tree.job, &child), "job object assigned");
     let mut line = String::new();
     BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
     let pid: u32 = line.trim().parse().unwrap();
@@ -759,13 +830,15 @@ mod tests {
     Command::new("kill").args(["-0", &pid.to_string()]).status().unwrap().success()
   }
 
-  /// A fake `pawtrack serve`: hello, `slow` answers cancel, `stuck` ignores it, anything else returns its pid.
+  /// A fake `pawtrack serve`: hello, `slow` answers cancel (with keep: a partial result), `stuck` ignores it, anything else
+  /// returns its pid. A shutdown closes the job and exits after 700 ms (a GPU step to finish), unless it is `stuck`.
   const FAKE_SERVE: &str = r#"
     const out = (o) => console.log(JSON.stringify(o)); let cur = null;
     out({ type: 'hello', protocol: 'pawtrack-serve/1', pid: process.pid });
     require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
       const r = JSON.parse(l);
-      if (r.cmd === 'cancel') { if (r.target === cur?.id && cur.cmd === 'slow') { out({ id: cur.id, type: 'error', message: 'cancelled', cancelled: true }); cur = null; } return; }
+      if (r.cmd === 'cancel') { if (r.target === cur?.id && cur.cmd === 'slow') { out(r.keep ? { id: cur.id, type: 'result', partial: true } : { id: cur.id, type: 'error', message: 'canceled', canceled: true }); cur = null; } return; }
+      if (r.cmd === 'shutdown') { if (cur?.cmd !== 'stuck') setTimeout(() => { if (cur) out({ id: cur.id, type: 'error', message: 'stopped between steps', canceled: true }); process.exit(0); }, 700); return; }
       if (r.cmd === 'slow' || r.cmd === 'stuck') { cur = r; console.error('working'); out({ id: r.id, type: 'progress', done: 0, total: 1 }); return; }
       out({ id: r.id, type: 'result', pid: process.pid });
     });"#;
@@ -797,7 +870,7 @@ mod tests {
     let r = Arc::new(Running::default());
     let (got, sink) = collect();
     let ex = resident(&r, "a", sink.clone());
-    assert_eq!((ex.code, ex.cancelled), (Some(0), false));
+    assert_eq!((ex.code, ex.canceled), (Some(0), false));
     assert!(got.lock().unwrap().last().unwrap().get("id").is_none(), "the result line goes out as a one-shot run's");
     let pid = pid_of(&got);
     resident(&r, "b", sink.clone());
@@ -808,7 +881,7 @@ mod tests {
     wait_for(&got, "progress");
     r.kill(None);
     let ex = h.join().unwrap();
-    assert!(ex.cancelled);
+    assert!(ex.canceled);
     assert!(got.lock().unwrap().iter().any(|e| e["type"] == "log" && e["line"] == "working"), "stderr comes as log lines");
     resident(&r, "c", sink.clone());
     assert_eq!(pid_of(&got), pid, "a cooperative cancel keeps the process");
@@ -818,11 +891,223 @@ mod tests {
     let h = std::thread::spawn(move || resident(&r2, "stuck", s2));
     wait_for(&got, "progress");
     r.kill(None);
-    assert!(h.join().unwrap().cancelled);
+    assert!(h.join().unwrap().canceled);
     assert!(!alive(pid as u32) || { std::thread::sleep(Duration::from_millis(500)); !alive(pid as u32) }, "the stuck serve was killed");
     resident(&r, "d", sink.clone());
     assert_ne!(pid_of(&got), pid, "a new serve after the kill");
     r.shutdown();
+  }
+
+  /// paw-0z9: keep reaches the named run only, which closes with a result and is not canceled; one that ignores it can still be canceled.
+  #[test]
+  fn a_run_can_be_asked_to_stop_and_keep_what_it_has() {
+    let r = Arc::new(Running::default());
+    assert!(!r.keep("A"), "nothing runs");
+    let (got, sink) = collect();
+    let go = |cmd: &'static str| {
+      got.lock().unwrap().clear();
+      let (r2, s2) = (r.clone(), sink.clone());
+      let h = std::thread::spawn(move || {
+        run_resident(&r2, Some("A".into()), || node(FAKE_SERVE), &serde_json::json!({ "cmd": cmd }), s2, Duration::from_millis(500)).expect("resident").unwrap()
+      });
+      wait_for(&got, "progress");
+      h
+    };
+    let h = go("slow");
+    assert!(!r.keep("B") && r.keep("A"));
+    let ex = h.join().unwrap();
+    assert_eq!((ex.code, ex.canceled), (Some(0), false));
+    assert_eq!(got.lock().unwrap().last().unwrap()["partial"], true);
+    let h = go("stuck");
+    assert!(r.keep("A"));
+    r.kill(Some("A"));
+    assert!(h.join().unwrap().canceled);
+    r.shutdown();
+  }
+
+  /// paw-xlaxt: the app closes mid-Track: the tracker is asked and ends itself between two steps, nothing is left when
+  /// `shutdown` returns; one that does not answer is killed at the limit, so closing never hangs.
+  #[test]
+  fn closing_asks_the_tracker_first_and_kills_it_only_at_the_limit() {
+    let r = Arc::new(Running::default());
+    let (got, sink) = collect();
+    let go = |cmd: &'static str| {
+      resident(&r, "a", sink.clone());
+      let pid = pid_of(&got) as u32;
+      got.lock().unwrap().clear();
+      let (r2, s2) = (r.clone(), sink.clone());
+      let h = std::thread::spawn(move || run_resident(&r2, None, || node(FAKE_SERVE), &serde_json::json!({ "cmd": cmd }), s2, GRACE).expect("resident").unwrap());
+      wait_for(&got, "progress");
+      (pid, h)
+    };
+    let (pid, h) = go("slow");
+    // as the serve is busy inside a step, the cancel is not answered either: both come through the same line
+    let t = Instant::now();
+    r.shutdown();
+    assert!(!alive(pid), "no tracker is left");
+    assert!(t.elapsed() < Duration::from_secs(5), "as soon as it exited: {:?}", t.elapsed());
+    assert!(h.join().unwrap().canceled);
+    assert!(got.lock().unwrap().iter().any(|e| e["type"] == "error" && e["canceled"] == true), "it closed its job itself: {:?}", got.lock().unwrap());
+    let (pid, h) = go("stuck");
+    let t = Instant::now();
+    r.end_all(Duration::from_millis(500));
+    assert!((Duration::from_millis(450)..Duration::from_secs(4)).contains(&t.elapsed()), "{:?}", t.elapsed());
+    assert!(h.join().unwrap().canceled);
+    assert!(!alive(pid), "killed at the limit");
+  }
+
+  /// A tracker that writes down what happens to it: `step` / `done` around each batch (300 ms in which it reads nothing, as
+  /// inside a GPU step), `asked`, and `left` when it goes by itself. Killed in a batch its last line is `step`.
+  const RECORDING: &str = r#"
+    const fs = require('fs'), log = (s) => fs.appendFileSync(LOG, s + '\n'), out = (o) => console.log(JSON.stringify(o));
+    for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
+    let job = null, stop = false, go = false;
+    if (SERVE) out({ type: 'hello', protocol: 'pawtrack-serve/1' });
+    require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
+      const r = JSON.parse(l);
+      if (r.cmd === 'cancel' || r.cmd === 'shutdown') { log('asked'); stop = true; go ||= !SERVE || r.cmd === 'shutdown'; } else job = r;
+    }).on('close', () => { log('asked'); stop = go = true; });
+    const turn = () => {
+      if (stop && job) { out({ id: job.id, type: 'error', message: 'canceled', canceled: true }); job = null; }
+      stop = false;
+      if (go) { log('left'); process.exit(0); }
+      if (job?.cmd === 'quick') { out({ id: job.id, type: 'result', pid: process.pid }); job = null; }
+      if (job) { log('step'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300); log('done'); out({ id: job.id, type: 'progress' }); }
+      setTimeout(turn, 5);
+    };
+    turn();"#;
+
+  fn recording(log: &std::path::Path, serve: bool) -> Command {
+    node(&RECORDING.replace("LOG", &format!("{:?}", log.to_string_lossy())).replace("SERVE", &serve.to_string()))
+  }
+  fn job_on(r: &Running, log: &std::path::Path, serve: bool, cmd: &str, sink: Sink) -> Exit {
+    let q = serde_json::json!({ "cmd": cmd });
+    if serve { run_resident(r, None, || recording(log, true), &q, sink, GRACE).expect("resident").unwrap() } else { run(r, None, recording(log, false), &q.to_string(), &*sink, GRACE).unwrap() }
+  }
+  fn read(log: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(log).unwrap_or_default().lines().map(String::from).collect()
+  }
+  fn until(what: &str, limit: u64, f: impl Fn() -> bool) {
+    let t = Instant::now();
+    while !f() {
+      assert!(t.elapsed() < Duration::from_secs(limit), "never: {what}");
+      std::thread::sleep(Duration::from_millis(20));
+    }
+  }
+  /// Asked, and no batch cut off; `left`: gone by itself too.
+  fn asked_not_killed(way: &str, log: &std::path::Path, left: bool) {
+    let l = read(log);
+    let n = |w: &str| l.iter().filter(|x| *x == w).count();
+    assert!(n("asked") > 0 && n("step") == n("done"), "{way}: {l:?}");
+    assert_eq!(l.last().unwrap() == "left", left, "{way}: {l:?}");
+  }
+
+  /// paw-xlaxt: every way a tracker is ended while it works asks it first, and it goes between two batches. (A stall or a
+  /// start timeout and the sweep after a reload are the front end's sidecar_cancel: `Stop` here.)
+  #[test]
+  fn every_way_out_asks_the_tracker_first() {
+    let t = tempfile::tempdir().unwrap();
+    for serve in [true, false] {
+      let kind = if serve { "serve" } else { "one-shot" };
+      for way in ["stop", "window gone", "app closes"] {
+        let log = t.path().join(format!("{kind} {way}.txt"));
+        let r = Arc::new(Running::default());
+        let (got, all) = collect();
+        let sink: Sink = if way == "window gone" { Arc::new(|_| false) } else { all.clone() };
+        let (r2, l2) = (r.clone(), log.clone());
+        let h = std::thread::spawn(move || job_on(&r2, &l2, serve, "long", sink));
+        until("a batch", 20, || read(&log).contains(&"step".into()));
+        let t0 = Instant::now();
+        match way {
+          "stop" => r.kill(None),
+          "app closes" => r.shutdown(),
+          _ => {}
+        }
+        assert!(way != "stop" || t0.elapsed() < Duration::from_millis(200), "a stop returns at once: {:?}", t0.elapsed());
+        h.join().unwrap();
+        let way = format!("{kind}, {way}");
+        let stays = serve && !way.ends_with("closes");
+        asked_not_killed(&way, &log, !stays);
+        if stays {
+          // the next run after it: the same process, which then goes when it is idle
+          assert_eq!(job_on(&r, &log, true, "quick", all).code, Some(0));
+          let pid = pid_of(&got) as u32;
+          let child = lock(&r.serve).as_ref().unwrap().child.id();
+          watch_idle(r.serve.clone(), child, Duration::from_millis(200));
+          until("the idle serve goes", 10, || lock(&r.serve).is_none());
+          assert!(!alive(pid));
+          asked_not_killed(&format!("{way}, then idle"), &log, true);
+        }
+      }
+    }
+  }
+
+  /// paw-xlaxt: the app dies in the middle of a Track (a crash, Task Manager, a `tauri dev` rebuild): nothing kills the
+  /// tracker with it, the end of its stdin is the ask.
+  #[test]
+  fn a_tracker_outlives_a_killed_app_to_the_end_of_its_batch() {
+    let t = tempfile::tempdir().unwrap();
+    for kind in ["serve", "one-shot"] {
+      let log = t.path().join(kind);
+      let mut app = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "sidecar::tests::app_to_kill", "--ignored", "--nocapture", "--test-threads=1"])
+        .env("PAW_APP_LOG", &log)
+        .env("PAW_APP_KIND", kind)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+      until("a batch", 20, || read(&log).iter().filter(|l| *l == "step").count() > 1);
+      app.kill().unwrap(); // the fake app only: no GPU work here
+      let _ = app.wait();
+      until("the tracker leaves by itself", 10, || read(&log).last().is_some_and(|l| l == "left"));
+      asked_not_killed(kind, &log, true);
+    }
+  }
+
+  /// The app `a_tracker_outlives_a_killed_app_to_the_end_of_its_batch` kills (run only by it: ignored otherwise).
+  #[test]
+  #[ignore]
+  fn app_to_kill() {
+    let Some(log) = std::env::var_os("PAW_APP_LOG") else { return };
+    job_on(&Running::default(), std::path::Path::new(&log), std::env::var("PAW_APP_KIND").unwrap() == "serve", "long", Arc::new(|_| true));
+  }
+
+  /// paw-xlaxt: an idle serve (the models changed, 10 minutes without a run) is asked too: it may be giving its memory back.
+  #[test]
+  fn an_idle_serve_is_asked_to_exit() {
+    let out = std::env::temp_dir().join(format!("pawscript-serve-exit-{}", std::process::id()));
+    let _ = std::fs::remove_file(&out);
+    let fake = FAKE_SERVE.replace("process.exit(0)", &format!("require('fs').writeFileSync({:?}, 'clean'); process.exit(0)", out.to_string_lossy()));
+    let r = Running::default();
+    let (got, sink) = collect();
+    run_resident(&r, None, || node(&fake), &serde_json::json!({ "cmd": "a" }), sink, GRACE).expect("resident").unwrap();
+    r.drop_idle_serve();
+    assert!(!alive(pid_of(&got) as u32));
+    assert_eq!(std::fs::read_to_string(&out).ok().as_deref(), Some("clean"), "it exited by itself");
+    let _ = std::fs::remove_file(&out);
+  }
+
+  /// paw-xlaxt: one process per run: a cancel is a line on its stdin, the run ends when the process did.
+  #[test]
+  fn a_canceled_one_shot_run_ends_itself() {
+    let r = Arc::new(Running::default());
+    let (got, sink) = collect();
+    let script = r#"
+      let n = 0;
+      require('readline').createInterface({ input: process.stdin }).on('line', () => {
+        if (++n === 1) return console.log(JSON.stringify({ type: 'progress' }));
+        setTimeout(() => { console.log(JSON.stringify({ type: 'error', message: 'canceled', canceled: true })); process.exit(0); }, 700);
+      });"#;
+    let (r2, s2) = (r.clone(), sink.clone());
+    let h = std::thread::spawn(move || run(&r2, None, node(script), "{}", &*s2, GRACE).unwrap());
+    wait_for(&got, "progress");
+    let t = Instant::now();
+    r.kill(None);
+    assert!(t.elapsed() < Duration::from_millis(300), "a stop returns at once");
+    let ex = h.join().unwrap();
+    assert_eq!((ex.code, ex.canceled), (Some(0), true));
+    assert_eq!(got.lock().unwrap().last().unwrap()["canceled"], true);
   }
 
   /// paw-i5hm: after an error with `restart: true` serve stops reading and exits a moment later (a broken CUDA
@@ -835,6 +1120,7 @@ mod tests {
       const rl = require('readline').createInterface({ input: process.stdin });
       rl.on('line', (l) => {
         const r = JSON.parse(l);
+        if (r.cmd === 'shutdown') process.exit(0);
         if (r.cmd === 'boom') { out({ id: r.id, type: 'error', message: 'CUDA error', restart: true }); rl.close(); setTimeout(() => process.exit(3), 400); return; }
         out({ id: r.id, type: 'result', pid: process.pid });
       });"#;
@@ -844,7 +1130,7 @@ mod tests {
     assert_eq!(go("a").code, Some(0));
     let pid = pid_of(&got);
     let ex = go("boom");
-    assert_eq!((ex.code, ex.cancelled), (Some(1), false));
+    assert_eq!((ex.code, ex.canceled), (Some(1), false));
     let ex = go("b");
     assert_eq!(ex.code, Some(0), "the run after the restart error succeeds");
     assert_ne!(pid_of(&got), pid, "on a new serve");
@@ -862,7 +1148,7 @@ mod tests {
   }
 
   /// A uv-like parent (cmd / sh) whose child (node) prints its pid and sleeps:
-  /// cancel must kill both, and report the run as cancelled.
+  /// cancel must kill both, and report the run as canceled.
   #[test]
   fn cancel_kills_the_whole_tree() {
     let r = Arc::new(Running::default());
@@ -888,7 +1174,7 @@ mod tests {
           *cp.lock().unwrap() = Some(p as u32);
         }
         true
-      })
+      }, Duration::from_millis(500))
     });
     let t = Instant::now();
     let pid = loop {
@@ -901,7 +1187,7 @@ mod tests {
     assert!(alive(pid));
     r.kill(None);
     let ex = h.join().unwrap().unwrap();
-    assert!(ex.cancelled);
+    assert!(ex.canceled);
     let t = Instant::now();
     while alive(pid) {
       assert!(t.elapsed() < Duration::from_secs(5), "grandchild {pid} survived the cancel");

@@ -1,4 +1,5 @@
 <script>
+  import { revealLabel } from './project-logic.js';
   import { tooltip } from '../ui/kit/tooltip.js';
   // The top bar: logo, menus built from the command registry (menu/group on each command), the stage tabs,
   // the tabs (home + the open document), quick undo/redo and the palette button.
@@ -8,20 +9,22 @@
   import Icon from '../ui/kit/Icon.svelte';
   import glyph from '../assets/brand/pawscript-glyph.svg?raw';
   import { fmtKeys } from './keymap.js';
-  import { menuModel } from './menus.js';
+  import { menuModel, menuItemOf } from './menus.js';
+  import { showContextMenu } from '../ui/kit/contextmenu.js';
   import { cmd } from './cmd.js';
 
   let { app } = $props();
   // the tabs, stages of the job (paw-ef73.1); keys from the registry so a rebinding shows
-  const TABS = [['scenes', 'Scenes', 'detect, describe and fix cuts, shots, loops: a clean timeline'], ['track', 'Track', 'seed and track the shots, check the direction'],
-    ['refine', 'Refine', 'hand editing, transforms and modifiers'], ['review', 'Review', 'problems, statistics, compare']];
+  // the tab's id stays 'scenes' (saved layouts, Ctrl+1); its name is Shots.
+  const TABS = [['scenes', 'Shots', 'detect and describe shots, fix cuts, find loops'], ['track', 'Track', 'paint and track the shots, check the direction'],
+    ['refine', 'Refine', 'hand editing, transforms and effects'], ['review', 'Review', 'statistics, compare, heatmap']];
   // paw-m3b6: each segment is its mode.* command (the click runs it, its key and the right-click contract from the registry)
   const MODES = $derived(TABS.map(([value, label, what]) => ({ value, label, tip: `${label}: ${what}`, shortcut: app.commands.keysFor('mode.' + value)[0] || '', command: 'mode.' + value })));
 
   // Items are rebuilt only when the registry or key bindings change: list({enabled:false}) evaluates no `when`,
   // and `disabled` is a getter, so predicates run only while a menu is open (never at playback rate).
   const menus = $derived.by(() => {
-    const toItem = (c, label) => ({ id: c.id, command: c.id, label, get tip() { return (!app.commands.enabled(c.id) && app.commands.whyNot?.(c.id)) || c.tip; }, shortcut: c.keys[0] ? fmtKeys(c.keys[0]) : undefined, get disabled() { return !app.commands.enabled(c.id); }, run: () => app.commands.run(c.id) });
+    const toItem = (c, label) => menuItemOf(app, c, label);
     return menuModel(app.commands.list({ enabled: false }), toItem, { dev: !!import.meta.env?.DEV }).map((m) => {
       if (m.label === 'File' && app.project?.recent?.length) {
         m.items.push({ separator: true }, { label: 'Open recent', items: app.project.recent.slice(0, 10).map((r) => ({ label: r.name + (r.missing ? ' (missing)' : ''), disabled: r.missing, run: () => app.commands.run('file.openRecent', { path: r.path }) })) });
@@ -45,6 +48,10 @@
   const docName = (a) => tabs.nameOf(a) || 'Untitled';
   /** The background work of a document (status bar tasks): {frac 0..1 | null (not known yet), label} or null. */
   const work = (a) => { const t = a.tasks.find((x) => x.total > 0) || a.tasks[0]; return t ? { frac: t.total > 0 ? Math.min(1, t.done / t.total) : null, label: t.label } : null; };
+  // a bar that has gone (another tab shows) lets go of its tabs: a store first asked for under it keeps this shell's elements as long as its
+  // app lives, and a tab's handlers hold their document, closed or not
+  let strip = $state();
+  $effect(() => { const el = strip; return () => el?.replaceChildren(); });
   const RING = 2 * Math.PI * 5;
   const close = (a) => tabs.close(a);
   // drag to reorder: pointer events (the webview's HTML drag and drop belongs to file drops)
@@ -63,6 +70,17 @@
     const before = e.clientX < r.left + r.width / 2 ? id : ids[ids.indexOf(id) + 1] ?? null;
     if (before !== drag.id && ids[ids.indexOf(drag.id) + 1] !== before) tabs.move(drag.id, before);
   }
+  // right-click on a document tab (the project page's tab has none)
+  function tabMenu(e, t) {
+    const a = t.app, path = a.project?.path || a.doc.media?.path || t.parked?.key || '';
+    showContextMenu(e, [
+      { label: 'Close', shortcut: k('file.close') || undefined, run: () => close(a) },
+      { label: 'Close others', disabled: tabs.list.length < 2, tip: tabs.list.length < 2 ? 'No other tab is open' : undefined, run: () => tabs.list.filter((x) => x.app !== a).forEach((x) => close(x.app)) },
+      { separator: true },
+      { label: revealLabel(), disabled: !path, tip: path ? undefined : 'This project has no file yet', run: () => a.backend.reveal?.(path) },
+      { label: 'Copy path', disabled: !path, tip: path ? undefined : 'This project has no file yet', run: () => navigator.clipboard?.writeText(path) },
+    ], { label: 'Tab' });
+  }
   const endTab = (e) => { if (drag?.moved) e.preventDefault(); setTimeout(() => { drag = null; }, 0); };
 </script>
 
@@ -75,7 +93,7 @@
     <!-- the stages mean nothing on the project page: hidden there, their place kept so nothing moves -->
     <div class="stages" class:off={tabs.home} inert={tabs.home}><SegmentedControl options={MODES} value={app.mode} size="sm" label="Stage" onchange={(m) => app.commands.run('mode.' + m)} /></div>
   </div>
-  <div class="tabs" role="tablist" aria-label="Open">
+  <div class="tabs" role="tablist" aria-label="Open" bind:this={strip}>
     <button class="tab t-home" class:on={tabs.home} role="tab" aria-selected={tabs.home} data-testid="tab-home" onclick={() => tabs.show('home')}
       {@attach tooltip(tabs.home ? 'Projects' : `Projects: every project${k('tabs.next') ? ` (${k('tabs.next')})` : ''}`)}>
       <Icon name="grid" size={14} /><span class="lbl">Projects</span>
@@ -84,7 +102,7 @@
       {@const a = t.app}
       {@const n = docName(a)}
       {@const w = t.parked?.loading ? { frac: null, label: 'Opening' } : tabs.active !== t.id ? work(a) : null}
-      <div class="tab t-doc" class:on={tabs.active === t.id} class:parked={!!t.parked} data-testid="tab-doc" data-tab-id={t.id}>
+      <div class="tab t-doc" class:on={tabs.active === t.id} class:parked={!!t.parked} data-testid="tab-doc" data-tab-id={t.id} oncontextmenu={(e) => tabMenu(e, t)}>
         <button class="go" role="tab" aria-selected={tabs.active === t.id} onclick={() => { if (!drag?.moved) tabs.show(t.id); }}
           onpointerdown={(e) => pressTab(e, t.id)} onauxclick={(e) => { if (e.button === 1) { e.preventDefault(); close(a); } }} onmousedown={(e) => { if (e.button === 1) e.preventDefault(); }}
           {@attach tooltip([a.project?.path || a.doc.media?.path || t.parked?.key || n, w ? w.label : t.parked ? 'Not in memory: opens from disk when shown' : ''].filter(Boolean).join('\n'))}>
@@ -115,7 +133,7 @@
   .brand { display: grid; place-items: center; color: var(--highlight); }
   .stages.off { visibility: hidden; }
 
-  /* tabs: the shown one is cut out of the bar into the page below it (its colour, no bottom edge) */
+  /* tabs: the shown one is cut out of the bar into the page below it (its color, no bottom edge) */
   /* a tab runs from just under the bar's top to the page; its text sits on the menus' line (padding-bottom = the top gap) */
   .tabs { align-self: stretch; display: flex; justify-content: center; gap: var(--space-1); min-width: 0; padding-top: 4px; margin-bottom: -1px; font-size: var(--fs-3); }
   .tab { position: relative; display: flex; align-items: center; padding-bottom: 5px; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; color: var(--tx-mut); min-width: 0; }

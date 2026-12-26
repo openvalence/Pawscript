@@ -1,0 +1,7 @@
+{"size":[1600,761],"regions":[
+{"n":1,"label":"A part","box":[0.0575,0.2753,0.0867,0.0338]},
+{"n":2,"label":"How much it moves","box":[0.1492,0.2848,0.0282,0.0148]},
+{"n":3,"label":"How closely it follows the stroke","box":[0.1825,0.2309,0.0242,0.0338]},
+{"n":4,"label":"The layer buttons","box":[0.0403,0.4548,0.1683,0.1716]},
+{"n":5,"label":"The options","box":[0.1865,0.1716,0.0222,0.0466]}
+]}

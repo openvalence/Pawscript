@@ -2,7 +2,7 @@
 // FAKE_REQ_LOG=<file> in its environment: the fake sidecar appends each track request's gist there), on a generated clip.
 // One shot; Groups tool; real pointer strokes:
 //  1. paint Bottom torso on frame A, T: a run with it;
-//  2. scrub to frame B of the same shot: the torso is listed under "Seeded on other frames" and drawn dimmed where the run
+//  2. scrub to frame B of the same shot: the torso is listed under "Painted on other frames" and drawn dimmed where the run
 //     tracked it on B (not where it was painted); paint Top penis there: added (the shot list unchanged: no division);
 //  3. T: ONE request, groups only, that group alone, seeded on B; still one run, now with both, the torso's channel unchanged;
 //  4. save, reopen: the run has both groups.
@@ -51,7 +51,7 @@ try {
   const D = await ev(() => app.durationMs);
   await ev((D) => {
     app.setMode('track'); app.player.pause();
-    app.doc.scenes = [{ start_ms: 0, end_ms: D }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: D }]);
     app.settings.set('tracking.groups.snap', false); app.settings.set('tracking.groups.circle', false); app.settings.set('tracking.groups.grow', false); app.settings.set('tracking.groups.brush', 0.04);
     app.settings.set('tracking.scenes', 'document');
     const tr = window.__pawDev.trackingFor(app);
@@ -74,18 +74,18 @@ try {
 
   // ---- 2. frame B of the same shot: the torso shown where the run tracked it, then Top penis painted there ----
   await seek(B); await toolOn();
-  const shots0 = await ev(() => JSON.stringify(app.doc.scenes.map(({ groups, ...s }) => s)));
+  const shots0 = await ev(() => JSON.stringify(app.doc.shots.map(({ groups, ...s }) => s)));
   const st = await ev(() => { const g = window.__pawDev.groupsFor(app); const o = g.othersHere(); return { here: g.groups.length, onFrame: g.onFrame, others: o.map((x) => ({ name: x.g.name, tracked: x.tracked, dy: x.poly[0][1] - x.g.poly[0][1], dx: x.poly[0][0] - x.g.poly[0][0] })) }; });
   const camDx = 0.003 * (Math.sin(B / 900) - Math.sin(A / 900));
   const ph = [...'c1_torso'].reduce((a, c) => a + c.charCodeAt(0), 0) % 7, wantDy = 0.03 * (Math.sin(2 * Math.PI * B / 1000 + ph) - Math.sin(2 * Math.PI * A / 1000 + ph));   // the fake's motion (its phase is the part's: paw-o74b.1)
   ok(st.onFrame && st.here === 0, `frame B paints, no groups of its own: ${JSON.stringify(st)}`);
   ok(st.others.length === 1 && st.others[0].tracked && Math.abs(st.others[0].dy - wantDy) < 0.004 && Math.abs(st.others[0].dx - camDx) < 0.004,
     `the torso drawn where the run tracked it on B (moved ${st.others[0]?.dx?.toFixed(4)}, ${st.others[0]?.dy?.toFixed(4)}; expected ${camDx.toFixed(4)}, ${wantDy.toFixed(4)})`);
-  // the list (with its "Seeded on other frames" rows) is the Groups list popover since 6543984 (paw-i5qx: the slim bar): open it, read, close
+  // the list (with its "Painted on other frames" rows) is the Groups list popover since 6543984 (paw-i5qx: the slim bar): open it, read, close
   await page.getByTestId('groups-list-open').click(); await wait(300);
   const row = await ev(() => document.querySelector('[data-testid="groups-others"]')?.textContent?.replace(/\s+/g, ' ').trim() || '');
   await page.getByTestId('groups-list-open').click(); await wait(300);
-  ok(/Seeded on other frames/.test(row) && /torso/i.test(row) && /tracked/.test(row), `the dock lists it with its seed frame: "${row}"`);
+  ok(/Painted on other frames/.test(row) && /torso/i.test(row) && /tracked/.test(row), `the dock lists it with its seed frame: "${row}"`);
   ok(await ev(() => !!document.querySelector('[data-testid="groups-add-here"]')), 'the dock says painting here adds groups seeded on this frame');
   await page.screenshot({ path: `${out}/b-before-paint.png` });
   await ev(() => { const g = window.__pawDev.groupsFor(app); g.setWho('c2'); g.pickPart('penis'); });
@@ -94,7 +94,7 @@ try {
   const g2 = await ev(() => window.__pawDev.groupsFor(app).all.map((g) => ({ name: g.name, t: g.t_ms })));
   ok(g2.length === 2 && g2.some((g) => g.name === 'c2_penis' && Math.abs(g.t - B) < 40), `Top penis added on frame B: ${JSON.stringify(g2)}`);
   ok((await ev(() => app._history.index)) - h0 === 1, 'one undo step');
-  ok((await ev(() => JSON.stringify(app.doc.scenes.map(({ groups, ...s }) => s)))) === shots0, 'the shot list is unchanged (no division)');
+  ok((await ev(() => JSON.stringify(app.doc.shots.map(({ groups, ...s }) => s)))) === shots0, 'the shot list is unchanged (no division)');
   await page.screenshot({ path: `${out}/b-after-paint.png` });
 
   // ---- 3. T: only the new group, from frame B; merged into the same run ----
@@ -120,7 +120,7 @@ try {
   await page.waitForFunction(() => window.__pawDev.trackingFor(app).runs.length > 0, null, { timeout: 20000 }).catch(() => {});
   const r3 = await ev(() => window.__pawDev.trackingFor(app).runs.map((r) => ({ id: r.id, restored: !!r.restored, ch: Object.keys(r.channels).filter((k) => k.startsWith('sem_') && k.endsWith('_x')), seeds: (r.groupSeeds || []).map((s) => s.name) })));
   ok(r3.length === 1 && r3[0].ch.includes('sem_c1_torso_x') && r3[0].ch.includes('sem_c2_penis_x') && !r3[0].restored, `after reopen the run has both: ${JSON.stringify(r3)}`);
-  const g3 = await ev(() => (app.doc.scenes[0].groups || []).map((g) => [g.name, g.t_ms]));
+  const g3 = await ev(() => (app.doc.shots[0].groups || []).map((g) => [g.name, g.t_ms]));
   ok(g3.length === 2, `both groups with their own seed frames: ${JSON.stringify(g3)}`);
 } catch (e) {
   fails++; console.log('FAIL', e?.stack || e);

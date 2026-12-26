@@ -43,3 +43,15 @@ def test_wrap_seeds_painted_groups_with_the_new_counts(monkeypatch):
     for g, a in (("hips", hips), ("tip", tip)):
         lo, hi = poly(g).min(0), poly(g).max(0)
         assert ((a >= lo - 0.01) & (a <= hi + 0.01)).all(), g   # inside its painting
+
+
+def test_group_counts_gives_a_bulge_interior_points():
+    """paw-b89u: a swell is measured as its interior against its pinned edge band; 16 points leave about 8 inside. A
+    stomachbulge / neckbulge group gets at least BULGE_MIN whatever its size, the others keep GROUP_MIN, the total stays."""
+    areas = {f"g{k}": a for k, a in enumerate(np.geomspace(0.004, 0.13, 15))} | {"c1_stomachbulge": 0.002, "neckbulge": 0.002}
+    c = C.group_counts(512, areas)
+    assert C.BULGE_MIN == 32 and c["c1_stomachbulge"] >= 32 and c["neckbulge"] >= 32, c
+    assert sum(c.values()) == 384 and min(c.values()) >= C.GROUP_MIN
+    assert C.group_counts(512, {"c2_stomachbulge": 0.002, "c2_hips": 0.1})["c2_stomachbulge"] >= 32
+    tiny = C.group_counts(64, {"neckbulge": 1.0, "a": 1.0, "b": 1.0})   # a box too small: shares in the minimums' ratio
+    assert sum(tiny.values()) == 48 and tiny == {"neckbulge": 24, "a": 12, "b": 12}, tiny

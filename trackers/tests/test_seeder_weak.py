@@ -22,7 +22,7 @@ def test_weights_for_each_case():
     assert w[4, 3, h] == 1, "under a painted penis a head is a reliable negative"
     assert w[4, 3, k] == N and w[4, 3, seeder.PI["sheath"]] == N, "but not a knot or a sheath (they live on a penis): as unknown as elsewhere"
     wc = W([PEN], strong=True)
-    assert (wc[0, 10] == 1).all() and wc[4, 3, k] == 1, "fully labelled: every unpainted patch is a strong negative"
+    assert (wc[0, 10] == 1).all() and wc[4, 3, k] == 1, "fully labeled: every unpainted patch is a strong negative"
     none = seeder.weights([], GRID, None, seeder.strong_frame({"groups": []})).reshape(GRID[0], GRID[1], -1)
     assert (none == 1).all(), "'nothing here': every patch a strong negative"
     assert seeder.strong_frame({"groups": [PEN]}) is False and seeder.strong_frame({"groups": [PEN], "complete": True}) is True
@@ -151,7 +151,7 @@ def test_fingerprint_follows_the_weight_and_the_complete_flag(monkeypatch):
     f0 = seeder.fingerprint(frames)
     frames[0]["complete"] = True
     f1 = seeder.fingerprint(frames)
-    assert f1 != f0, "marking a picture fully labelled retrains"
+    assert f1 != f0, "marking a picture fully labeled retrains"
     monkeypatch.setattr(seeder, "NEG_WEIGHT", 0.5)
     assert seeder.fingerprint(frames) != f1, "the negative weight is in it"
 
@@ -167,3 +167,19 @@ def test_image_labels_read_complete(tmp_path):
     assert "complete" not in seeder.image_labels(str(labels))[0][0]
     (labels / "iaaaaaaaaaaaaaa.json").write_text(json.dumps({**d, "complete": True}), encoding="utf-8")
     assert seeder.image_labels(str(labels))[0][0]["complete"] is True
+
+
+def test_never_labeled_classes_are_not_part_of_a_head(monkeypatch):
+    """A head's classes are the parts present in its label set: N extra classes nobody painted change nothing (built, trained or
+    weighed), so adding parts to PARTS never weakens the parts a set does label."""
+    frames, feats = sparse()
+    f, _ = synth(99, part_box=(1, 2, 10, 13))
+    pn = seeder.PI["penis"]
+    a = fit_with(frames, feats, "mass").heat(f, GRID)
+    extra = seeder.PARTS + ["xa", "xb", "xc"]
+    monkeypatch.setattr(seeder, "PARTS", extra)
+    monkeypatch.setattr(seeder, "PI", {p: i for i, p in enumerate(extra)})
+    more = fit_with(frames, feats, "mass")
+    b = more.heat(f, GRID)
+    assert np.array_equal(a[..., pn], b[..., pn]) and b.shape[-1] == a.shape[-1] + 3
+    assert not more.present[-3:].any() and (b[..., -3:] == 0).all()

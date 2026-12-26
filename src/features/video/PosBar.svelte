@@ -3,7 +3,8 @@
   there in every tab; on / off = app.player.ui.posBar (the playback bar's ruler button, commands video.posBar /
   video.posBarReset). It shows where the machine is: the machine preview's value (lib/follow.svelte.js: the script with its
   live runs, paw-x7w7, or in the Track tab the live trace of a track in progress, after the device planner when the preview
-  follows it), a marker on a track from the deep end (0) to the out end (100) with a faint fill from the deep end; "tracking"
+  follows it), a marker on a track from the deep end (0) to the out end (100) with a fill of dither cells from the deep end (paw-ikaqq: its
+  height is the position, its density the speed at this frame, posbar.js fillCov; Dither fills off: a faint flat line); "tracking"
   beside it (marker and fill in the warn ink) while it follows a track in progress.
   Drawn on its own canvas over the stage (fixed inside the stage's containment) through the overlay layer's env.map,
   captured by a drawer that paints nothing, so it stays glued under zoom / pan / rotation / flips. One draw per frame on
@@ -21,20 +22,24 @@
   entry should be, and a hollow diamond shows where the shaft MEASURES its entry (the reading behind "in N %"): on top of
   each other = the script agrees with the picture. A held / unsure frame keeps the last good placement, drawn faint; a shot
   without a shaft keeps the hand-placed bar (the button's tooltip says why). It never takes the pointer over the video: only
-  its small handles (both ends: trim; the chips beside the tip end: move along / across, width, opacity, colour, labels,
+  its small handles (both ends: trim; the chips beside the tip end: move along / across, width, opacity, color, labels,
   flip this shot) take it, and only while the bar is hovered and no tool owns the pointer; nothing takes focus.
 -->
 <script>
   import { untrack } from 'svelte';
+  import { contextMenu } from '../../ui/kit/contextmenu.js';
+  import { posBarItems } from './menu.js';
   import { cssVar, hexToRgb } from '../../ui/kit/color.js';
   import { onThemeChange } from '../../ui/kit/tokens.js';
   import { tooltip } from '../../ui/kit/tooltip.js';
+  import { helpAt } from '../help/at.js';
   import Icon from '../../ui/kit/Icon.svelte';
   import { followOf } from '../../lib/follow.svelte.js';
   import { followAt } from '../../lib/follow.js';
   import { railAt } from '../../lib/shaft.js';
+  import { ditherRect } from '../../ui/kit/dither-fx.js';
   import { peekTracking } from '../tracking/tracking.svelte.js';
-  import { barOf, barKey, barHit, barDrag, machinePos, END_PX, MIN_PX, lookOf, lookKey, shaftBar, posOn, onTrimmed, lookDrag, holdRail, LOOK_COLORS, WIDTH, OPACITY } from './posbar.js';
+  import { barOf, barKey, barHit, barDrag, machinePos, END_PX, MIN_PX, lookOf, lookKey, LOOK_KEY, APPEARANCE, shaftBar, posOn, onTrimmed, lookDrag, holdRail, fillCov, FILL_W, LOOK_COLORS, WIDTH, OPACITY } from './posbar.js';
 
   let { app } = $props();
   const p = $derived(app.player);
@@ -43,7 +48,7 @@
   const stored = $derived((app.settings.values, barOf(key ? app.settings.get(key, null) : null)));
   const lkey = $derived(lookKey(app.doc.media?.path));
   let draft = $state(null), hover = $state(''), themeTick = $state(0), lookDraft = $state(null), near = $state(false), chipHover = $state(false);
-  const look = $derived(lookDraft || (app.settings.values, lookOf(lkey ? app.settings.get(lkey, null) : null)));
+  const look = $derived(lookDraft || (app.settings.values, lookOf(lkey ? app.settings.get(lkey, null) : null, app.settings.get(LOOK_KEY, null))));
   const shaftOn = $derived(on && look.on);
   const bar = $derived(draft || stored);
   const axis = $derived(app.doc.activeAxis);
@@ -57,7 +62,7 @@
     return id === 'tracking.pair' ? !!peekTracking(app)?.pairPick?.first : true;
   });
 
-  let cv = $state(), hit = $state(), env = null, geo = null, raf = 0, C = null, lastStyle = '', lastPos = '', lastSrc = '', lastM = '', lastMode = '';
+  let cv = $state(), hit = $state(), env = null, geo = null, raf = 0, C = null, lastStyle = '', lastPos = '', lastSrc = '', lastM = '', lastMode = '', painted = null;   // painted: the box the last frame drew in
   let held = null;   // the last good shaft bar {b, shot}: kept through a held / unsure stretch
   let ui = $state(null);   // shaft mode: the ends and the chips' place (stage px), for the handles
   const out = { pos: NaN, speed: 0, dir: 0 };
@@ -112,11 +117,12 @@
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
+    if (painted) ctx.clearRect(...painted);   // its own pixels only: this runs once per shown frame
     const at = followAt(fol.spans, t);
     machinePos(out, fol.script, at?.kind === 'live' ? null : plan, t);   // the planner leaves the live trace out
     const sh = shaftOn ? shaftAt(t) : null, b = sh?.b || bar;
     const D = map(b.x0, b.y0), O = map(b.x1, b.y1);
+    painted = [Math.min(D[0], O[0]) - PAD, Math.min(D[1], O[1]) - PAD, Math.abs(D[0] - O[0]) + 2 * PAD, Math.abs(D[1] - O[1]) + 2 * PAD];
     geo = { D, O, shaft: !!sh?.b, RL: sh?.RL, shot: sh?.shot };
     let style = null;
     if (sh?.b) {
@@ -125,7 +131,7 @@
       style = { width: look.width || auto, alpha: look.opacity * (sh.faint ? 0.45 : 1), faint: sh.faint, color: look.color === 'white' ? `rgba(${C.on}, 1)` : look.color === 'warn' ? C.unap : C.axis, labels: look.labels, M };
     }
     const onBar = sh?.b && Number.isFinite(out.pos) ? onTrimmed(out.pos, look) : out.pos;   // paw-4c48.10: through the same trim as the diamond
-    paint(ctx, D, O, onBar, at, style);
+    paint(ctx, D, O, onBar, at, style, out.speed);
     place(D, O, !!sh?.b);
     // the handles' place: written only while they show (or to show them), so playing does not re-lay out anything else
     if (sh?.b && !passive) { if (!ui || near || chipHover || sdrag) { const L = Math.hypot(O[0] - D[0], O[1] - D[1]) || 1; ui = { D, O, shot: sh.shot, chip: [O[0] + ((O[0] - D[0]) / L) * 30, O[1] + ((O[1] - D[1]) / L) * 30] }; } } else if (ui) ui = null;
@@ -136,10 +142,11 @@
     if (src !== lastSrc) { lastSrc = src; cv.dataset.src = src; }
     if (ms !== lastM) { lastM = ms; cv.dataset.meas = ms; }
     if (mode !== lastMode) { lastMode = mode; cv.dataset.mode = mode; }
-    if (sh?.b) { const e = [b.x0, b.y0, b.x1, b.y1].map((v) => v.toFixed(4)).join(','); if (e !== cv.dataset.bar) { cv.dataset.bar = e; cv.dataset.px = [...D, ...O].map((v) => v.toFixed(1)).join(','); } } else if (cv.dataset.bar) { delete cv.dataset.bar; delete cv.dataset.px; }   // the shaft bar's ends (normalised; stage px), for checks
+    if (sh?.b) { const e = [b.x0, b.y0, b.x1, b.y1].map((v) => v.toFixed(4)).join(','); if (e !== cv.dataset.bar) { cv.dataset.bar = e; cv.dataset.px = [...D, ...O].map((v) => v.toFixed(1)).join(','); } } else if (cv.dataset.bar) { delete cv.dataset.bar; delete cv.dataset.px; }   // the shaft bar's ends (normalized; stage px), for checks
   }
 
-  function paint(ctx, D, O, pos, at, st) {
+  const PAD = 100;   // around the ends: the caps, the marker and the labels ('tracking' past the out end)
+  function paint(ctx, D, O, pos, at, st, speed) {
     const vx = O[0] - D[0], vy = O[1] - D[1], L = Math.hypot(vx, vy) || 1, ux = vx / L, uy = vy / L;
     const line = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
     const tw = st ? st.width : 10;
@@ -153,7 +160,13 @@
     const col = at ? C.unap : st ? `rgba(${C.dark}, .9)` : C.mark;   // following a track in progress: the marker, its fill and a label in the warn ink
     if (Number.isFinite(pos)) {
       const f = Math.max(0, Math.min(100, pos)) / 100, M = [D[0] + vx * f, D[1] + vy * f];
-      if (!st) { ctx.globalAlpha = 0.4; ctx.lineWidth = 6; ctx.strokeStyle = col; line(D, M); ctx.globalAlpha = 1; }
+      if (!st) {
+        const cov = fillCov(D, O, f, speed), n = 1 + Math.floor(Math.min(Math.abs(vx), Math.abs(vy)) / 16), H = FILL_W / 2 + 2;   // a slanted bar in short boxes, or its box is mostly empty
+        for (let k = 0; k < n; k++) {
+          const a = f * k / n, b = f * (k + 1) / n, x = D[0] + Math.min(vx * a, vx * b) - H, y = D[1] + Math.min(vy * a, vy * b) - H;
+          if (!ditherRect(ctx, x, y, Math.abs(vx) * (b - a) + 2 * H, Math.abs(vy) * (b - a) + 2 * H, (px, py) => cov(x + px, y + py), col, D[0] - FILL_W / 2, D[1] - FILL_W / 2)) { ctx.globalAlpha = 0.4; ctx.lineWidth = 6; ctx.strokeStyle = col; line(D, M); ctx.globalAlpha = 1; break; }
+        }
+      }
       // the marker: a bar across the track
       const r = Math.max(11, tw * 0.75), nx = -uy * r, ny = ux * r;
       ctx.lineWidth = 6; ctx.strokeStyle = st ? `rgba(${C.on}, .9)` : `rgba(${C.dark}, .8)`; line([M[0] - nx, M[1] - ny], [M[0] + nx, M[1] + ny]);
@@ -167,7 +180,7 @@
     }
     ctx.globalAlpha = 1;
     if (st && !st.labels) return;
-    // ends labelled by position, outside the bar along its direction
+    // ends labeled by position, outside the bar along its direction
     ctx.font = `600 11px ${C.font}`; ctx.textBaseline = 'middle';
     const label = (P, sx, sy, s, c = `rgba(${C.on}, .95)`) => {
       ctx.textAlign = sx < -0.3 ? 'right' : sx > 0.3 ? 'left' : 'center';
@@ -218,7 +231,7 @@
   }
   function esc(e) { if (e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); if (drag) end(false); if (sdrag) sEnd(false); }
   $effect(() => () => window.removeEventListener('keydown', esc, true));
-  const tip = 'Position bar: where the machine is (0 deepest, 100 out). Drag to move it · drag an end to scale and turn it · Shift fine · Esc cancels';
+  const tip = 'Machine position, 0 deepest to 100 out; drag to move (Shift: fine, Esc: cancel)';
 
   // ---- paw-4c48.8: on the shaft. Hover: a passive window listener (nothing captured) shows the handles near the bar ----
   $effect(() => {
@@ -232,7 +245,18 @@
     window.addEventListener('pointermove', mv, { passive: true });
     return () => window.removeEventListener('pointermove', mv);
   });
-  const saveLook = (lk) => { if (lkey) app.settings.set(lkey, { ...lookOf(app.settings.get(lkey, null)), ...lk }); };
+  // the appearance that changed goes to the one global look; the rest (on, offsets, trims, flips) stays with the video
+  const saveLook = (lk) => {
+    if (!lkey) return;
+    const changed = APPEARANCE.filter((k) => k in lk && JSON.stringify(lk[k]) !== JSON.stringify(look[k]));
+    const rest = Object.fromEntries(Object.entries(lk).filter(([k]) => !APPEARANCE.includes(k)));
+    const own = { ...(app.settings.get(lkey, null) || {}) };
+    if (changed.length) {
+      app.settings.set(LOOK_KEY, { ...(app.settings.get(LOOK_KEY, null) || {}), ...Object.fromEntries(changed.map((k) => [k, lk[k]])) });
+      for (const k of changed) delete own[k];
+    }
+    app.settings.set(lkey, { ...own, ...rest });
+  };
   let sdrag = null;   // {kind, x, y, l0, D, O, RL, v0, id, el}
   function sDown(e, kind) {
     if (passive || e.button !== 0 || !geo?.shaft || !env) return;
@@ -271,17 +295,17 @@
   <canvas class="pbar" bind:this={cv} aria-hidden="true"></canvas>
   <div class="phit" class:passive bind:this={hit} data-grab={hover || undefined} role="presentation" data-testid="posbar-hit"
     onpointerdown={down} onpointermove={move} onpointerup={() => end(true)} onpointercancel={() => end(false)}
-    onpointerleave={() => { if (!drag) hover = ''; }} {@attach tooltip(passive ? '' : tip)}></div>
+    onpointerleave={() => { if (!drag) hover = ''; }} {@attach tooltip(passive ? '' : tip)} {@attach helpAt(() => ({ hit: 'posbar.bar' }))} {@attach contextMenu(() => (passive ? [] : posBarItems(app)))}></div>
   {#if showUi}
-    {#each [['deep', ui.D, 'Pos 0 end: drag to trim or extend it (Shift fine, Esc cancels)'], ['out', ui.O, 'Pos 100 end: drag to trim or extend it (Shift fine, Esc cancels)']] as [k, P, t] (k)}
+    {#each [['deep', ui.D, 'Pos 0 end: drag to trim or extend it (Shift: fine, Esc: cancel)'], ['out', ui.O, 'Pos 100 end: drag to trim or extend it (Shift: fine, Esc: cancel)']] as [k, P, t] (k)}
       <div class="sh-end" style:left="{P[0]}px" style:top="{P[1]}px" data-testid="posbar-shaft-{k}" role="presentation" {@attach tooltip(t)}
         onpointerdown={(e) => sDown(e, k)} onpointermove={sMove} onpointerup={() => sEnd(true)} onpointercancel={() => sEnd(false)}></div>
     {/each}
     <div class="sh-chips" style:left="{ui.chip[0]}px" style:top="{ui.chip[1]}px" role="toolbar" aria-label="Position bar on the shaft" tabindex="-1" data-testid="posbar-shaft-chips"
       onpointerenter={() => (chipHover = true)} onpointerleave={() => (chipHover = false)}>
-      <button type="button" tabindex="-1" class="chip" {@attach tooltip('Drag to move beside the shaft (double-click: back on it)')} aria-label="Move"
+      <button type="button" tabindex="-1" class="chip" {@attach tooltip('Drag to move beside the shaft; double-click puts it back')} aria-label="Move"
         onpointerdown={(e) => sDown(e, 'body')} onpointermove={sMove} onpointerup={() => sEnd(true)} onpointercancel={() => sEnd(false)} ondblclick={() => saveLook({ along: 0, across: 0 })}><Icon name="move" size={12} /></button>
-      <button type="button" tabindex="-1" class="chip" {@attach tooltip(`Width ${look.width || 'automatic'}: drag left / right (double-click: automatic)`)} aria-label="Width"
+      <button type="button" tabindex="-1" class="chip" {@attach tooltip(`Width ${look.width || 'automatic'}: drag left / right; double-click for automatic`)} aria-label="Width"
         onpointerdown={(e) => sDown(e, 'width')} onpointermove={sMove} onpointerup={() => sEnd(true)} onpointercancel={() => sEnd(false)} ondblclick={() => saveLook({ width: 0 })}>W</button>
       <button type="button" tabindex="-1" class="chip" {@attach tooltip(`Opacity ${Math.round(100 * look.opacity)} %: drag left / right`)} aria-label="Opacity"
         onpointerdown={(e) => sDown(e, 'opacity')} onpointermove={sMove} onpointerup={() => sEnd(true)} onpointercancel={() => sEnd(false)}><Icon name="contrast" size={12} /></button>
@@ -307,7 +331,7 @@
   .phit[data-grab='drag'] { cursor: grabbing; }
   /* paw-4c48.8: on the shaft, only these small handles take the pointer (and only while shown) */
   .sh-end { position: fixed; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--on-media) 90%, transparent); background: color-mix(in srgb, var(--media-bg) 55%, transparent); cursor: crosshair; touch-action: none; pointer-events: auto; }
-  .sh-chips { position: fixed; transform: translate(-50%, -50%); display: flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--glass); backdrop-filter: var(--glass-blur); outline: none; pointer-events: auto; }
+  .sh-chips { --glass: var(--glass-over); position: fixed; transform: translate(-50%, -50%); display: flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--glass); backdrop-filter: var(--glass-blur); outline: none; pointer-events: auto; }
   .chip { all: unset; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); color: var(--tx); font: 600 var(--fs-1) var(--font); cursor: ew-resize; touch-action: none; }
   .chip:hover { background: var(--bg-hover); color: var(--tx-hi); }
   .chip.on { background: var(--sel-bg); color: var(--accent-ink); }

@@ -1,0 +1,16 @@
+name: Idea
+description: Something Pawscript should do, or do another way
+labels: [enhancement]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What you want to do
+      description: The task you are at, and where it gets slow or stops. An example says the most.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it could work
+      description: Optional. Name another program if it does this well.

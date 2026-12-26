@@ -1,6 +1,6 @@
 <script>
   import { tooltip } from '../tooltip.js';
-  // <Kit is="Button" variant="primary">Go</Kit> renders kit.Button when it exists, else a labelled placeholder
+  // <Kit is="Button" variant="primary">Go</Kit> renders kit.Button when it exists, else a labeled placeholder
   // that still renders the snippets it was given (children, first, second, actions), so layouts hold.
   import { kit, failed } from './kit.svelte.js';
   let { is, ...rest } = $props();

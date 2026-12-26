@@ -37,12 +37,12 @@
   <p class="lead">An all-intra copy of the video (every frame a keyframe) in the media cache: hover scrub jumps
     anywhere by decoding one frame. About 10–20× smaller than raw frames; built in the background.</p>
   <Prop {app} key="video.scrubCache" size="md" caption="Build a scrub cache for every opened video" />
-  <div class="gb"><Field label="Maximum storage (GB)" hint="The whole media cache; least recently used entries go first.">
+  <div class="gb"><Field label="Maximum storage" hint="The whole media cache; least recently used entries go first.">
     {#snippet children({ id, describedby })}
       <Prop {app} key="media.cacheGb" {id} aria-describedby={describedby} size="md" oncommit={limitSet} />
     {/snippet}
   </Field></div>
-  <p class="line k-num">{info ? `Using ${n(info.bytes)} GB of ${n(info.limit)} GB · ${info.entries} entries` : 'Cache usage unknown.'}</p>
+  <p class="line k-num">{info ? `Using ${n(info.bytes)} GiB of ${n(info.limit)} GiB · ${info.entries} entries` : 'Cache usage unknown.'}</p>
   <p class="line">{status}</p>
   {#snippet footer({ close })}
     {#if src && sc?.state !== 'ready' && sc?.state !== 'building'}

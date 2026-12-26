@@ -8,17 +8,17 @@ import { shotPictures } from '../src/features/timeline/repeat-scenes.js';
 
 const S = (a, b, x = {}) => ({ start_ms: a, end_ms: b, ...x });
 
-test('cutsOf keeps its identity across edits that leave the cuts alone, and changes with any cut field', () => {
-  const l = [S(0, 1000), S(1000, 2000, { join: true, split: 'camera', groups: [{ name: 'c1_hips' }] }), S(2000, 3000)];
+test('cutsOf keeps its identity across edits that leave the cuts alone, and changes with a cut time', () => {
+  const l = [S(0, 1000), S(1000, 2000, { groups: [{ name: 'c1_hips' }] }), S(2000, 3000)];
   const c = cutsOf(l);
   assert.equal(cutsOf(l), c, 'the same list');
   assert.equal(cutsOf(l.map((s, i) => (i === 1 ? { ...s, groups: [{ name: 'c2_hips' }], tags: ['oral'] } : s))), c, 'groups / tags edited: the same cuts');
   assert.equal(cutsOf(l.map((s) => ({ ...s }))), c, 'every shot a new object: the same cuts');
-  for (const [k, v] of [['start_ms', 1001], ['end_ms', 1999], ['join', false], ['split', undefined]]) {
+  for (const [k, v] of [['start_ms', 1001], ['end_ms', 1999]]) {
     assert.notEqual(cutsOf(l.map((s, i) => (i === 1 ? { ...s, [k]: v } : s))), c, `${k} changed`);
   }
   assert.notEqual(cutsOf(l.slice(0, 2)), c, 'a shot fewer');
-  assert.notEqual(cutsOf(l.map((s, i) => (i === 2 ? { ...s, join: false } : s))), c, 'join absent vs false');
+  assert.equal(cutsOf(l.map((s, i) => (i === 1 ? { ...s, join: true, split: 'camera' } : s))), c, 'Task 6.3: an old join / split is no cut field');
 });
 
 // a random picture sequence -> repeats index (one letter a picture, runs held), and random shots over it

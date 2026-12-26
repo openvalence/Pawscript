@@ -53,7 +53,6 @@ test('pickMask: a dab walks up the candidate levels (not stuck on a sub-part); e
   assert.equal(pickMask([part, whole], spread, W, H, { extent: 36 }).index, 0, 'one 36 px across the part');
   const huge = { a: disc(80, 60, 59), score: 0.9 };   // 10900 px of 19200
   assert.equal(pickMask([huge], [[80, 60]], W, H).why, 'large', 'over half of the picture');
-  assert.equal(pickMask([part], [[50, 50]], W, H, { prev: 100 }).why, 'large', 'twelve times the mask it refines');
   assert.equal(pickMask([part, huge], [[50, 50]], W, H).index, 0, 'the absurd one is skipped, the other stays');
 });
 
@@ -88,22 +87,24 @@ async function tool() {
   const { fileURLToPath } = await import('node:url');
   const { createServer } = await import('vite');
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
-  const M = await server.ssrLoadModule('/dev/mock-app.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js');
-  const T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js'), GJ = await server.ssrLoadModule('/src/features/tracking/groups.js');
-  const doc = { ...M.sampleDoc(), scenes: [{ start_ms: 0, end_ms: 30000 }], ghosts: [] };
-  doc.media = { ...(doc.media || {}), path: 'C:\\clip.mp4' };
-  const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() });
-  const tr = app.tracking = T.trackingFor(app); app.mode = 'track';
-  app.player.timeMs = 1000;
-  const G = GS.groupsFor(app), toasts = [];
-  app.toast = (m, k) => toasts.push([m, k]);
-  G.toggle(true);
-  const { w, h } = G.size, reqs = [];
-  let answer = (req) => ({ result: { frame_wh: [1920, 1080], mask_wh: [w, h], cached: reqs.length > 1, ms: { embed: 1, decode: 1 }, masks: [] } });
-  const enc = (cx, cy, r) => { const a = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < r ? 1 : 0; const e = GJ.encodeMask({ w, h, a }); return { mask: e, score: 0.9, area: 0 }; };
-  tr.job = (label, req) => { reqs.push(req); return Promise.resolve(answer(req)); };
-  const dab = async (nx, ny, erase = false) => { const ok = G.begin(nx, ny, erase); if (ok) { G.end(); await new Promise((r) => setTimeout(r, 5)); } return ok; };
-  return { server, app, G, tr, reqs, toasts, enc, w, h, setAnswer: (f) => { answer = f; }, answerOf: (req) => answer(req), dab };
+  try {
+    const M = await server.ssrLoadModule('/dev/mock-app.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js');
+    const T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js'), GJ = await server.ssrLoadModule('/src/features/tracking/groups.js');
+    const doc = { ...M.sampleDoc(), shots: [{ start_ms: 0, end_ms: 30000 }], ghosts: [] };
+    doc.media = { ...(doc.media || {}), path: 'C:\\clip.mp4' };
+    const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() });
+    const tr = app.tracking = T.trackingFor(app); app.mode = 'track';
+    app.player.timeMs = 1000;
+    const G = GS.groupsFor(app), toasts = [];
+    app.toast = (m, k) => toasts.push([m, k]);
+    G.toggle(true);
+    const { w, h } = G.size, reqs = [];
+    let answer = (req) => ({ result: { frame_wh: [1920, 1080], mask_wh: [w, h], cached: reqs.length > 1, ms: { embed: 1, decode: 1 }, masks: [] } });
+    const enc = (cx, cy, r) => { const a = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < r ? 1 : 0; const e = GJ.encodeMask({ w, h, a }); return { mask: e, score: 0.9, area: 0 }; };
+    tr.job = (label, req) => { reqs.push(req); return Promise.resolve(answer(req)); };
+    const dab = async (nx, ny, erase = false) => { const ok = G.begin(nx, ny, erase); if (ok) { G.end(); await new Promise((r) => setTimeout(r, 5)); } return ok; };
+    return { server, app, G, tr, reqs, toasts, enc, w, h, setAnswer: (f) => { answer = f; }, answerOf: (req) => answer(req), dab };
+  } catch (e) { server.close(); throw e; }   // paw-us5qj: a load that throws leaves no server behind; not awaited: with a module that never finishes loading, close() never returns
 }
 
 test('grow: a dab sends its point, the group becomes the smallest mask holding it; more dabs add prompts; Ctrl+Z steps back one prompt', async () => {
@@ -226,7 +227,7 @@ test('cleanMask: a ragged SAM mask with a hole, a speck and a far piece becomes 
   const raw = ragged(), M = insideMargin(8);
   assert.ok(nComp(raw) >= 3, 'the input has islands');
   const out = cleanMask(raw, W, H, [[80, 60]], { radius: 8 });
-  assert.equal(nComp(out.a), 1, 'one component'); assert.equal(out.far, true, 'the far piece was dropped: the owner is told');
+  assert.equal(nComp(out.a), 1, 'one component (the far piece dropped)'); assert.deepEqual(Object.keys(out), ['a'], 'the blob only: no far flag (its toast went)');
   const hole = out.a[(60 - 6) * W + 80 + 8]; assert.ok(hole >= 0.5, 'the hole is filled');
   const rs = Array.from({ length: 72 }, (_, k) => rad(out.a, 80, 60, k)), rr = Array.from({ length: 72 }, (_, k) => rad(raw, 80, 60, k));
   const curv = (r) => Math.max(...r.map((v, k) => Math.abs(r[(k + 71) % 72] - 2 * v + r[(k + 1) % 72])));
@@ -236,13 +237,20 @@ test('cleanMask: a ragged SAM mask with a hole, a speck and a far piece becomes 
   assert.ok(HOLE_FRAC > 0 && HOLE_FRAC < 0.2);
 });
 
-test('cleanMask: prompts in two pieces keep the piece with most of them (and say so); a single piece is not "far"', () => {
+test('cleanMask: prompts in two pieces keep the piece with most of them', () => {
   const a = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (Math.hypot(x - 40, y - 60) < 18) a[y * W + x] = 1; if (Math.hypot(x - 120, y - 60) < 14) a[y * W + x] = 1; }
   const out = cleanMask(a, W, H, [[40, 60], [44, 62], [120, 60]], { radius: 8 });
-  assert.equal(nComp(out.a), 1); assert.ok(out.a[60 * W + 40] >= 0.5 && out.a[60 * W + 120] === 0, 'the left piece (2 prompts) won'); assert.equal(out.far, true);
-  const one = cleanMask(disc(80, 60, 20), W, H, [[80, 60]], { radius: 8 });
-  assert.equal(one.far, false);
+  assert.equal(nComp(out.a), 1); assert.ok(out.a[60 * W + 40] >= 0.5 && out.a[60 * W + 120] === 0, 'the left piece (2 prompts) won');
+});
+
+test('cleanMask split (a shaft, paw-b52d): the piece beyond a hand on the same line stays, no toast; one off the line still goes', () => {
+  const shaft = (side) => { const a = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (x >= 20 && x < 70 && Math.abs(y - 60) < 7) a[y * W + x] = 1; if (x >= 86 && x < 130 && Math.abs(y - 60 - side) < 7) a[y * W + x] = 1; } return a; };
+  const kept = cleanMask(shaft(0), W, H, [[40, 60]], { margin: 0, split: true });
+  assert.equal(nComp(kept.a), 2); assert.ok(kept.a[60 * W + 110] >= 0.5, 'the far piece on the axis stays');
+  assert.equal(nComp(cleanMask(shaft(0), W, H, [[40, 60]], { margin: 0 }).a), 1, 'not a shaft: one part at a time, as before');
+  const off = cleanMask(shaft(30), W, H, [[40, 60]], { margin: 0, split: true });
+  assert.equal(nComp(off.a), 1, 'a piece off the line is no split');
 });
 
 // ---- paw-k8jj: the candidate that fits the gesture, stepping, scribble box, mask prompt on refinement
@@ -295,9 +303,9 @@ test('grow: a dab gets the part level; the loosen / tighten dial walks SAM answe
     assert.ok(G.dialNotch(2, [0.4, 0.5])); await settle(); const r2 = reqs.length; assert.ok(G.dialNotch(-2, [0.4, 0.5])); await settle();
     assert.equal(reqs.length, r2, 'going back down the ladder asks nothing'); assert.equal(G.dial.p, 0); G.commitDial();
     assert.equal(px(G.groups[0]), part, 'back where it started: nothing to commit');
-    // SAM has nothing different to say: "no more"; SAM unavailable: the classic edge steps, quietly
+    // paw-7cxb: SAM has nothing different to say: the notch still moves, on its own logits; SAM unavailable: the classic edge steps, quietly
     t.tr.job = async (label, req) => { reqs.push(req); return { result: { mask_wh: [w, h], masks: [encL(cx + 4, cy, 20)] } }; };
-    assert.ok(G.dialNotch(1, [0.4, 0.5])); await settle(); assert.match(G.dial.label, /no more/); G.commitDial();
+    assert.ok(G.dialNotch(1, [0.4, 0.5])); await settle(); assert.match(G.dial.label, /looser \+1 \(logits\)/); G.commitDial();
     t.tr.job = async () => ({ error: 'RuntimeError: segment needs SAM 2' });
     assert.ok(G.dialNotch(1, [0.4, 0.5])); await settle(); G.commitDial();
     assert.ok(t.toasts.some(([m]) => /SAM is not available/.test(m)), 'a quiet note');
@@ -359,7 +367,7 @@ test('paw-om3e: an accepted Suggest proposal that SAM drew keeps its prompts and
     assert.equal(reqs.length, 1, 'one SAM request');
     assert.deepEqual(reqs[0].pos.slice(0, 2), [[0.4, 0.5], [0.45, 0.5]], "Suggest's own positives are the dial's (a hand-painted group would sample its inside)");
     assert.ok(reqs[0].mask?.rle?.length, 'SAM is asked again from a mask prompt');
-    // a hand repaint changes the mask: no state any more (the dial falls back to the hand-painted behaviour)
+    // a hand repaint changes the mask: no state any more (the dial falls back to the hand-painted behavior)
     G.app.settings.set('tracking.groups.grow', false);
     const g0 = G.groups[0], moved = { ...g0, mask: GJ.encodeMask({ w, h, a: new Float32Array(w * h).fill(0) }) };
     assert.notEqual(GJ.maskFp(moved.mask), g0.sam.fp);

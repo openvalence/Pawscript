@@ -1,10 +1,10 @@
 // blobs.js -- the blobs view of point runs with motion groups (settings 'tracking.trails' = 'blobs'): what the
 // tracker sees, layered over the video by TrackingOverlay (heatmap, points, pinned parts, bodies, camera, primary,
-// axis + pair; each its own option). Display only: nothing here changes a run. Every drawn centre, path and velocity
+// axis + pair; each its own option). Display only: nothing here changes a run. Every drawn center, path and velocity
 // is the seed-anchored one (the run's sem_<name>_x / who_<c>_x channel + cam, else the same anchoring over the pts:
 // anchoredPath), never a hull centroid, so a point dropping out (a thumb behind a shaft) does not move its group.
-// Pure parts (node-tested, test/tracking-overlay-blobs.test.mjs): blobOpts, lattice, velocity, polyArea, clipLine,
-// pcaAxis, sampleAt, sparkSeries, primaryName, primaryTarget, cameraAt, hudRows, pointInfo, ptsCentres, anchoredPath,
+// Pure parts (node-tested, test/tracking-overlay-blobs.test.mjs): blobOpts, velocity, polyArea, clipLine,
+// pcaAxis, sampleAt, sparkSeries, primaryName, primaryTarget, cameraAt, hudRows, pointInfo, ptsCenters, anchoredPath,
 // frameBodies, heatSplats, partAt, groupCentroid, similarity, robustSimilarity, carriedPoly, carriedOutline (a pinned group
 // drawn as its painting carried by its live points, paw-9qim; paw-rrtw: never off them, faint when unsure).
 // drawBlobsView paints one frame. Inputs are PROTOCOL data only: overlay pts [[x, y, v, g, part?, sem?, ...extra]] (v3.1;
@@ -18,14 +18,14 @@ import { sceneAt } from '../../lib/runs.js';
 import { sceneGroups, relParse, relLabel } from '../../lib/runs-channel.js';
 import { seedIds, ownsAt } from '../../lib/runs-add.js';
 import { lighter, semPaint, whoPaint, SEM_NAMES } from './colors.js';
-import { partLabel, WHOS, whoName, whoShort, inPoly } from './groups.js';
+import { partLabel, whoName, whoShort, inPoly, entity } from './groups.js';
 import { placeLabels } from '../../ui/kit/curve.js';
 import { SCHEMA } from '../../app/settings.svelte.js';
 import { plate } from './plate.js';
 import { heatGL } from './heat-gl.js';
 
 // ---- options (settings 'tracking.blobs.<key>'; defaults and docs live in settings SCHEMA) ----
-const SMOOTH_MS = { off: 0, '0.2 s': 200, '0.5 s': 500, '1 s': 1000 }, DECIM = { all: 1, '1 in 4': 4, '1 in 9': 9 }, HEAT_SHOWS = ['density', 'speed', 'both'];
+const HEAT_SHOWS = ['density', 'speed', 'both'];
 const OPT = (key, label, group, extra = {}) => {
   const sc = SCHEMA['tracking.blobs.' + key];
   return { key, label, group, type: typeof sc.default === 'boolean' ? 'bool' : 'choice', default: sc.default, hint: sc.doc, ...extra };
@@ -33,7 +33,7 @@ const OPT = (key, label, group, extra = {}) => {
 /** A layer's opacity slider (0..100 %), right under its switch. */
 const PCT = (key, label, group) => OPT(key, label, group, { type: 'int', control: 'slider', min: 0, max: 100, step: 5, unit: '%' });
 /** Layers with their own opacity: option key -> its opacity key. */
-const OPACITY = { heat: 'heatOpacity', points: 'pointsOpacity', seeded: 'seededOpacity', bodies: 'bodiesOpacity', camera: 'cameraOpacity', hulls: 'hullsOpacity' };
+const OPACITY = { heat: 'heatOpacity', points: 'pointsOpacity', seeded: 'seededOpacity', bodies: 'bodiesOpacity', camera: 'cameraOpacity' };
 /** The display-options form (kit ParamForm schema). */
 export const BLOB_SCHEMA = [
   OPT('follow', 'Show trackers of', 'Layers', { choices: ['selection', 'playhead'], control: 'segmented' }),
@@ -43,29 +43,28 @@ export const BLOB_SCHEMA = [
   OPT('heatShows', 'Heat shows', 'Layers', { choices: HEAT_SHOWS, control: 'segmented' }),
   OPT('points', 'Points', 'Layers'), PCT('pointsOpacity', 'Points opacity', 'Layers'),
   OPT('seeded', 'Parts', 'Layers'), PCT('seededOpacity', 'Parts opacity', 'Layers'),
-  OPT('bodies', 'Bodies', 'Layers'), PCT('bodiesOpacity', 'Bodies opacity', 'Layers'),
+  PCT('bodiesOpacity', 'Bodies opacity', 'Layers'),
   OPT('camera', 'Camera', 'Layers'), PCT('cameraOpacity', 'Camera opacity', 'Layers'),
-  OPT('primary', 'Primary', 'Layers'), OPT('axis', 'Axis', 'Layers'),
+  OPT('axis', 'Axis', 'Layers'),
   OPT('labels', 'Labels', 'Layers', { choices: ['off', 'short', 'full'], control: 'segmented' }), OPT('fusion', 'Fusion view', 'Layers'),
-  OPT('trails', 'Centre paths', 'Bodies'), OPT('hulls', 'Hulls', 'Bodies'), PCT('hullsOpacity', 'Hulls opacity', 'Bodies'),
-  OPT('occluded', 'Occluded points', 'Points'), OPT('extra', 'Extra point flags', 'Points'), OPT('decimate', 'Points shown', 'Points', { choices: Object.keys(DECIM), control: 'segmented' }),
-  OPT('smooth', 'Smoothing', 'Bodies', { choices: Object.keys(SMOOTH_MS), control: 'segmented' }),
+  OPT('trails', 'Center paths', 'Bodies'),
+  OPT('occluded', 'Occluded points', 'Points'),
   OPT('hud', 'Info card', 'Info'), OPT('spark', 'Sparkline', 'Info'),
 ];
-/** get(key, fallback) (app.settings.get) -> {hulls, ..., smoothMs, decim, alpha: {heat, points, seeded, bodies, camera,
- *  hulls, other}: each layer's opacity x the overlay's, 0..1 (other = the layers without their own: primary, axis)}. */
+/** get(key, fallback) (app.settings.get) -> {heat, ..., alpha: {heat, points, seeded, bodies, camera,
+ *  other}: each layer's opacity x the overlay's, 0..1 (other = the layers without their own: primary, axis)}. */
 export function blobOpts(get) {
   const o = Object.fromEntries(BLOB_SCHEMA.map((p) => [p.key, get('tracking.blobs.' + p.key, p.default)]));
   const u = (v) => (fin(v) ? Math.max(0, Math.min(1, v / 100)) : 1), all = u(o.opacity);
   const alpha = { other: all, ...Object.fromEntries(Object.entries(OPACITY).map(([k, a]) => [k, all * u(o[a])])) };
-  return { ...o, smoothMs: SMOOTH_MS[o.smooth] ?? 0, decim: DECIM[o.decimate] ?? 1, alpha };
+  return { ...o, alpha };
 }
 
 // ---- geometry ----
 const JUMP = 0.1;   // as roi.js: a step > 0.1 frame is a re-seed (cut, chunk border), not motion
 const fin = (v) => typeof v === 'number' && v === v;
 
-/** Shoelace area of a polygon [[x, y], ...] (normalised coords: the frame fraction). */
+/** Shoelace area of a polygon [[x, y], ...] (normalized coords: the frame fraction). */
 export function polyArea(h) {
   let a = 0;
   for (let i = 0; i < h.length; i++) { const p = h[i], q = h[(i + 1) % h.length]; a += p[0] * q[1] - q[0] * p[1]; }
@@ -81,7 +80,7 @@ export function clipLine(px, py, dx, dy) {
   }
   return t0 <= t1 && Number.isFinite(t0) ? [px + dx * t0, py + dy * t0, px + dx * t1, py + dy * t1] : null;
 }
-/** Principal axis of points xs/ys (normalised; aspect = w / h so the fit is in square pixels) -> {x, y, dx, dy} | null. */
+/** Principal axis of points xs/ys (normalized; aspect = w / h so the fit is in square pixels) -> {x, y, dx, dy} | null. */
 export function pcaAxis(xs, ys, aspect = 1) {
   let n = 0, mx = 0, my = 0;
   for (let i = 0; i < xs.length; i++) if (fin(xs[i]) && fin(ys[i])) { n++; mx += xs[i]; my += ys[i]; }
@@ -92,26 +91,6 @@ export function pcaAxis(xs, ys, aspect = 1) {
   if (sxx + syy < 1e-12) return null;
   const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
   return { x: mx, y: my, dx: Math.cos(th) / aspect, dy: Math.sin(th) };
-}
-
-/**
- * Decimation on a coarse lattice of the seed positions: seeds[j] = [x, y] | null -> Uint8Array keep (1 = shown),
- * about 1 in k: square cells sized so the seeds' bounding box holds n / k of them, the seed nearest each cell's centre.
- */
-export function lattice(seeds, k) {
-  const keep = new Uint8Array(seeds.length);
-  let n = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const s of seeds) if (s) { n++; x0 = Math.min(x0, s[0]); y0 = Math.min(y0, s[1]); x1 = Math.max(x1, s[0]); y1 = Math.max(y1, s[1]); }
-  if (!n) return keep;
-  const side = Math.sqrt((k * Math.max((x1 - x0) * (y1 - y0), 1e-6)) / n), best = new Map();
-  seeds.forEach((s, j) => {
-    if (!s) return;
-    const cx = Math.floor((s[0] - x0) / side), cy = Math.floor((s[1] - y0) / side), key = cx * 65536 + cy;
-    const d = (s[0] - x0 - (cx + 0.5) * side) ** 2 + (s[1] - y0 - (cy + 0.5) * side) ** 2, b = best.get(key);
-    if (!b || d < b[1]) best.set(key, [j, d]);
-  });
-  for (const [j] of best.values()) keep[j] = 1;
-  return keep;
 }
 
 /** Velocity of a path X/Y (NaN = absent) at frame i from the last ms of it: [vx, vy] per second | null. */
@@ -245,11 +224,11 @@ export function pointSpeed(fr, i, j, aspect = 1) {
   return Math.hypot((p[0] - q[0]) * aspect, p[1] - q[1]) / dt;
 }
 
-// ---- anchored centres: groups g1..g4, parts g{k}p{j}, pinned groups by id (sem#<id>: the run names them, semNames) ----
+// ---- anchored centers: groups g1..g4, parts g{k}p{j}, pinned groups by id (sem#<id>: the run names them, semNames) ----
 export const MAX_SEM = 32;   // pinned group ids 1..MAX_SEM (v4.6 penis / balls / hips 1..3, v4.11 user groups 4, 5, ...)
-export const CENTRE_KEYS = ['g1', 'g2', 'g3', 'g4', ...[1, 2, 3, 4].flatMap((g) => [`g${g}p1`, `g${g}p2`]), ...Array.from({ length: MAX_SEM }, (_, k) => 'sem#' + (k + 1))];
-const NK = CENTRE_KEYS.length, HOLD_MS = 2000;
-/** The centre keys (CENTRE_KEYS indices) a pts entry belongs to, written into out (length 2); -> how many. */
+export const CENTER_KEYS = ['g1', 'g2', 'g3', 'g4', ...[1, 2, 3, 4].flatMap((g) => [`g${g}p1`, `g${g}p2`]), ...Array.from({ length: MAX_SEM }, (_, k) => 'sem#' + (k + 1))];
+const NK = CENTER_KEYS.length, HOLD_MS = 2000;
+/** The center keys (CENTER_KEYS indices) a pts entry belongs to, written into out (length 2); -> how many. */
 function keysOf(p, out) {
   const s = semOf(p);
   if (s) { out[0] = 11 + s; return 1; }
@@ -262,7 +241,7 @@ function keysOf(p, out) {
 }
 const ptsCache = new WeakMap();
 /**
- * Seed-anchored centres from the pts alone (live frames carry no channels; runs without a key's channel): per key
+ * Seed-anchored centers from the pts alone (live frames carry no channels; runs without a key's channel): per key
  * and frame the mean over its members of the visible ones' positions and the hidden ones' last seen position
  * carried by the key's displacement since (the mean step of its members visible on both frames). All visible: the
  * plain mean; a member hiding moves nothing; one coming back counts where it really is. NaN while no member is
@@ -270,10 +249,10 @@ const ptsCache = new WeakMap();
  */
 // ponytail: a member hidden longer than HOLD_MS (retire_ms' default) drops out of the mean (a small step then); the
 // sidecar's per-window seed anchors (groups.centroid) have no such cap -- a stored run uses its channels anyway
-export function ptsCentres(fr) {
+export function ptsCenters(fr) {
   let c = ptsCache.get(fr);
-  if (!c) ptsCache.set(fr, (c = { n: 0, x: CENTRE_KEYS.map(() => []), y: CENTRE_KEYS.map(() => []),
-    D: CENTRE_KEYS.map(() => [0, 0]), last: CENTRE_KEYS.map(() => ({ x: [], y: [], dx: [], dy: [], t: [] })) }));
+  if (!c) ptsCache.set(fr, (c = { n: 0, x: CENTER_KEYS.map(() => []), y: CENTER_KEYS.map(() => []),
+    D: CENTER_KEYS.map(() => [0, 0]), last: CENTER_KEYS.map(() => ({ x: [], y: [], dx: [], dy: [], t: [] })) }));
   const ks = [0, 0], sx = new Float64Array(NK), sy = new Float64Array(NK), sn = new Float64Array(NK), cx = new Float64Array(NK), cy = new Float64Array(NK), m = new Float64Array(NK), v = new Float64Array(NK);
   for (; c.n < fr.ov.length; c.n++) {
     const f = c.n, t = fr.t[f], pts = fr.ov[f]?.pts || [], prev = fr.ov[f - 1]?.pts;
@@ -298,15 +277,15 @@ export function ptsCentres(fr) {
 }
 const chanCache = new WeakMap();
 /**
- * Key k's anchored path in image space over the frames (k = a CENTRE_KEYS index, or the stem 'centroid'):
- * {x, y} per frame index, NaN = absent. The run's own channel when it has one (the sidecar's seed-anchored centre;
- * camera-removed ones + cam_x / cam_y = image position, PROTOCOL v3.1), else ptsCentres (a stem without a channel:
+ * Key k's anchored path in image space over the frames (k = a CENTER_KEYS index, or the stem 'centroid'):
+ * {x, y} per frame index, NaN = absent. The run's own channel when it has one (the sidecar's seed-anchored center;
+ * camera-removed ones + cam_x / cam_y = image position, PROTOCOL v3.1), else ptsCenters (a stem without a channel:
  * null).
  */
 export function anchoredPath(fr, run, k) {
-  const key = typeof k === 'number' ? CENTRE_KEYS[k] : k, sid = key.startsWith('sem#') ? +key.slice(4) : 0;
+  const key = typeof k === 'number' ? CENTER_KEYS[k] : k, sid = key.startsWith('sem#') ? +key.slice(4) : 0;
   const stem = sid ? 'sem_' + (semNames(run)[sid - 1] || key) : key, ch = run?.channels, X = ch?.[stem + '_x'], Y = ch?.[stem + '_y'];
-  if (!X || !Y) { if (typeof k !== 'number') return null; const p = ptsCentres(fr); return { x: p.x[k], y: p.y[k] }; }
+  if (!X || !Y) { if (typeof k !== 'number') return null; const p = ptsCenters(fr); return { x: p.x[k], y: p.y[k] }; }
   const hit = chanCache.get(X);
   if (hit?.fr === fr) return hit;
   const n = fr.t.length, x = new Float64Array(n), y = new Float64Array(n), cam = stem !== 'centroid';   // centroid_x / _y are image space
@@ -319,45 +298,8 @@ export function anchoredPath(fr, run, k) {
   return out;
 }
 
-// ---- per-frame bodies (cached per frames object, per frame index, per option set) ----
-const seedCache = new WeakMap(), bodyCache = new WeakMap();
-function keepMask(fr, i0, k) {
-  let m = seedCache.get(fr);
-  if (!m) seedCache.set(fr, (m = new Map()));
-  const key = i0 + ':' + k;
-  if (!m.has(key)) {
-    const n = fr.ov[i0]?.pts?.length || 0, seeds = new Array(n).fill(null);
-    let left = n;
-    for (let f = i0; f < fr.ov.length && f < i0 + 600 && left; f++) {
-      const pts = fr.ov[f]?.pts;
-      if (!pts) continue;
-      for (let j = 0; j < n; j++) if (!seeds[j] && pts[j]?.[2]) { seeds[j] = [pts[j][0], pts[j][1]]; left--; }
-    }
-    m.set(key, lattice(seeds, k));
-  }
-  return m.get(key);
-}
-function smoothPos(fr, i, j, h, tMin, tMax) {
-  const p = fr.ov[i].pts[j];
-  let sx = p[0], sy = p[1], n = 1;
-  for (const dir of [-1, 1]) {
-    let px = p[0], py = p[1];
-    for (let k = i + dir; k >= 0 && k < fr.ov.length && Math.abs(fr.t[k] - fr.t[i]) <= h && fr.t[k] >= tMin && fr.t[k] < tMax; k += dir) {
-      const q = fr.ov[k]?.pts?.[j];
-      if (!q || !q[2] || Math.abs(q[0] - px) > JUMP || Math.abs(q[1] - py) > JUMP) break;
-      sx += q[0]; sy += q[1]; n++; px = q[0]; py = q[1];
-    }
-  }
-  return [sx / n, sy / n];
-}
-function smoothPath(X, t, i, h, tMin, tMax) {
-  if (!h || !fin(X[i])) return X[i];
-  let s = 0, n = 0;
-  for (let k = i; k >= 0 && t[i] - t[k] <= h && t[k] >= tMin; k--) if (fin(X[k])) { s += X[k]; n++; }
-  for (let k = i + 1; k < X.length && t[k] - t[i] <= h && t[k] < tMax; k++) if (fin(X[k])) { s += X[k]; n++; }
-  return s / n;
-}
-
+// ---- per-frame bodies (cached per frames object, per frame index) ----
+const bodyCache = new WeakMap();
 /** A pts entry's part (v3.4 5th element: 1 | 2 of its body), else 0. */
 export const partOf = (p) => (p[3] > 0 && (p[4] === 1 || p[4] === 2) ? p[4] : 0);
 /** A pts entry's pinned group (6th element: v4.6 1 penis, 2 balls, 3 hips; v4.11 user groups 4, 5, ...: semNames),
@@ -365,9 +307,10 @@ export const partOf = (p) => (p[3] > 0 && (p[4] === 1 || p[4] === 2) ? p[4] : 0)
 export const semOf = (p) => (Number.isInteger(p[5]) && p[5] >= 1 && p[5] <= MAX_SEM ? p[5] : 0);
 const semCache = new WeakMap();
 /** The run's pinned group names by id - 1: penis, balls, hips, then its scenes' groups (scenes[].groups.sem_<name>.id,
- *  PROTOCOL v4.11: any name, 'c1_penis' with v4.12). No run (live): the three. Missing ids are holes. */
-export function semNames(run) {
-  if (!run) return SEM_NAMES;
+ *  PROTOCOL v4.11: any name, 'c1_penis' with v4.12). No run (live): those of the parts the job was sent (fr.names: track-store.svelte.js
+ *  watchTrack), else the three. Missing ids are holes. */
+export function semNames(run, fr = null) {
+  if (!run) return fr?.names || SEM_NAMES;
   let n = semCache.get(run);
   if (!n) {
     n = [...SEM_NAMES];
@@ -405,7 +348,7 @@ export function kth(a, n, k) {
   return a[k];
 }
 export const OUT_IN = 0.5, OUT_MIN = 4, OUT_KEEP = 0.5, OUT_SCALE = [0.5, 2], OUT_HYP = 64;   // sure: live members inside, agreeing pairs, the seed's members still there, fit scale range; hypotheses tried
-/** The similarity taking A to B (paired, normalised; aspect = w / h) fitted robustly: the two-pair hypothesis (at most
+/** The similarity taking A to B (paired, normalized; aspect = w / h) fitted robustly: the two-pair hypothesis (at most
  *  OUT_HYP, spread over the pairs) with the least median residual of the other pairs, refitted by least squares on the pairs within 3x that
  *  median (at least 0.4 % of the frame height). -> {f: (p) => [x, y], n (pairs), inl (agreeing), scale} | null (< 2 pairs). */
 export function robustSimilarity(A, B, aspect = 1) {
@@ -487,67 +430,64 @@ function paintOf(paint, name, run, id, t) {
 }
 
 /**
- * What the blobs view shows of groups 1..4 on frame i: {G: [body | null] x 4, keep: Uint8Array | null}, body =
- * {n (visible members), pts (the members drawn: decimated, smoothed), hull, area (frame fraction), c (its anchored
- * centre, smoothed; image space: anchoredPath), vel ([vx, vy] /s of that path), parts: [part | null] x 2}, part =
- * {j, n, hull, c (anchored)} of all its visible members (never decimated: parts are small); S: [sem | null] x 3, the
+ * What the blobs view shows of groups 1..4 on frame i: {G: [body | null] x 4}, body =
+ * {n (visible members), pts (those members), hull, area (frame fraction), c (its anchored
+ * center; image space: anchoredPath), vel ([vx, vy] /s of that path), parts: [part | null] x 2}, part =
+ * {j, n, hull, c (anchored)} of its visible members; S: [sem | null] x 3, the
  * pinned groups (penis, balls, hips): {s, name, n, pts, hull, c (anchored), outline?} of their visible members; outline =
  * the painted polygon carried by them (carriedPoly) when paint ([{name, poly, t_ms}]: the take's painted groups) holds
  * one by that name. run = the run
- * the frames belong to (its channels give the centres; null live). Hulls are hit areas (and the opt-in Hulls layer),
- * never a centre. Cached per frame; frames whose smoothing window is not complete yet (live) are recomputed.
+ * the frames belong to (its channels give the centers; null live). Hulls are hit areas,
+ * never a center. Cached per frame.
  */
-export function frameBodies(fr, i, { smoothMs = 0, decim = 1, tMin = -Infinity, tMax = Infinity, run = null, paint = null, aspect = 1 } = {}) {
-  const key = `${smoothMs}:${decim}:${tMin}:${tMax}:${aspect}`;
+export function frameBodies(fr, i, { run = null, paint = null, aspect = 1 } = {}) {
   let c = bodyCache.get(fr);
-  if (!c || c.key !== key || c.run !== run || c.paint !== paint) bodyCache.set(fr, (c = { key, run, paint, m: new Map() }));
+  if (!c || c.aspect !== aspect || c.run !== run || c.paint !== paint) bodyCache.set(fr, (c = { aspect, run, paint, m: new Map() }));
   const hit = c.m.get(i);
   if (hit) return hit;
-  const head = fr.ov[i]?.pts || [], h = smoothMs / 2;
-  const keep = decim > 1 && head.length ? keepMask(fr, Math.min(i, lowerBound(fr.t, tMin)), decim) : null;
-  const members = [[], [], [], []], n = [0, 0, 0, 0], parts = members.map(() => [[], []]), sems = Array.from({ length: MAX_SEM }, () => []), sn = semNames(run);
+  const head = fr.ov[i]?.pts || [];
+  const members = [[], [], [], []], n = [0, 0, 0, 0], parts = members.map(() => [[], []]), sems = Array.from({ length: MAX_SEM }, () => []), sn = semNames(run, fr);
   for (let j = 0; j < head.length; j++) {
     const p = head[j], s = semOf(p);
-    if (s && p[2] && (!run?.groupSeeds || ownsAt(run, s, fr.t[i]))) sems[s - 1].push(h ? smoothPos(fr, i, j, h, tMin, tMax) : p);   // paw-o74b.1: a seed's points where it owns the frames
+    if (s && p[2] && (!run?.groupSeeds || ownsAt(run, s, fr.t[i]))) sems[s - 1].push(p);   // paw-o74b.1: a seed's points where it owns the frames
     if (!p[2] || !(p[3] > 0 && p[3] <= 4)) continue;
     n[p[3] - 1]++;
-    const pj = partOf(p), q = pj || !keep || keep[j] ? (h ? smoothPos(fr, i, j, h, tMin, tMax) : p) : null;
-    if (pj) parts[p[3] - 1][pj - 1].push(q);
-    if (q && (!keep || keep[j])) members[p[3] - 1].push(q);
+    const pj = partOf(p);
+    if (pj) parts[p[3] - 1][pj - 1].push(p);
+    members[p[3] - 1].push(p);
   }
-  const centre = (k) => {
-    const P = anchoredPath(fr, run, k), x = smoothPath(P.x, fr.t, i, h, tMin, tMax), y = smoothPath(P.y, fr.t, i, h, tMin, tMax);
+  const center = (k) => {
+    const P = anchoredPath(fr, run, k), x = P.x[i], y = P.y[i];
     return fin(x) && fin(y) ? [x, y] : null;
   };
-  const partBody = (pp, j, k) => (pp.length ? { j, n: pp.length, hull: hull(pp), c: centre(k) } : null);
+  const partBody = (pp, j, k) => (pp.length ? { j, n: pp.length, hull: hull(pp), c: center(k) } : null);
   const G = members.map((pts, g) => {
     if (!n[g]) return null;
     const hl = hull(pts), P = anchoredPath(fr, run, g);
-    return { n: n[g], pts, hull: hl, area: hl.length >= 3 ? polyArea(hl) : 0, c: centre(g),
-      vel: velocity(P.x, P.y, fr.t, i, Math.max(150, smoothMs)), parts: parts[g].map((pp, k) => partBody(pp, k + 1, 4 + g * 2 + k)) };
+    return { n: n[g], pts, hull: hl, area: hl.length >= 3 ? polyArea(hl) : 0, c: center(g),
+      vel: velocity(P.x, P.y, fr.t, i), parts: parts[g].map((pp, k) => partBody(pp, k + 1, 4 + g * 2 + k)) };
   });
   const S = sems.map((pp, k) => {
     if (!pp.length) return null;
     const name = sn[k] || '#' + (k + 1), g = paintOf(paint, name, run, k + 1, fr.t[i]), o = g ? carriedOutline(fr, i, k + 1, g.poly, g.t_ms, aspect, pp) : null;
     return { s: k + 1, name, pts: pp, ...partBody(pp, k + 1, 12 + k), ...(o ? { outline: o.poly, unsure: o.sure ? '' : o.why } : {}) };
   });
-  const out = { G, S, keep };
-  const last = fr.t[fr.t.length - 1];
-  if (fr.t[i] + h < last || h === 0) c.m.set(i, out);
+  const out = { G, S };
+  c.m.set(i, out);
   return out;
 }
 
 // ---- heatmap: a soft field over each group's area ----
-// Each group's splat radius follows its own point spacing (k x the median nearest-neighbour distance), so a dense grid
+// Each group's splat radius follows its own point spacing (k x the median nearest-neighbor distance), so a dense grid
 // merges into one surface over the body and a sparse hand still reads as a blob; the per-splat alpha is set from the
 // expected overlap (pi r^2 / spacing^2 splats cover a spot) so every group's plateau reaches HEAT_TOP, dense or sparse,
 // instead of saturating. Brightness: density (flat), speed, or both (speed over a floor).
 export const HEAT_K = 1.6, HEAT_R_MIN = 0.015, HEAT_R_MAX = 0.08, HEAT_MAX = 2048, HEAT_FULL = 1, HEAT_TOP = 0.85;   // k; radius clamp (frame heights); decimate above; speed (h/s) at full brightness; field plateau
 const HEAT_FLOOR = { both: 0.35, speed: 0.05 };   // a slow body still shows (both); speed: motion only
 const HEAT_BG = 0.4;   // static / unassigned points glow dimmer: the background is not the action
-/** A pts entry's colour slot: 0..3 group, 4 static, 5 unassigned, 5 + id a pinned group (6..8 penis / balls / hips). */
+/** A pts entry's color slot: 0..3 group, 4 static, 5 unassigned, 5 + id a pinned group (6..8 penis / balls / hips). */
 export const slotOf = (p) => { const s = semOf(p); return s ? 5 + s : p[3] > 0 && p[3] <= 4 ? p[3] - 1 : p[3] === 0 ? 4 : 5; };
-/** Median nearest-neighbour distance of points (xs, ys; frame heights), from up to ~48 query points: NaN with < 2. */
+/** Median nearest-neighbor distance of points (xs, ys; frame heights), from up to ~48 query points: NaN with < 2. */
 // ponytail: sampled queries x all members (~50k distance tests at 1024 points); a grid hash if groups get much bigger
 export function medianNN(xs, ys) {
   const n = xs.length;
@@ -596,16 +536,16 @@ export function heatSplats(fr, i, aspect = 1, { k = HEAT_K, shows = 'both', max 
 const sprites = new Map();
 let heatCv = null, heatGl;   // heatGl: undefined until first asked, null = no WebGL2
 const canvas = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: w, height: h }) : null);
-/** One soft round sprite per colour (64 px: drawImage scales it to any radius, so no radius buckets are needed). */
+/** One soft round sprite per color (64 px: drawImage scales it to any radius, so no radius buckets are needed). */
 function sprite(color) {
   let s = sprites.get(color);
   if (!s && (s = canvas(64, 64))) {
     const x = s.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    x.fillStyle = '#888888'; x.fillStyle = color;   // the canvas normalises it to #rrggbb (an unresolved token stays grey)
+    x.fillStyle = '#888888'; x.fillStyle = color;   // the canvas normalizes it to #rrggbb (an unresolved token stays gray)
     const c = /^#[0-9a-f]{6}$/i.test(x.fillStyle) ? x.fillStyle : '#888888';
     for (const [o, a] of [[0, 'ff'], [0.35, 'b0'], [0.7, '40'], [1, '00']]) g.addColorStop(o, c + a);   // a soft, roughly Gaussian falloff
     x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-    if (sprites.size > 64) sprites.clear();   // theme switches mint new colours
+    if (sprites.size > 64) sprites.clear();   // theme switches mint new colors
     sprites.set(color, s);
   }
   return s;
@@ -688,14 +628,6 @@ export function primaryTarget(name, run = null) {
   if (name === 'dist01' || /^p[0-3]_[xy]$/.test(name || '')) return { kind: 'clicks' };
   return { kind: 'cloud' };
 }
-/** The camera's drift at t for the stabilised preview: {x, y} (cam_x / cam_y, frame widths / heights since the run
- *  scene's first frame; a lost sample holds the last one within 1 s), else null (no camera path there). */
-export function cameraDrift(run, t) {
-  const ch = run?.channels;
-  if (!ch?.cam_x || !ch?.cam_y) return null;
-  const x = sampleAt(ch.cam_x, t, 1000), y = sampleAt(ch.cam_y, t, 1000);
-  return fin(x) && fin(y) ? { x, y } : null;
-}
 /** The camera at t: {x, y (cam_x / cam_y: drift since the scene start), vx, vy (per second over the last 150 ms; NaN
  *  across a re-seed or without a camera path), conf (cam_conf), kind ('pan left', 'static', ...: the scene's v4.4
  *  camera segment at t, else '')} | null when the run has neither. */
@@ -728,7 +660,7 @@ export function deviceBox(xy, pad, T, W, H) {
 }
 let dotsCv = null;
 /**
- * Dots of radius r at the normalised points a [x0, y0, ...], filled in ctx's fillStyle and globalAlpha. paw-bz1t: as one
+ * Dots of radius r at the normalized points a [x0, y0, ...], filled in ctx's fillStyle and globalAlpha. paw-bz1t: as one
  * path of n circles the GPU tessellates them all (~5 ms a frame for 4096 points); each circle on its own is the GPU's
  * analytic circle (~4x cheaper). Drawn so on a scratch layer at full opacity, then that layer's box composited at ctx's
  * alpha: overlapping dots still read as one shape, as in the path (only their edge pixels' antialiasing differs). No real
@@ -755,7 +687,7 @@ function dots(ctx, env, a, r) {
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(dotsCv, ...box, ...box); ctx.restore();
 }
 function cross(ctx, x, y, r) { ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.moveTo(x, y - r); ctx.lineTo(x, y + r); ctx.stroke(); }
-/** Stroke the current path twice: a dark solid under-stroke (so pale dashes survive on fur and bright skin), then the colour. */
+/** Stroke the current path twice: a dark solid under-stroke (so pale dashes survive on fur and bright skin), then the color. */
 function duo(ctx, w, dash = []) {
   const a = ctx.globalAlpha, c = ctx.strokeStyle;
   ctx.globalAlpha = a * 0.7; ctx.strokeStyle = 'rgba(0, 0, 0, .75)'; ctx.lineWidth = w + 2.5; ctx.setLineDash([]); ctx.stroke();
@@ -769,10 +701,10 @@ function gauge(ctx, x, y, v, col) {
 }
 // the 3D trackers ring: g*_scale / g{k}p{j}_scale are ~log size changes near 0 (+ = bigger), g*_rot radians (+ =
 // clockwise); both are small, so the ring shows them exaggerated (radius x e^(3 s), tick turned 4 x the rotation)
-/** A generic colour for an unknown per-point value: 0..1 -> blue..red; other numbers -> a hue by value. */
+/** A generic color for an unknown per-point value: 0..1 -> blue..red; other numbers -> a hue by value. */
 export const valueColor = (v) => `hsl(${Math.round(v >= 0 && v <= 1 ? 210 - 210 * v : (((v * 67) % 360) + 360) % 360)} 90% 60%)`;
 const LOST_FRAMES = 6;   // a point that just went occluded draws hollow this many frames
-// labels: every one on a dark plate, placed beside its thing clear of the others and of every centre marker (kit
+// labels: every one on a dark plate, placed beside its thing clear of the others and of every center marker (kit
 // curve.js placeLabels), inside the picture; drawn in priority order, so the selected / primary thing's label is placed
 // first, then pinned groups, bodies, the camera / axis; a low-priority label with no clear place is hidden
 const P_SEL = 4, P_GROUP = 3, P_BODY = 2, P_CAM = 1;
@@ -783,18 +715,18 @@ const FIT_LOW = 0.6;   // v4.14 sem_<name>_fit below this: the short label says 
 const same = (a, b) => !!a && !!b && a.g === b.g && a.p === b.p && a.s === b.s && a.w === b.w;
 
 /**
- * One frame of the blobs view, bottom to top: camera grid, heatmap, hulls (opt-in), points, centre paths, bodies
+ * One frame of the blobs view, bottom to top: camera grid, heatmap, points, center paths, bodies
  * (+ their v3.4 parts), pinned parts, primary, axis, the lane's relative pair, extra flags, occluded points,
  * the hovered point, then the labels. o = {colors: [g1..g4, static], ink: {text, axis, pair, grid}, opts (blobOpts;
  * opts.detail or opts.labels 'full': every label in full), run (selected run | null), lane ('primary' | channel: its
  * source is the selected thing), hi (group 1..4 highlighted), hiPart ({g, p} hovered part | null), hiSem (pinned group
  * hovered | 0), solo (a thing {g} | {g, p} | {s} shown alone, the rest faint | null), hoverPt (point index | null),
- * tMin, tMax (the scene), nextMs (dashed path ahead; 0 = none), aspect (w / h), hide (a flag per colour slot, slotOf:
+ * tMin, tMax (the scene), nextMs (dashed path ahead; 0 = none), aspect (w / h), hide (a flag per color slot, slotOf:
  * those channels are not drawn; the dock's channel toggles, paw-ufv) | null, weight (by pinned id, 0..1: the fusion view's
  * say per part; its points drawn bigger and the rest fainter) | null}.
- * Hierarchy: the primary's thing emphasised (its own colour, thicker), the hovered / soloed thing at full strength and
+ * Hierarchy: the primary's thing emphasized (its own color, thicker), the hovered / soloed thing at full strength and
  * the rest dimmed; labels short ("Bottom hips", "Bottom body 2") unless hovered, selected (the lane's), or in detail mode.
- * A body holding a character's centre takes that character's colour. -> the frame's bodies (hit tests) + labels:
+ * A body holding a character's center takes that character's color. -> the frame's bodies (hit tests) + labels:
  * [{key (a thing), x, y, w, h}] the placed label boxes in px (hover / click a label).
  */
 export function drawBlobsView(ctx, env, fr, i, o) {
@@ -803,9 +735,9 @@ export function drawBlobsView(ctx, env, fr, i, o) {
   const { colors, ink, opts, run, hi = 0, tMin = -Infinity, tMax = Infinity, nextMs = 2000, aspect = 1, hide = null, weight = null, paint = null } = o;
   const t = fr.t[i], ch = run?.channels || {}, at = (k) => sampleAt(ch[k], t);
   const names = run ? sceneGroups(run, sceneAt(run.scenes || [], t)) : {};
-  const F = frameBodies(fr, i, { smoothMs: opts.smoothMs, decim: opts.decim, tMin, tMax, run, paint, aspect });
-  const sn = semNames(run);
-  const prim = run && opts.primary ? primaryName(run, t) : '', pt = prim ? primaryTarget(prim, run) : null;
+  const F = frameBodies(fr, i, { run, paint, aspect });
+  const sn = semNames(run, fr);
+  const prim = run ? primaryName(run, t) : '', pt = prim ? primaryTarget(prim, run) : null;
   const primVal = run ? fmt(sampleAt(run.samples, t), 2) : '';
   const lane = o.lane || 'primary', detail = !!opts.detail || opts.labels === 'full';
   // the selected thing: the lane's source (a group chip / lane channel picked in the panel)
@@ -815,9 +747,9 @@ export function drawBlobsView(ctx, env, fr, i, o) {
   const covers = (f, k) => same(f, k) || (!!f.g && f.p == null && k.g === f.g);   // a body covers its parts
   const dimOf = (k) => (o.solo ? (covers(o.solo, k) ? 1 : DIM_SOLO) : focus && !covers(focus, k) ? DIM_FOCUS : 1);
   const isPrim = (k) => pt?.kind === 'sem' && k.s === pt.s;
-  // characters (v4.12 who_c1 / who_c2 / who_x centres) and the bodies holding them: those bodies wear the character's colour
+  // entities (v4.12 who_<id> centers: Bottom, Top, Toy 1 ...) and the bodies holding them: those bodies wear the entity's color
   const whoC = {}, bodyWho = {}, bodyCol = [...colors.slice(0, 4)];
-  for (const w of WHOS) {
+  for (const w of Object.keys(run?.channels || {}).map((k) => /^who_([a-z0-9]+)_x$/.exec(k)?.[1]).filter((w) => entity(w))) {
     const P = anchoredPath(fr, run, 'who_' + w), c = P && fin(P.x[i]) && fin(P.y[i]) ? [P.x[i], P.y[i]] : null;
     if (c) { whoC[w] = c; const g = bodyAt(F, c[0], c[1]); if (g) bodyWho[g] = bodyWho[g] ? [...bodyWho[g], w] : [w]; }
   }
@@ -827,7 +759,7 @@ export function drawBlobsView(ctx, env, fr, i, o) {
   const al = opts.alpha || {}, lay = (k) => { L = al[k] ?? al.other ?? 1; };
   let L = 1;
   const A = (a) => { ctx.globalAlpha = a * L; };
-  // labels and centre markers are queued and placed last
+  // labels and center markers are queued and placed last
   const labels = [], marks = [];
   const label = (short, full, ax, ay, col, prio, key = null, big = false) => {
     const on = key && (same(key, focus) || same(key, sel) || same(key, o.solo));
@@ -837,7 +769,7 @@ export function drawBlobsView(ctx, env, fr, i, o) {
   ctx.save(); ctx.lineCap = ctx.lineJoin = 'round'; ctx.font = LFONT; ctx.textBaseline = 'middle';
 
   // camera: a grid glued to the background (shifted by cam, dimmer when cam_conf is low), the camera's motion as an
-  // arrow from the frame centre (0.5 s of travel), its kind from the scene's camera segments
+  // arrow from the frame center (0.5 s of travel), its kind from the scene's camera segments
   const cam = opts.camera ? cameraAt(run, t) : null;
   lay('camera');
   if (cam) {
@@ -858,36 +790,19 @@ export function drawBlobsView(ctx, env, fr, i, o) {
     label(['cam', cam.kind].filter(Boolean).join(' '), ['cam', cam.kind, fin(cam.vx) ? `${fmt(Math.hypot(cam.vx * aspect, cam.vy), 2)} h/s` : '', fin(cam.conf) ? `conf ${fmt(cam.conf, 2)}` : ''].filter(Boolean).join(' · '), x0, y0, ink.grid, P_CAM);
   }
 
-  // heatmap: every visible point a soft splat in its group's colour, brighter the faster it moves
+  // heatmap: every visible point a soft splat in its group's color, brighter the faster it moves
   if (opts.heat) drawHeat(ctx, env, hide ? heatSplats(fr, i, aspect, { k: opts.heatSize, shows: opts.heatShows }).filter((h) => !hide[h.c]) : heatSplats(fr, i, aspect, { k: opts.heatSize, shows: opts.heatShows }), palette, aspect, (al.heat ?? 1) * (focus ? 0.6 : 1));
 
-  // hulls (opt-in): a filled translucent hull per body, its parts' nested and dashed
-  lay('hulls');
-  if (opts.hulls) for (let g = 0; g < 4; g++) {
-    const b = F.G[g];
-    if (!b || hide?.[g]) continue;
-    const dim = dimOf({ g: g + 1 }), on = same(focus, { g: g + 1 });
-    ctx.strokeStyle = ctx.fillStyle = bodyCol[g];
-    if (b.hull.length >= 3) { ctx.beginPath(); pathPoly(ctx, env, b.hull); A((on ? 0.35 : 0.25) * dim); ctx.fill(); A(0.9 * dim); duo(ctx, on ? 2.5 : 1.5); }
-    ctx.strokeStyle = ctx.fillStyle = lighter(bodyCol[g]);
-    for (const pa of b.parts) {
-      if (!pa || pa.hull.length < 3) continue;
-      const pon = o.hiPart?.g === g + 1 && o.hiPart?.p === pa.j;
-      ctx.beginPath(); pathPoly(ctx, env, pa.hull);
-      A((pon ? 0.45 : 0.3) * dim); ctx.fill(); A(dim); duo(ctx, pon ? 2.5 : 1.5, [3, 2]);
-    }
-  }
-
-  // points: every visible point a dot in its group's colour (a part's lighter, static grey, unassigned ink), pinned
-  // members ringed in their part's colour, points that just went occluded hollow for a few frames. Batched per colour;
+  // points: every visible point a dot in its group's color (a part's lighter, static gray, unassigned ink), pinned
+  // members ringed in their part's color, points that just went occluded hollow for a few frames. Batched per color;
   // while something is hovered / soloed, the points of everything else are faint.
   lay('points');
   if (opts.points) {
-    // batches keyed by colour and dim factor (the rest's points faint while something is hovered / soloed)
+    // batches keyed by color and dim factor (the rest's points faint while something is hovered / soloed)
     const fills = new Map(), rings = new Map(), add = (m, c, d, x, y, r = 1) => { const k = c + '|' + d + '|' + r; let a = m.get(k); if (!a) m.set(k, (a = [c, d, r])); a.push(x, y); };
     for (let j = 0; j < head.length; j++) {
       const p = head[j], s = semOf(p);
-      if ((F.keep && !F.keep[j] && !s) || hide?.[slotOf(p)]) continue;
+      if (hide?.[slotOf(p)]) continue;
       const col = partOf(p) ? lighter(bodyCol[p[3] - 1]) : palette[slotOf(p)];
       const k = s ? { s } : p[3] > 0 ? (partOf(p) ? { g: p[3], p: partOf(p) } : { g: p[3] }) : null, d = focus ? (k ? dimOf(k) : o.solo ? DIM_SOLO : DIM_FOCUS) : 1;
       if (p[2]) {
@@ -908,11 +823,11 @@ export function drawBlobsView(ctx, env, fr, i, o) {
     }
   }
 
-  // bodies: centre paths, the anchored centre (crosshair), a label, a velocity arrow (0.25 s of travel), the 3D ring;
-  // their parts (v3.4): a small crosshair on the part's anchored centre, "p1 · balls", its own size change as a ring;
-  // the characters: a ring and "B" / "T" / "X" in their colour
+  // bodies: center paths, the anchored center (crosshair), a label, a velocity arrow (0.25 s of travel), the 3D ring;
+  // their parts (v3.4): a small crosshair on the part's anchored center, "p1 · balls", its own size change as a ring;
+  // the characters: a ring and "B" / "T" / "X" in their color
   lay('bodies');
-  if (opts.bodies) for (const [w, c] of Object.entries(whoC)) {
+  for (const [w, c] of Object.entries(whoC)) {
     const [x, y] = env.map(c[0], c[1]), col = whoPaint(w), dim = focus ? DIM_FOCUS : 1;
     ctx.strokeStyle = ctx.fillStyle = col; A(0.95 * dim);
     ctx.beginPath(); ctx.arc(x, y, 11, 0, 2 * Math.PI); duo(ctx, 2.5);
@@ -925,7 +840,7 @@ export function drawBlobsView(ctx, env, fr, i, o) {
     const key = { g: g + 1 }, dim = dimOf(key), on = same(focus, key) || same(sel, key), P = anchoredPath(fr, run, g), X = P.x, Y = P.y, col = bodyCol[g];
     ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = 1.5;
     if (opts.trails) {
-      // path: segments between consecutive known centres; a jump (re-seed, cut) or a gap ends it
+      // path: segments between consecutive known centers; a jump (re-seed, cut) or a gap ends it
       const seg = (dir, limit, fade) => {
         if (!fade) ctx.beginPath();
         for (let j = i + dir; j >= 0 && j < X.length; j += dir) {
@@ -942,7 +857,6 @@ export function drawBlobsView(ctx, env, fr, i, o) {
       if (nextMs > 0) { ctx.setLineDash([4, 4]); seg(1, nextMs, false); ctx.setLineDash([]); }
       ctx.lineWidth = 1.5;
     }
-    if (!opts.bodies) continue;
     for (const pa of b.parts) {
       if (!pa?.c) continue;
       const [px, py] = env.map(pa.c[0], pa.c[1]), pd = dimOf({ g: g + 1, p: pa.j });
@@ -954,7 +868,7 @@ export function drawBlobsView(ctx, env, fr, i, o) {
     }
     if (!b.c) continue;
     const [cx, cy] = env.map(b.c[0], b.c[1]), prim1 = isPrim(key);
-    if (prim1 && b.hull.length >= 3) { ctx.strokeStyle = col; A(dim); ctx.beginPath(); pathPoly(ctx, env, b.hull); duo(ctx, 3); }   // the primary: its outline, emphasised
+    if (prim1 && b.hull.length >= 3) { ctx.strokeStyle = col; A(dim); ctx.beginPath(); pathPoly(ctx, env, b.hull); duo(ctx, 3); }   // the primary: its outline, emphasized
     ctx.strokeStyle = ctx.fillStyle = col; A(dim * (on || prim1 ? 1 : 0.85)); ctx.lineWidth = on ? 2.5 : 2;
     cross(ctx, cx, cy, on ? 8 : 6); ctx.beginPath(); ctx.arc(cx, cy, 2, 0, 2 * Math.PI); ctx.fill();
     mark(cx, cy, on ? 9 : 7);
@@ -968,7 +882,7 @@ export function drawBlobsView(ctx, env, fr, i, o) {
   }
 
   // pinned parts (v4.6, pts[5]: seeded from the tagger or painted, fixed members): a dash-dot outline of their members in
-  // their own colour (filled when hovered; the primary's thicker), the anchored centre as a crosshair, "Bottom hips", their
+  // their own color (filled when hovered; the primary's thicker), the anchored center as a crosshair, "Bottom hips", their
   // _proj as a gauge
   lay('seeded');
   if (opts.seeded) {
@@ -994,7 +908,7 @@ export function drawBlobsView(ctx, env, fr, i, o) {
     }
   }
 
-  // primary of another kind (the clicks, the whole cloud): outlined in the accent and tagged; a pinned group primary is emphasised in its own drawing above and its label says "primary"
+  // primary of another kind (the clicks, the whole cloud): outlined in the accent and tagged; a pinned group primary is emphasized in its own drawing above and its label says "primary"
   lay('other');
   const accent = ink.axis;
   if (pt && (pt.kind === 'clicks' || pt.kind === 'cloud')) {
@@ -1021,7 +935,7 @@ export function drawBlobsView(ctx, env, fr, i, o) {
       const [lx, ly] = x1 > x0 ? [x1 - ux * 24, y1 - uy * 24] : [x0 + ux * 24, y0 + uy * 24];
       label(`axis ${ax.kind.replace(/^\w+ /, '')}`, `axis (${ax.kind})`, lx, ly, ink.axis, P_CAM);
       // the lane's / primary's source point, projected on the axis (its value is in that thing's own label)
-      const sm = /^sem_([a-z0-9_]+?)_(proj|rel)$/.exec(lane), wm = /^who_(c[12]|x)_proj$/.exec(lane);
+      const sm = /^sem_([a-z0-9_]+?)_(proj|rel)$/.exec(lane), wm = /^who_(c[12]|[bt](?:[2-9]|[1-9]\d+)|[ye][1-9]\d*|x)_proj$/.exec(lane);
       const cen = anchoredPath(fr, run, 'centroid');
       const src = sm ? F.S.find((b) => b?.name === sm[1])?.c : wm ? whoC[wm[1]] : cen && fin(cen.x[i]) ? [cen.x[i], cen.y[i]] : null;
       if (src && !relParse(lane)) {
@@ -1033,7 +947,7 @@ export function drawBlobsView(ctx, env, fr, i, o) {
       }
     }
   }
-  // a relative lane channel (rel:a:b, runs-channel.js relChannel): its two centres joined, its value on the line (always:
+  // a relative lane channel (rel:a:b, runs-channel.js relChannel): its two centers joined, its value on the line (always:
   // the lane's own signal, not an Axis extra)
   const rl = run && relParse(lane), ca = rl && groupCentroid(F, rl.a), cb = rl && groupCentroid(F, rl.b);
   if (ca && cb) {
@@ -1048,22 +962,20 @@ export function drawBlobsView(ctx, env, fr, i, o) {
 
   // forward compatibility: pts elements beyond the pinned group (pts[6]+: future flags / residuals) -> a ring per element, by value
   lay('points');
-  if (opts.extra) {
-    ctx.lineWidth = 1.5;
-    for (let j = 0; j < head.length; j++) {
-      const p = head[j];
-      for (let e = 6; e < p.length; e++) {
-        if (!fin(p[e]) || p[e] === 0) continue;
-        const [X, Y] = env.map(p[0], p[1]);
-        ctx.strokeStyle = valueColor(p[e]); A(0.9);
-        ctx.beginPath(); ctx.arc(X, Y, 5 + 2 * (e - 6), 0, 2 * Math.PI); ctx.stroke();
-      }
+  ctx.lineWidth = 1.5;
+  for (let j = 0; j < head.length; j++) {
+    const p = head[j];
+    for (let e = 6; e < p.length; e++) {
+      if (!fin(p[e]) || p[e] === 0) continue;
+      const [X, Y] = env.map(p[0], p[1]);
+      ctx.strokeStyle = valueColor(p[e]); A(0.9);
+      ctx.beginPath(); ctx.arc(X, Y, 5 + 2 * (e - 6), 0, 2 * Math.PI); ctx.stroke();
     }
   }
   // occluded points (opt-in): small squares, and the overlay's boxes
   if (opts.occluded) {
     ctx.strokeStyle = ink.text; A(0.5); ctx.lineWidth = 1; ctx.beginPath();
-    for (let j = 0; j < head.length; j++) { const p = head[j]; if (p[2] || (F.keep && !F.keep[j]) || hide?.[slotOf(p)]) continue; const [X, Y] = env.map(p[0], p[1]); ctx.rect(X - 1.5, Y - 1.5, 3, 3); }
+    for (let j = 0; j < head.length; j++) { const p = head[j]; if (p[2] || hide?.[slotOf(p)]) continue; const [X, Y] = env.map(p[0], p[1]); ctx.rect(X - 1.5, Y - 1.5, 3, 3); }
     for (const b of ov.boxes || []) pathRect(ctx, env, b[0], b[1], b[2], b[3]);
     ctx.stroke();
   }
@@ -1075,16 +987,17 @@ export function drawBlobsView(ctx, env, fr, i, o) {
     ctx.strokeStyle = ink.text; A(1); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(X, Y, 6, 0, 2 * Math.PI); ctx.stroke();
   }
-  F.labels = drawLabels(ctx, env, opts.labels === 'off' ? labels.filter((l) => l.prio >= P_SEL) : labels, marks);   // off: only the hovered / selected / primary thing's
+  F.words = [];
+  F.labels = drawLabels(ctx, env, opts.labels === 'off' ? labels.filter((l) => l.prio >= P_SEL) : labels, marks, F.words);   // off: only the hovered / selected / primary thing's
   ctx.restore();
   return F;
 }
 
-/** Place (kit curve.js placeLabels, highest priority first, inside the picture, clear of each other and of the centre
- *  marks) and draw the queued labels: a dark plate with a thin border in the label's colour, the text, and a leader line
+/** Place (kit curve.js placeLabels, highest priority first, inside the picture, clear of each other and of the center
+ *  marks) and draw the queued labels: a dark plate with a thin border in the label's color, the text, and a leader line
  *  back to its thing when the plate sits away from it. A label below P_SEL with no clear place is hidden.
  *  -> [{key, x, y, w, h}] the drawn plates, px. */
-function drawLabels(ctx, env, labels, marks) {
+function drawLabels(ctx, env, labels, marks, words) {
   const cs = [env.map(0, 0), env.map(1, 0), env.map(0, 1), env.map(1, 1)];
   const X0 = Math.min(...cs.map((c) => c[0])), Y0 = Math.min(...cs.map((c) => c[1])), X1 = Math.max(...cs.map((c) => c[0])), Y1 = Math.max(...cs.map((c) => c[1]));
   const order = labels.map((_, k) => k).sort((a, b) => labels[b].prio - labels[a].prio || a - b);
@@ -1109,7 +1022,7 @@ function drawLabels(ctx, env, labels, marks) {
     ctx.fillStyle = plate(.78); ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, 3); else ctx.rect(x, y, w, h); ctx.fill();
     ctx.strokeStyle = l.col; ctx.lineWidth = 1; ctx.globalAlpha = l.ga * 0.55; ctx.stroke(); ctx.globalAlpha = l.ga;
     ctx.font = l.font; ctx.fillStyle = l.col; ctx.fillText(l.str, x + LPAD, y + h / 2 + 0.5);
-    if (l.key) out.push({ key: l.key, x, y, w, h });
+    if (l.key) out.push({ key: l.key, x, y, w, h }); else words.push({ str: l.str, x, y, w, h });   // words: a label of no thing (axis, cam), for the help
   });
   return out;
 }

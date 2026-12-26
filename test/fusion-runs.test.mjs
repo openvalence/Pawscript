@@ -1,4 +1,4 @@
-// paw-orm2: "the fused behaviour is buggy when a second run is done, or when multiple shots exist for the same scene".
+// paw-orm2: "the fused behavior is buggy when a second run is done, or when multiple shots exist for the same scene".
 // (1) A run is composed per RUN scene with the derive of the shot under its middle (rederive.js runDerives) and the link
 // overlapping it most (runs-channel.js sceneChannels); a run scene often holds several shots (camera splits: his "S16–S22").
 // The panel read and wrote the selected shot's own settings: a pad drag on shot 16 did nothing, one on shot 20 moved all
@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { runDerives } from '../src/lib/rederive.js';
 import { CASES } from './fusion-synth.mjs';
+import { docT } from './timeline-fixtures.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 let server, M, T;
@@ -25,20 +26,20 @@ after(() => server?.close());
 const sc = CASES.find((c) => c.id === 'handjob').make();
 const CH = Object.fromEntries(Object.entries(sc.run.channels).map(([k, c]) => [k, Array.from(c.t, (t, i) => [t, c.v[i] === c.v[i] ? c.v[i] : null])]));
 const TS = CH.who_pair_proj.map(([t]) => t);
-// one take of three shots (camera splits: joined, soft), one run scene for the sidecar
-const SHOTS = [{ start_ms: 0, end_ms: 4000, tags: ['handjob'] }, { start_ms: 4000, end_ms: 9000, join: true, split: 'camera', tags: ['handjob'] }, { start_ms: 9000, end_ms: 20000, join: true, split: 'camera', tags: ['handjob'] }];
+// three shots under one action (Task 2.4: cuts, one base mark; a camera split would load as one shot), one run scene for the sidecar
+const SHOTS = [{ start_ms: 0, end_ms: 4000, tags: ['handjob'] }, { start_ms: 4000, end_ms: 9000, join: true, tags: ['handjob'] }, { start_ms: 9000, end_ms: 20000, join: true, tags: ['handjob'] }];
 const TRACKER = { id: 'tapnext_points', name: 'TAPNext++', params: [] };
 
 function open() {
-  const app = M.createMockApp({ doc: { ...M.sampleDoc(), scenes: SHOTS.map((s) => ({ ...s })), ghosts: [] }, keys: false }), tr = T.trackingFor(app);
+  const app = M.createMockApp({ doc: { ...M.sampleDoc(), ...docT(SHOTS.map((s) => ({ ...s }))), ghosts: [] }, keys: false }), tr = T.trackingFor(app);
   app.loadBlocks({});
   tr.openVideo(app.doc.media?.path || null);   // (its effect, under SSR called by hand)
-  // the sidecar: one run scene over the take, the painted parts' centres; any other job (score) cancelled
-  tr.job = async (label) => (label === 'track' ? { result: { samples: TS.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: 19900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: CH, notes: [] } } : { cancelled: true });
+  // the sidecar: one run scene over the take, the painted parts' centers; any other job (score) canceled
+  tr.job = async (label) => (label === 'track' ? { result: { samples: TS.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: 19900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: CH, notes: [] } } : { canceled: true });
   return { app, tr };
 }
 const track = async (a) => (await a.tr.runTrack(TRACKER, { start: 0, end: 20000 }, { axis: 'auto' }, null, [], { check: false })).run.id;
-const composedFuse = (a, id) => runDerives(a.tr.run(id), a.app.doc.scenes)[0]?.fuse || null;
+const composedFuse = (a, id) => runDerives(a.tr.run(id), a.app.doc.timeline)[0]?.fuse || null;
 
 test('several shots in one run scene: every shot reads and writes the settings the run scene is composed with', async () => {
   const a = open(), id = await track(a);
@@ -48,15 +49,15 @@ test('several shots in one run scene: every shot reads and writes the settings t
   a.tr.setFuse(0, { pad: { x: 1, y: -1 } }, { run: id });   // the first shot, not the one under the middle
   assert.equal(a.app.history.index, n0 + 1, 'one undo step');
   assert.deepEqual(composedFuse(a, id), { pad: { x: 1, y: -1 } }, 'the edit on shot 1 reaches the compose (it went to shot 1 only)');
-  for (const i of [0, 1, 2]) assert.deepEqual(a.tr.fuseControls(i, null, id), { pad: { x: 1, y: -1 } }, `the panel on shot ${i + 1} shows it`);
+  for (const i of [0, 1, 2]) assert.deepEqual(a.tr.fuseControls(i, id), { pad: { x: 1, y: -1 } }, `the panel on shot ${i + 1} shows it`);
   a.app.undo();
   assert.equal(composedFuse(a, id), null, 'undo: back on every shot');
-  assert.deepEqual(a.tr.fuseControls(0, null, id), {});
+  assert.deepEqual(a.tr.fuseControls(0, id), {});
   // an older project: the shots' own settings differ; the panel shows what plays, an edit makes them one
-  a.app.doc.scenes = a.app.doc.scenes.map((s, i) => ({ ...s, derives: { [id]: { fuse: { pad: { x: i / 4, y: 0 } } } } }));
-  assert.deepEqual(a.tr.fuseControls(0, null, id), { pad: { x: 0.5, y: 0 } }, 'shot 3 (under the middle) is what plays');
+  a.app.doc.shots = a.app.doc.shots.map((s, i) => ({ ...s, derives: { [id]: { fuse: { pad: { x: i / 4, y: 0 } } } } }));
+  assert.deepEqual(a.tr.fuseControls(0, id), { pad: { x: 0.5, y: 0 } }, 'shot 3 (under the middle) is what plays');
   a.tr.setFuse(1, { prior: 0.2 }, { run: id });
-  for (const i of [0, 1, 2]) assert.deepEqual(a.app.doc.scenes[i].derives[id].fuse, { pad: { x: 0.5, y: 0 }, prior: 0.2 });
+  for (const i of [0, 1, 2]) assert.deepEqual(a.app.doc.shots[i].derives[id].fuse, { pad: { x: 0.5, y: 0 }, prior: 0.2 });
   // a source picked on one of them (the Signal row) reaches the run scene, and a drag's preview covers it
   a.tr.setDerive(0, { cam: { strength: 40 } }, { commit: false, run: id });
   assert.ok(a.tr.derivePreview.t0 <= 10000 && a.tr.derivePreview.t1 > 10000, 'the preview covers the run scene\'s middle');
@@ -100,7 +101,7 @@ test('paw-lji3 / paw-83sq: a new run arrives with Smart stroke on (no undo step)
   assert.equal(a.app.history.entries.at(-2).label, 'Smart stroke off');
   const off = a.tr.shotDerive(0, id);
   assert.equal(off.smart, false); assert.equal(off.cam.mode, 'off');
-  assert.equal(runDerives(a.tr.run(id), a.app.doc.scenes)[0].smart, false, 'what the compose reads: the classic path again');
+  assert.equal(runDerives(a.tr.run(id), a.app.doc.timeline)[0].smart, false, 'what the compose reads: the classic path again');
   // Track again (the same span, beside it): the shots' settings carry over to the new run
   const id2 = await track(a);
   assert.notEqual(id2, id);

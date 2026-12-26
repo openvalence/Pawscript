@@ -3,7 +3,7 @@
 // carry their own index as 16 big cells along the top of the picture (col 0 white, col 15 black, cols 1..14 = bits 13..0, the
 // second row the inverse; dev/make-index-clip.mjs builds one), real pointer moves over the Scenes filmstrip (lanes.hoverScrub on),
 // 1 px at a time forward then back, at several zooms and places along the video. Each step records the pointer's time and the
-// frame named by: the player clock, the lanes' grid (lane.js frameAt), the hover tip ("f123"), the grey frame cursor, the frame the
+// frame named by: the player clock, the lanes' grid (lane.js frameAt), the hover tip ("f123"), the gray frame cursor, the frame the
 // scrub holds (frame-hold.js), the scrub canvas's PIXELS (moving: read on every draw), and with --rest, after the pointer rests,
 // a screenshot of what is painted (the <video> by then) and of the hover tip's thumbnail.
 //   node dev/scrub-linear-check.mjs <clip> [--rest] [--building] [--json out.json]     (--building: no scrub cache; use with --rest)
@@ -106,13 +106,13 @@ const state = () => ev(() => {
 
 const rows = [], seqs = [];
 let bad = 0;
-async function crawl(label, centre, ppf, nPx) {
+async function crawl(label, center, ppf, nPx) {
   const L = await (await page.$('[data-tl-lane="filmstrip"] canvas')).boundingBox(), fms = 1000 / info.fps;
-  const span = ppf > 0 ? (L.width * fms) / ppf : info.dur, start = ppf > 0 ? Math.max(0, centre * fms - span / 2) : 0;
+  const span = ppf > 0 ? (L.width * fms) / ppf : info.dur, start = ppf > 0 ? Math.max(0, center * fms - span / 2) : 0;
   await ev(([s, w]) => app.setView({ start: s, span: w }), [start, span]);
   await wait(400);
   const view = await ev(() => ({ ...app.view })), W = await ev(() => document.querySelector('[data-tl-lane="filmstrip"]').clientWidth);
-  const y = L.y + L.height / 2, tFrom = ppf > 0 ? (centre - nPx / 2 / ppf) * fms : centre * fms;
+  const y = L.y + L.height / 2, tFrom = ppf > 0 ? (center - nPx / 2 / ppf) * fms : center * fms;
   // a fractional start, as a real view is never aligned to the frame grid
   const x0 = Math.round(L.x + ((tFrom - view.start) / view.span) * L.width) - (ppf > 0 ? 0 : Math.round(nPx / 2));
   const xs = [...Array(nPx + 1).keys()].map((i) => x0 + i).concat([...Array(nPx).keys()].reverse().map((i) => x0 + i));
@@ -143,7 +143,7 @@ async function crawl(label, centre, ppf, nPx) {
   return s;
 }
 // the integer-ms grid the lanes used before paw-bf4o (frameTime(n) = round(n * frameMs) <= t): informative column "old grid != clock"
-// (the build's own grid is unit-tested against the clock); the grey cursor is read back from its x, which sits on a stored start
+// (the build's own grid is unit-tested against the clock); the gray cursor is read back from its x, which sits on a stored start
 // round(n * frameMs): the nearest n.
 await ev(() => { window.__oldLaneAt = (u, f) => { const fr = (n) => Math.round(n * f); u += 1e-6; let n = Math.floor(u / f); if (fr(n + 1) <= u) n++; else if (fr(n) > u) n--; return n; }; });
 

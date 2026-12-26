@@ -120,12 +120,12 @@ else {
 // cut: K at the frame showing picture 2000 + C
 let nC = -1;
 for (let n = C - 4; n <= C + 4 && nC < 0; n++) if ((await atFrame(n)) === pic(C)) nC = n;
-await ev(() => { if (!(app.doc.scenes || []).length) app.transact('one shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: Math.round(app.durationMs) }]; }); });
-const before = await ev(() => (app.doc.scenes || []).map((s) => s.start_ms));
+await ev(() => { if (!(app.doc.shots || []).length) app.transact('one shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: Math.round(app.durationMs) }]); }); });
+const before = await ev(() => (app.doc.shots || []).map((s) => s.start_ms));
 await atFrame(nC);
 await ev(() => app.commands.run('timeline.shot.split'));
 await wait(300);
-const cut = (await ev(() => (app.doc.scenes || []).map((s) => s.start_ms))).find((t) => !before.includes(t));
+const cut = (await ev(() => (app.doc.shots || []).map((s) => s.start_ms))).find((t) => !before.includes(t));
 out.cut = { frame: nC, cut, clock: cut != null ? await clockAt(cut) : null, real: cut != null ? realOff(cut, C) : null, at: cut != null ? await atFrame((await clockAt(cut)).n) : null, prev: cut != null ? await atFrame((await clockAt(cut)).n - 1) : null };
 if (cut == null) fails.push('no cut made');
 else {
@@ -154,12 +154,12 @@ if (argv.includes('--resnap') && info.kind === 'table') {
   const { serialize } = await import('../src/lib/io/index.js');
   const cuts = [C, C + 100];
   writeFileSync(proj, serialize({ media: { ...media, path: projClip, name: projClip.split(/[\\/]/).pop() }, axes: { stroke: [{ at: pt, pos: 40 }, { at: pt + 300, pos: 60 }] }, activeAxis: 'stroke',
-    extra: { scenes: [0, ...cuts].map((n, i, a) => ({ start_ms: i ? nominal(n) : 0, end_ms: i < a.length - 1 ? nominal(a[i + 1]) : dur })) }, chapters: [], bookmarks: [], loops: [], plan: [], ghosts: [], fx: [] }, { savedAt: new Date().toISOString() }));
+    extra: { scenes: [0, ...cuts].map((n, i, a) => ({ start_ms: i ? nominal(n) : 0, end_ms: i < a.length - 1 ? nominal(a[i + 1]) : dur })) }, bookmarks: [], loops: [], plan: [], ghosts: [], fx: [] }, { savedAt: new Date().toISOString() }));
   await ev(() => { window.__toasts = []; if (!app.__toastWrapped) { const t = app.toast.bind(app); app.toast = (m, ...a) => { window.__toasts.push(String(m)); return t(m, ...a); }; app.__toastWrapped = true; } });
   await ev((p) => app.project.openProject(p, { force: true }), proj);
   await page.waitForFunction((b) => app.doc.media?.path?.endsWith(b) && app.player.clock.kind === 'table', projClip.split(/[\\/]/).pop(), { timeout: 60000 }).catch(() => {});
   await wait(1500);
-  const got = await ev(() => ({ starts: app.doc.scenes.map((s) => s.start_ms), stroke: app.doc.axes.stroke.map((a) => a.at), toasts: window.__toasts.filter((m) => /real frames/.test(m)) }));
+  const got = await ev(() => ({ starts: app.doc.shots.map((s) => s.start_ms), stroke: app.doc.axes.stroke.map((a) => a.at), toasts: window.__toasts.filter((m) => /real frames/.test(m)) }));
   const shownAt = (t) => { let k = 0; while (k + 1 < real.length && real[k + 1] <= t) k++; return k; };   // the picture on screen at t
   const want = cuts.map((n) => Math.round(real[shownAt(nominal(n) + 500 / fm)]));   // the one the old frame showed (its middle)
   out.resnap = { before: cuts.map(nominal), after: got.starts.slice(1), want, point: { stored: pt, after: got.stroke[0] }, toasts: got.toasts };

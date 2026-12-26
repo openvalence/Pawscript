@@ -7,8 +7,8 @@
 // distance from the opening, so the skin's first part holds the whole rear (the canal is cut into it at run time,
 // meshbody.js cutCanal) with room for the canal's rings. The json lists the layers (and which are on by default), the
 // landmarks (the opening from the anal sphincter's axis through the skin; the entry along the torso and dorsal from
-// autoLandmarks on the skin, as for any imported body), the neck's cut plane and fade, the colon's centre line
-// (rectum -> sigmoid -> descending colon, metres), the measured standing height. The attribution goes beside it.
+// autoLandmarks on the skin, as for any imported body), the neck's cut plane and fade, the colon's center line
+// (rectum -> sigmoid -> descending colon, meters), the measured standing height. The attribution goes beside it.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { encodeBody, parseBody, autoLandmarks } from '../src/features/machine/meshbody.js';
@@ -59,7 +59,7 @@ for (const [L, name, on] of LAYERS) {
   layers.push({ id: L, name, on, parts: files, vertices: pos.length / 3, triangles: idx.length / 3, bytes });
   console.log(L, parts.length, 'parts', pos.length / 3, 'vertices', idx.length / 3, 'triangles', (bytes / 1e6).toFixed(2), 'MB');
 }
-// the skin as one mesh (as the panel loads it, quantised) for the landmarks
+// the skin as one mesh (as the panel loads it, quantized) for the landmarks
 const nv = skinParts.reduce((s, p) => s + p.pos.length / 3, 0), sk = { pos: new Float32Array(nv * 3), col: new Float32Array(nv * 4), idx: [] };
 let off = 0;
 for (const p of skinParts) { sk.pos.set(p.pos, off * 3); sk.col.set(p.col, off * 4); for (const i of p.idx) sk.idx.push(i + off); off += p.pos.length / 3; }
@@ -72,11 +72,11 @@ const info = {
   v: 2, id: ID, name: NAME, units: 'm', up: [0, 1, 0], fwd: [0, 0, 1], height_cm: height,
   note: `Z-Anatomy's male model (BodyParts3D), standing height ${height} cm measured on its skin (hair excluded); posed on all fours by tools/zanatomy_export.py (torso pitched ${man.pitch_deg.toFixed(1)} deg head-up so knees and palms meet one floor), head removed, kidneys replaced by generated shapes.`,
   landmarks: { opening: r5(man.opening), entry: r5(entry), dorsal: r5(dorsal), symmetry: +lm.symmetry.toFixed(5), shapeOpening: r5(lm.opening), torsoEntry: r5(lm.entry) },
-  sphincter: { centre: r5(man.sphincter.centre), axis: r5(man.sphincter.axis) },
+  sphincter: { center: r5(man.sphincter.center), axis: r5(man.sphincter.axis) },
   layers,
   fade: { point: r5(man.cut.point), normal: r5(man.cut.normal), width: man.cut.fade, neck: man.cut.neck },
   colonPath: man.colonPath.map(r5), rectosigmoid: r5(man.rectosigmoid),
-  // (the prostate's centre and radius for the stimulation readout, paw-xdcy: kept from the last build; measured once
+  // (the prostate's center and radius for the stimulation readout, paw-xdcy: kept from the last build; measured once
   // from the Prostate object's vertices)
   ...(() => { try { const prev = JSON.parse(readFileSync(join(OUT, `${ID}.json`), 'utf8')); return prev.prostate ? { prostate: prev.prostate } : {}; } catch { return {}; } })(),
   attribution: `${ID}.ATTRIBUTION.txt`,
@@ -93,6 +93,6 @@ Authors: Kousaku OKUBO (BodyParts3D), Gauthier KERVYN (design, 3D, anatomy), Mar
 Modified for Pawscript (tools/zanatomy_export.py, tools/build-body-layers.mjs): posed on all fours, the head removed
 (everything above the base of the neck, the brain and the inner ear with it), the kidneys replaced by generated shapes
 (the atlas's kidney model is not included), the hair, muscles, vessels and nerves left out, the meshes reduced and
-coloured per tissue. This derived mesh is itself licensed CC-BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+colored per tissue. This derived mesh is itself licensed CC-BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
 `);
 console.log('total', (total / 1e6).toFixed(2), 'MB; landmarks', JSON.stringify(info.landmarks));

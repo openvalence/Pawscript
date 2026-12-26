@@ -1,34 +1,50 @@
 // logic.js -- pure helpers for the palette, the help overlay and the keybinding editor (test/palette-logic.test.mjs).
 
 import { conflicts as findConflicts, fmtKeys } from '../../app/keymap.js';
-import { modeOf } from '../../app/modes.js';
 import { leaves } from '../../app/areas.js';
 import { HERE, placeOf } from './here.js';
 import { rank } from './fuzzy.js';
+import { MENU_ORDER, groupRank, groupLabel } from '../../app/menus.js';
 
-/** Top-bar menu order; commands with another menu follow in first-seen order, those without one go to 'Other'. */
-export const MENUS = ['File', 'Edit', 'Play', 'View', 'Track', 'Review', 'Help'];
+/** Top-bar menu order (menus.js): the palette lists a menu as the top bar does. Commands with another menu follow in first-seen
+ *  order, those with none go under their feature's name (HEADING), else 'Other'. */
+export const MENUS = MENU_ORDER;
+export { groupLabel };
+const HEADING = { models: 'Models', settings: 'Settings', timeline: 'Shots and fades', labeling: 'Image labeling', tracking: 'Groups tool', app: 'Updates' };
+/** Commands the palette leaves out (they stay bindable and runnable): the per-model Download / Remove rows, which buried ordinary
+ *  words in search; Settings, Models has both on every model. */
+export const paletteOff = (c) => /^models\.(get|remove)\./.test(c.id);
+const headingOf = (c) => c.menu || HEADING[c.source] || (c.source ? c.source[0].toUpperCase() + c.source.slice(1) : 'Other');
 
 /**
- * Commands -> [{menu, items}] in menu order. Inside a menu, items of one `group` are kept together (groups in
- * first-seen order, items in registration order), so a divider can go between groups.
+ * Commands -> [{menu, items}] in menu order. Inside a menu, items go by section in the top bar's order (menus.js groupRank: Undo and
+ * Open first), ties in registration order; items of one `group` stay together, so a divider can go between groups.
  */
 export function groupByMenu(list) {
   const by = new Map();
   for (const c of list) {
-    const m = c.menu || 'Other';
+    const m = headingOf(c);
     if (!by.has(m)) by.set(m, []);
     by.get(m).push(c);
   }
   const rank = (m) => (MENUS.includes(m) ? MENUS.indexOf(m) : m === 'Other' ? 1e9 : MENUS.length);
   return [...by].sort(([a], [b]) => rank(a) - rank(b)).map(([menu, items]) => {
-    const groups = [...new Set(items.map((c) => c.group || ''))];
+    const groups = [...new Set(items.map((c) => c.group || ''))].sort((a, b) => groupRank(a) - groupRank(b));
     return { menu, items: groups.flatMap((g) => items.filter((c) => (c.group || '') === g)) };
   });
 }
 
 /** What the palette matches a command against: title, menu, id, then its aliases (paw-hyof: 'checkpoint' -> Commits). */
-export const commandFields = (c) => [c.title, c.menu, c.id, (c.aliases || []).join(' ')];
+
+// the words people type for what a command is called otherwise (the palette finds it by them; a command's own `aliases` come first)
+export const SYNONYMS = {
+  'file.save': ['save'], 'edit.undo': ['back'], 'video.mute': ['silence', 'sound off'], 'tracking.bake': ['permanent', 'freeze', 'commit points'],
+  'tracking.unbake': ['live', 'thaw'], 'lanes.recordTap': ['tap', 'rhythm'], 'timeline.shot.split': ['cut', 'razor', 'blade'],
+  'tracking.groups': ['paint', 'mask'], 'lanes.simplify': ['reduce', 'thin'], 'track.flipAtPlayhead': ['reverse direction', 'invert direction'],
+  'timeline.autorange': ['normalize', 'fit depth'], 'file.export': ['funscript'],
+};
+export const commandFields = (c) => [c.title, c.menu, c.id, [...(c.aliases || []), ...(SYNONYMS[c.id] || [])].join(' ')];
+
 
 // ---- paw-m3b6: contextual ranking, settings and panels as results (test/palette-context.test.mjs) ----
 
@@ -44,8 +60,8 @@ export function paletteContext(app, row = null) {
 }
 
 // which id segments / features belong to a tab, a timeline row, an area: derived from ids, not tagged per command
-const MODE_WORDS = { home: ['tabs', 'file'], scenes: ['scene', 'shot', 'acts', 'key'], track: ['track', 'tracking'], refine: ['lanes', 'edit'], review: ['review'] };
-const ROW_WORDS = { scenes: ['scene', 'shot', 'acts', 'key', 'loops', 'transitions'], fx: ['fx', 'mod', 'cum'], ruler: ['zoom'], tracking: ['tracking', 'track'] };
+const MODE_WORDS = { home: ['tabs', 'file'], scenes: ['scene', 'shot', 'acts', 'key'], track: ['track', 'tracking'], groups: ['tracking'], refine: ['lanes', 'edit'], review: ['review'] };
+const ROW_WORDS = { scenes: ['scene', 'shot', 'acts', 'key', 'loops', 'transitions'], fx: ['fx'], actions: ['marks', 'mod', 'actions'], ruler: ['zoom'], tracking: ['tracking', 'track'] };
 const AREA_WORDS = { timeline: ['timeline', 'lanes'], video: ['video', 'tracking'] };
 const hereIds = (place) => new Set((HERE[place] || []).flatMap(([ids]) => (typeof ids === 'string' || Array.isArray(ids) ? [ids].flat() : [])));
 
@@ -169,31 +185,3 @@ export function previewConflicts(bindings, id, slot, keys) {
   return findConflicts(next).filter((c) => c.ids.includes(id) && (c.keys === keys || c.longer === keys));
 }
 
-// ---- the Quick menu (quick.js): one list of command ids per stage tab, and 'home' for the project page ----
-// Stored as settings 'quick.lists' = {scenes: [ids], track: [...], refine, review, home}. An id the registry does not know (a
-// feature that did not load, a removed command) is kept where it is but never shown; an edit keeps it, after the known ones.
-
-/** Which list applies: the project page has its own; a stage tab its mode (an old or unknown mode as modes.js reads it). */
-export const quickKey = (home, mode) => (home ? 'home' : modeOf(mode));
-
-/** The stored ids of list `key`: strings only, each once; a missing or malformed list is empty. */
-export function quickIds(lists, key) {
-  const l = lists && typeof lists === 'object' ? lists[key] : null;
-  return Array.isArray(l) ? [...new Set(l.filter((x) => typeof x === 'string' && x))] : [];
-}
-
-/** lists with list `key` edited: f(the ids `known` admits) -> new ids; unknown ids stay, after them. -> a new lists object. */
-export function quickEdit(lists, key, known, f) {
-  const ids = quickIds(lists, key), seen = ids.filter(known);
-  return { ...(lists && typeof lists === 'object' && !Array.isArray(lists) ? lists : {}), [key]: [...f(seen), ...ids.filter((x) => !known(x))] };
-}
-export const quickAdd = (ids, id) => (ids.includes(id) ? ids : [...ids, id]);
-export const quickRemove = (ids, id) => ids.filter((x) => x !== id);
-/** id one place up (d -1) or down (+1); at an end, or not in the list: unchanged. */
-export function quickMove(ids, id, d) {
-  const i = ids.indexOf(id), j = i + d;
-  if (i < 0 || j < 0 || j >= ids.length) return ids;
-  const o = [...ids];
-  [o[i], o[j]] = [o[j], o[i]];
-  return o;
-}

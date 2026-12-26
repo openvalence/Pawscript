@@ -54,19 +54,20 @@ const h1 = await ev(() => H.app.history.entries.length);
 ok(n > 0 && h1 === h0 + 1, `Bake the run: ${n} spans, history +${h1 - h0}`);
 ok(await ev(() => H.app.doc.ghosts.some((g) => g.id === 'ref')), 'reference still there after the Bake');
 await ev(() => H.tr.remove('ref'));
-ok(await ev(() => H.app.doc.ghosts.some((g) => g.id === 'ref')), 'pinned reference cannot be removed');
+ok(await ev(() => !H.app.doc.ghosts.some((g) => g.id === 'ref')), 'the reference is removed (paw-hci9m: a reference is an unpinned row, Remove takes it out)');
 await ev(() => H.app.undo());
 
 // narrow dock with the run expanded
 await ev(() => { H.setWidth(272); H.tr.select(H.tr.runs[0].id); H.app.doc.range = { t0: 0, t1: 16000 }; H.app.player.seek(3000); });
 await p.waitForTimeout(500);
-await p.locator('.ghost.sel').scrollIntoViewIfNeeded();
+await p.locator('[data-testid="run-row"].sel').first().scrollIntoViewIfNeeded();   // c78dea02 (paw-mwzp.2): the Runs panel's rows
 await p.screenshot({ path: `${out}/20-narrow.png` });
 await p.locator('#panel').screenshot({ path: `${out}/21-panel.png` });
 
-// flip via the strip, then remove the run: ghost gone, lane empty again
-await p.locator('.strip .sign').nth(1).click();
-ok(await ev(() => H.tr.runs[0].flips.join() === '1'), 'strip click flips scene 2');
+// flip from the selected run's row (c78dea02: "Flip shot 1" flips the run scene under the shot's middle: the run's last here), then remove the run: ghost gone, lane empty again
+await p.locator('[data-testid="run-row"].sel button', { hasText: 'Flip shot' }).first().click();
+const fl = await ev(() => ({ flips: H.tr.runs[0].flips, n: H.tr.runs[0].scenes.length }));
+ok(fl.flips.join() === String(fl.n - 1), 'Flip shot 1 flips the run scene under the shot: ' + JSON.stringify(fl));
 const gs = await ev(() => H.app.doc.ghosts.find((g) => g.id === H.tr.runs[0].id).script.slice(0, 3));
 console.log('ghost after flip (first 3):', JSON.stringify(gs));
 const rid = await ev(() => H.tr.runs[0].id);

@@ -3,10 +3,9 @@
     <Prop {app} key="lanes.latencyMs" />            the schema's widget (features/settings/logic.js controlOf): a switch, a
                                                     segmented control or select, a number field, a text field
     <Prop {app} key="machine.height" slider value={height} default={ownHeight} format={cmFt} />
-  Tooltip: the label (or `tip`), the doc and the default. data-prop={key}. Right click (kit contextmenu.js property()): Reset to
+  Tooltip: the label (or `tip`), the doc and the default; with `bare` (the Settings panel, which prints label and doc beside the control) only the default and a restart note. data-prop={key}. Right click (kit contextmenu.js property()): Reset to
   default (<default>) (the key leaves the settings file), Copy value, Paste value, Show in Settings (the Settings panel opened
-  at the row, as the palette's "Setting: …" row does), Add to / Remove from Quick menu (features/palette/quick.js: a boolean's
-  row toggles it, any other opens Settings at the row). A number writes once per gesture (drag, typed Enter, key hold); while
+  at the row, as the palette's "Setting: …" row does) (the Quick menu is gone, call 7). A number writes once per gesture (drag, typed Enter, key hold); while
   dragging `onpreview(v)` gets the live value. Every write: settings.accepts, settings.set, applySetting, `oncommit(v)`.
   Call-site overrides (the schema stays the truth for the key): value (what to show, e.g. a derived value while the stored one
   is null), default (the value a reset leads to, shown in the menu), options, min / max / step / unit, format, slider (a number
@@ -22,17 +21,17 @@
   import SegmentedControl from '../ui/kit/SegmentedControl.svelte';
   import Select from '../ui/kit/Select.svelte';
   import TextField from '../ui/kit/TextField.svelte';
+  import IconButton from '../ui/kit/IconButton.svelte';
   import { property } from '../ui/kit/contextmenu.js';
   import { tooltip } from '../ui/kit/tooltip.js';
   import { formatNumber } from '../ui/kit/math.js';
   import { metaOf } from './settings.svelte.js';
   import { controlOf, dynamicOptions, applySetting, isChanged, openSettingAt } from '../features/settings/logic.js';
   import { valueText } from '../features/palette/logic.js';
-  import { quickHas, quickToggle } from '../features/palette/quick.js';
 
   let {
     app, key, value: shown, default: dflt, options, min, max, step, unit, format, slider = false, expand = false, icon, store = (v) => v,
-    label, caption, tip, size = 'sm', full = false, disabled = false, onpreview, oncommit, class: cls = '', ...rest
+    label, caption, tip, bare = false, size = 'sm', full = false, disabled = false, onpreview, oncommit, class: cls = '', ...rest
   } = $props();
 
   const S = $derived(app.settings);
@@ -42,23 +41,35 @@
   const lo = $derived(min ?? m.min), hi = $derived(max ?? m.max), st = $derived(step ?? m.step ?? 1), un = $derived(unit ?? m.unit ?? '');
   let draft = $state(null);   // a number mid-drag
   const stored = $derived((S.values, S.get(key)));
+  // a scrub back to its start value fires no oncommit (NumberField): the draft goes when the setting changes elsewhere
+  $effect.pre(() => { void stored; draft = null; });
   const cur = $derived(draft ?? (shown !== undefined ? shown : stored));
   const def = $derived(dflt !== undefined ? dflt : m.default);
   const fmt = (v) => (format && Number.isFinite(v) ? format(v) : typeof v === 'number' ? formatNumber(v, { step: st }) + (un ? ' ' + un : '') : valueText({ ...m, options: opts }, v));
-  const text = $derived([tip || m.label, tip ? '' : m.doc, def != null && def !== '' ? `Default: ${fmt(def)}` : ''].filter(Boolean).join('\n'));
+  // bare: the row beside it already prints the label and the doc (the Settings panel), so the tip is the default and the restart note
+  const dflt1 = $derived(def != null && def !== '' ? `Default: ${fmt(def)}` : '');
+  const text = $derived(bare ? [dflt1, m.restart ? 'Applies to tabs opened after the change' : ''].filter(Boolean).join('\n')
+    : [tip || m.label, tip ? '' : m.doc, dflt1].filter(Boolean).join('\n'));
+  // a folder: the field and a browse button in one span, so the right click and the tip are the row's
+  async function browse() {
+    const dir = await app.backend?.openDialog?.({ title: m.label, directory: !m.file, multiple: false });
+    if (typeof dir === 'string' && dir) write(dir);
+  }
 
   function write(v) {
     draft = null;
     v = store(v);
     if (!S.accepts(key, v)) return;
+    const was = S.get(key);
     S.set(key, v);
-    applySetting(app, key);
+    applySetting(app, key, was);
     oncommit?.(v);
   }
   function reset() {
     draft = null;
+    const was = S.get(key);
     S.reset(key);
-    applySetting(app, key);
+    applySetting(app, key, was);
     oncommit?.(S.get(key));
   }
   const preview = (v) => { draft = v; onpreview?.(v); };
@@ -68,7 +79,6 @@
     value: cur, default: def, disabled, set: write, reset, format: fmt,
     more: () => [
       ...(el?.closest('[data-testid="settings-panel"]') ? [] : [{ label: 'Show in Settings', run: () => openSettingAt(app, key) }]),
-      ...(m.internal ? [] : [{ label: quickHas(app, key) ? 'Remove from Quick menu' : 'Add to Quick menu', run: () => quickToggle(app, key) }]),
     ],
   }));
   // the reset entry is off at the default: a derived (null) default counts as unchanged however it shows
@@ -93,6 +103,7 @@
       placeholder={cur == null ? 'Auto' : undefined} onchange={preview} oncommit={write} {...rest} />
   {:else if kind === 'text' || kind === 'folder'}
     <TextField {size} {full} value={cur || ''} label={label || m.label} {disabled} onchange={(v) => write(v)} {...rest} />
+    {#if kind === 'folder'}<IconButton icon="folder-open" {size} label={m.file ? 'Choose a file' : 'Choose a folder'} {disabled} onclick={browse} />{/if}
   {/if}
 </span>
 

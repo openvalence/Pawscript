@@ -3,7 +3,7 @@
 //
 // What a points run stores (cotracker_points / tapnext_points, kept in the .pawruns): per frame the seed-anchored image
 // centroid (centroid_x / _y), the camera path (cam_x / _y: cumulative background motion since the run scene's start,
-// cam_conf), every pinned group's / character's centre in the BACKGROUND frame ({X}_x / _y, camera
+// cam_conf), every pinned group's / character's center in the BACKGROUND frame ({X}_x / _y, camera
 // removed: + cam = image position), and the point tracks (frames.ov[i].pts [x, y, visible, motion group]). The projected
 // channels (proj, proj_cam, {X}_proj, who_*_proj) are stroke_proj over those, per run scene: this module redoes
 // that with other post-tracking choices, per run scene:
@@ -14,13 +14,20 @@
 //   cam.strength 0..100 % of the camera removed (the transform's parameters scaled), cam.smoothMs = the camera path's
 //             moving average (ms) before removal
 //   axis.mode auto = the principal axis of the motion | vertical (up = out) | horizontal (right = out) | custom (the
-//             arrow x0,y0 = out end -> x1,y1 = in end, normalised: toward the in end = lower)
+//             arrow x0,y0 = out end -> x1,y1 = in end, normalized: toward the in end = lower)
 // With a camera override every signal of the scene is "camera handled" the same way, so proj = proj_cam there.
 
 import { sceneAt } from './runs.js';
 import { detailSpans } from './detail.js';
-import { sceneCamera, sceneWheres, sceneWhats } from '../features/timeline/acts.js';
+import { sceneAngle } from '../features/timeline/acts.js';
+import { shotCamera } from '../features/timeline/shotlist.js';
+import { actionParts, shotActIds, shotActSpans, shotRoles, shotBase } from '../features/timeline/read.js';
+import { markTags } from '../features/timeline/families.js';
+import { secondarySpans, secondaryOff } from '../features/tracking/secondary-spans.js';
 import { anchorsIn } from './anchors.js';
+import { dirSpans } from './rescene.js';
+import { flippedAt } from './polarity.js';
+import { usKeys } from './us-spelling.js';
 
 export const CAM_MODES = ['auto', 'off', 'move', 'zoom', 'full'];
 export const CAM_SOURCES = ['background', 'all'];
@@ -31,17 +38,16 @@ export const CAM_TAG_DEFAULT = { orbit: 'off', reciprocal: 'off', pov: 'off' }; 
 export const CAM_TAG_LABEL = { orbit: 'turntable', reciprocal: 'rides the stroke', pov: 'POV' };
 /** Shot's camera-tag default {tag, label, cam} (cam = a full camera object, mode per CAM_TAG_DEFAULT) or null. */
 export function camTagDefault(shot) {
-  const tag = shot ? sceneCamera(shot) : null;
+  const tag = shot ? shotCamera(shot) : null;   // Task 5.4: the shot's type, else what Detect / Describe found
   return tag && CAM_TAG_DEFAULT[tag] ? { tag, label: CAM_TAG_LABEL[tag], cam: { ...CAM_DEFAULT, mode: CAM_TAG_DEFAULT[tag] } } : null;
 }
 /**
- * The camera removal that applies, by precedence: the range override's own `cam` > the shot's Adjust `cam` > the camera tag's
- * default > as tracked. Whatever the owner chose is explicit and wins; the tag is only inferred. -> {cam (full object), from:
- * 'override' | 'adjust' | 'tag' | 'tracked', tag: the tag default | null}. tagDef = camTagDefault(shot); derive / span may be null.
+ * The camera removal that applies, by precedence: the shot's Adjust `cam` > the camera tag's default > as tracked. Whatever
+ * the owner chose is explicit and wins; the tag is only inferred. -> {cam (full object), from: 'adjust' | 'tag' | 'tracked',
+ * tag: the tag default | null}. tagDef = camTagDefault(shot); derive may be null.
  */
-export function effectiveCam(tagDef, derive, span) {
+export function effectiveCam(tagDef, derive) {
   const base = { ...CAM_DEFAULT }, tag = tagDef || null;
-  if (span?.cam) return { cam: { ...base, ...span.cam }, from: 'override', tag };
   if (derive?.cam && !derive.cam.tag) return { cam: { ...base, ...derive.cam }, from: 'adjust', tag };
   if (tag) return { cam: { ...tag.cam }, from: 'tag', tag };
   return { cam: base, from: 'tracked', tag };
@@ -53,23 +59,43 @@ export const AGAINST_KEY = /^sem_[a-z0-9_]+$/;
 const SOURCE_ID = /^[A-Za-z0-9_:~.-]{1,160}$/;
 /** The derive with its `against` applied to the camera: 'none' = no camera removal (image positions). */
 export const withAgainst = (d) => (d?.against === 'none' ? { ...d, cam: { ...CAM_DEFAULT, mode: 'off' } } : d);
-const BASE = /^(sem_[a-z0-9_]+|who_(?:c[12]|x))$/;
+const BASE = /^(sem_[a-z0-9_]+|who_(?:c[12]|[bt](?:[2-9]|[1-9]\d+)|[ye][1-9]\d*|x))$/;
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
-/** Shot's derive for run `id` (paw-xyu9): the run's own entry (shot.derives[id], `{}` = as tracked on purpose), else the shot's
- *  shared `derive` (older projects: every run of the shot). */
-export const deriveOf = (shot, id) => (id && shot?.derives && id in shot.derives ? shot.derives[id] : shot?.derive);
+/** Shot's derive for run `id` (paw-xyu9): the run's own entry (shot.derives[id]), else the shot's shared `derive`.
+ *  paw-mwzp.3 (D13, one rule for shot / run / section): an entry marked `inherit` (every one written since) holds only what the
+ *  run sets itself, setting by setting over the shot's (a key null = as tracked on purpose, whatever the shot says); an entry
+ *  without the mark (older projects: a whole copy, `{}` = as tracked on purpose) replaces the shot's wholesale, as it always
+ *  did, so those projects play exactly as before. */
+export function deriveOf(shot, id) {
+  const own = id && shot?.derives && id in shot.derives ? shot.derives[id] : undefined;
+  if (own === undefined) return shot?.derive;
+  if (!own?.inherit) return own;
+  const out = { ...(shot.derive || {}) };
+  for (const [k, v] of Object.entries(own)) { if (k === 'inherit') continue; if (v === null) delete out[k]; else out[k] = v; }
+  return out;
+}
+/** The settings run `id` sets on this shot itself (not from the shot): their keys. An unmarked (older) entry sets all it has. */
+export function ownKeys(shot, id) {
+  const own = id && shot?.derives?.[id];
+  return own ? Object.keys(own).filter((k) => k !== 'inherit' && k !== 'match' && (own.inherit ? true : own[k] != null)) : [];
+}
 /** The shots as run `id` sees them: `derive` = its own. Same array when no shot has run entries. */
-export const shotsFor = (shots, id) => (id && shots.some((s) => s?.derives && id in s.derives) ? shots.map((s) => (s?.derives && id in s.derives ? { ...s, derive: s.derives[id] } : s)) : shots);
+export const shotsFor = (shots, id) => (id && shots.some((s) => s?.derives && id in s.derives) ? shots.map((s) => (s?.derives && id in s.derives ? { ...s, derive: deriveOf(s, id) } : s)) : shots);
 
-/** Shot x with run `id`'s derive set to `next` (null = as tracked): only that run's entry changes; with no run (nothing covers
- *  the shot) the shared `derive`. An empty entry is dropped unless a shared `derive` is there to be overridden. */
-export function withDerive(x, id, next) {
+/** Shot x with run `id`'s derive set to `next` (the run's whole effective derive, clean; null = as tracked): only that run's
+ *  entry changes, written as what differs from the shot's shared `derive` (marked `inherit`: what it does not set follows the
+ *  shot); with no run (nothing covers the shot) the shared `derive`. An entry equal to the shot's drops to `{inherit}`; with no
+ *  shared derive an as-tracked entry is dropped. `drop`: keys the run stops setting (they follow the shot again). */
+export function withDerive(x, id, next, { drop = [] } = {}) {
   const { derive, derives, ...rest } = x;
   if (!id) return { ...rest, ...(derives ? { derives } : {}), ...(next ? { derive: next } : {}) };
-  const own = { ...(derives || {}) };
-  if (next || derive) own[id] = next || {}; else delete own[id];
+  const own = { ...(derives || {}) }, base = derive || {}, J = JSON.stringify, d = { inherit: true };
+  for (const [k, v] of Object.entries(next || {})) if (J(v) !== J(base[k])) d[k] = v;
+  for (const k of Object.keys(base)) if (!(next && k in next)) d[k] = null;
+  for (const k of drop) delete d[k];
+  if (Object.keys(d).length > 1 || derive) own[id] = d; else delete own[id];
   return { ...rest, ...(derive ? { derive } : {}), ...(Object.keys(own).length ? { derives: own } : {}) };
 }
 
@@ -78,19 +104,26 @@ export function withDerive(x, id, next) {
  * it arrives. A shot takes what it had on the run it re-tracks (prev(i): that run's id; else its own entry for this id: a
  * discarded run of the same number left it) without that run's own flip (unflip) or a source this run lacks (source(name)
  * false), and Smart stroke on where this run can fuse (fuse) unless that says on or off. With no earlier run and no fusion
- * nothing is written (older runs and absent flags play as they did). -> shots (the same array when nothing changes).
+ * nothing is written (older runs and absent flags play as they did). own (paw-bu73p: the run's own points are at true levels,
+ * flow-timing.js trueLevels): Smart stroke on is never carried or given: they play until he picks Fused.
+ * key(ms) (paw-eg0bm, shaft.js keySource): the source of a shot whose act's key part SAM is sure of, given where nothing can fuse and he
+ * picked none: a toy tracked alone plays its own depth.
+ * -> shots (the same array when nothing changes).
  */
-export function arrivalShots(shots, run, { prev = () => null, fuse = false, source = () => true, skip = () => false } = {}) {
+export function arrivalShots(shots, run, { prev = () => null, fuse = false, own = false, key = () => null, source = () => true, skip = () => false } = {}) {
   const J = JSON.stringify;
   let hit = false;
   const out = shots.map((s, i) => {
     const m = (s.start_ms + s.end_ms) / 2, p = run?.id && m >= run.range.start && m < run.range.end && !skip(i) ? prev(i) : undefined;
-    if (p === undefined || (!p && !fuse)) return s;
+    const alone = p !== undefined && !fuse && !own ? key(m) : null;
+    if (p === undefined || (!p && !fuse && !own && !alone)) return s;
     const { unflip: _u, ...d } = deriveClean(deriveOf(s, p || run.id)) || {};   // eslint-disable-line no-unused-vars
     if (d.source && !source(d.source)) delete d.source;
-    if (typeof d.smart !== 'boolean' && fuse) d.smart = true;
+    if (own && d.smart) delete d.smart;
+    else if (typeof d.smart !== 'boolean' && fuse && !own) d.smart = true;
+    if (alone && !d.source) d.source = alone;
     const next = deriveClean({ ...d, match: true });   // paw-s80k: written now, so it plays the way up of the scene's channel (setDerive)
-    if (!next || J(next) === J(deriveClean(deriveOf(s, run.id)))) return s;
+    if ((!next && !own) || J(next) === J(deriveClean(deriveOf(s, run.id)))) return s;
     hit = true;
     return withDerive(s, run.id, next);
   });
@@ -126,19 +159,27 @@ export function deriveClean(d) {
   // arrivalShots); absent = off too, as every run tracked before that keeps playing. Only true is on, everywhere.
   if (typeof d.smart === 'boolean') out.smart = d.smart;
   if (d.unflip === true && (out.source === 'shaft' || String(out.source || '').startsWith('part:'))) out.unflip = true;   // paw-4c48.10: picking Shaft (or a depth part, paw-4c48.19) cleared the shot's earlier flip (runs-channel.js)
-  if (d.anchorTo === 'in' || d.anchorTo === 'out') out.anchorTo = d.anchorTo;   // paw-2ntn: shorter strokes pinned fully in / out (runs-channel.js anchorStrokes; absent = the middle)
   if (typeof d.held === 'boolean') out.held = d.held;   // paw-rnv1: the twos / threes retime chosen for this shot (lib/held.js; absent = its default)
   if (d.strokes && typeof d.strokes === 'object') {   // paw-e3i: the new strokes step on this shot (strokes.js), its overrides
-    const S = { minStroke: [0, 0.5], minMs: [0, 1000], detail: [0, 50], maxSpeed: [0, 2000], smoothMs: [0, 1000], amount: [0, 0.9], centreMs: [1000, 120000] }, o = {};   // paw-woz5: + the compressor's two handles
-    for (const [k, [a, b]] of Object.entries(S)) if (fin(+d.strokes[k])) o[k] = clamp(+d.strokes[k], a, b);
-    if (['scene', 'follow', 'local', 'shaft', 'compress'].includes(d.strokes.range)) o.range = d.strokes.range;
-    if (typeof d.strokes.undrift === 'boolean') o.undrift = d.strokes.undrift;   // paw-d323: set, it wins over the channel's default
+    const st = usKeys(d.strokes);   // a key saved under its British name
+    // paw-woz5: + the compressor's two handles; paw-f498: + agc's window, Where's dc / attack, OTT's depth and minRev. Task 5.9: no `detail` (a pre-v5 key: the Detail is doc.detail; kept, it made a fusion drag play Free)
+    const S = { minStroke: [0, 0.5], minMs: [0, 1000], maxSpeed: [0, 2000], smoothMs: [0, 1000], amount: [0, 0.9], centerMs: [1000, 120000],
+      followMs: [1000, 60000], dc: [0, 100], attackMs: [0, 20000], ott: [0, 1], minRev: [0, 1] }, o = {};
+    for (const [k, [a, b]] of Object.entries(S)) if (st[k] != null && fin(+st[k])) o[k] = clamp(+st[k], a, b);
+    if (['scene', 'follow', 'shaft', 'compress', 'ott'].includes(st.range)) o.range = st.range;
+    if (['off', 'auto', 'knots'].includes(st.level)) o.level = st.level;   // paw-f498: absent = auto where seated, else off
+    const kn = Array.isArray(st.knots) ? st.knots.filter((p) => Array.isArray(p) && fin(p[0]) && fin(p[1])).map(([t, v]) => [Math.round(t), Math.round(clamp(v, 0, 100) * 10) / 10]).sort((a, b) => a[0] - b[0]) : [];
+    if (kn.length) o.knots = kn;   // [[ms, pos]]: kept while the level is not knots, so switching back restores them
+    if (typeof st.undrift === 'boolean') o.undrift = st.undrift;   // paw-d323: set, it wins over the channel's default
     out.strokes = o;
   }
   // paw-azd: the owner's shaft marks on this shot: the frame (ms) where it is fully out / hilted (lib/shaft.js)
   // paw-4c48: + the knot place the owner dragged on the shaft strip (a share of the full length; shown only, never used)
   const sh = d.shaft, ms = (x) => (x != null && fin(+x) && +x >= 0 ? Math.round(+x) : null), kn = sh?.knot != null && fin(+sh.knot) && +sh.knot > 0 && +sh.knot < 1.5 ? Math.round(+sh.knot * 1e4) / 1e4 : null;
-  if (sh && typeof sh === 'object' && (ms(sh.out) != null || ms(sh.hilt) != null || kn != null)) out.shaft = { ...(ms(sh.out) != null ? { out: ms(sh.out) } : {}), ...(ms(sh.hilt) != null ? { hilt: ms(sh.hilt) } : {}), ...(kn != null ? { knot: kn } : {}) };
+  // paw-wc45: the owner's corrections of the drawn shaft, keyed by frame (lib/shaft-fix.js fixAt): a / da (radians), bx / by (picture shares),
+  // w / L (frame heights in anchor units)
+  const r6 = (x) => Math.round(x * 1e6) / 1e6, fixes = Array.isArray(sh?.fix) ? sh.fix.filter((f) => f && ms(f.t) != null).map((f) => Object.fromEntries([['t', ms(f.t)], ...['a', 'da', 'bx', 'by', 'w', 'L'].filter((q) => fin(+f[q]) && f[q] !== null && (q.length === 2 || q === 'a' || +f[q] > 0)).map((q) => [q, r6(+f[q])])])).filter((f) => Object.keys(f).length > 1).sort((x, y) => x.t - y.t) : [];
+  if (sh && typeof sh === 'object' && (ms(sh.out) != null || ms(sh.hilt) != null || kn != null || fixes.length)) out.shaft = { ...(ms(sh.out) != null ? { out: ms(sh.out) } : {}), ...(ms(sh.hilt) != null ? { hilt: ms(sh.hilt) } : {}), ...(kn != null ? { knot: kn } : {}), ...(fixes.length ? { fix: fixes } : {}) };
   const fu = fuseClean(d.fuse);
   if (fu) out.fuse = fu;   // paw-e3i / paw-iasp: fusion.js controls
   // paw-s80k: the shot's own signal plays the same way up as its scene's channel (runs-channel.js channelPatch); written by
@@ -163,7 +204,7 @@ export function fuseClean(f) {
   // paw-0sn8: the fusion panel's Signal chips (lib/fusion.js FUSE.JIT), only what differs from the defaults: direction on, smoothing off
   const j = f.jit && typeof f.jit === 'object' ? { ...(f.jit.dir === true ? { dir: true } : {}), ...(f.jit.refine === 0 ? { refine: 0 } : {}) } : {};
   if (Object.keys(j).length) out.jit = j;
-  if (['pick', 'pair', 'shaft'].includes(f.depth) || /^part:[a-z0-9_]+$/.test(f.depth || '')) out.depth = f.depth;   // paw-gy1r: the level / size of the strokes from this reference (lib/depth-seat.js); absent = fusion's own; paw-4c48.19: a depth part 'part:<name>'
+  if (['fusion', 'pick', 'pair', 'shaft'].includes(f.depth) || /^part:[a-z0-9_]+$/.test(f.depth || '')) out.depth = f.depth;   // paw-gy1r: the level / size of the strokes from this reference (lib/depth-seat.js); absent = fusion's own (or the pick, automatically: paw-miltm), 'fusion' = fusion's own always; paw-4c48.19: a depth part 'part:<name>'
   return Object.keys(out).length ? out : null;
 }
 /** The derive changes the projected channels (camera or axis; a fuse override alone does not). */
@@ -186,14 +227,13 @@ export function hasPts(run, k = -1) {
 export function deriveBlock(run, { needPts = false, k = -1 } = {}) {
   const ch = run?.channels || {};
   if (!run) return 'No run here';
-  if (run.restored) return 'This run was rebuilt from the project without its .pawruns file (no stored tracks): re-track to adjust it';
-  if (!ch.centroid_x || !ch.centroid_y) return 'This run stored no point centroid (not a points tracker, or tracked by an older sidecar): re-track with TAPNext++ to adjust it';
-  if (!ch.cam_x || !ch.cam_y) return 'This run stored no camera path (older sidecar): re-track to adjust it';
-  if (needPts && !hasPts(run, k)) return 'No stored point tracks in this scene (the camera from chosen points needs them): re-track; Auto / Off still work';
+  if (run.restored) return 'This run was rebuilt from the project without its .pawruns file: track the shot again to adjust it';
+  if (![ch.centroid_x, ch.centroid_y, ch.cam_x, ch.cam_y].every(Boolean)) return 'Only a Fusion track can be adjusted here: track the shot with it';   // a Flow run has no center, a SAM mask no camera path
+  if (needPts && !hasPts(run, k)) return 'No point tracks are stored for this shot: track it again, or set the camera to Auto or Off';
   return '';
 }
 
-// ---- the camera: per frame a similarity p -> c + s R(th) (p - c) + d (aspect-scaled frame units, c = frame centre) ----
+// ---- the camera: per frame a similarity p -> c + s R(th) (p - c) + d (aspect-scaled frame units, c = frame center) ----
 const median = (a) => { const b = Float64Array.from(a).sort(), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : NaN; };
 
 /** One frame step from co-visible reference points (aspect-scaled) P (prev) -> Q (cur): [a, b, tx, ty] (q = [a -b; b a] p
@@ -238,14 +278,17 @@ function estimate(run, t, mode, source, aspect) {
   let c = estCache.get(fr);
   if (!c) estCache.set(fr, (c = new Map()));
   if (c.has(key)) return c.get(key);
+  // paw-j5fa: time -> frame index, each frame's points read when used (packed frames decode on read: a map of every frame's
+  // points held them all decoded at once, the run's nested size again)
   const at = new Map();
-  for (let i = 0; i < fr.t.length; i++) if (fr.ov[i]?.pts) at.set(fr.t[i], fr.ov[i].pts);
+  for (let i = 0; i < fr.t.length; i++) if (fr.ov[i]) at.set(fr.t[i], i);
+  const ptsAt = (ms) => (at.has(ms) ? fr.ov[at.get(ms)].pts || undefined : undefined);
   const n = t.length, s = new Float64Array(n).fill(1), th = new Float64Array(n), dx = new Float64Array(n), dy = new Float64Array(n);
   const cx = aspect / 2, cy = 0.5;
-  let A = [1, 0, 0, 0], prev = at.get(t[0]);
+  let A = [1, 0, 0, 0], prev = ptsAt(t[0]);
   const ref = (p) => p && p[2] && (source === 'all' || p[3] === 0);
   for (let j = 1; j < n; j++) {
-    const cur = at.get(t[j]);
+    const cur = ptsAt(t[j]);
     if (prev && cur) {
       const P = [], Q = [];
       for (let i = 0; i < Math.min(prev.length, cur.length); i++) if (ref(prev[i]) && ref(cur[i])) { P.push(prev[i][0] * aspect, prev[i][1]); Q.push(cur[i][0] * aspect, cur[i][1]); }
@@ -261,7 +304,7 @@ function estimate(run, t, mode, source, aspect) {
   return out;
 }
 
-/** Centred moving average of x over w samples (edge-clamped); w < 2: x. */
+/** Centered moving average of x over w samples (edge-clamped); w < 2: x. */
 function movAvg(x, w) {
   const n = x.length;
   if (w < 2 || n < 2) return x;
@@ -330,7 +373,7 @@ function pcaAxis(X, Y, use) {
 /**
  * stroke_proj: one scene's track (X, Y aspect-scaled, NaN = lost; t ms) -> Float32Array 0..1 (NaN where lost). Gaps up to
  * gapMs inside the scene are bridged (linear), longer ones stay NaN; u = the unit direction (null: PCA, up / right
- * positive); normalised by the scene's min..max (flat: 0.5).
+ * positive); normalized by the scene's min..max (flat: 0.5).
  */
 export function strokeProj(t, X, Y, u, gapMs = 1000) {
   const n = t.length, out = new Float32Array(n).fill(NaN);
@@ -402,10 +445,10 @@ function chan(t, v) {
 
 /**
  * The run's channels with every run scene that has a derive (derives[k], k = run scene index; key -1 = a run without
- * scenes) recomputed: proj / proj_cam, every {X}_proj with a stored centre, and with an axis that is not auto or a zoom /
+ * scenes) recomputed: proj / proj_cam, every {X}_proj with a stored center, and with an axis that is not auto or a zoom /
  * rotation camera also the characters' distances (who_pair / p1h2 / p2h1). Scenes without a derive keep
  * the stored values. force: recompute those scenes too, as tracked (the parity check). -> {channels, changed: [names]}.
- * Channels that are not pure functions of the stored centres (a part's _rel, _scale, _rot, cam_*) are never touched.
+ * Channels that are not pure functions of the stored centers (a part's _rel, _scale, _rot, cam_*) are never touched.
  */
 export function deriveChannels(run, derives = [], { aspect = 16 / 9, force = false } = {}) {
   const ch = run?.channels || {}, cx = ch.centroid_x, cy = ch.centroid_y;
@@ -457,50 +500,79 @@ export function deriveChannels(run, derives = [], { aspect = 16 / 9, force = fal
 }
 
 /**
- * Per run scene the derive of the document shot under its middle (shots = app.doc.scenes, each maybe with `derive`):
+ * Per run scene the derive of the shot under its middle (T = the timeline, read.js; its shots each maybe with `derive`):
  * [derive | null] indexed like run.scenes (a run without scenes: one entry). preview = {t0, t1, derive} (a drag in
  * progress): wins for the run scenes whose middle is in [t0, t1). Every run scene under a shot carries the Detail over its
- * time (`detail`, whatever path makes its points: paw-otoh). Nothing anywhere: [].
+ * time (`detail`, T.detail, whatever path makes its points: paw-otoh). Nothing anywhere: [].
  */
-export function runDerives(run, shots = [], preview = null) {
-  shots = shotsFor(shots, run?.id);
+/** paw-cam28: the anchors of run scene s as run reads them. The other half of a split (cut: its doc.runCuts entry) has a direction of
+ *  its own: turned another way than at the split (cut.flipAt), this half still reads the anchors beyond its cut the way they were
+ *  read then, so F turns it; with an in / out anchor of its own, that one alone says which way up it is. An anchor put on the other half
+ *  after the split (its `cut`: two cuts lie apart or one in the other, a re-track moves them by a point, so under half of the shorter one shared is apart) says nothing here. */
+function anchorsOfHalf(run, cut, shots, s) {
+  const APART_MS = 500, len = (a, b) => (b ?? Infinity) - (a ?? -Infinity);
+  const apart = (c) => c && Math.min(c[1] ?? Infinity, cut.t1 ?? Infinity) - Math.max(c[0] ?? -Infinity, cut.t0 ?? -Infinity) < Math.min(APART_MS, len(...c) / 2, len(cut.t0, cut.t1) / 2);
+  const an = anchorsIn(shots, s.start_ms, s.end_ms).filter((a) => !cut || !apart(a.cut)).map(({ ms, pos }) => ({ ms, pos }));
+  if (!cut?.flipAt || !an.length) return an;
+  const now = dirSpans(run, 'flips'), beyond = (a) => a.ms < (cut.t0 ?? -Infinity) || a.ms >= (cut.t1 ?? Infinity), turned = (a) => beyond(a) && flippedAt(cut.flipAt, a.ms) !== flippedAt(now, a.ms);
+  if (!an.some(turned)) return an;
+  return an.some((a) => !beyond(a) && a.pos !== 50) ? an.filter((a) => !turned(a)) : an.map((a) => (turned(a) ? { ...a, pos: 100 - a.pos } : a));
+}
+export function runDerives(run, T = {}, preview = null) {
+  if (Array.isArray(T)) throw new Error('runDerives takes the timeline');   // Task 5.4: no longer a scene list
+  const shots = shotsFor(T.shots || [], run?.id);
   if (preview?.run && preview.run !== run?.id) preview = null;
   const sc = run?.scenes?.length ? run.scenes : run?.range ? [{ start_ms: run.range.start, end_ms: run.range.end }] : [];
-  // paw-izk: a run scene carries the Detail settings over its time (scene defaults, shot / area overrides: lib/detail.js)
-  // as `detail`: strokes.js `shapes` on the strokes step, stroke-shape.js dressPoints on the sidecar's / classic points
-  // paw-iasp: + the shot's act tags (`acts`: where + what), the scene type fusion.js leans on
+  // paw-izk: a run scene carries the Detail settings over its time (the default, shot / area overrides: lib/detail.js)
+  // as `detail`: strokes.js `shapes` on the strokes step, stroke-shape.js dressPoints on the sidecar's points
+  // paw-iasp: + the shot's act tags (`acts`: where + what), the scene type fusion.js leans on: Task 5.4, the base's and the
+  // secondaries' (read.js shotActIds: one in mode ignore adds none)
   // paw-wg2d: + the owner's anchors inside the run scene (`anchors` [{ms, pos}], lib/anchors.js: every shot's, so the shots of
   // one tracked scene share them), fusion.js solves the scene backwards to them
-  const withDetail = (d, s, shot) => { const acts = shot ? [...sceneWheres(shot), ...sceneWhats(shot)] : [], an = anchorsIn(shots, s.start_ms, s.end_ms); return { ...(d || {}), detail: detailSpans(shots, s.start_ms, s.end_ms), ...(acts.length ? { acts } : {}), ...(an.length ? { anchors: an } : {}) }; };
+  // end-on: + the shot's angle tag (`view` {angle, hand: the owner set it}), evidence for fusion's size reading (lib/depth-seat.js sizeDepth)
+  const viewOf = (shot) => { const angle = shot ? sceneAngle(shot) : null; return angle ? { view: { angle, hand: (shot.tags || []).some((e) => (typeof e === 'string' ? e : e?.id) === angle) } } : {}; };
+  // paw-zgqt: + where an act holds over only part of the run scene (`actSpans` [{id, t0, t1}], clipped to it): its depth reads
+  // from its own span (a handjob after a stretch with the whole penis in view); an act over the whole run scene has none
+  // paw-t09g: P, k = a part of a shot (read.js actionParts: the shot itself when one action holds it), the action over the span read
+  const P = actionParts(T), partOf = (k, s, acts0) => {
+    const L = shotActSpans(P, k).filter((e) => acts0.has(e.id)).map((e) => ({ id: e.id, t0: Math.max(e.t0, s.start_ms), t1: Math.min(e.t1, s.end_ms) })).filter((e) => e.t1 > e.t0);
+    const whole = new Set(L.filter((e) => e.t0 <= s.start_ms && e.t1 >= s.end_ms).map((e) => e.id));
+    return L.filter((e) => !whole.has(e.id));
+  };
+  // paw-85px: + who gives (`roles` {B, T}: read.js shotRoles, only when the base's path has the Bottom giving), fusion's B / T rows
+  // paw-719pb: an Override / Blend secondary acts inside its own span (runs-channel.js, secondary-spans.js): its tags no longer tilt
+  // fusion over the whole run scene; the base's own tags stay (and a secondary that is only a label: no sides, or Ignore)
+  // (a scene his picks keep it out of, secondary-spans.js secondaryOff on the span runs-channel splices, overlapping Blends merged
+  // with all their acts: its tags stay, as before)
+  const secSpans = secondarySpans(T.marks);
+  const moving = (s, d) => new Set(secSpans.filter((sp) => sp.t1 > s.start_ms && sp.t0 < s.end_ms && !secondaryOff(d, sp)).flatMap((sp) => sp.sec.acts));
+  const ownOf = (k) => new Set(markTags(shotBase(P, k)?.mark));
+  /** What fusion leans on over s, from part k (-1: no shot there). */
+  const actsOf = (d, s, k) => {
+    if (k < 0) return {};
+    const mv = moving(s, d), own = mv.size ? ownOf(k) : null, acts = [...new Set(shotActIds(P, k))].filter((id) => !mv.has(id) || own.has(id));
+    const sp = acts.length ? partOf(k, s, new Set(acts)) : [], roles = shotRoles(P, k);
+    return { ...(acts.length ? { acts } : {}), ...(sp.length ? { actSpans: sp } : {}), ...(roles ? { roles } : {}) };
+  };
+  /** The parts of shot k over run scene s with what each reads (`parts` [{t0, t1, main?, acts?, actSpans?, roles?}]: fusion.js fuses each on its
+   *  own; main = the one at s's middle, whose acts the whole derive has), and that one; one part, or all reading the same: no `parts`. */
+  const partsOf = (d, s, k) => {
+    if (k < 0 || !P.of) return { at: k };
+    const m = (s.start_ms + s.end_ms) / 2, L = [];
+    P.shots.forEach((x, j) => { if (P.of[j] === k && x.start_ms < s.end_ms && x.end_ms > s.start_ms) L.push({ j, start_ms: Math.max(x.start_ms, s.start_ms), end_ms: Math.min(x.end_ms, s.end_ms) }); });
+    if (!L.length) return { at: P.of.indexOf(k) };   // no shot under s: the nearest, as sceneAt says
+    const main = L.find((x) => x.start_ms <= m && m < x.end_ms) ?? L[0], own = L.map((x) => actsOf(d, x, x.j)), same = own.every((x) => JSON.stringify([x.acts, x.roles]) === JSON.stringify([own[0].acts, own[0].roles]));
+    return { at: main.j, ...(L.length > 1 && !same ? { parts: L.map((x, q) => ({ t0: x.start_ms, t1: x.end_ms, ...(x === main ? { main: true } : {}), ...own[q] })) } : {}) };
+  };
+  const withDetail = (d, s, k) => { const { at, parts } = partsOf(d, s, k), an = anchorsOfHalf(run, T.cuts?.[run?.id], shots, s);
+    return { ...(d || {}), detail: detailSpans(T.detail, s.start_ms, s.end_ms), ...actsOf(d, s, at), ...(an.length ? { anchors: an } : {}), ...viewOf(shots[k]), ...(parts ? { parts } : {}) }; };
   const out = sc.map((s) => {
     const m = (s.start_ms + s.end_ms) / 2, k = sceneAt(shots, m), shot = shots[k], hit = shot && shot.start_ms <= m && shot.end_ms > m ? shot : null;
     const pv = preview && m >= preview.t0 && m < preview.t1, d = pv ? deriveClean(preview.derive) : hit ? deriveClean(hit.derive) : null;
     const tag = hit && !d?.cam ? camTagDefault(hit) : null;   // paw-hiq5: the camera tag's default, flagged so it never counts as a choice
     if (!pv && !hit) return null;
-    return withDetail(tag ? { ...(d || {}), cam: { ...tag.cam, tag: true } } : d, s, hit);
+    return withDetail(tag ? { ...(d || {}), cam: { ...tag.cam, tag: true } } : d, s, hit ? k : -1);
   });
   return out.some(Boolean) ? out : [];
 }
 
-/** For the stabilised preview: the camera of run scene k at t as {x, y, s, th} (x, y frame widths / heights; s, th the
- *  zoom and rotation, 1 / 0 for a translation), with the shot's camera settings; null = nothing to remove there. */
-export function cameraAtT(run, derive, t, aspect = 16 / 9) {
-  const ch = run?.channels, cx = ch?.centroid_x;
-  if (!cx || !ch.cam_x) return null;
-  const k = sceneAt(run.scenes || [], t), sc = run.scenes || [];
-  const key = JSON.stringify([k, derive?.cam || null, aspect]);
-  let c = stabCache.get(run);
-  if (!c || c.key !== key) {
-    const idx = [];
-    for (let j = 0; j < cx.t.length; j++) if (!sc.length || sceneAt(sc, cx.t[j]) === k) idx.push(j);
-    c = { key, idx, path: cameraPath(run, idx, derive?.cam, aspect) };
-    stabCache.set(run, c);
-  }
-  if (!c.path || !c.idx.length) return null;
-  let lo = 0, hi = c.idx.length - 1;
-  if (t < cx.t[c.idx[0]] - 1000 || t > cx.t[c.idx[hi]] + 1000) return null;
-  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cx.t[c.idx[mid]] <= t) lo = mid; else hi = mid; }
-  const q = cx.t[c.idx[hi]] <= t ? hi : lo;
-  return { x: c.path.dx[q] / aspect, y: c.path.dy[q], s: c.path.s[q], th: c.path.th[q] };
-}
-const stabCache = new WeakMap();

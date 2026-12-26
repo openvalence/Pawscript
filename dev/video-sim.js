@@ -94,7 +94,7 @@ const H = (window.H = {
       if (w.src !== simDebug.src) srcMismatch++;
       maxLogical = Math.max(maxLogical, Math.abs(simDebug.drawnPos - want));
       // pixels: inside the track, between its edge and the rod, only the head is bright (track, sleeve and halo
-      // are dark or faint); its brightness-weighted centre row is where the piston is drawn
+      // are dark or faint); its brightness-weighted center row is where the piston is drawn
       const d = devicePixelRatio, g = geom();
       const x = Math.floor((g.nowX - g.tw / 4) * d);
       const col = ctx.getImageData(x, 0, 1, cv.height).data;

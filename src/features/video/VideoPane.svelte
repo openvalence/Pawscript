@@ -5,17 +5,22 @@
   rotation and flips. Wheel zooms around the cursor, drag pans (when zoomed, or with the middle button),
   double-click toggles fit / 100 %. An active pointer tool (overlays.tool) gets the left button first.
   Plug-in overlay components (src/features/*/overlay.js) are hosted in a box that follows the picture rect, so
-  their fitRect maths keeps working when zoomed or panned (not under rotation/flip: use app.player.overlays).
+  their fitRect math keeps working when zoomed or panned (not under rotation/flip: use app.player.overlays).
 -->
 <script>
   import { untrack } from 'svelte';
   import Transport from './Transport.svelte';
   import Button from '../../ui/kit/Button.svelte';
+  import EmptyState from '../../ui/kit/EmptyState.svelte';
+  import Kbd from '../../ui/kit/Kbd.svelte';
   import Hud from './Hud.svelte';
+  import { showContextMenu } from '../../ui/kit/contextmenu.js';
+  import { helpAt } from '../help/at.js';
+  import { stageItems } from './menu.js';
   import Simulator from './Simulator.svelte';
   import NextStep from '../onboard/NextStep.svelte';
   import { Player } from './player.svelte.js';
-  import { viewMatrix, toNorm, fromNorm, zoomAround, panView, apply, rotatedSize, stabilised } from './view.js';
+  import { viewMatrix, toNorm, fromNorm, zoomAround, panView, apply, rotatedSize } from './view.js';
 
   let { app } = $props();
 
@@ -48,12 +53,9 @@
   $effect(() => { const m = app.doc.media, pl = p; untrack(() => { if (m || pl.url) pl.load(m); }); });
 
   const vw = $derived(p.vw || app.doc.media?.width || 0), vh = $derived(p.vh || app.doc.media?.height || 0);
-  // the stabilised preview's camera at the playhead (player.stab: {x, y (frame units), s?, th?})
-  const st = $derived(p.stab ? p.stab(p.timeMs) : null);
   // paw-8ehz: a fitted picture keeps out of the stage's tool columns (player.inset, the Groups tool); a zoomed view is the user's
   const ins = $derived(p.inset && (p.view.mode === 'fit' || p.view.mode === 'fill') ? p.inset : null);
-  const fitM = $derived.by(() => { if (!ins) return viewMatrix(p.view, cw, ch, vw, vh, dpr); const m = viewMatrix(p.view, Math.max(1, cw - ins.l - ins.r), Math.max(1, ch - ins.t - ins.b), vw, vh, dpr); return { ...m, e: m.e + ins.l, f: m.f + ins.t }; });
-  const M = $derived(stabilised(fitM, st, vw, vh));   // + zoom / rotation when the shot removes them (paw-a3n)
+  const M = $derived.by(() => { if (!ins) return viewMatrix(p.view, cw, ch, vw, vh, dpr); const m = viewMatrix(p.view, Math.max(1, cw - ins.l - ins.r), Math.max(1, ch - ins.t - ins.b), vw, vh, dpr); return { ...m, e: m.e + ins.l, f: m.f + ins.t }; });
   const crisp = $derived(M.s * dpr >= 0.999);
   const videoStyle = $derived(`width:${vw}px;height:${vh}px;transform:matrix(${M.a},${M.b},${M.c},${M.d},${M.e},${M.f})`);
   const bg = $derived(p.ui.letterbox === 'checker' ? 'repeating-conic-gradient(var(--media-check-a) 0 25%, var(--media-check-b) 0 50%) 0 0/16px 16px' : p.ui.letterbox || 'var(--media-bg)');
@@ -109,9 +111,18 @@
     if (drag?.kind === 'tool') p.overlays.activeTool?.up?.(pt(e), e);
     drag = null;
   }
+  // a tool's context(p, e) returns true when it took the click (Groups on a part); anything else is the stage's own menu
   function context(e) {
-    const tool = p.overlays.activeTool;
-    if (tool?.context) { e.preventDefault(); tool.context(pt(e), e); }
+    e.preventDefault();
+    if (p.overlays.activeTool?.context?.(pt(e), e) === true) return;
+    showContextMenu(e, stageItems(app));
+  }
+  // F1 on the picture (help/topics-video.js): the tool on it, else the view that is drawn over it, else the frame
+  const TOOL_HELP = { 'tracking.axis': 'picture.axis', 'tracking.pair': 'picture.pair' };
+  function helpOn(e) {
+    if (!app.doc.media) return { hit: 'picture.none' };
+    const tool = p.overlays.activeTool, set = (k) => app.settings.get(k, false) === true;
+    return (TOOL_HELP[tool?.id] && { hit: TOOL_HELP[tool.id] }) || tool?.help?.(pt(e), e) || { hit: set('hydra.show') ? 'picture.tagger' : set('finder.show') && app.mode === 'track' ? 'picture.suggest' : 'picture.frame' };
   }
   function wheel(e) {
     if (!vw) return;
@@ -143,7 +154,7 @@
     <video bind:this={video} class:crisp class:hidden={!vw || !p.url} style={videoStyle} preload="auto" playsinline disablepictureinpicture></video>
     <!-- hover scrub: decoded frames drawn here, same box and matrix as the <video> (player.scrub); playing, each frame the <video> presents, drawn with the overlays (paw-osat: player #paintFrame) -->
     <canvas bind:this={scrubCv} class="scrub" class:crisp class:hidden={!p.scrubbing && !p.framed} style={videoStyle}></canvas>
-    <canvas bind:this={canvas} class="ov" style:cursor
+    <canvas bind:this={canvas} {@attach helpAt(helpOn)} class="ov" style:cursor
       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} oncontextmenu={context} ondblclick={dbl}></canvas>
     {#if vw && p.url}
       {#each shownPlugins as o (o.id)}
@@ -153,11 +164,14 @@
       {#if app.mode === 'scenes' || app.mode === 'track'}<NextStep {app} />{/if}
     {/if}
     {#if !app.doc.media}
-      <div class="empty">
-        <p>No video</p>
-        <!-- paw-kxwz: the next step with its key -->
-        <p class="next" data-testid="video-empty-next">Open a video ({app.commands?.keysFor?.('file.open')?.[0] || 'Ctrl+O'}) to track it, or place points by hand: 0–9 at the playhead.</p>
-        {#if app.project?.openDialog}<Button variant="primary" onclick={() => app.project.openDialog()}>Open video…</Button>{/if}
+      <div class="empty" data-toast-clear>
+        <EmptyState icon="film" title="No video">
+          <!-- paw-kxwz: the next step with its key -->
+          <p class="next" data-testid="video-empty-next">Open a video (<span class="keys"><Kbd keys={app.commands?.keysFor?.('file.open')?.[0] || 'Ctrl+O'} /></span>) to track it, or place points by hand: <span class="keys"><Kbd keys={app.commands?.keysFor?.('lanes.point0')?.[0] || 'Num0'} />–<Kbd keys={app.commands?.keysFor?.('lanes.point9')?.[0] || 'Num9'} /></span> at the playhead, or a double-click on the stroke lane in the Refine tab.</p>
+          {#snippet actions()}
+            {#if app.project?.openDialog}<Button variant="primary" icon="folder-open" onclick={() => app.project.openDialog()}>Open video…</Button>{/if}
+          {/snippet}
+        </EmptyState>
       </div>
     {/if}
     {#if hint}<span class="tip">{hint}</span>{/if}
@@ -172,7 +186,9 @@
 <style>
   .vp { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; background: var(--bg-sunken); }
   .row { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
-  .stage { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; contain: strict; }
+  /* --glass-over: --glass for what carries text over the picture (the readouts, the position bar's chips, the six-axis view): the
+     theme's own at 72 % turned mid-gray over bright footage; opaque stays opaque (contrast) */
+  .stage { --glass-over: color-mix(in srgb, var(--glass) 40%, var(--bg-card)); position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; contain: strict; }
   /* an active tool's frame (overlays `frame`): inside the stage, never moves the picture; two pulses when it appears, then steady */
   .toolframe { position: absolute; inset: 0; pointer-events: none; border: var(--bw) solid var(--frame); border-width: 2px; }
   /* the pulses fade a thicker ring in and out over the steady border (opacity only; the duration is a token, so reduced motion ends them at once) */
@@ -183,8 +199,9 @@
   video.hidden, .scrub.hidden { visibility: hidden; }
   .ov { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
   .plug { position: absolute; pointer-events: none; }
-  .empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--space-5); color: var(--tx-mut); pointer-events: none; }
+  .empty { position: absolute; inset: 0; pointer-events: none; }
   .empty :global(button) { pointer-events: auto; }
-  .empty .next { max-width: 44ch; text-align: center; font-size: var(--fs-2); }
-  .tip { position: absolute; left: var(--space-5); bottom: var(--space-5); pointer-events: none; font-size: var(--fs-2); color: var(--tx); background: var(--glass); backdrop-filter: var(--glass-blur); border: var(--bw) solid var(--line-2); border-radius: var(--radius); padding: var(--space-1) var(--space-4); }
+  .empty .next { margin: 0; max-width: 44ch; }
+  .keys { white-space: nowrap; }
+  .tip { --glass: var(--glass-over); position: absolute; left: var(--space-5); bottom: var(--space-5); pointer-events: none; font-size: var(--fs-2); color: var(--tx); background: var(--glass); backdrop-filter: var(--glass-blur); border: var(--bw) solid var(--line-2); border-radius: var(--radius); padding: var(--space-1) var(--space-4); }
 </style>

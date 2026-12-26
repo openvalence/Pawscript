@@ -1,5 +1,5 @@
 // offload.js -- paw-h83k: the Machine panel's two heavy readouts off the main thread while it plays: the time to take the
-// knot again (physics.js timeToReady: up to 10 min of steps, every 500 ms) and the bulge's peak (centreline.js bulgeAt over
+// knot again (physics.js timeToReady: up to 10 min of steps, every 500 ms) and the bulge's peak (centerline.js bulgeAt over
 // the sampled belly skin, ~25 ms, every 120 ms). Both in a Worker (machine.worker.js), one per panel; no Worker (tests, a
 // failed load): the same call inline. Same functions, same data (structured clones): the same numbers.
 //   const off = createOffload()
@@ -7,11 +7,12 @@
 //   await off.bulge(job)                 -> bulgePeak(job) | null (passed over)
 //   await off.knots(script, toy, rig, P) -> simulateKnots's events | null (passed over) (paw-mnd8: the whole script's steps,
 //                                           also paused: a tuning change no longer runs them in one main-thread task)
+// A call that fails rejects (each one: the panel tells a failure from being passed over).
 //   off.close()
 // One call of each kind runs at a time; one asked while it runs waits, and a newer one replaces it (null): the worker never
 // falls behind (a worker thread may run several times slower than the main thread while video plays).
 import { timeToReady, simulateKnots } from './physics.js';
-import { bulgeAt } from './centreline.js';
+import { bulgeAt } from './centerline.js';
 
 /** The bulge readout's peak: bulgeAt over the sampled skin vertices ix of mesh {pos, nor} (moved by bxb), the toy at
  *  tc {C, Q} with its wall stations wallSt, roll, wall [thickness, cap, from], o {from, cap, h}, bone line bl. */
@@ -48,11 +49,11 @@ export function createOffload() {
   }
   function pump(L) {
     if (L.busy || !L.next) return;
-    const { run, res } = L.next;
+    const { run, res, rej } = L.next;
     L.next = null; L.busy = true;
-    run().then(res, () => res(null)).finally(() => { L.busy = false; pump(L); });
+    run().then(res, rej).finally(() => { L.busy = false; pump(L); });   // (a failure rejects: not the null of "passed over")
   }
-  const latest = (kind, run) => new Promise((res) => { const L = lanes[kind]; L.next?.res(null); L.next = { run, res }; pump(L); });
+  const latest = (kind, run) => new Promise((res, rej) => { const L = lanes[kind]; L.next?.res(null); L.next = { run, res, rej }; pump(L); });
   return {
     ready: (s, script, t, ctx) => latest('ttr', () => call('ttr', { s, script, t, ctx }, () => ({ s, t, ctx: fresh('ctx', ctx), script: fresh('script', script) }))),
     bulge: (job) => latest('bulge', () => call('bulge', job, () => { const { mesh, ...rest } = job; return { ...rest, mesh: fresh('mesh', mesh) && { pos: mesh.pos, nor: mesh.nor || null } }; })),

@@ -1,0 +1,75 @@
+// The Inspector (timeline/InspectorPanel.svelte) in each of its states. The Inspector's rows and numbers say
+// what they are by their label (helpAt with a name): `hits` sends each to its place; a modifier's card is in topics-modifiers.js.
+const I = 'interface#inspector/', AX = 'interface#axes-of-a-shot', INSP = '.insp[data-kind=';
+const state = (kind, title, topic, places, tips) => ({ at: `${INSP}${kind}]`, title: `Inspector, ${title}`, topic, in: [...places, 'interface#inspector'], tips });
+
+export default {
+  areas: [
+    { at: `${INSP}scene] .ax`, title: 'Inspector, axes of a shot', topic: AX, in: [AX] },
+    state('scene', 'a shot', 'timeline#what-a-shot-is', ['timeline#camera-types', 'timeline#cutaways', 'timeline#endings', 'timeline#what-a-shot-is'], 'shots-and-cuts'),
+    state('cut', 'a cut', 'timeline#shots-and-cuts', []),
+    state('mark', 'an action', 'timeline#actions', ['timeline#secondary-actions'], 'actions'),
+    state('fx', 'a modifier', 'modifiers#modifiers', ['modifiers-reference'], 'modifiers'),
+    state('loop', 'a loop', 'timeline#loops', ['timeline#the-loop-bar'], 'timeline-and-loops'),
+    state('run', 'a run', 'tracking-reference#the-runs-controls', ['tracking-reference#the-runs-controls', 'tracking-reference#direction-anchors-and-depth', 'tracking-reference#adjust', 'tracking-reference#fusion', 'tracking-reference#detail', 'tracking-reference'], 'correcting-a-track'),
+    state('range', 'Autorange', 'autorange#autorange', ['autorange#the-sliders', 'autorange#the-device', 'autorange#change-the-depth-of-an-act', 'autorange#the-piece-at-the-playhead', 'autorange#gaps', 'autorange'], 'autorange'),
+    state('points', 'points', 'interface#points', [], 'editing-points'),
+    { at: '[data-panel="timeline.inspector"]', title: 'Inspector', topic: 'interface#inspector', in: ['interface#inspector'], tips: 'the-window' },
+  ],
+  things: {
+    '.insp [data-item^="angle-"]': 'timeline#what-a-shot-is/angle',
+    '.insp [data-item="cut-none"]': 'timeline#cutaways/not-a-cutaway',
+    '.insp [data-item^="ending-"]': 'timeline#endings',
+    '.insp [data-testid=insp-unreachable]': I + 'too-fast',
+    '.insp [data-testid=insp-untracked]': I + 'not-tracked-yet',
+    '.insp [data-testid=insp-status]': I + 'history',
+    '.insp [data-testid=insp-scripted]': I + 'scripted',
+    '.insp [data-testid=insp-act-chip]': 'timeline#a-button-on-an-action',
+    '.insp [data-testid=insp-points-edit]': I + 'edit',
+    '.insp [data-testid=insp-mark-parts]': I + 'needs-the',
+    '.insp [data-testid=insp-mode-why]': I + 'mode',
+    '.insp [data-testid=insp-shot-why], .insp [data-testid=insp-run-why], .insp [data-testid=insp-run-shaped]': I + 'set-to',
+    '.insp [data-testid=autorange-live]': 'autorange#turn-it-on',
+    '.insp[data-kind=loop] > .desc': 'timeline#the-time-ruler',
+    '.insp[data-kind=range] > .desc': 'autorange#change-one-stretch',
+    '[data-fold=rangeGaps]': 'autorange#gaps',
+    // the handles of the Autorange curve
+    ...Object.fromEntries(Object.entries({ '*="start band"': 'two-handles-at-the-left-two-at-the-right', '*="full band"': 'two-handles-at-the-left-two-at-the-right', '*="build-up"': 'full-at-60-', '^="Knot reserve"': 'knot-15', '^="Tie level"': 'tie-15', '^="Orgasm band"': 'two-handles-over-orgasm', '^="Depth offset"': 'blue-dot' })
+      .map(([q, to]) => [`.rp [aria-label${q}], .rp [aria-label${q}] *`, 'autorange#the-handles-of-the-curve/' + to])),
+    '.rp [aria-label="Autorange policy curve"], .rp .under, .rp .note': 'autorange#the-handles-of-the-curve',
+    '.insp .ax .view:not(.vs)': AX + '/side',
+    '.insp .ax .vs': AX + '/vs-frame',
+    ...Object.fromEntries(['surge', 'sway', 'twist', 'roll', 'pitch'].map((a) => [`.insp .ax [data-axis=${a}]`, `${AX}/${a}`])),
+  },
+  hits: {
+    'points.number': { to: 'interface#points', in: ['interface#points'] },   // the Points panel's values (inspector/SelectionPanel.svelte)
+    // the title line of each state, its time, and its rows
+    'insp.project': { to: 'interface#inspector', title: 'The whole project' },
+    'insp.scene': { to: I + 'the-name-and-the-camera', title: 'Shot' },
+    'insp.cut': { to: 'timeline#shots-and-cuts', title: 'Cut' },
+    'insp.mark': { to: 'timeline#actions', in: ['actions-list'], title: 'Action' },
+    'insp.second': { to: 'timeline#secondary-actions', in: ['actions-list'], title: 'Secondary action' },
+    'insp.loop': { to: 'timeline#loops', title: 'Loop' },
+    'insp.run': { to: 'tracking-reference#the-run-strip', title: 'Run' },
+    'insp.range': { to: 'autorange#autorange', title: 'Autorange' },
+    'insp.points': { to: I + 'points', title: 'Selected points' },
+    'insp.when': { to: I + 'start-end-and-length', title: 'Start, end and length' },
+    'insp.row': { to: 'interface#inspector', in: ['interface#inspector', 'interface#points'] },
+    'insp.camera': { to: 'timeline#camera-types', title: 'Camera' },
+    'insp.cutaway': { to: 'timeline#cutaways', title: 'Cutaway' },
+    'insp.ending': { to: 'timeline#endings', title: 'Ending' },
+    'insp.view': { to: 'timeline#what-a-shot-is/x-ray-view', title: 'View' },
+    'insp.angle': { to: 'timeline#what-a-shot-is/angle', title: 'Angle' },
+    'insp.mode': { to: 'timeline#secondary-actions', title: 'Mode' },
+    'insp.axes': { to: AX, title: 'Axes' },
+    'insp.policy': { to: 'autorange#the-sliders', in: ['autorange#the-sliders', 'autorange#the-device', 'autorange#change-the-depth-of-an-act'] },
+    'insp.thisband': { to: 'autorange#the-piece-at-the-playhead/this-band', title: 'This band' },
+    'insp.fadein': { to: 'autorange#the-piece-at-the-playhead/fade-in-fade-out', title: 'Fade in' },
+    'insp.fadeout': { to: 'autorange#the-piece-at-the-playhead/fade-in-fade-out', title: 'Fade out' },
+    'insp.source': { to: 'tracking-reference#the-runs-controls/source', title: 'Source' },
+    'insp.shot': { to: 'tracking-reference#the-runs-controls/run', title: 'Shot' },
+    'insp.against': { to: 'tracking-reference#the-runs-controls/vs', title: 'Against' },
+    'insp.fused': { to: 'tracking-reference#the-runs-controls/fused', title: 'Fused' },
+  },
+  commands: {},
+};

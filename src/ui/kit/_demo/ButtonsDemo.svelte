@@ -8,7 +8,6 @@
   import Kbd from '../Kbd.svelte';
   import Spinner from '../Spinner.svelte';
   import ProgressBar from '../ProgressBar.svelte';
-  import Skeleton from '../Skeleton.svelte';
 
   const SIZES = ['sm', 'md', 'lg'];
   const VARIANTS = ['default', 'primary', 'danger', 'ghost'];
@@ -61,7 +60,7 @@
       <Button iconRight="chevron-down">Speed 1×</Button>
       <Button icon="play" tip="Play" shortcut="Space">Play</Button>
       <Button disabled icon="save">Save project</Button>
-      <Button variant="primary" disabled>Export funscript</Button>
+      <Button variant="primary" disabled tip="Open a video first">Export funscript</Button>
       <Button variant="danger" disabled>Delete points</Button>
       <Button variant="ghost" disabled icon="undo">Undo</Button>
       <span class="k-hint">clicked {clicks}×</span>
@@ -72,8 +71,19 @@
       <Button variant="primary" icon="export" loading>Export funscript</Button>
       <Button variant="primary" loading={saving} icon="save" onclick={save}>Save (click me)</Button>
       <Button variant="primary" loading={saving} onclick={save}>Render preview</Button>
-      <Button variant="ghost" loading size="sm">Analysing</Button>
+      <Button variant="ghost" loading size="sm">Analyzing</Button>
     </div>
+  </section>
+
+  <section>
+    <h3 class="k-caps">Button · filling with its job's progress</h3>
+    {#each SIZES as size}
+      <div class="row fills">
+        <span class="k-hint tag">{size}</span>
+        {#each [0, 0.08, 0.35, 0.7, 1] as p}<Button {size} variant="primary" icon="grid" loading progress={p}>Track</Button>{/each}
+        <Button {size} progress={0.55}>Describe all shots</Button>
+      </div>
+    {/each}
   </section>
 
   <section>
@@ -107,7 +117,7 @@
         <IconButton {variant} icon="settings" label="Settings" disabled />
         <IconButton {variant} icon="eye" label="Show heatmap" pressed={true} />
         <IconButton {variant} icon="eye-off" label="Hide heatmap" pressed={false} />
-        <IconButton {variant} icon="refresh" label="Re-analyse" loading />
+        <IconButton {variant} icon="refresh" label="Re-analyze" loading />
       </div>
     {/each}
   </section>
@@ -221,9 +231,9 @@
   <section>
     <h3 class="k-caps">Spinner</h3>
     <div class="row">
-      <Spinner size={12} /> <Spinner /> <Spinner size={24} /> <Spinner size={32} />
-      <span class="accent"><Spinner /></span>
-      <span class="k-hint row-in"><Spinner size={12} label="" /> Analysing video…</span>
+      <Spinner size={12} /> <Spinner /> <Spinner size={20} /> <Spinner size={48} />
+      <Spinner size={48} treatment="hues" /> <Spinner size={48} color="var(--ok)" />
+      <span class="k-hint row-in"><Spinner size={12} label="" /> Analyzing video…</span>
     </div>
   </section>
 
@@ -236,31 +246,20 @@
       <ProgressBar value={1} tone="ok" label="Tracking complete" showValue />
       <ProgressBar value={0.8} tone="warn" label="Disk cache" showValue />
       <ProgressBar value={0.3} tone="bad" label="Upload failed at" showValue />
-      <ProgressBar value={null} label="Analysing video" />
+      <ProgressBar value={null} label="Analyzing video" />
       <ProgressBar value={0.55} label="Bare track" />
       <ProgressBar value={null} label="Indeterminate, no head" aria-label="Loading" class="nohead" />
     </div>
   </section>
 
-  <section>
-    <h3 class="k-caps">Skeleton</h3>
-    <div class="row top">
-      <Skeleton width={160} height={90} />
-      <div class="col narrowish"><Skeleton lines={3} /></div>
-      <div class="col narrowish"><Skeleton width={120} /><Skeleton lines={2} width="80%" /></div>
-    </div>
-  </section>
 </div>
 
 <style>
   .demo { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-7); min-height: 100vh; }
   section { display: flex; flex-direction: column; gap: var(--space-4); }
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap); }
-  .row.top { align-items: flex-start; }
   .row-in { display: inline-flex; align-items: center; gap: var(--space-3); }
   .tag { width: 4.5em; flex: none; }
   .col { display: flex; flex-direction: column; gap: var(--space-5); max-width: 360px; }
-  .narrowish { width: 200px; }
   .narrow { width: 180px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap); padding: var(--space-4); border: var(--bw) dashed var(--line-2); }
-  .accent { color: var(--accent-ink); display: inline-flex; }
 </style>

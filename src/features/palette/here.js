@@ -1,8 +1,8 @@
 // here.js -- the top section of F1's shortcut overlay (paw-idb5): the keys for what you are doing right now. The hint line
-// under the Scenes timeline and the tips on the project page went away; their keys are listed here, from the same commands
+// under the Shots timeline and the tips on the project page went away; their keys are listed here, from the same commands
 // (a rebinding shows), so nothing is lost. Pure (test/palette-here.test.mjs).
 //
-// An entry is [ids, what]: ids = one command id or several (shown side by side, 'merge left / right'), or {keys} for a key
+// An entry is [ids, what]: ids = one command id or several (shown side by side, 'cuts'), or {keys} for a key
 // that is not a command (the project page's arrows; {keys, when: id}: off unless that command is enabled). Each tab lists its own; an entry whose commands are all unknown or
 // unbound is left out, and one that does not apply right now (its `when`, e.g. no selection, no tool open) is `off`.
 
@@ -14,23 +14,31 @@ const HOME = [
   ['file.open', 'open a video, script or project'],
   ['palette.open', 'every command'],
 ];
-// the old Scenes hint line, in its order (src/features/timeline/HintLine.svelte until paw-idb5)
+// the Actions row shows in every tab, so its keys are listed in each
+const ROWS = [
+  ['timeline.add', 'add an action, modifier or camera type'],
+  ['timeline.actions.startHere', 'new action at the playhead'],
+  ['timeline.add.spurt', 'a spurt at the playhead'],
+  ['timeline.mod.repeat', 'add the last modifier again'],
+  ['timeline.marks.mute', 'mute the selected modifiers'],
+  ['lanes.delete', 'delete what is selected'],
+];
+// the old Shots-tab hint line, in its order (src/features/timeline/HintLine.svelte until paw-idb5)
 const SCENES = [
   ['timeline.key.cut', 'cut here'],
-  [['timeline.key.mergePrev', 'timeline.key.mergeNext'], 'merge left / right'],
-  ['timeline.key.newScene', 'new scene'],
   ['timeline.shot.cutaway', 'cutaway'],
   [['timeline.select.box', 'timeline.select.circle'], 'box / circle select shots'],
   [['timeline.key.prevCut', 'timeline.key.nextCut'], 'cuts'],
-  [['timeline.key.prevScene', 'timeline.key.nextScene'], 'scenes'],
   [['timeline.key.nudgeEarlier', 'timeline.key.nudgeLater'], 'move the cut a frame'],
   ['timeline.zoom.frames', 'frames'],
+  ...ROWS.slice(0, 3),
 ];
 const TRACK = [
-  ['track.run', 'track the range'],
-  ['track.plan', 'track the tagged scenes'],
+  ['track.gridFrame', 'Fusion track: the shot or range'],
+  ['track.run', 'Track part: one painted part'],
+  ['track.plan', 'track every action'],
   ['track.cancel', 'cancel the tracker job'],
-  ['track.flipAtPlayhead', 'flip the scene at the playhead'],
+  ['track.flipAtPlayhead', 'flip the shot at the playhead'],
   ['tracking.bake', 'bake: make the live points permanent'],
   ['tracking.groups', 'Groups: paint the tracked parts'],
   // the Groups tool's peek (a raw listener, no command): on while the tool is open (its brush key's `when`), off otherwise
@@ -39,13 +47,27 @@ const TRACK = [
   ['tracking.groupsCircle', 'Groups: circle to fill'],
   ['tracking.groupsGrow', 'Groups: grow a dab into the part'],
   ['tracking.groupsLabels', 'Groups: labels smart / all / none'],
-  ['tracking.groupsFill', 'Groups: fill dither / hatch / gradient / flat'],
-  ['tracking.groupsDepth', 'Groups: measure the part’s depth on the next Track'],
-  ['tracking.groupsPulse', 'Groups: the part’s contractions as spurt cues'],
-  [['timeline.key.prevSeed', 'timeline.key.nextSeed'], 'previous / next seed frame (painted or seeded, round the video)'],
+  ['tracking.groupsDepth', 'Groups: measure the part’s depth on the next Fusion track'],
+  [['timeline.key.prevSeed', 'timeline.key.nextSeed'], 'previous / next painted frame, or start frame of a run (round the video)'],
   ['tracking.axisDraw', 'draw the stroke axis'],
   [['tracking.shaftOut', 'tracking.shaftHilt'], 'shaft fully out / hilted here'],
-  ['assist.open', 'answer the open questions'],
+  ...ROWS,
+];
+// the Groups tool changes what most keys mean (1-4 name the part, [ ] size the brush); shown while it is open (placeOf)
+const GROUPS = [
+  [{ keys: ['A'], when: 'tracking.groupsSmaller' }, 'assign the group under the pointer'],
+  [{ keys: ['Shift+A'], when: 'tracking.groupsSmaller' }, 'type the part for it'],
+  [['tracking.groupsSmaller', 'tracking.groupsBigger'], 'brush size'],
+  [{ keys: ['G', 'S'], when: 'tracking.groupsSmaller' }, 'move / scale the active group'],
+  ['tracking.groupsDelete', 'delete the active group'],
+  ['tracking.groupsCircle', 'circle to fill'],
+  ['tracking.groupsGrow', 'grow a dab into the part'],
+  ['tracking.groupsKnot', 'knot brush'],
+  ['tracking.groupsIgnore', 'paint an ignore region'],
+  [{ keys: ['F'], when: 'tracking.groupsSmaller' }, 'flip the side (L / R)'],
+  [{ keys: ['Alt+ArrowUp', 'Alt+ArrowDown'], when: 'tracking.groupsSmaller' }, 'suggestions looser / tighter'],
+  [{ keys: ['Enter', 'Shift+Enter'], when: 'tracking.groupsSmaller' }, 'keep / decline the suggestions'],
+  [{ keys: ['Escape'], when: 'tracking.groupsSmaller' }, 'close the tool'],
 ];
 const REFINE = [
   // paw-5zpf: the selection modes and the clicks (Alt+click loop, Ctrl+click path: gestures, no command)
@@ -61,28 +83,20 @@ const REFINE = [
   ['lanes.pivotMenu', 'the pivot: start, middle, end, playhead, active, individual'],
   ['lanes.extrude', 'extrude: a new point out of the active one (again: chain)'],
   ['lanes.duplicateGrab', 'duplicate and grab'],
-  ['lanes.deleteSelected', 'delete the selected points'],
   [['lanes.prevPoint', 'lanes.nextPoint'], 'previous / next point'],
   ['lanes.addPoint', 'a point on the line at the playhead'],
   ['lanes.repeatStroke', 'repeat the last stroke'],
   ['lanes.record', 'record live'],
   ['lanes.zoomSelection', 'zoom to the selection'],
   ['tool.repeat', 'repeat the last transform'],
+  ...ROWS,
 ];
-const REVIEW = [
-  [['review.prevProblem', 'review.nextProblem'], 'previous / next problem'],
-  ['review.fixProblem', 'fix this problem'],
-  ['review.fixAllOfKind', 'fix every problem of this kind'],
-  ['review.ignoreProblem', 'ignore this problem'],
-  ['review.loopProblem', 'loop around it'],
-  ['review.playFromPrevious', 'play from before the previous one'],
-  ['review.stepWhilePlaying', 'step through problems while playing'],
-];
-export const HERE = { home: HOME, scenes: SCENES, track: TRACK, refine: REFINE, review: REVIEW };
-const NAMES = { home: 'Projects', scenes: 'Scenes', track: 'Track', refine: 'Refine', review: 'Review' };
+export const HERE = { home: HOME, scenes: SCENES, groups: GROUPS, track: TRACK, refine: REFINE, review: ROWS };
+const NAMES = { home: 'Projects', scenes: 'Shots', groups: 'Groups', track: 'Track', refine: 'Refine', review: 'Review' };
 
-/** Where F1 was pressed: 'home' (the project page is shown) or the editor's stage tab. */
-export const placeOf = (app) => (app.tabs?.home ? 'home' : app.mode);
+/** Where F1 was pressed: 'home' (the project page is shown), 'groups' (the Groups tool is open: its keys are the ones that apply)
+ *  or the editor's stage tab. */
+export const placeOf = (app) => (app.tabs?.home ? 'home' : app.commands?.enabled?.('tracking.groupsSmaller') ? 'groups' : app.mode);
 
 /**
  * -> {place, title, items: [{keys: [binding], what, off, ids?}]} for F1's top section and the palette's Here. reg: the command registry (keysFor, get,

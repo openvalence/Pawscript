@@ -1,0 +1,126 @@
+// paw-tghb8 (task 4): the old projects folder (<data_dir>/projects) folded into the library at start, and the helpers Move to
+// library shares with it: moving a project's files as one step, and its key moved in recent, the Projects page and the
+// resume store. A project whose video cannot be read stays where it is (#projectOf still finds it there).
+import { joinPath, fileName, pathKey } from './project-logic.js';
+import { libraryPlace, writeSource } from './library-store.js';
+import { historyDir, lockHeld, lockOwner } from './project-history.js';
+import { thumbKey } from './home.js';
+import { readLibrary, moveItem } from './library.js';
+import { REF_DIR } from '../lib/references.js';
+
+const RESUME = 'pawscript.resume';   // project.svelte.js / tabs.svelte.js: the resume store
+const errText = (e) => e?.message || String(e);
+const isDir = (be, p) => Promise.resolve(be.stat(p)).then((s) => !!s?.exists).catch(() => false);   // exists: a file or a folder
+const runsOf = (project) => project.replace(/\.pawproj$/i, '.pawruns');
+
+/** Move each [from, to] in turn, then run `then`; a failure moves back what moved and throws, naming the file. -> the
+ *  sources move_path moved whole but could not delete afterwards (renamed aside), to be said */
+export async function moveAll(be, pairs, then = null) {
+  const done = [], left = [];
+  try {
+    for (const [from, to] of pairs) {
+      try { const r = await be.movePath(from, to); if (r?.left) left.push(r.left); } catch (e) {
+        // a copy move_path could not remove again stays at `to`
+        const copy = e?.code !== 'exists' && (await isDir(be, to));
+        throw Object.assign(new Error(`${fileName(from)} could not be moved: ${errText(e)}${copy ? `. A copy of it was left at ${to}` : ''}`), { code: e?.code });
+      }
+      done.push([from, to]);
+    }
+    await then?.();
+  } catch (e) {
+    const stuck = [];
+    for (const [from, to] of done.reverse()) await Promise.resolve(be.movePath(to, from)).then((r) => { if (r?.left) left.push(r.left); }, () => stuck.push(to));
+    if (stuck.length) e.message += `. ${stuck.map(fileName).join(', ')} could not be moved back from ${stuck[0].replace(/[\\/][^\\/]*$/, '')}`;
+    if (left.length) e.message += `. ${leftText(left)}`;
+    throw e;
+  }
+  return left;
+}
+/** moveAll's leftovers, said */
+export const leftText = (left) => `An old copy could not be deleted, delete it yourself: ${left.join(', ')}`;
+
+/** A project moved from `from` to `to`: its recent entry, its Projects page folder and tags, its resume state and open tab follow. */
+export function movedKey(app, from, to) {
+  const s = app.settings, is = (p) => typeof p === 'string' && pathKey(p) === pathKey(from);
+  const recent = s.get('recent');
+  if (Array.isArray(recent) && recent.some((e) => is(e?.path))) s.set('recent', recent.filter((e) => pathKey(e?.path || '') !== pathKey(to)).map((e) => (is(e?.path) ? { ...e, path: to, name: fileName(to) } : e)));
+  const lib = readLibrary(s.get('library')), next = moveItem(lib, from, to);
+  if (next !== lib) s.set('library', next);
+  const st = s.storage;
+  if (!st) return;
+  try {
+    const r = JSON.parse(st.getItem(RESUME) || 'null');
+    if (!r) return;
+    const doc = r.docs?.[pathKey(from)];
+    if (doc) { r.docs[pathKey(to)] = doc; delete r.docs[pathKey(from)]; }
+    for (const k of ['last', 'active']) if (is(r[k])) r[k] = to;
+    if (Array.isArray(r.open)) r.open = r.open.map((p) => (is(p) ? to : p));
+    st.setItem(RESUME, JSON.stringify(r));
+  } catch (e) { console.warn('[library] resume not moved:', e); }
+}
+
+/** A project moved from `from` to `to`: the reference records (<data_dir>/references, lib/references.js) that name its
+ *  .pawproj or .pawruns name the moved ones (experiments/fusion/score.mjs skips a record whose files are gone). */
+export async function movedRefs(be, dataDir, from, to) {
+  const dir = joinPath(dataDir, REF_DIR), was = [pathKey(from), pathKey(runsOf(from))];
+  let list;
+  try { list = await be.listDir(dir, { ext: '.json' }); } catch (e) { if (e?.code !== 'not_found') console.warn('[library] references not read:', e); return; }
+  for (const e of list) {
+    try {
+      const r = JSON.parse(await be.readText(e.path));
+      if (r?.kind !== 'pawscript-reference' || (!was.includes(pathKey(r.project || '')) && !was.includes(pathKey(r.runsFile || '')))) continue;
+      await be.writeText(e.path, JSON.stringify({ ...r, ...(pathKey(r.project || '') === was[0] ? { project: to } : {}), ...(pathKey(r.runsFile || '') === was[1] ? { runsFile: runsOf(to) } : {}) }, null, 1));
+    } catch (err) { console.warn('[library] reference not moved:', e.path, err); }
+  }
+}
+
+/** One projects-folder project into the library -> moved (true), or left where it is (false). */
+async function foldOne(app, root, dataDir, p, unsaved) {
+  const be = app.backend;
+  if (unsaved.has(pathKey(p))) return false;   // app data holds newer work for it, found by this path: it stays until that is written
+  let video, id;
+  try { video = JSON.parse(await be.readText(p))?.media?.path; } catch { return false; }
+  if (typeof video !== 'string' || !video) return false;
+  try { id = { oshash: await be.fileOshash(video), q1: (await be.fileFingerprint(video))?.fingerprint || null }; } catch { return false; }   // gone, offline, too small: stays
+  let hist = null;
+  for (const h of [historyDir(p), joinPath(dataDir, 'history/' + thumbKey(p))]) if (await isDir(be, h)) { hist = h; break; }
+  if (hist && (await lockHeld(be, joinPath(hist, 'lock.json'), { ...(await lockOwner(be)), app: dataDir }))) return false;
+  if (app.tabs?.isOpen?.(p)) return false;   // a tab (open or parked) names it: it moves at a start where it is not open
+  const place = await libraryPlace(be, root, id);
+  if (!place.folder) return false;
+  const to = joinPath(place.folder, fileName(p)), pairs = [[p, to]];
+  if (await be.exists(runsOf(p))) pairs.push([runsOf(p), runsOf(to)]);
+  if (hist) pairs.push([hist, historyDir(to)]);
+  try {
+    await be.makeDir(place.folder);
+    const left = await moveAll(be, pairs, () => writeSource(be, place.folder, { v: 1, oshash: id.oshash, project: fileName(to), video: { kind: 'local', path: video } }));
+    if (left.length) app.toast(`${fileName(p)} moved into the library. ${leftText(left)}`, 'warn', { timeout: 0 });
+  } catch (e) {
+    app.toast(`${fileName(p)} stayed in the projects folder: ${errText(e)}`, 'warn');
+    return false;
+  }
+  movedKey(app, p, to);
+  await movedRefs(be, dataDir, p, to);
+  return true;
+}
+
+/** Each <data_dir>/projects/*.pawproj whose video can be read moves into the library folder of that video. Runs at every
+ *  start, after the tabs are back (App.svelte): a video on an offline share waits for its timeout without holding them up.
+ *  One listDir when the folder is empty or gone. -> {moved, stayed} */
+export async function foldProjects(app) {
+  const be = app.backend, out = { moved: 0, stayed: 0 };
+  let paths, list, unsaved;
+  try { paths = await be.appPaths(); } catch { return out; }
+  if (!paths?.library || !paths.data_dir) return out;   // an older shell: no library
+  try { list = await be.listDir(joinPath(paths.data_dir, 'projects'), { ext: '.pawproj' }); }
+  catch (e) { if (e?.code !== 'not_found') app.toast(`The projects folder could not be read to move its projects into the library: ${errText(e)}`, 'warn'); return out; }
+  // L.findCandidate matches an autosave by its project_path, so a moved project would open without its newer work
+  try { unsaved = new Set((typeof be.autosaveList === 'function' ? await be.autosaveList() : []).filter((c) => c.unsaved_work && c.project_path).map((c) => pathKey(c.project_path))); }
+  catch (e) { console.warn('[library] fold: autosaves not read, nothing moved:', e); return out; }
+  for (const e of list) {
+    if (e.is_dir) continue;
+    if (await foldOne(app, paths.library, paths.data_dir, e.path, unsaved)) out.moved++; else out.stayed++;
+  }
+  if (out.moved) app.toast(`${out.moved} project${out.moved === 1 ? '' : 's'} moved into the library`, 'quiet');
+  return out;
+}

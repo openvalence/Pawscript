@@ -12,7 +12,7 @@
 // places (start / darkest / first clean frame) when the owner drags it near or asks for it.
 import { msToX } from '../../lib/lane.js';
 import { fmtMs } from '../../lib/video.js';
-import { moveCut } from './scenes.js';
+import { dragCut } from './shotlist.js';
 
 export const KIND = { 'fade-out': 'Fade out', 'fade-in': 'Fade in', 'through-black': 'Fade through black', dissolve: 'Dissolve' };
 
@@ -37,7 +37,7 @@ export function placesOf(x) {
     { t: x.t1, place: 'clean', label: 'first clean frame' },
   ].filter((p) => p.t != null && p.t > 0);
 }
-/** Snap targets for a cut drag (interact.js snapContext): every place of every transition. */
+/** Snap targets for a cut drag (interact.js rowSnap): every place of every transition. */
 export const snapTargets = (list) => list.flatMap((x) => placesOf(x).map(({ t, label }) => ({ t, label })));
 
 /** Does the cut at t belong to x: inside it, or at its edge (a frame before its start, two after its first clean frame:
@@ -77,13 +77,13 @@ export function cutWhere(x, t, frameMs) {
 }
 
 /** Move the cut at shots[i].start_ms (i >= 1) to x's `place` ('start' | 'middle' | 'clean'). -> the new list, the same
- *  list when it is there already, or null (no such place; it would cross a neighbouring cut or leave a shot under a
+ *  list when it is there already, or null (no such place; it would cross a neighboring cut or leave a shot under a
  *  frame: two cuts in one fade, the sidecar's blank scene between them). */
 export function snapCut(shots, i, x, place, frameMs) {
   const p = placesOf(x).find((q) => q.place === place);
   if (!p || i < 1 || i >= shots.length) return null;
-  const r = moveCut(shots, i, p.t, Math.max(1, Math.round(frameMs || 1)));
-  return r && r[i].start_ms === Math.round(p.t) ? r : null;   // it would cross or squash a neighbouring cut: no
+  const r = dragCut(shots, i, p.t, Math.max(1, Math.round(frameMs || 1)));
+  return r && r[i].start_ms === Math.round(p.t) ? r : null;   // it would cross or squash a neighboring cut: no
 }
 
 /** The cut a command works on: of the transition at (or else nearest) the playhead t, its cut nearest t. -> {i (shot
@@ -165,6 +165,19 @@ export function withEdits(detected, edits, dur) {
   const user = edits.filter((e) => e && !e.none && KIND[e.kind] && Number.isFinite(e.ts));
   return [...user, ...detected.filter((d) => !edits.some((e) => e && overlaps(d, e, dur)))].sort((a, b) => a.ts - b.ts);
 }
+/** Detect's dissolves the list lacks (the repeated-frames pass misses those under strokes): a shot that starts in one carries
+ *  transition {in: 'dissolve', in_ms}, its cut half-way (cutAuto: where Detect put it, also when the cut was moved since). in_ms
+ *  is the part the blend is seen to move over, about 10 to 90 %: REACH x in_ms each way is the whole of it. -> list with them. */
+const REACH = 0.625;
+export function withDissolves(list, shots, fm, dur) {
+  const more = (shots || []).flatMap((s, i) => {
+    if (!i || s.transition?.in !== 'dissolve' || !(s.transition.in_ms > 0)) return [];
+    const m = Number.isFinite(s.cutAuto) ? s.cutAuto : s.start_ms, r = REACH * s.transition.in_ms, on = (t) => Math.round(Math.round(t / fm) * fm);
+    const x = makeFade('dissolve', Math.max(0, on(m - r)), Math.min(on(m + r), dur), null, null, fm, m);
+    return list.some((y) => overlaps(x, y, dur)) ? [] : [x];
+  });
+  return more.length ? [...list, ...more].sort((a, b) => a.ts - b.ts) : list;
+}
 /** The edits after replacing `orig` (a transition of the effective list, or null: a new one) with `next` (null: removed).
  *  The edits that overlap either are dropped; a removal leaves a none mark over orig's span (so the detected one stays
  *  hidden). */
@@ -193,7 +206,7 @@ export function handlesOf(x) {
 export const GRIP_W = 6, GRIP_OFF = 8, GRAB_PX = 3, CUT_GRAB = 5;
 /** The primary grip: the first-clean-frame end (the start when the video ends inside it). Always drawn. */
 export const primaryOf = (x) => (x.t1 != null ? 'clean' : 'start');
-/** The grips of x on screen: [{x, h, t, gx (px centre), always}]. A fade narrower than 4 * GRIP_OFF px pulls them in. */
+/** The grips of x on screen: [{x, h, t, gx (px center), always}]. A fade narrower than 4 * GRIP_OFF px pulls them in. */
 export function gripsOf(x, view, w, dur) {
   const a = msToX(view, w, x.ts), b = msToX(view, w, endOf(x, dur)), off = Math.max(0, Math.min(GRIP_OFF, (b - a) / 4));
   return handlesOf(x).map((q) => {
@@ -262,6 +275,13 @@ export function defaultFade(side, shot, fm) {
   const len = Math.min(Math.max(fm, Math.round(DEFAULT_FADE_MS / fm) * fm), shot.end_ms - shot.start_ms);
   return side === 'in' ? newFade('in', shot, shot.start_ms + len, fm) : newFade('out', shot, shot.end_ms - len, fm);
 }
+/** A new dissolve over the cut between two shots: 1 s, half on either side (at most each shot's length); null when under two frames. */
+export const DEFAULT_DISSOLVE_MS = 1000;
+export function defaultDissolve(prev, shot, fm) {
+  const half = Math.max(fm, Math.round(DEFAULT_DISSOLVE_MS / 2 / fm) * fm), on = (t) => Math.round(Math.round(t / fm) * fm);
+  const ts = Math.max(prev.start_ms, on(shot.start_ms - half)), t1 = Math.min(shot.end_ms, on(shot.start_ms + half));
+  return t1 - ts >= 1.5 * fm ? makeFade('dissolve', ts, t1, null, null, fm, shot.start_ms) : null;
+}
 
 /** Where a click on (or a jump to) the shot starting at t, ending at end, lands: the first clean frame of the fade or
  *  dissolve INTO it (it belongs to the shot: one shot that fades in), else t. A fade out never moves it; nor does a
@@ -273,7 +293,7 @@ export function landingOf(list, t, end, fm, dur) {
 
 /** Draw the fades on the Shots strip's band [y0, y0 + h): the ramps (transitions.js drawTransitions) and the grips: each
  *  fade's primary grip always (a solid light grip with a dark rim, readable on light and dark scenes), the others on
- *  `hot` (the fade under the pointer) / `sel`; the grip under the pointer (hotH: {x, h}) takes the accent colour. */
+ *  `hot` (the fade under the pointer) / `sel`; the grip under the pointer (hotH: {x, h}) takes the accent color. */
 export function drawShotFades(ctx, view, w, list, { y0, h, dur, ink, black, hi, sel = null, hot = null, hotH = null }) {
   drawTransitions(ctx, view, w, list, { y0, h, dur, ink, black });
   for (const x of list) {

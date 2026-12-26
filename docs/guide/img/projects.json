@@ -1,0 +1,11 @@
+{"size":[1600,1150],"regions":[
+{"n":1,"label":"Search","box":[0.1392,0.0905,0.1775,0.0226]},
+{"n":2,"label":"Sort by and the arrow","box":[0.3212,0.0905,0.093,0.0226]},
+{"n":3,"label":"Cards, List and the size of the cards","box":[0.4186,0.0905,0.1006,0.0226]},
+{"n":4,"label":"Open video or project, Import funscript, Empty script","box":[0.609,0.0885,0.3467,0.0267]},
+{"n":5,"label":"The list at the left","box":[0.0444,0.1276,0.1627,0.215]},
+{"n":6,"label":"New folder, Add folder","box":[0.0444,0.3447,0.1627,0.0556]},
+{"n":7,"label":"Status and tag filters","box":[0.3431,0.1598,0.3145,0.0206]},
+{"n":8,"label":"A card","box":[0.2212,0.6639,0.1455,0.2243]},
+{"n":9,"label":"The panel at the right","box":[0.6893,0.1276,0.2663,0.6756]}
+]}

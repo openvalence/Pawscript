@@ -5,7 +5,7 @@
 //  1. shot A painted: c1_hips and c2_hips on the two characters, c1_tail in the top-left corner (outside the crop);
 //  2. on shot 3, C: shot A's painted frame is a tile with a "linked ×2.0" tag (paw-trxk; "similar picture" before the links); with the links taken away it has none, and it
 //     gets it back when they return, without reopening the strip;
-//  3. hover: the outlines are painted ON the characters at the crop's scale (centres at 0.40,0.50 and 0.80,0.60, about 4x
+//  3. hover: the outlines are painted ON the characters at the crop's scale (centers at 0.40,0.50 and 0.80,0.60, about 4x
 //     the area), the corner part left out and the strip says "2 of 3 parts are in this framing";
 //  4. click: copied as proposals (copy kind) in one undo step, the toast names the crop and the count; Ctrl+Z takes it back;
 //  5. the other way: a part painted on shot 3, C on shot A: the tile has the tag, the hover draws it shrunk at 0.42,0.55.
@@ -44,7 +44,7 @@ try {
   await page.waitForFunction(() => app.doc.media && app.player.ready && app.player.vw > 0, null, { timeout: 60000 });
   await page.waitForFunction(() => window.__pawDev?.groupsFor, null, { timeout: 30000 });
   await ev(() => { app.setMode('scenes'); app.player.pause(); });
-  const det = await ev(async () => { const r = await __tr.detectScenes(); return { error: r?.error ?? null, cuts: app.doc.scenes.map((s) => s.start_ms) }; });
+  const det = await ev(async () => { const r = await __tr.detectScenes(); return { error: r?.error ?? null, cuts: app.doc.shots.map((s) => s.start_ms) }; });
   ok(det.cuts.join() === '0,5000,10000', `Detect: three shots ${JSON.stringify(det)}`);
   await page.waitForFunction(() => __tr.shotLinks.links.length > 0, null, { timeout: 180000, polling: 500 });
   const L = await ev(() => __tr.shotLinks.links.map((l) => ({ a: l.a.start_ms, b: l.b.start_ms, scale: +l.scale.toFixed(2), tighter: l.tighter, box: l.box })));
@@ -90,7 +90,7 @@ try {
   // ---- 2. shot 3 (the x2 crop), C ----
   await ev(() => app.player.seek(12500, { exact: true })); await wait(1200);
   ok(await ev(() => __pawDev.groupsFor(app).groups.length) === 0, 'shot 3 has no groups');
-  await ev(() => { window.__links = __tr.shotLinks; __tr.shotLinks = { links: [], inserts: [] }; });   // as before the links arrive
+  await ev(() => { window.__links = __tr.shotLinks; __tr.shotLinks = { links: [] }; });   // as before the links arrive
   await page.mouse.move(...at(0.5, 0.05));
   await page.keyboard.press('c');
   await page.waitForFunction(() => { const c = __pawDev.groupsFor(app).copy; return c && !c.busy; }, null, { timeout: 30000 }).catch(() => {});

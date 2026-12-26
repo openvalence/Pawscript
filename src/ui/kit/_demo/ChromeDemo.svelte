@@ -1,7 +1,6 @@
 <script>
   import Tabs from '../Tabs.svelte';
   import Section from '../Section.svelte';
-  import PanelHeader from '../PanelHeader.svelte';
   import Toolbar from '../Toolbar.svelte';
   import StatusBar from '../StatusBar.svelte';
   import StatusItem from '../StatusItem.svelte';
@@ -37,7 +36,6 @@
   let small = $state('a');
   let timingOpen = $state(true);
   let outputOpen = $state(false);
-  let histCollapsed = $state(false);
   let tool = $state('select');
   let snap = $state(true);
   let ripple = $state(false);
@@ -78,16 +76,13 @@
         <Tabs label="Small" size="sm" tabs={[{ id: 'a', label: 'Script' }, { id: 'b', label: 'Review', badge: 'new', badgeTone: 'accent' }, { id: 'c', label: 'Track' }]} bind:value={small} />
       </div>
     </div>
-    <p class="note cap">Narrow dock strips (sm): the overflow menu lists every tab; <code>overflow="scroll"</code> keeps only the fades.</p>
+    <p class="note cap">Narrow dock strips (sm): whole tabs only, the active one always shown; the menu lists every tab.</p>
     <div class="row">
       <div class="panel w180" data-testid="tabs-narrow">
         <Tabs label="Dock panels" size="sm" tabs={dockTabs} bind:value={dock} />
       </div>
       <div class="panel w240" data-testid="tabs-narrow-md">
         <Tabs label="Dock panels (md)" tabs={dockTabs} bind:value={dock} />
-      </div>
-      <div class="panel w180" data-testid="tabs-narrow-scroll">
-        <Tabs label="Dock panels (scroll)" size="sm" overflow="scroll" tabs={dockTabs} bind:value={dock} />
       </div>
     </div>
   </section>
@@ -96,12 +91,6 @@
     <h3 class="k-caps">Sections (param accordion)</h3>
     <div class="row">
       <div class="panel w300" data-testid="accordion">
-        <PanelHeader title="Generator" icon="wave">
-          {#snippet actions()}
-            <IconButton size="sm" icon="refresh" label="Reset all" />
-            <IconButton size="sm" icon="more" label="More" />
-          {/snippet}
-        </PanelHeader>
         <Section title="Timing" count={4} bind:open={timingOpen} data-testid="sec-timing">
           {#snippet actions()}<IconButton size="sm" icon="refresh" label="Reset timing" />{/snippet}
           {@render rows([['Start', '00:12.000'], ['End', '01:48.250'], ['Tempo', '96 bpm'], ['Swing', '0.12']])}
@@ -121,28 +110,6 @@
         <Section title="A very long section title that has to ellipsize" count={128} open={false}>
           <p class="note">Hidden.</p>
         </Section>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <h3 class="k-caps">Panel headers</h3>
-    <div class="row">
-      <div class="panel w300 stack">
-        <PanelHeader title="Inspector" icon="settings">
-          {#snippet actions()}<IconButton size="sm" icon="close" label="Close panel" />{/snippet}
-        </PanelHeader>
-        <PanelHeader title="Markers" />
-        <PanelHeader title="History" icon="history" bind:collapsed={histCollapsed} controls="hist-body" data-testid="ph-collapse">
-          {#snippet actions()}<IconButton size="sm" icon="delete" label="Clear history" />{/snippet}
-        </PanelHeader>
-        <div id="hist-body" class="pad" hidden={histCollapsed}><p class="note">47 edits since open</p></div>
-      </div>
-      <div class="panel w180 stack">
-        <PanelHeader title="Tracking region of interest" icon="roi">
-          {#snippet actions()}<IconButton size="sm" icon="more" label="More" />{/snippet}
-        </PanelHeader>
-        <PanelHeader title="Chapters and bookmarks" collapsed={false} />
       </div>
     </div>
   </section>
@@ -237,7 +204,6 @@
   .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }
   .col { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
   .panel { background: var(--bg); border: 1px solid var(--line-1); min-width: 0; }
-  .stack { display: flex; flex-direction: column; }
   .w180 { width: 180px; } .w240 { width: 240px; } .w300 { width: 300px; } .w360 { width: 360px; } .w420 { width: 420px; }
   .tall { height: 240px; }
   .pad { padding: var(--space-4); }

@@ -40,7 +40,7 @@
 
   const cases = $state([
     { title: 'Stroke generator', schema: stroke, values: {}, log: [], changes: 0, commits: 0 },
-    // An existing preset with a key this schema does not know: it survives normalisation.
+    // An existing preset with a key this schema does not know: it survives normalization.
     { title: 'Tracker settings', schema: tracker, values: { model: 'rtdetr', confidence: 0.62, legacyKey: 'kept' }, log: [], changes: 0, commits: 0, sections: true },
     { title: 'Export', schema: exporter, values: {}, log: [], changes: 0, commits: 0 },
   ]);

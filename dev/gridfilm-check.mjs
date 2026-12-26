@@ -45,7 +45,7 @@ try {
   // shots: cuts at these frames; shot index 3 (frames 9000 .. 20000, 'Shot 4') is the long one
   const cuts = [3000, 3600, 9000, 20000], B = [0, ...cuts, info.count];
   const list = B.slice(0, -1).map((n, i) => ({ start_ms: at(n), end_ms: i === B.length - 2 ? info.dur : at(B[i + 1]) }));
-  await ev((l) => { app.transact('check shots', () => { app.doc.scenes = l; }); app.player.seek(0); }, list);
+  await ev((l) => { app.transact('check shots', () => { window.__pawDev.setScenes(l); }); app.player.seek(0); }, list);
 
   // ================= 1. the toolbar buttons =================
   await ev(() => { app.setMode('track'); app.player.pause(); });
@@ -67,11 +67,11 @@ try {
     return real ? 'the sidecar lists tapnext_points' : 'a stand-in tapnext_points (sent on to fake.box)';
   });
   console.log('     grid tracker: ' + shim);
-  // the long shot selected (the chips act on it), the playhead inside it
-  await ev((t) => { app.player.seek(t); }, at(3300)); await wait(400);   // shot 1 (20 s): the chips act on it
+  // the long shot selected (the Track buttons act on it), the playhead inside it
+  await ev((t) => { app.player.seek(t); }, at(3300)); await wait(400);   // shot 1 (20 s): the Track buttons act on it
   const row = () => ev(() => {
-    const c = document.querySelector('.chips[data-target]'); if (!c) return null;
-    const bs = [...c.querySelectorAll('[data-btn]')].map((e) => ({ id: e.dataset.btn, text: e.textContent.trim(), primary: e.classList.contains('kit-button-v-primary'), pressed: e.getAttribute('aria-pressed'), disabled: e.disabled, r: (({ x, width }) => [Math.round(x), Math.round(width)])(e.getBoundingClientRect()) }));
+    const c = document.querySelector('.qbw .tb'); if (!c) return null;
+    const bs = [...c.querySelectorAll('[data-btn]')].map((e) => ({ id: e.dataset.btn, text: e.textContent.trim(), primary: e.classList.contains('kit-button-v-primary'), pressed: e.getAttribute('aria-pressed'), disabled: e.disabled || e.ariaDisabled === "true", r: (({ x, width }) => [Math.round(x), Math.round(width)])(e.getBoundingClientRect()) }));
     const r = c.getBoundingClientRect();
     return { w: Math.round(c.clientWidth), sw: c.scrollWidth, right: Math.round(r.right), bs };
   });
@@ -86,7 +86,7 @@ try {
   const idle = async () => { await ev(() => app.player.pause()); await busyDone(); await wait(200); await ev(() => window.__standIn()); };
   await idle();
   let n0 = await reqsNow();
-  await page.click('.chips[data-target] [data-btn="track"]'); await wait(500); await busyDone(); await wait(300);
+  await page.click('.qbw .tb [data-btn="track"]'); await wait(500); await busyDone(); await wait(300);
   let q = await lastReq();
   ok((await reqsNow()) > n0 && isGrid(q), `Track (the button) sends a grid request (${JSON.stringify(q)})`);
   await idle(); await ev(() => { document.activeElement?.blur?.(); });
@@ -98,7 +98,7 @@ try {
   await ev(() => { const tr = window.__pawDev.trackingFor(app); tr.selectTracker('fake.box'); tr.roi = { kind: 'box', x: 0.3, y: 0.3, w: 0.2, h: 0.2, t_ms: app.player.timeMs }; });
   await idle();
   n0 = await reqsNow();
-  await page.click('.chips[data-target] [data-btn="track-roi"]'); await wait(500); await busyDone(); await wait(300);
+  await page.click('.qbw .tb [data-btn="track-roi"]'); await wait(500); await busyDone(); await wait(300);
   q = await lastReq();
   ok((await reqsNow()) > n0 && q?.tracker === 'fake.box' && q.box_seed === null && q.roi?.w === 0.2, `Track ROI (the button) tracks the panel's tracker with the drawn box (${JSON.stringify(q)})`);
   await ev(() => { const tr = window.__pawDev.trackingFor(app); tr.roi = { kind: 'box', x: 0.4, y: 0.3, w: 0.25, h: 0.2, t_ms: app.player.timeMs }; document.activeElement?.blur?.(); });
@@ -111,27 +111,27 @@ try {
   await ev(() => { const tr = window.__pawDev.trackingFor(app); window.__trk = tr.trackers; tr.trackers = tr.trackers.filter((t) => !['tapnext_points', 'cotracker_points'].includes(t.id)); window.__toasts = []; const t0 = app.toast.bind(app); app.toast = (m, ...r) => { window.__toasts.push(m); return t0(m, ...r); }; });
   await wait(200);
   n0 = await reqsNow();
-  await page.click('.chips[data-target] [data-btn="track"]'); await wait(300);
+  await page.click('.qbw .tb [data-btn="track"]'); await wait(300);
   const why = await ev(() => window.__toasts.at(-1));
   ok((await reqsNow()) === n0 && /needs a point tracker/.test(why || ''), `no point tracker: Track says why ("${why}")`);
   await ev(() => { window.__pawDev.trackingFor(app).trackers = window.__trk; });
   // Groups: the count, enter / leave
   await idle();
   const SQ = (x, y) => [[x, y], [x + 0.1, y], [x + 0.1, y + 0.1], [x, y + 0.1]];
-  await ev(([t, a, b]) => { const l = app.doc.scenes.map((s, k) => (k === 1 ? { ...s, groups: [{ name: 'c1_hips', who: 'c1', part: 'hips', poly: a, pinned: true, t_ms: t, source: 'user' }, { name: 'c2_penis', who: 'c2', part: 'penis', poly: b, pinned: true, t_ms: t, source: 'user' }] } : s)); app.transact('groups', () => { app.doc.scenes = l; }); }, [at(3100), SQ(0.2, 0.3), SQ(0.5, 0.5)]);
+  await ev(([t, a, b]) => { const l = app.doc.shots.map((s, k) => (k === 1 ? { ...s, groups: [{ name: 'c1_hips', who: 'c1', part: 'hips', poly: a, pinned: true, t_ms: t, source: 'user' }, { name: 'c2_penis', who: 'c2', part: 'penis', poly: b, pinned: true, t_ms: t, source: 'user' }] } : s)); app.transact('groups', () => { window.__pawDev.setScenes(l); }); }, [at(3100), SQ(0.2, 0.3), SQ(0.5, 0.5)]);
   await wait(300);
-  console.log('     painted: ' + await ev(() => (app.doc.scenes[1].groups || []).map((g) => g.name).join(', ')));
+  console.log('     painted: ' + await ev(() => (app.doc.shots[1].groups || []).map((g) => g.name).join(', ')));
   R = await row();
   const gbtn = () => R.bs.find((x) => x.id === 'groups');
   ok(/2/.test(gbtn()?.text || '') && gbtn()?.pressed === 'false' && !gbtn()?.disabled, `Groups shows the take's 2 painted groups, not pressed (${JSON.stringify(gbtn())})`);
-  if (shots) await page.screenshot({ path: `${shots}/1-row.png`, clip: await ev(() => { const r = document.querySelector('.chips[data-target]').getBoundingClientRect(); return { x: Math.max(0, r.x - 8), y: r.y - 6, width: Math.min(innerWidth - r.x + 8, r.width + 16), height: r.height + 12 }; }) });
+  if (shots) await page.screenshot({ path: `${shots}/1-row.png`, clip: await ev(() => { const r = document.querySelector('.qbw .tb').getBoundingClientRect(); return { x: Math.max(0, r.x - 8), y: r.y - 6, width: Math.min(innerWidth - r.x + 8, r.width + 16), height: r.height + 12 }; }) });
   await idle();
-  await page.click('.chips[data-target] [data-btn="groups"]'); await wait(500);
+  await page.click('.qbw .tb [data-btn="groups"]'); await wait(500);
   R = await row();
   const gOn = await ev(() => window.__pawDev.groupsFor(app).on);
   ok(gOn && gbtn()?.pressed === 'true', `Groups enters the tool, pressed (${gOn}, ${gbtn()?.pressed})`);
   if (shots) await page.screenshot({ path: `${shots}/2-groups-open.png` });
-  await page.click('.chips[data-target] [data-btn="groups"]'); await wait(400);
+  await page.click('.qbw .tb [data-btn="groups"]'); await wait(400);
   R = await row();
   ok(!(await ev(() => window.__pawDev.groupsFor(app).on)) && gbtn()?.pressed === 'false', 'Groups again leaves it');
   // widths: never a second line, never past the row
@@ -141,7 +141,7 @@ try {
     const over = R ? R.sw > R.w + 1 : true;
     const words = R?.bs.map((x) => `${x.id}:${x.text || '(icon)'}`).join(' ');
     ok(R && !over, `${W} px: the chips row fits (slot ${R?.w}, content ${R?.sw}; ${R?.bs.length ? words : 'buttons in the Tracker popover'})`);
-    if (shots) await page.screenshot({ path: `${shots}/3-row-${W}.png`, clip: { x: 0, y: await ev(() => Math.max(0, document.querySelector('.chips[data-target]')?.getBoundingClientRect().y - 8 || 0)), width: W, height: 40 } });
+    if (shots) await page.screenshot({ path: `${shots}/3-row-${W}.png`, clip: { x: 0, y: await ev(() => Math.max(0, document.querySelector('.qbw .tb')?.getBoundingClientRect().y - 8 || 0)), width: W, height: 40 } });
   }
   await page.setViewportSize({ width: 1600, height: 1000 }); await wait(400);
 
@@ -151,7 +151,7 @@ try {
   const geomNow = () => ev(() => window.__film);
   const setView = (v) => ev((v) => { window.__film = null; app.setView(v); }, v);
   const panBy = (d) => ev((d) => { window.__film = null; app.setView({ start: app.view.start + d, span: app.view.span }); }, d);
-  /** Read the index painted in each rect ([x, w] in lane px) from one screenshot; plus the colour at each gap column. */
+  /** Read the index painted in each rect ([x, w] in lane px) from one screenshot; plus the color at each gap column. */
   async function readRow(L, rects, gaps) {
     const fh = L.h - LIFT - 2 * PAD, y0 = LIFT + PAD;
     const png = (await page.screenshot({ clip: { x: Math.floor(L.x), y: Math.floor(L.y), width: Math.floor(L.w), height: Math.floor(L.h) }, scale: 'css' })).toString('base64');
@@ -179,15 +179,16 @@ try {
     await page.waitForFunction(() => window.__film && window.__film.fillIdle, null, { timeout: maxMs, polling: 50 }).catch(() => {});
     const ms = Date.now() - t0;
     await wait(150);
-    const L = await lane(), g0 = (await geomNow()).geom, vis = (x, w) => x >= 0 && x + w <= L.w;   // whole tiles on screen are read
+    const L = await lane(), g0 = (await geomNow()).geom, vis = (x, w) => x >= 0 && x + w <= L.w;   // whole tiles on screen are read; a filler cropped by over 5 % has lost its outer bits and is not read
+    const fw = (L.h - LIFT - 2 * PAD) * await ev(() => app.doc.media.width / app.doc.media.height);
     const g = { ...g0, edges: g0.edges.filter((e) => vis(e[1], e[2])), fills: g0.fills.filter((f) => vis(f[1], f[2])), gaps: g0.gaps.filter((x) => vis(x[1], x[2])) };
-    const rects = [...g.edges.map((e) => [e[1], e[2]]), ...g.fills.map((f) => [f[1], f[2]])];
+    const rects = [...g.edges.map((e) => [e[1], e[2]]), ...g.fills.map((f) => [f[1] + (f[2] - fw) / 2, fw])];   // a filler is the middle of its picture: its index lies where the whole picture would put it
     const read = await readRow(L, rects, g.gaps.map((x) => [x[1], x[2]]));
     const ne = g.edges.length;
     let badE = 0, badF = 0, unread = 0;
     g.edges.forEach((e, k) => { const got = read.nums[k]; if (e[2] >= (L.h - LIFT - 2 * PAD) * 1.1 && got !== e[3] % 16384) { if (got < 0) unread++; else badE++; } });   // cropped edge tiles (narrow shots) are not read
     const wrong = [];
-    g.fills.forEach((f, k) => { const got = read.nums[ne + k]; if (got !== f[3] % 16384) { wrong.push(`shot ${f[0]} x ${f[1].toFixed(0)}: want ${f[3]} got ${got}`); if (got < 0) unread++; else badF++; } });
+    g.fills.forEach((f, k) => { if (f[2] < fw * 0.95) return; const got = read.nums[ne + k]; if (got !== f[3] % 16384) { wrong.push(`shot ${f[0]} x ${f[1].toFixed(0)}: want ${f[3]} got ${got}`); if (got < 0) unread++; else badF++; } });
     if (wrong.length) console.log('     ' + label + ' wrong fillers: ' + wrong.join('; '));
     const bgOk = read.gapCols.every((cs) => cs.length >= 4 && cs.every((c) => c.every((v, i) => Math.abs(v - read.bg[i]) <= 3)));
     console.log(`     ${label}: ${g.edges.length} edge tiles, ${g.fills.length} fillers, ${g.gaps.length} gaps read (${g0.fills.length} fillers in all; gaps ${g.gaps.map((x) => x[2].toFixed(1)).join(' / ')} px); exact in ${ms} ms`);
@@ -205,9 +206,9 @@ try {
   const edgeWant = (e) => (e[4] === 'first' ? B[e[0]] : Math.min(info.count - 1, B[e[0] + 1] - 1));
   ok(r.g.edges.every((e) => e[3] === edgeWant(e)), `the edge tiles are the cut frames (${r.g.edges.map((e) => `${e[4][0]}${e[3]}`).join(' ')})`);
   const fitFills = r.g.fills.filter((f) => f[0] === 3).map((f) => f[3]);
-  // each filler: the frame at its own centre time (lane px -> ms)
-  const centreOk = (rr) => rr.g.fills.every((f) => { const t = rr.L.view.start + ((f[1] + f[2] / 2) / rr.L.w) * rr.L.view.span, n = Math.min(info.count - 1, Math.floor(t / fms + 1e-6)); return Math.abs(n - f[3]) <= 1; });
-  ok(centreOk(r), 'fit zoom: each filler is the frame at its centre (within the ms rounding: 1 frame)');
+  // each filler: the frame at its own center time (lane px -> ms)
+  const centerOk = (rr) => rr.g.fills.every((f) => { const t = rr.L.view.start + ((f[1] + f[2] / 2) / rr.L.w) * rr.L.view.span, n = Math.min(info.count - 1, Math.floor(t / fms + 1e-6)); return Math.abs(n - f[3]) <= 1; });
+  ok(centerOk(r), 'fit zoom: each filler is the frame at its center (within the ms rounding: 1 frame)');
   await shot('4-film-fit');
   // pan by 37 % of the view (zoomed so the long shot is wider than the screen): the same frames, moved
   const spanZ = 120000;
@@ -236,7 +237,7 @@ try {
   out.perf.zoomIn = { ms: r.ms, fills: r.g.fills.length, decodes: await ev(() => window.__still.length) };
   const asp = await ev(() => app.doc.media.width / app.doc.media.height), fw = (r.L.h - LIFT - 2 * PAD) * asp, kFit = Math.floor((r.L.w - fw) / (fw + 2));   // whole pictures on screen at any phase (FILL_GUT 2)
   console.log(`     lane ${r.L.w} x ${r.L.h} px: a filler ${fw.toFixed(0)} px wide, ${kFit} whole ones fit`);
-  ok(kFit >= 2 && r.g.fills.length >= kFit && !r.badF && !r.unread && centreOk(r), `zoomed in: ${r.g.fills.length} fillers (${kFit} fit), each its centre frame (wrong ${r.badF}, unread ${r.unread})`);
+  ok(kFit >= 2 && r.g.fills.length >= kFit && !r.badF && !r.unread && centerOk(r), `zoomed in: ${r.g.fills.length} fillers (${kFit} fit), each its center frame (wrong ${r.badF}, unread ${r.unread})`);
   await shot('7-film-zoomed');
   // stale asks dropped: 8 quick pans, then idle: the decodes are far fewer than the fillers asked on the way. One pan per
   // painted frame: 40 ms apart (plus the CDP round trip) a lane of few wide fillers (3-5 a view, above) let the one-at-a-time

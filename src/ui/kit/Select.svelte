@@ -1,11 +1,12 @@
 <!--
   Select: a field-styled button (role=combobox) and a listbox popover. Options, or groups of them.
-  Focus stays on the button; the keyboard's option is aria-activedescendant. Typing while closed changes
-  the value like a native select; while open it moves the active option.
+  Focus stays on the button; the keyboard's option is aria-activedescendant. Typing while open
+  moves the active option; closed, a letter is the app's (S scales, it does not pick Start).
 
   <Select options={[{ value: 'linear', label: 'Linear' }, …]} bind:value label="Interpolation" />
 -->
 <script>
+  import { tooltip, cutText } from './tooltip.js';
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import { float, dismiss } from './position.js';
@@ -13,6 +14,7 @@
   import { flatOptions, on, reveal } from './menus.js';
 
   let {
+    tip,
     options = [],
     value = $bindable(),
     placeholder = 'Select…',
@@ -26,6 +28,7 @@
     ...rest
   } = $props();
 
+  const soft = $derived(disabled && !!tip);   // off, yet its tip (the reason) shows: see Button.svelte
   const lid = nextId('k-sel');
   const flat = $derived(flatOptions(options));
   const ids = $derived(flat.map(() => nextId('k-opt')));
@@ -65,14 +68,11 @@
   }
 
   function onkey(e) {
+    if (disabled) return;
     const k = e.key, plain = !e.ctrlKey && !e.metaKey && !e.altKey;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
     const labels = flat.map((o) => o.label);
     if (!open) {
-      if (plain && k.length === 1) {
-        const t = typeahead(k, labels, sel, off);
-        if (t != null) { stop(); commit(t, e); return; }
-      }
       if (k === 'Enter' || k === ' ' || k === 'ArrowDown' || k === 'ArrowUp') { stop(); show(k); }
       return;
     }
@@ -112,9 +112,11 @@
   data-size={size}
   data-full={full || undefined}
   data-placeholder={current ? undefined : ''}
-  {disabled}
+  disabled={disabled && !soft}
+  aria-disabled={soft || undefined}
   onclick={() => (open ? hide() : show())}
   {...rest}
+  {@attach tooltip(tip || cutText('.k-select-text'))}
   {@attach on('keydown', onkey)}
 >
   {#if current?.icon}<Icon name={current.icon} size={size === 'sm' ? 14 : 16} />{/if}
@@ -180,12 +182,12 @@
   .k-select[data-size='sm'] { height: var(--ctl-h-sm); font-size: var(--fs-2); padding-left: var(--space-3); }
   .k-select[data-size='lg'] { height: var(--ctl-h-lg); }
   .k-select[data-full] { width: 100%; }
-  .k-select:hover:not(:disabled) { border-color: var(--line-ctl-hover); }
+  .k-select:hover:where(:not(:disabled, [aria-disabled='true'])) { border-color: var(--line-ctl-hover); }
   .k-select:focus-visible, .k-select[aria-expanded='true'] {
     color: var(--tx-hi); border-color: var(--focus); box-shadow: var(--recess), 0 0 0 1px var(--focus);
   }
   .k-select[aria-invalid='true'] { border-color: var(--bad-ink); }
-  .k-select:disabled { opacity: .45; cursor: not-allowed; }
+  .k-select:is(:disabled, [aria-disabled='true']) { opacity: .45; cursor: not-allowed; }
   .k-select[data-placeholder] .k-select-value { color: var(--tx-mut); }
   .k-select-value { flex: 1 1 auto; display: grid; line-height: normal; min-width: 0; }
   .k-select-value > span { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

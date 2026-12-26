@@ -1,22 +1,20 @@
-// Blobs view (features/tracking/blobs.js): options, geometry, decimation lattice, velocity, series sampling, HUD rows,
-// point info, per-frame bodies (cache, smoothing, decimation), anchored centres, heat splats, pinned part outlines, the
+// Blobs view (features/tracking/blobs.js): options, geometry, velocity, series sampling, HUD rows,
+// point info, per-frame bodies (cache), anchored centers, heat splats, pinned part outlines, the
 // primary / camera layers and a cost check of drawBlobsView on a 60 s / 500-point run.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { partAt, partOf, semOf, semAt, primaryNote, BLOB_SCHEMA, blobOpts, polyArea, clipLine, ptsCentres, anchoredPath, heatSplats, slotOf, primaryTarget, cameraAt, HEAT_FULL, HEAT_TOP, HEAT_R_MIN, HEAT_R_MAX, medianNN, heatRadius, pcaAxis, lattice, velocity, sampleAt, sparkSeries, primaryName, hudRows, pointInfo, frameBodies, bodyAt, runAxis, drawBlobsView, valueColor, carriedPoly } from '../src/features/tracking/blobs.js';
+import { partAt, partOf, semOf, semAt, primaryNote, BLOB_SCHEMA, blobOpts, polyArea, clipLine, ptsCenters, anchoredPath, heatSplats, slotOf, primaryTarget, cameraAt, HEAT_FULL, HEAT_TOP, HEAT_R_MIN, HEAT_R_MAX, medianNN, heatRadius, pcaAxis, velocity, sampleAt, sparkSeries, primaryName, hudRows, pointInfo, frameBodies, bodyAt, runAxis, drawBlobsView, valueColor, carriedPoly } from '../src/features/tracking/blobs.js';
 import { SCHEMA } from '../src/app/settings.svelte.js';
 import { series, channelOf } from '../src/lib/runs.js';
 import { budget } from './perf.mjs';
 
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} vs ${b}`);
 
-test('options: every form key is a documented setting; defaults = every layer and the fusion view, no hulls, no Info card', () => {
+test('options: every form key is a documented setting; defaults = every layer and the fusion view, no Info card', () => {
   for (const p of BLOB_SCHEMA) assert.ok(SCHEMA['tracking.blobs.' + p.key]?.doc, p.key);
   const o = blobOpts((k, d) => d);
-  assert.deepEqual([o.heat, o.points, o.seeded, o.bodies, o.camera, o.primary, o.axis, o.trails, o.fusion], new Array(9).fill(true));
-  assert.deepEqual([o.hulls, o.occluded, o.hud, o.smoothMs, o.decim], [false, false, false, 0, 1]);
-  const o2 = blobOpts((k, d) => ({ 'tracking.blobs.smooth': '0.5 s', 'tracking.blobs.decimate': '1 in 9' })[k] ?? d);
-  assert.deepEqual([o2.smoothMs, o2.decim], [500, 9]);
+  assert.deepEqual([o.heat, o.points, o.seeded, o.camera, o.axis, o.trails, o.fusion], new Array(7).fill(true));
+  assert.deepEqual([o.occluded, o.hud], [false, false]);
 });
 
 test('polygon area, line clip, PCA axis', () => {
@@ -31,20 +29,6 @@ test('polygon area, line clip, PCA axis', () => {
   const b = pcaAxis(xs, ys, 2);   // 2:1 picture: the same points are 1:1 in pixels; direction comes back in frame coords
   near(Math.abs(b.dy / b.dx), 2, 1e-9);
   assert.equal(pcaAxis([0.1, NaN], [0.1, 0.2]), null);
-});
-
-test('lattice: about 1 in k of the seeds, spread over the whole area', () => {
-  const seeds = [];
-  for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) seeds.push([x / 11, y / 11]);
-  seeds.push(null);
-  for (const k of [4, 9]) {
-    const keep = lattice(seeds, k), n = keep.reduce((s, v) => s + v, 0);
-    assert.ok(n >= 144 / k * 0.6 && n <= 144 / k * 1.6, `k ${k}: ${n}`);
-    const kept = seeds.filter((s, j) => keep[j]);
-    assert.ok(Math.min(...kept.map((s) => s[0])) < 0.25 && Math.max(...kept.map((s) => s[0])) > 0.75);   // corners covered
-    assert.equal(keep[144], 0);
-  }
-  assert.equal(lattice([null, null], 4).reduce((s, v) => s + v, 0), 0);
 });
 
 test('velocity: from the last ms of the path, stops at gaps and jumps', () => {
@@ -122,7 +106,7 @@ test('pointInfo: visibility run length and group history in the scene', () => {
   assert.equal(pointInfo(fr, 2, 0, 33).runFrames, 2);   // the scene starts at 33 ms
 });
 
-test('frameBodies: hull, area, centroid, velocity; cached; smoothing and decimation; bodyAt', () => {
+test('frameBodies: hull, area, centroid, velocity; cached; bodyAt', () => {
   const fr = frames();
   const F = frameBodies(fr, 2, {});
   assert.equal(F, frameBodies(fr, 2, {}));   // cached
@@ -134,12 +118,6 @@ test('frameBodies: hull, area, centroid, velocity; cached; smoothing and decimat
   assert.equal(F.G[1].n, 1); assert.equal(F.G[2], null);
   assert.equal(bodyAt(F, 0.32, 0.27), 1);
   assert.equal(bodyAt(F, 0.9, 0.9), 0);
-  const S = frameBodies(fr, 1, { smoothMs: 1000 });   // centred mean of frames 0..2
-  assert.notEqual(S, frameBodies(fr, 1, {}));
-  near(S.G[0].pts[0][0], 0.21); near(S.G[0].c[0], 0.31);
-  const D = frameBodies(fr, 0, { decim: 4 });
-  assert.ok(D.keep && D.keep.length === 6);
-  assert.ok(D.G[0].n === 3 && D.G[0].pts.length <= 3);   // n counts every member; pts only the kept ones
 });
 
 test('runAxis: custom from the params, else a PCA estimate of the centroid over the scene', () => {
@@ -187,7 +165,7 @@ test('drawBlobsView: every element on, 60 s x 30 fps x 500 points stays cheap pe
   }
   const fr = { t, v: new Array(F).fill(0), ov }, r = run();
   const env = { map: (x, y) => [x * 1280, y * 720] };
-  const opts = { ...blobOpts((k, d) => d), hulls: true, occluded: true, smoothMs: 500, decim: 4 };
+  const opts = { ...blobOpts((k, d) => d), occluded: true };
   const o = { colors: ['a', 'b', 'c', 'd', 'e'], ink: { text: 'w', axis: 'o', pair: 'p', grid: 'g' }, opts, run: r, lane: 'g1_proj', aspect: 16 / 9 };
   const ctx = stubCtx(), t0 = performance.now();
   for (let i = 0; i < 300; i++) drawBlobsView(ctx, env, fr, i * 6, o);   // first visit of 300 frames: no cache
@@ -218,7 +196,7 @@ test('v3.4 parts: nested in their body, hit-tested, named in the HUD; pts[4] is 
   // drawing: labels carry the numbers (no tagger names for motion groups, paw-57dw); the extra-ring path draws only the 7th element (one ring)
   const texts = [], arcs = [];
   const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'fillText' ? (t) => texts.push(t) : k === 'arc' ? (...a) => arcs.push(a) : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
-  const opts = { ...blobOpts((k, d) => d), hulls: true, points: false, extra: true, axis: false, camera: false, trails: false };
+  const opts = { ...blobOpts((k, d) => d), points: false, axis: false, camera: false, trails: false };
   drawBlobsView(ctx, { map: (x, y) => [x * 100, y * 100] }, fr, 0, { colors: ['#1FC3FA', 'b', 'c', 'd', 'e'], ink: { text: 'w', axis: 'o', pair: 'p', grid: 'g' }, opts, run: r, aspect: 1 });
   texts.length = 0;   // labels need room (a low-priority one with no clear place hides): a 400 px picture
   drawBlobsView(ctx, { map: (x, y) => [x * 400, y * 400] }, fr, 0, { colors: ['#1FC3FA', 'b', 'c', 'd', 'e'], ink: { text: 'w', axis: 'o', pair: 'p', grid: 'g' }, opts, run: r, aspect: 1 });
@@ -257,7 +235,7 @@ test('v4.6 pinned groups: pts[5] is the seeded group (hull, label, HUD), not a r
   // drawing: the hull dash-dot with its label; no generic ring for pts[5]; the 7th element still rings
   const texts = [], arcs = [], dashes = [];
   const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'fillText' ? (t) => texts.push(t) : k === 'arc' ? (...a) => arcs.push(a) : k === 'setLineDash' ? (d) => dashes.push(d.join(',')) : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
-  const opts = { ...blobOpts((k, d) => d), hulls: true, points: false, extra: true, axis: false, camera: false, trails: false };
+  const opts = { ...blobOpts((k, d) => d), points: false, axis: false, camera: false, trails: false };
   assert.equal(opts.seeded, true, 'seeded groups on by default');
   const draw = (o) => drawBlobsView(ctx, { map: (x, y) => [x * 100, y * 100] }, fr, 0, { colors: ['#1FC3FA', 'b', 'c', 'd', 'e'], ink: { text: 'w', axis: 'o', pair: 'p', grid: 'g' }, opts: o, run: r, aspect: 1 });
   draw(opts);
@@ -290,25 +268,25 @@ const rigid = () => {
   return { fr: { t, v: new Array(T).fill(0), ov }, truth };
 };
 
-test('anchored centres (pts): a body / part / pinned group whose points drop out does not move; the hull centroid would', () => {
-  const { fr, truth } = rigid(), P = ptsCentres(fr);
-  assert.equal(ptsCentres(fr), P);   // cached
+test('anchored centers (pts): a body / part / pinned group whose points drop out does not move; the hull centroid would', () => {
+  const { fr, truth } = rigid(), P = ptsCenters(fr);
+  assert.equal(ptsCenters(fr), P);   // cached
   for (const [k, tr] of [[0, truth.g1], [4, truth.p1], [14, truth.hips]]) {
     for (let f = 0; f < fr.t.length; f++) { near(P.x[k][f], tr[f][0], 1e-9); near(P.y[k][f], tr[f][1], 1e-9); }
   }
   const vis = fr.ov[15].pts.slice(0, 30).filter((p) => p[2]), plain = vis.reduce((s, p) => s + p[0], 0) / vis.length;
   assert.ok(plain - truth.g1[15][0] > 0.01, 'the visible-only mean jumps right while the left columns hide');
-  // frameBodies draws these centres (no run: the pts anchoring), and the velocity follows the true motion through the drop
+  // frameBodies draws these centers (no run: the pts anchoring), and the velocity follows the true motion through the drop
   const F = frameBodies(fr, 15, {});
   near(F.G[0].c[0], truth.g1[15][0], 1e-9); near(F.G[0].parts[0].c[1], truth.p1[15][1], 1e-9); near(F.S[2].c[0], truth.hips[15][0], 1e-9);
   near(F.G[0].vel[0], (truth.g1[15][0] - truth.g1[12][0]) / 0.12, 1e-6);
   assert.equal(anchoredPath(fr, null, 'centroid'), null);
   // live: frames grow, the path extends in place
   fr.ov.push(fr.ov[39]); fr.t.push(1600);
-  assert.equal(ptsCentres(fr).x[0].length, 41);
+  assert.equal(ptsCenters(fr).x[0].length, 41);
 });
 
-test('anchored centres (run): the channel + cam wins over the pts; centroid_x / _y are image space', () => {
+test('anchored centers (run): the channel + cam wins over the pts; centroid_x / _y are image space', () => {
   const { fr } = rigid(), pairs = (f) => fr.t.map((t, i) => [t, f(i)]);
   const run = { channels: Object.fromEntries(Object.entries({
     g1_x: pairs((i) => 0.4 + i * 0.001), g1_y: pairs(() => 0.5), cam_x: pairs((i) => i * 0.002), cam_y: pairs(() => -0.1),
@@ -352,7 +330,7 @@ test('heat radius follows the point spacing: dense grid small, sparse large, cla
   assert.equal(heatRadius(0.001), HEAT_R_MIN); assert.equal(heatRadius(0.2), HEAT_R_MAX); assert.equal(heatRadius(NaN), HEAT_R_MAX);
   near(heatRadius(0.02, 3), 0.06);   // Heat size = k
   near(one(grid(32, 0.2, 0.2, 0.6)).r, heatSplats({ t: [0], ov: [{ pts: grid(32, 0.2, 0.2, 0.6) }] }, 0, 1, { k: 1.6 })[0].r);
-  // normalisation: ~pi r^2 / nn^2 splats over a spot add up (source-over) to HEAT_TOP for either group, never to white
+  // normalization: ~pi r^2 / nn^2 splats over a spot add up (source-over) to HEAT_TOP for either group, never to white
   for (const s of [dense, sparse]) {
     const nn = s.r / 1.6, over = (Math.PI * s.r * s.r) / (nn * nn);
     near(1 - (1 - s.a) ** over, HEAT_TOP, 1e-9);
@@ -365,16 +343,16 @@ test('heat radius follows the point spacing: dense grid small, sparse large, cla
 
 test('opacity: each layer\'s slider x the overlay\'s multiplies every alpha that layer sets', () => {
   const o = blobOpts((k, d) => d);
-  assert.deepEqual(o.alpha, { other: 1, heat: 0.7, points: 0.9, seeded: 1, bodies: 1, camera: 0.8, hulls: 0.4 });
-  for (const k of ['opacity', 'heatOpacity', 'pointsOpacity', 'seededOpacity', 'bodiesOpacity', 'cameraOpacity', 'hullsOpacity'])
+  assert.deepEqual(o.alpha, { other: 1, heat: 0.7, points: 0.9, seeded: 1, bodies: 1, camera: 0.8 });
+  for (const k of ['opacity', 'heatOpacity', 'pointsOpacity', 'seededOpacity', 'bodiesOpacity', 'cameraOpacity'])
     assert.equal(BLOB_SCHEMA.find((p) => p.key === k)?.control, 'slider', k);
   const keys = BLOB_SCHEMA.map((p) => p.key);
-  for (const k of ['heat', 'points', 'seeded', 'bodies', 'camera', 'hulls']) assert.equal(keys[keys.indexOf(k) + 1], k + 'Opacity', 'the slider sits under its switch');
+  for (const k of ['heat', 'points', 'seeded', 'camera']) assert.equal(keys[keys.indexOf(k) + 1], k + 'Opacity', 'the slider sits under its switch');
   const half = blobOpts((k, d) => ({ 'tracking.blobs.opacity': 50, 'tracking.blobs.pointsOpacity': 40 })[k] ?? d);
   near(half.alpha.points, 0.2); near(half.alpha.bodies, 0.5); near(half.alpha.other, 0.5);
   // drawn: the points layer's fills at 0.9 x its opacity, the bodies' labels at their own
   const fr = frames(), log = [], ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => log.push([k, t.globalAlpha, ...a])), set: (t, k, v) => { t[k] = v; return true; } });
-  drawBlobsView(ctx, { map: (x, y) => [x * 100, y * 100] }, fr, 2, { colors: ['a', 'b', 'c', 'd', 'e'], ink: { text: 'w', axis: 'o', pair: 'p', grid: 'g' }, opts: { ...half, heat: false, camera: false, axis: false, primary: false }, run: null, aspect: 1 });
+  drawBlobsView(ctx, { map: (x, y) => [x * 100, y * 100] }, fr, 2, { colors: ['a', 'b', 'c', 'd', 'e'], ink: { text: 'w', axis: 'o', pair: 'p', grid: 'g' }, opts: { ...half, heat: false, camera: false, axis: false }, run: null, aspect: 1 });
   const fills = log.filter((c) => c[0] === 'fill').map((c) => c[1]);
   assert.ok(fills.some((a) => Math.abs(a - 0.9 * 0.2) < 1e-9), fills.join(','));
   const label = log.find((c) => c[0] === 'fillText' && /^g1( |$)/.test(c[2]));
@@ -384,17 +362,17 @@ test('opacity: each layer\'s slider x the overlay\'s multiplies every alpha that
 const recCtx = (log) => new Proxy({}, { get: (o, k) => (k in o ? o[k] : (...a) => log.push([k, ...a])), set: (o, k, v) => { o[k] = v; return true; } });
 const ENV = { map: (x, y) => [x * 100, y * 100] }, INK = { text: 'w', axis: 'o', pair: 'p', grid: 'g' };
 
-test('pinned parts layer: outline of the members, crosshair on the anchored centre, count label, _proj gauge', () => {
+test('pinned parts layer: outline of the members, crosshair on the anchored center, count label, _proj gauge', () => {
   const pts = [[0.2, 0.2, 1, -1, 0, 3], [0.4, 0.2, 1, -1, 0, 3], [0.4, 0.4, 1, -1, 0, 3], [0.2, 0.4, 1, -1, 0, 3]];
   const fr = { t: [0], v: [0], ov: [{ pts }] };
   const r = { name: 'r', params: {}, samples: series([[0, 0.5]]), channels: { sem_hips_proj: channelOf([[0, 0.75]]) } };
-  const log = [], opts = { ...blobOpts((k, d) => d), heat: false, points: false, camera: false, axis: false, primary: false };
+  const log = [], opts = { ...blobOpts((k, d) => d), heat: false, points: false, camera: false, axis: false };
   drawBlobsView(recCtx(log), ENV, fr, 0, { colors: ['a', 'b', 'c', 'd', 'e'], ink: INK, opts, run: r, aspect: 1 });
   const F = frameBodies(fr, 0, { run: r });
   assert.equal(F.S[2].hull.length, 4);
   near(F.S[2].c[0], 0.3); near(F.S[2].c[1], 0.3);
   assert.ok(log.some((c) => c[0] === 'setLineDash' && c[1].join(',') === '7,3,2,3'), 'dash-dot outline');
-  assert.ok(log.some((c) => c[0] === 'moveTo' && Math.abs(c[1] - 23) < 1e-9 && Math.abs(c[2] - 30) < 1e-9), 'crosshair at the anchored centre');
+  assert.ok(log.some((c) => c[0] === 'moveTo' && Math.abs(c[1] - 23) < 1e-9 && Math.abs(c[2] - 30) < 1e-9), 'crosshair at the anchored center');
   assert.ok(log.some((c) => c[0] === 'fillText' && c[1] === 'hips'));
   const bar = log.find((c) => c[0] === 'fillRect' && c[3] === 5);   // (the first one is its dark backing)
   near(bar[4], 26 * 0.75);   // the gauge's fill = _proj
@@ -416,7 +394,7 @@ test('primary / camera: the picked source on the picture, the camera arrow and k
 
 test('points layer: dots per group, a ring on pinned members and on just-lost points; hover readout has the speed', () => {
   const fr = frames(), log = [];
-  const opts = { ...blobOpts((k, d) => d), heat: false, bodies: false, trails: false, axis: false, camera: false, primary: false, seeded: false, extra: false };
+  const opts = { ...blobOpts((k, d) => d), heat: false, trails: false, axis: false, camera: false, seeded: false };
   drawBlobsView(recCtx(log), ENV, fr, 1, { colors: ['a', 'b', 'c', 'd', 'e'], ink: INK, opts, run: null, aspect: 1 });
   const arcs = log.filter((c) => c[0] === 'arc');
   assert.equal(arcs.filter((a) => a[3] === 1.8).length, 5, 'the 5 visible points');

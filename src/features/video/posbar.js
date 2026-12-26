@@ -1,7 +1,8 @@
 // posbar.js -- the position bar over the video (paw-rtby), pure parts (test/video-posbar.test.mjs). The bar is two ends
-// in normalised 0..1 frame coords, the DEEP end (x0, y0) = pos 0 and the OUT end (x1, y1) = pos 100, so it stays glued
+// in normalized 0..1 frame coords, the DEEP end (x0, y0) = pos 0 and the OUT end (x1, y1) = pos 100, so it stays glued
 // to the picture through env.map under zoom / pan / rotation / flips (like the stroke axis arrow, tracking/axis.js).
 // Stored per video in settings 'video.posbar:<media path>'; on / off is the player's ui.posBar.
+import { CEILING } from '../../lib/ceiling.js';
 import { planInto, planSpan, simInto } from './simdraw.js';
 
 /** Default placement: a vertical bar near the right edge, deep end down. */
@@ -20,7 +21,7 @@ export const barOf = (b) => (barOk(b) ? { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1
 /** Settings key of a video's bar ('' without a video). */
 export const barKey = (path) => (path ? 'video.posbar:' + path : '');
 
-/** The point at pos (0 deep .. 100 out) along the bar (normalised coords). */
+/** The point at pos (0 deep .. 100 out) along the bar (normalized coords). */
 export function barPoint(b, pos) {
   const f = Math.max(0, Math.min(100, pos)) / 100;
   return [b.x0 + (b.x1 - b.x0) * f, b.y0 + (b.y1 - b.y0) * f];
@@ -38,7 +39,7 @@ export function barHit(D, O, x, y, r = END_PX) {
   return Math.hypot(x - (D[0] + vx * f), y - (D[1] + vy * f)) <= r ? 'body' : null;
 }
 
-/** b0 dragged by (dx, dy) normalised: 'body' moves both ends (kept inside the frame, the shape kept), 'deep' / 'out'
+/** b0 dragged by (dx, dy) normalized: 'body' moves both ends (kept inside the frame, the shape kept), 'deep' / 'out'
  *  that end (clamped to the frame; onto the other end: b0 unchanged). The caller keeps a screen minimum (MIN_PX). */
 export function barDrag(b0, kind, dx, dy) {
   if (kind === 'body') {
@@ -59,20 +60,35 @@ export function machinePos(out, script, plan, t) {
   return simInto(out, script, t);
 }
 
+/** paw-ikaqq: the bar's fill as cells (dither-fx.js ditherRect), D -> O in stage px: lit from the deep end up to f (0..1, the
+ *  position), as dense as the machine is fast there: a quarter of the cells on a hold or a slow stroke, all from three quarters
+ *  of the ceiling (600 pos/s) up, in quarters, which are the even patterns; the ones between read as dirt on a bar 5 cells wide.
+ *  -> (x, y) -> 0..1 */
+export const FILL_W = 10;
+export function fillCov(D, O, f, speed) {
+  const vx = O[0] - D[0], vy = O[1] - D[1], L = Math.hypot(vx, vy) || 1, ux = vx / L, uy = vy / L, V = Math.min(4, 1 + Math.floor((4 * (speed || 0)) / CEILING.maxSpeed)) / 4;
+  return (x, y) => { const dx = x - D[0], dy = y - D[1], a = dx * ux + dy * uy; return a >= 0 && a <= f * L && Math.abs(dy * ux - dx * uy) < FILL_W / 2 ? V : 0; };
+}
+
 // ---- paw-4c48.8: the bar ON THE SHAFT (the owner's "the preview rail drawn over the shaft per scene to validate"). Its ends
 //      come from the tracked shaft each frame (lib/shaft.js railContext / railAt: pos 0 at the base = hilt, pos 100 at the tip),
 //      then the owner's look: trims at each drawn end (shares of the rail, + shortens), an offset along / across (shares of its
-//      length), a per-shot flip (0 at the tip), width / opacity / colour / end labels. Stored per video in settings
+//      length), a per-shot flip (0 at the tip), width / opacity / color / end labels. Stored per video in settings
 //      'video.posbar.shaft:<media path>' (the hand-placed bar keeps 'video.posbar:<path>'). ----
 export const LOOK_DEFAULT = Object.freeze({ on: false, width: 0, opacity: 0.6, color: 'axis', labels: true, along: 0, across: 0, trim0: 0, trim1: 0, flips: [] });
 export const LOOK_COLORS = ['axis', 'white', 'warn'];
 export const TRIM = [-0.5, 0.45], OFFSET = 1.5, WIDTH = [2, 60], OPACITY = [0.15, 1];
-/** Settings key of a video's shaft-bar look ('' without a video). */
+/** Settings key of a video's shaft-bar look ('' without a video): what depends on the footage (on, along, across, trims, flips). */
 export const lookKey = (path) => (path ? 'video.posbar.shaft:' + path : '');
+/** The appearance (width, opacity, color, end labels) is one setting for every video, so a new video opens with the last one
+ *  chosen. A video's own record that still holds them (older projects) wins until one is changed. */
+export const LOOK_KEY = 'video.posbar.look';
+export const APPEARANCE = ['width', 'opacity', 'color', 'labels'];
 const num = (v, lo, hi, d) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
 /** The stored look, cleaned (old / broken settings never crash). */
-export function lookOf(s) {
-  const o = s && typeof s === 'object' ? s : {};
+export function lookOf(s, g = null) {
+  const own = s && typeof s === 'object' ? s : {}, all = g && typeof g === 'object' ? g : {};
+  const o = { ...own, ...Object.fromEntries(APPEARANCE.filter((k) => own[k] === undefined && all[k] !== undefined).map((k) => [k, all[k]])) };
   return {
     on: o.on === true, width: num(o.width, 0, WIDTH[1], 0), opacity: num(o.opacity, OPACITY[0], OPACITY[1], LOOK_DEFAULT.opacity),
     color: LOOK_COLORS.includes(o.color) ? o.color : 'axis', labels: o.labels !== false,
@@ -80,7 +96,7 @@ export function lookOf(s) {
     flips: Array.isArray(o.flips) ? o.flips.filter(Number.isFinite) : [],
   };
 }
-/** The bar on the shaft: r = railAt's {D, O (normalised: hilt = pos 0, tip = pos 100), entry, w (frame heights)}, look, flipped
+/** The bar on the shaft: r = railAt's {D, O (normalized: hilt = pos 0, tip = pos 100), entry, w (frame heights)}, look, flipped
  *  (this shot reads the other way: 0 at the tip), aspect (w / h) -> {x0, y0, x1, y1 (pos 0 / pos 100 ends), entry, w} | null. */
 export function shaftBar(r, look, flipped = false, aspect = 16 / 9) {
   if (!r) return null;
@@ -100,7 +116,7 @@ export function onTrimmed(pos, look) {
   const t0 = look?.trim0 || 0, w = 1 - t0 - (look?.trim1 || 0);
   return w > 1e-6 ? (pos - 100 * t0) / w : pos;
 }
-/** Where point p (normalised) sits along bar b as a position (0 at x0 / y0 .. 100 at x1 / y1, not clamped). */
+/** Where point p (normalized) sits along bar b as a position (0 at x0 / y0 .. 100 at x1 / y1, not clamped). */
 export function posOn(b, p, aspect = 16 / 9) {
   const dx = (b.x1 - b.x0) * aspect, dy = b.y1 - b.y0, l2 = dx * dx + dy * dy;
   return l2 > 0 && p ? (100 * ((p[0] - b.x0) * aspect * dx + (p[1] - b.y0) * dy)) / l2 : NaN;

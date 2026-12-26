@@ -1,57 +1,194 @@
-<!-- FirstStart (paw-cdot): after the shared build's setup screen and before the app, when the runtime is not there yet (a
-     release without runtime.zip) or the needed models are missing on a first start. One list, one Download for everything
-     picked; the runtime then unpacks on the setup screen (portable.rs) and the app opens. "Not now" when the app can run
-     without it (the runtime is there); Settings > Models downloads later. -->
+<!-- FirstStart (paw-cdot): the first-start page: what Pawscript is, the graphics card found and what runs on it, one recommended
+     download with its size (the full list is one click away), its progress, the runtime's unpack, and how the work goes in five short
+     films. Up before the app when the runtime is not there yet (a release without runtime.zip), or the needed models are missing on a
+     first start (first-start.js: `app`), and for the unpack alone when a start finds a zip to unpack (setup-screen.js: `status`,
+     `first`, `free`). Every state has its own words in the same places: nothing on the page moves when one follows another.
+     "Not now" when the app can run without it: the runtime is there (Settings > Models downloads later), or after an update the
+     one of the version before is (the next start asks again). ondone(true): the app may start; ondone(false): the setup was refused. -->
 <script>
-  import { Button } from '../../ui/kit/index.js';
+  import { Button, Icon, ProgressBar } from '../../ui/kit/index.js';
   import ModelsList from './ModelsList.svelte';
-  import { models, chosenEntry } from './store.svelte.js';
-  import { fmtBytes } from './logic.js';
+  import Films from '../onboard/Films.svelte';
+  import { models, choice, cardFor, download, cancel, plan, pickedIds, needsRuntime, olderRuntime, refresh, LATER, EMBEDDED, RECOMMENDED } from './store.svelte.js';
+  import { fmtBytes, isRuntime } from './logic.js';
+  import { cardWords, overall, unpackMeter } from './setup.js';
+  import { setupText } from '../../app/setup-screen.js';
   import { dropOnModels } from './drop.js';
   import { getCurrentWebview } from '@tauri-apps/api/webview';
   import { onMount } from 'svelte';
 
-  let { app, runtime = false } = $props();
-  let listEl = $state();
-  const canSkip = $derived(!runtime || !!models.rt?.python);
+  let { app = null, status = null, free = null, first = null, ondone } = $props();
+
+  const runtime = $derived(!!app && (app.settings.values, models.rt, needsRuntime(app)));
+  const older = $derived(runtime && olderRuntime(app));
+  const canSkip = $derived(!runtime || older);
+  const card = $derived(app && (app.settings.values, models.gpu, cardFor(app)));
+  const words = $derived(card && cardWords(card, choice(app).id === 'runtime-rocm'));
+  const ids = $derived(app ? (app.settings.values, models.facts, models.rt, pickedIds(app)) : []);
+  const p = $derived(app && plan(ids, app));
+  const parts = $derived(p && { rt: ids.filter((id) => isRuntime(EMBEDDED.models.find((m) => m.id === id))), models: ids.filter((id) => !isRuntime(EMBEDDED.models.find((m) => m.id === id))) });
+  const own = $derived(EMBEDDED.models.some((m) => !m.required && models.picked[m.id] !== undefined && models.picked[m.id] !== (card?.runs && RECOMMENDED.includes(m.id))));   // he ticked something else
+  const begun = $derived(ids.length > 0 && (!!models.error || Object.values(models.facts).some((f) => f.part > 0)));
+  // the runtime's own folder may be on another drive than a models folder he chose: then no word on the room
+  const tight = $derived(p?.free != null && p.free < p.room && !(app.settings.get('models.dir') || '').trim());
+
+  let choosing = $state(false);
+  let phase = $state(first ? 'unpack' : 'pick');   // 'pick' | 'download' | 'unpack' | 'stop' (refused, failed) | 'open'
+  let total = $state(0), rate = 0, title = $state('Set up Pawscript');
+  $effect.pre(() => { if (app && phase === 'pick') title = older ? 'This version of Pawscript needs a newer runtime' : runtime ? 'Set up Pawscript' : 'Download the tracker models'; });   // kept while it downloads
+  let un = $state.raw(first), meter = $state.raw({ frac: null, words: '' });
+  const now = $derived.by(() => {
+    if (phase !== 'download') return null;
+    const j = models.job, o = overall(total, plan(ids.filter((id) => id !== j?.model), app).bytes, j, rate);
+    rate = o.rate;
+    return o;
+  });
+
   // the app (App.svelte) is not up yet: this screen takes the drops itself
   onMount(() => {
+    if (first) unpacked(status, free).then((ok) => ondone?.(ok));   // the page stays as it is until the app, or its downloads, are drawn
+    if (!app || !window.__TAURI_INTERNALS__) return;
     const off = getCurrentWebview().onDragDropEvent((e) => { if (e.payload.type === 'drop') dropOnModels(app, e.payload); });
     return () => off.then((f) => f()).catch(() => {});
   });
 
-  async function done(seen = true) {
-    if (seen) app.settings.set('models.setupDone', true);
-    try { await app.backend.settingsSet(app.settings.values); } catch { /* the screen comes back once more: harmless */ }
-    location.reload();
+  /** Watches the shell's setup to its end. -> true; false: refused or failed (`un` has the words, the page stays). */
+  async function unpacked(status, free) {
+    phase = 'unpack';
+    const step = unpackMeter();
+    for (;;) {
+      try { un = await status(); } catch { un = { state: 'failed', message: 'Setting up failed: the app shell stopped answering.' }; }
+      if (un.state === 'ready') { un = { state: 'unpacking', what: 'code' }; meter = { frac: 1, words: meter.words }; return true; }
+      if (un.state !== 'unpacking') { phase = 'stop'; return false; }
+      meter = step(un.what, await Promise.resolve(free?.()).catch(() => null));
+      await new Promise((r) => setTimeout(r, 400));
+    }
   }
+  /** The app's turn. It is built in one go on this thread: the page says so and is painted first. */
+  async function open() {
+    phase = 'open';
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    ondone?.(true);
+  }
+  function done(seen = true) {
+    if (seen) { app.settings.set('models.setupDone', true); app.settings.flush(); }
+    return open();
+  }
+  function notNow() {
+    if (older) sessionStorage.setItem(LATER, '1');
+    return done();
+  }
+  let began = 0;
+  const stop = () => { if (performance.now() - began > 600) cancel(app); };   // Cancel stands where Download was: the second half of a double-click is no Cancel
   async function go() {
-    const r = await listEl.downloadPicked();
-    // the runtime came: the setup screen unpacks it, then the app opens (this screen again first when a model failed)
-    if (r === 'unpack') await done(!models.error);
-    else if (r === true) await done();
+    began = performance.now(); total = p.whole; rate = 0; phase = 'download';
+    const r = await download(app, ids);
+    // the runtime came: it is unpacked here, also when a model failed after it (then the page goes on with that)
+    if (r === 'unpack') {
+      const why = models.error;
+      if (!(await unpacked(() => app.backend.portableStatus(), () => app.backend.modelsInfo(null).then((i) => i.free)))) return;
+      await refresh(app);
+      if (why) models.error = why;
+    }
+    if (models.error) phase = 'pick'; else done();
   }
 </script>
 
-<div class="fs" data-testid="first-start">
-  <img src={new URL('../../assets/brand/pawscript-app.svg', import.meta.url).href} alt="" width="48" height="48" />
-  <h1>{runtime ? `Pawscript needs to download its runtime (${fmtBytes(chosenEntry(app)?.files[0].bytes)}) and the models you pick` : 'Download the tracker models'}</h1>
-  <p class="k-hint">
-    {runtime ? 'The runtime runs the trackers and reads your videos; it stays next to the app.' : 'The trackers need them; the editor works without.'}
-    Only what you tick is downloaded, from the Pawscript models server, and every file is checked before it is kept.
-    An interrupted download carries on where it stopped.
-  </p>
-  <div class="box"><ModelsList {app} pick bind:this={listEl} /></div>
-  <div class="go">
-    {#if canSkip}<Button disabled={!!models.job} onclick={done}>Not now</Button>{/if}
-    <Button variant="primary" icon="download" disabled={!!models.job} onclick={go} data-testid="first-start-download">Download</Button>
+<div class="fs" data-testid="first-start" data-phase={phase} data-models-drop>
+  <div class="page">
+    <section class="tell">
+      <header>
+        <img src={new URL('../../assets/brand/pawscript-app.svg', import.meta.url).href} alt="" width="40" height="40" />
+        <h1>{title}</h1>
+      </header>
+      <p class="lead">Pawscript turns the motion in a video into a script. It runs on this PC, and your videos and scripts stay on it.{#if app}{' '}The internet is needed for this download only.{/if}</p>
+
+      {#if words}
+        <div class="card" data-testid="first-start-card" data-kind={card.kind}>
+          <Icon name={card.runs ? 'check' : card.kind === 'igpu' ? 'info' : 'warning'} size={16} />
+          <div>
+            <b>{words.title}</b>
+            {#each words.lines as l (l)}<p>{l}</p>{/each}
+            {#if card.kind === 'igpu'}<Button size="sm" onclick={() => app.settings.set('models.runtime', 'runtime-rocm')} data-testid="first-start-amd">Use the AMD runtime</Button>{/if}
+          </div>
+        </div>
+      {/if}
+
+      <!-- the one place for the size, the progress and what went wrong; its height is kept -->
+      <div class="work" data-testid="first-start-work">
+        {#if phase === 'download'}
+          <div class="head"><b>Downloading</b><span class="k-num big">{Math.floor(now.frac * 100)}%</span></div>
+          <ProgressBar value={now.frac} aria-label="Download" data-testid="models-job" />
+          <p class="k-num nums">{now.words}</p>
+          <p class="k-hint">{models.job?.title || 'Starting'}. Every file is checked when it is complete.</p>
+        {:else if phase === 'unpack' || phase === 'open'}
+          <div class="head"><b>{phase === 'open' ? 'Opening Pawscript' : setupText(un || { state: 'unpacking' })}</b>{#if phase === 'open' || meter.frac != null}<span class="k-num big">{phase === 'open' ? 100 : Math.floor(meter.frac * 100)}%</span>{/if}</div>
+          <ProgressBar value={phase === 'open' ? 1 : meter.frac} aria-label="Setting up" data-testid="setup-bar" />
+          <p class="k-num nums">{phase === 'open' ? 'Everything is in place' : meter.words || 'Reading the archive'}</p>
+          <p class="k-hint">This takes about a minute, one time. Pawscript opens by itself when it is done.</p>
+        {:else if phase === 'stop'}
+          <div class="head"><b>The setup stopped</b></div>
+          <p class="err" data-testid="setup-error">{setupText(un)}</p>
+          <p class="k-hint">{un.packaged ? 'Close Pawscript, then start it again.' : 'Close Pawscript, then see README.txt in this folder.'}</p>
+        {:else}
+          <div class="head"><b>{begun ? 'Left to download' : own ? 'Your choice' : 'Recommended download'}</b><span class="k-num big" data-testid="first-start-size">{fmtBytes(p.bytes)}</span></div>
+          {#if models.error}
+            <p class:err={!/^Canceled/.test(models.error)} data-testid="models-error">{models.error.replace(/\.?$/, '.')}</p>
+          {:else}
+            <p>{#if parts.rt.length}The runtime ({fmtBytes(plan(parts.rt, app).bytes)}) reads videos and runs the trackers.{' '}{/if}{#if parts.models.length}The trackers use {parts.models.length === 1 ? 'one model' : `${parts.models.length} models`} ({fmtBytes(plan(parts.models, app).bytes)}).{:else if runtime && !card.runs}No models are needed on this PC.{/if}</p>
+          {/if}
+          <p class="k-hint" class:tight>{tight ? `The setup needs ${fmtBytes(p.room)} of free space, and this drive has ${fmtBytes(p.free)}.` : `It takes ${fmtBytes(p.disk)} on the disk${p.free != null ? `, and ${fmtBytes(p.free)} are free` : ''}.`}</p>
+        {/if}
+      </div>
+
+      <div class="go">
+        {#if phase === 'pick'}
+          <Button variant="primary" size="lg" icon="download" disabled={!!models.job || !ids.length} onclick={go} data-testid="first-start-download">{begun ? 'Continue the download' : 'Download'}</Button>
+          {#if canSkip}<Button size="lg" disabled={!!models.job} onclick={notNow} tip={older ? 'Goes on with the runtime you have; the next start asks again' : ''} data-testid="first-start-later">Not now</Button>{/if}
+        {:else if phase === 'download'}
+          <Button size="lg" disabled={!models.job} onclick={stop} tip="The part that is here is kept" data-testid="first-start-cancel">Cancel</Button>
+        {/if}
+      </div>
+      {#if app && (phase === 'pick' || phase === 'download')}
+        <div><Button size="sm" variant="ghost" class="choose" icon={choosing ? 'film' : 'list'} aria-expanded={choosing} onclick={() => (choosing = !choosing)} data-testid="first-start-choose">{choosing ? 'Back to the films' : 'Choose what to download'}</Button></div>
+      {/if}
+    </section>
+
+    <section class="show">
+      {#if choosing && app && (phase === 'pick' || phase === 'download')}
+        <div class="box"><ModelsList {app} pick /></div>
+      {:else}
+        <Films />
+      {/if}
+    </section>
   </div>
+  <p class="foot k-hint">Free and open source (GPL-3.0). No account, no telemetry. Adults only.</p>
 </div>
 
 <style>
-  .fs { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: 32px 16px; background: var(--bg); color: var(--tx); font: 15px var(--font); }
-  h1 { font-size: var(--fs-4, 18px); font-weight: 500; margin: 0; text-align: center; max-width: 640px; }
-  p { max-width: 640px; margin: 0; text-align: center; font-size: var(--fs-1); }
-  .box { width: min(720px, 100%); border: 1px solid var(--line-1); }
-  .go { display: flex; gap: var(--space-2); justify-content: flex-end; width: min(720px, 100%); }
+  .fs { height: 100vh; box-sizing: border-box; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--space-5); padding: var(--space-7) var(--space-7) var(--space-5); background: var(--bg); color: var(--tx); font: var(--fs-4) / var(--lh) var(--font); }
+  .page { align-self: center; justify-self: center; width: min(1180px, 100%); height: min(540px, 100%); min-height: 0; display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr); gap: clamp(24px, 4vw, 56px); }
+  .tell { min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-6); }
+  .show { min-width: 0; min-height: 0; }
+  header { display: flex; align-items: center; gap: var(--space-5); }
+  h1 { margin: 0; font-size: var(--fs-6); font-weight: 500; line-height: var(--lh-tight); color: var(--tx-hi); text-wrap: balance; }
+  p { margin: 0; }
+  b { font-weight: 500; color: var(--tx-hi); }
+  .lead { text-wrap: pretty; }
+  .card { display: flex; gap: var(--space-4); padding: var(--space-5); border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--bg-raised); font-size: var(--fs-3); }
+  .card > :global(svg) { flex: none; margin-top: 1px; color: var(--warn-ink); }
+  .card[data-kind='ok'] > :global(svg), .card[data-kind='untested'] > :global(svg) { color: var(--ok-ink); }
+  .card[data-kind='igpu'] > :global(svg) { color: var(--accent-ink); }
+  .card > div { display: grid; justify-items: start; gap: var(--space-2); min-width: 0; }
+  .work { display: grid; align-content: start; gap: var(--space-3); min-height: 116px; font-size: var(--fs-3); }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); font-size: var(--fs-5); }
+  .big { color: var(--tx-hi); font-size: var(--fs-5); }
+  .nums { color: var(--tx-val); font-size: var(--fs-2); }
+  .err { color: var(--bad-ink); overflow-wrap: anywhere; }
+  .tight { color: var(--warn-ink); }
+  .go { display: flex; flex-wrap: wrap; gap: var(--space-4); min-height: var(--ctl-h-lg); }
+  .tell :global(.choose) { margin-left: calc(-1 * var(--pad-x)); color: var(--tx-mut); }
+  .box { height: 100%; box-sizing: border-box; overflow: auto; border: 1px solid var(--line-1); border-radius: var(--radius); background: var(--bg-raised); }
+  .foot { text-align: center; }
+  @media (max-height: 660px) { .fs { padding-top: var(--space-6); gap: var(--space-4); } .tell { gap: var(--space-5); } }
 </style>

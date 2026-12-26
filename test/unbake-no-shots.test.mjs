@@ -19,12 +19,12 @@ after(() => server?.close());
 
 test('no shots: a run over the opened script leaves it baked; Unbake is on and the run plays there; Bake writes it back', () => {
   const opened = saw(500, 9000, 400, 10, 90), run = saw(1000, 8000, 250, 30, 70);
-  const app = M.createMockApp({ doc: { ...M.sampleDoc(), axes: { stroke: opened }, activeAxis: 'stroke', scenes: [], fx: [], plan: [], loops: [],
+  const app = M.createMockApp({ doc: { ...M.sampleDoc(), axes: { stroke: opened }, activeAxis: 'stroke', shots: [], fx: [], plan: [], loops: [],
     ghosts: [{ id: 'run1', name: '#1', color: 'red', visible: true, script: run, source: { kind: 'tracker' } }],
     runRanges: [{ layer: 0, run: 'run1', t0: 1000, t1: 8000, id: 'rr1' }] }, keys: false, backend: M.mockBackend() });
   app.toast = () => {};
   const tr = T.trackingFor(app), when = (id) => C.find((c) => c.id === id).when(app);
-  assert.equal(tr.scenes.length, 0);
+  assert.equal(tr.scenes.length, 1, 'a video starts as one whole shot');
   assert.deepEqual(F.finalAxes(app).stroke, opened, 'baked: the run changes nothing');
   assert.deepEqual([tr.bakeState(0).state, tr.bakeState(0).canUnbake], ['baked', true], 'the whole video is piece 0');
   assert.equal(when('tracking.unbake'), true, 'Unbake offered');

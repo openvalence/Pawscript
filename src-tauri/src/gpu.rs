@@ -1,6 +1,6 @@
 //! paw-vdb3.3: which runtime fits this PC, decided before anything is downloaded (Python is not installed yet). DXGI lists
-//! the display adapters (vendor id, name, dedicated video memory); a discrete NVIDIA card picks the CUDA runtime, a
-//! discrete AMD card the ROCm one, anything else the CUDA runtime (its CPU path runs anywhere). The setting
+//! the display adapters (vendor id, name, dedicated video memory); a discrete NVIDIA card picks the CUDA runtime, an AMD
+//! card the ROCm runtime is built for picks that one, anything else the CUDA runtime (its CPU path runs anywhere). The setting
 //! `models.runtime` (Settings > Models) overrides the pick; the sidecar starts from the chosen runtime's folder.
 
 use serde::Serialize;
@@ -13,9 +13,9 @@ const NVIDIA: u32 = 0x10DE;
 const AMD: u32 = 0x1002;
 const BASIC_RENDER: u32 = 0x1414;
 /// A card with less dedicated memory than this is an iGPU (UMA frame buffers: 0.5 - 2 GB, measured 1.95 GB on a Ryzen 9
-/// 9950X3D) or a software adapter; the trackers want 4 GB and more anyway.
-/// ponytail: a size heuristic; an iGPU given a 4 GiB+ frame buffer in the BIOS would count as discrete.
-const DISCRETE_MIN: u64 = 4 << 30;
+/// 9950X3D) or a software adapter. Not 4 GiB: a card sold as 4 GB reports less (a GTX 1650: 3.87 GiB), and it runs the trackers.
+/// ponytail: a size heuristic; an iGPU given a 3 GiB+ frame buffer in the BIOS would count as discrete.
+const DISCRETE_MIN: u64 = 3 << 30;
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -23,6 +23,8 @@ pub struct Adapter {
   pub vendor: u32,
   pub name: String,
   pub vram: u64,
+  /// the driver's file version, e.g. 32.0.15.6636 (NVIDIA 566.36); empty: not known
+  pub driver: String,
   /// the software rasterizer (Microsoft Basic Render Driver, WARP)
   pub software: bool,
 }
@@ -31,6 +33,20 @@ impl Adapter {
   fn discrete(&self) -> bool {
     !self.software && self.vendor != BASIC_RENDER && self.vram >= DISCRETE_MIN
   }
+}
+
+/// The ROCm runtime holds code for these alone (manifest.json `archs`: gfx1100 to 1103, 1200, 1201): Radeon RX 7000 and 9000, PRO
+/// W7000, AI PRO R9000, 740M / 760M / 780M. On any other AMD card its 3.6 GB could not run a tracker. The first start's list of
+/// cards is src/features/models/setup.js.
+fn rocm_runs(name: &str) -> bool {
+  let up = name.to_ascii_uppercase();
+  let words = || up.split(|c: char| !c.is_ascii_alphanumeric());
+  // older lines with the same numbers: Radeon HD 7970, FirePro W7100, Radeon Pro WX 9100
+  !words().any(|w| matches!(w, "HD" | "WX" | "FIREPRO"))
+    && words().any(|w| {
+      let n = w.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+      matches!(n, "740M" | "760M" | "780M") || (n.bytes().take_while(u8::is_ascii_digit).count() == 4 && n.starts_with(['7', '9']))
+    })
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -42,17 +58,25 @@ pub struct Probe {
   /// the discrete card that decided it (None: none found, the CPU path)
   pub name: Option<String>,
   pub vram: u64,
+  pub driver: String,
 }
 
-/// NVIDIA first (the shipped, tested runtime), then AMD; the biggest card of that vendor.
+/// NVIDIA first (the shipped, tested runtime), then AMD; the biggest card of that vendor. An AMD card the ROCm runtime cannot use is
+/// still named, so the app can say what it runs.
 pub fn pick(adapters: Vec<Adapter>) -> Probe {
   let best = |v: u32| adapters.iter().filter(|a| a.discrete() && a.vendor == v).max_by_key(|a| a.vram).cloned();
   let (runtime, card) = match (best(NVIDIA), best(AMD)) {
     (Some(c), _) => (CUDA, Some(c)),
-    (None, Some(c)) => (ROCM, Some(c)),
+    (None, Some(c)) => (if rocm_runs(&c.name) { ROCM } else { CUDA }, Some(c)),
     _ => (CUDA, None),
   };
-  Probe { runtime, name: card.as_ref().map(|c| c.name.clone()), vram: card.map_or(0, |c| c.vram), adapters }
+  Probe {
+    runtime,
+    name: card.as_ref().map(|c| c.name.clone()),
+    vram: card.as_ref().map_or(0, |c| c.vram),
+    driver: card.map(|c| c.driver).unwrap_or_default(),
+    adapters,
+  }
 }
 
 #[cfg(windows)]
@@ -80,14 +104,17 @@ fn adapters() -> Vec<Adapter> {
   type Fun = unsafe extern "system" fn();
   type Enum = unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void) -> i32;
   type GetDesc = unsafe extern "system" fn(*mut c_void, *mut Desc1) -> i32;
+  type Support = unsafe extern "system" fn(*mut c_void, *const GUID, *mut u64) -> i32;
   type Release = unsafe extern "system" fn(*mut c_void) -> u32;
-  // COM by vtable slot: IUnknown 0-2 (Release = 2); IDXGIFactory1::EnumAdapters1 = 12; IDXGIAdapter1::GetDesc1 = 10.
+  // COM by vtable slot: IUnknown 0-2 (Release = 2); IDXGIFactory1::EnumAdapters1 = 12;
+  // IDXGIAdapter::CheckInterfaceSupport = 9 (the driver's version); IDXGIAdapter1::GetDesc1 = 10.
   unsafe fn slot(o: *mut c_void, i: usize) -> Fun {
     unsafe { *(*(o as *mut *const Fun)).add(i) }
   }
   let mut out = Vec::new();
   unsafe {
     const IID_FACTORY1: GUID = GUID::from_u128(0x770aae78_f26f_4dba_a829_253c83d1b387);
+    const IID_DEVICE: GUID = GUID::from_u128(0x54ec77fa_1377_44e6_8c32_88fd5f44c84c);
     let mut f: *mut c_void = std::ptr::null_mut();
     if CreateDXGIFactory1(&IID_FACTORY1, &mut f) < 0 || f.is_null() {
       return out;
@@ -102,7 +129,16 @@ fn adapters() -> Vec<Adapter> {
       let desc: GetDesc = std::mem::transmute(slot(a, 10));
       if desc(a, &mut d) >= 0 {
         let n = d.description.iter().position(|&c| c == 0).unwrap_or(128);
-        out.push(Adapter { vendor: d.vendor_id, name: String::from_utf16_lossy(&d.description[..n]), vram: d.dedicated_video_memory as u64, software: d.flags & 2 != 0 });
+        let support: Support = std::mem::transmute(slot(a, 9));
+        let mut v = 0u64;
+        let driver = if support(a, &IID_DEVICE, &mut v) >= 0 { format!("{}.{}.{}.{}", v >> 48, v >> 32 & 0xffff, v >> 16 & 0xffff, v & 0xffff) } else { String::new() };
+        out.push(Adapter {
+          vendor: d.vendor_id,
+          name: String::from_utf16_lossy(&d.description[..n]),
+          vram: d.dedicated_video_memory as u64,
+          driver,
+          software: d.flags & 2 != 0,
+        });
       }
       let release: Release = std::mem::transmute(slot(a, 2));
       release(a);
@@ -164,19 +200,35 @@ fn choose_exe(root: &Path, want: &str) -> PathBuf {
 mod tests {
   use super::*;
   fn a(vendor: u32, name: &str, gb: u64) -> Adapter {
-    Adapter { vendor, name: name.into(), vram: gb << 30, software: false }
+    Adapter { vendor, name: name.into(), vram: gb << 30, driver: "32.0.15.6636".into(), software: false }
   }
 
   #[test]
   fn nvidia_only_is_cuda() {
     let p = pick(vec![a(NVIDIA, "NVIDIA GeForce RTX 4090", 24), a(BASIC_RENDER, "Microsoft Basic Render Driver", 0)]);
-    assert_eq!((p.runtime, p.name.as_deref()), (CUDA, Some("NVIDIA GeForce RTX 4090")));
+    assert_eq!((p.runtime, p.name.as_deref(), p.driver.as_str()), (CUDA, Some("NVIDIA GeForce RTX 4090"), "32.0.15.6636"));
   }
 
   #[test]
   fn amd_card_with_an_igpu_is_rocm_and_names_the_card() {
     let p = pick(vec![a(AMD, "AMD Radeon(TM) Graphics", 2), a(AMD, "AMD Radeon RX 9070 XT", 16)]);
     assert_eq!((p.runtime, p.name.as_deref(), p.vram), (ROCM, Some("AMD Radeon RX 9070 XT"), 16 << 30));
+  }
+
+  #[test]
+  fn a_card_sold_as_4_gb_counts() {
+    let c = Adapter { vram: 4_156_555_264, ..a(NVIDIA, "NVIDIA GeForce GTX 1650", 0) };
+    assert_eq!(pick(vec![a(0x8086, "Intel(R) UHD Graphics 630", 0), c]).name.as_deref(), Some("NVIDIA GeForce GTX 1650"));
+  }
+
+  #[test]
+  fn only_an_amd_card_the_rocm_runtime_is_built_for_picks_it_and_every_card_is_named() {
+    for n in ["AMD Radeon RX 7600 XT", "AMD Radeon RX 7900M", "AMD Radeon RX 9060 XT", "AMD Radeon RX7800S", "AMD Radeon PRO W7800", "AMD Radeon AI PRO R9700", "AMD Radeon 780M Graphics", "AMD Radeon(TM) 760M"] {
+      assert_eq!((pick(vec![a(AMD, n, 8)]).runtime, pick(vec![a(AMD, n, 8)]).name.as_deref()), (ROCM, Some(n)));
+    }
+    for n in ["AMD Radeon RX 6800 XT", "AMD Radeon RX 580 Series", "AMD Radeon RX 590", "Radeon RX 5700 XT", "AMD Radeon RX Vega", "AMD Radeon VII", "AMD Radeon R9 390", "AMD Radeon PRO W6800", "AMD Radeon(TM) 890M Graphics", "AMD Radeon(TM) 8060S Graphics", "AMD Radeon(TM) Graphics", "AMD Radeon HD 7970", "AMD FirePro W7100", "Radeon (TM) Pro WX 7100"] {
+      assert_eq!((pick(vec![a(AMD, n, 8)]).runtime, pick(vec![a(AMD, n, 8)]).name.as_deref()), (CUDA, Some(n)));
+    }
   }
 
   #[test]
@@ -200,6 +252,7 @@ mod tests {
     println!("{p:?}");
     #[cfg(windows)]
     assert!(!p.adapters.is_empty());
+    assert!(p.name.is_none() || p.driver.split('.').count() == 4, "a real card's driver has a version");
   }
 
   #[test]

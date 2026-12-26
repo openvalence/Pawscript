@@ -3,14 +3,15 @@
 //!
 //! The manifest (src/features/models/manifest.json, or a newer one fetched from the models server) lists every file with
 //! its size and SHA-256; the front end hands the files it wants here. A file is fetched to `<file>.part` (an interrupted
-//! one resumes with an HTTP Range request), hashed from the disk, and renamed into place only when its size and SHA-256
+//! one resumes with an HTTP Range request; `<file>.part.sha256` says which version it is part of, and another version's is
+//! dropped; a connection that breaks off is tried again a few times by itself), hashed from the disk, and renamed into place only when its size and SHA-256
 //! match; a mismatch deletes the `.part`. Nothing is ever unpacked or run: plain files only. Paths from a manifest are
 //! checked like a pack's entries (pack::safe_name: no `..`, no drive, no absolute path), so nothing lands outside the
 //! models folder. URLs: https to ALLOWED_HOST only (dl.openvalence.org; plain http only to 127.0.0.1 / localhost, for the
 //! tests), the file's URL must stay under the base URL, and redirects are not followed (a public bucket behind its own domain does not
 //! redirect; one that did would have to be named as the base itself).
 //!
-//! The models folder: settings.json `models.dir` when it is an absolute path, else `<app folder>\trackers` (where the
+//! The models folder: settings.json `models.dir` when it is an absolute path, else `<place::root()>\trackers` (where the
 //! shared build and a checkout already keep `.cache` and `.models`: an existing install needs no download and no move).
 //! The sidecar is started with it as PAWTRACK_MODELS. Remove deletes only the files the manifest names (and their
 //! `.part`), never a folder and never anything else in a folder the user chose (paw-bfi4's lesson).
@@ -43,7 +44,7 @@ pub fn remember_settings(p: PathBuf) {
 
 /// `<app folder>\trackers`: the portable layout's place, and a checkout's.
 pub fn default_folder() -> PathBuf {
-  crate::sidecar::root().join("trackers")
+  crate::place::root().join("trackers")
 }
 
 /// The models folder the sidecar is started with: settings.json `models.dir` when absolute, else the default.
@@ -67,6 +68,33 @@ fn part_of(p: &Path) -> PathBuf {
   let mut s = p.as_os_str().to_owned();
   s.push(".part");
   PathBuf::from(s)
+}
+
+/// Beside a `.part`: the SHA-256 of the whole file it belongs to. An update pins another runtime.zip under the same name,
+/// and carrying on with the old one's bytes would show only after the last gigabyte.
+fn mark_of(part: &Path) -> PathBuf {
+  let mut s = part.as_os_str().to_owned();
+  s.push(".sha256");
+  PathBuf::from(s)
+}
+
+/// The version an unfinished `part` belongs to. None: none there, or left by a version that did not say.
+fn part_sha(part: &Path) -> Option<String> {
+  part.is_file().then(|| fs::read_to_string(mark_of(part)).ok()).flatten().map(|s| s.trim().to_string())
+}
+
+/// The bytes already here of the file with this SHA-256.
+fn part_len(part: &Path, sha256: &str) -> u64 {
+  part_sha(part).filter(|s| s.eq_ignore_ascii_case(sha256)).and_then(|_| fs::metadata(part).ok()).map_or(0, |m| m.len())
+}
+
+fn drop_part(part: &Path) -> Result<()> {
+  for p in [part.to_path_buf(), mark_of(part)] {
+    if p.is_file() {
+      fs::remove_file(&p).at(&p)?;
+    }
+  }
+  Ok(())
 }
 
 fn loopback(u: &reqwest::Url) -> bool {
@@ -101,8 +129,11 @@ pub fn file_url(base: &str, rel: &str) -> Result<reqwest::Url> {
   Ok(u)
 }
 
-fn client() -> Result<reqwest::Client> {
-  // the updater installs the same provider when it runs first; whichever comes first wins, the other is a no-op
+pub fn client() -> Result<reqwest::Client> {
+  // the updater installs the same provider when it runs first; whichever comes first wins, the other is a no-op.
+  // rustls 0.23.48 deprecates the ring provider (no post-quantum key exchange); ring stays on purpose (Cargo.toml: nothing
+  // beyond the updater's tree, no aws-lc-rs C build). Moving off it is its own change.
+  #[allow(deprecated)]
   let _ = rustls::crypto::ring::default_provider().install_default();
   reqwest::Client::builder()
     .redirect(reqwest::redirect::Policy::none())
@@ -113,14 +144,10 @@ fn client() -> Result<reqwest::Client> {
     .map_err(|e| Error::new("internal", format!("HTTP client: {e}")))
 }
 
-/// A reqwest error in words a user can act on: no connection is "offline".
-fn net(e: reqwest::Error, url: &reqwest::Url) -> Error {
-  let host = url.host_str().unwrap_or("");
-  if e.is_connect() || e.is_timeout() {
-    Error::new("offline", format!("No connection to {host}: check the network, then try again ({e})"))
-  } else {
-    Error::new("network", format!("{host}: {e}"))
-  }
+/// A request that did not go through or broke off, in words a user can act on. Redirects are off and a status is no reqwest
+/// error, so every one left is the connection's.
+fn offline(url: &reqwest::Url) -> Error {
+  Error::new("offline", format!("No connection to {}: check the network, then try again", url.host_str().unwrap_or("")))
 }
 
 fn status_error(s: reqwest::StatusCode, url: &reqwest::Url) -> Error {
@@ -153,7 +180,7 @@ fn sha_file(p: &Path, cancel: &AtomicBool, mut on: impl FnMut(u64)) -> Result<(u
   let (mut buf, mut n) = (vec![0u8; 1 << 20], 0u64);
   loop {
     if cancel.load(Ordering::SeqCst) {
-      return Err(Error::cancelled());
+      return Err(Error::canceled());
     }
     let k = f.read(&mut buf).at(p)?;
     if k == 0 {
@@ -181,16 +208,105 @@ fn watch(cancel: &AtomicBool) -> std::pin::Pin<Box<impl std::future::Future<Outp
   })
 }
 
-/// `fut`, or Err(cancelled) as soon as `watch` ends: a server that accepts the connection and then says nothing (up to
-/// the 60 s read timeout) can still be cancelled. Do not poll `watch` again after it ended.
+/// `fut`, or Err(canceled) as soon as `watch` ends: a server that accepts the connection and then says nothing (up to
+/// the 60 s read timeout) can still be canceled. Do not poll `watch` again after it ended.
 async fn or_cancel<T>(watch: &mut (impl std::future::Future<Output = ()> + Unpin), fut: impl std::future::Future<Output = T>) -> Result<T> {
   match futures::future::select(Box::pin(fut), watch).await {
     futures::future::Either::Left((v, _)) => Ok(v),
-    futures::future::Either::Right(_) => Err(Error::cancelled()),
+    futures::future::Either::Right(_) => Err(Error::canceled()),
   }
 }
 
-/// Fetches `files` into `dir` (see the top of this file). `cancel`: checked between chunks (a cancelled file keeps its
+/// The pauses before a broken-off download is tried again, about half a minute in all: a router that restarts, a Wi-Fi that
+/// changes. They start over whenever more of the file has come.
+const PAUSES_MS: [u64; 5] = if cfg!(test) { [10, 20, 30, 40, 50] } else { [1000, 2000, 4000, 8000, 16000] };
+
+/// Asks for the rest of one file and writes it to its `.part`. `have`: the bytes there, kept true also when this fails.
+/// Err("offline"): the connection broke off, and another try carries on from `have`.
+async fn fetch(http: &reqwest::Client, url: &reqwest::Url, f: &Want, part: &Path, have: &mut u64, cancel: &AtomicBool, stop: &mut (impl std::future::Future<Output = ()> + Unpin), on: &mut impl FnMut(u64)) -> Result<()> {
+  let mut req = http.get(url.clone());
+  if *have > 0 {
+    req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
+  }
+  let mut resp = or_cancel(stop, req.send()).await?.map_err(|_| offline(url))?;
+  let s = resp.status();
+  let mut out = if s == reqwest::StatusCode::PARTIAL_CONTENT && *have > 0 {
+    fs::OpenOptions::new().append(true).open(part).at(part)?
+  } else if s.is_success() {
+    *have = 0; // the server sent the whole file (no Range support): start again
+    fs::File::create(part).at(part)?
+  } else {
+    return Err(status_error(s, url));
+  };
+  let sized = resp.content_length().is_some(); // then a body that ends early is an error; without it, it only ends
+  on(*have);
+  while !cancel.load(Ordering::SeqCst) {
+    let Some(chunk) = or_cancel(stop, resp.chunk()).await?.map_err(|_| offline(url))? else {
+      out.sync_all().at(part)?;
+      return if sized || *have == f.bytes { Ok(()) } else { Err(offline(url)) };
+    };
+    if *have + chunk.len() as u64 > f.bytes {
+      drop(out);
+      let _ = drop_part(part);
+      return Err(Error::new("hash_mismatch", format!("{}: the server sent more than the manifest's {} bytes; the file was not kept", f.path, f.bytes)));
+    }
+    out.write_all(&chunk).at(part)?;
+    *have += chunk.len() as u64;
+    on(*have);
+  }
+  Err(Error::canceled())
+}
+
+/// One runtime or model that is about to be downloaded, for `room`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Room {
+  pub dir: PathBuf,
+  pub files: Vec<Want>,
+}
+
+/// Whether everything picked fits before the first byte is fetched: what is left to fetch, and what a runtime's zip unpacks
+/// to (it lies beside the zip until that is done; an older runtime there goes first). Per drive: the models may go elsewhere.
+/// ponytail: a drive is the path's first part, so a folder mounted from another drive counts as the one it is mounted on
+pub fn room(items: &[Room], free: impl Fn(&Path) -> Option<u64>) -> Result<()> {
+  struct Drive<'a> {
+    name: String,
+    dir: &'a Path,
+    need: u64,
+    unpacks: bool,
+    models: bool,
+  }
+  let mut drives: Vec<Drive> = Vec::new();
+  for r in items {
+    let name = r.dir.components().next().map(|c| c.as_os_str().to_string_lossy().to_uppercase()).unwrap_or_default();
+    let k = drives.iter().position(|d| d.name == name).unwrap_or_else(|| {
+      drives.push(Drive { name, dir: &r.dir, need: 0, unpacks: false, models: false });
+      drives.len() - 1
+    });
+    let d = &mut drives[k];
+    for f in &r.files {
+      d.need += f.bytes.saturating_sub(part_len(&part_of(&target(&r.dir, &f.path)?), &f.sha256));
+      match f.path.strip_suffix(".zip").and_then(|id| crate::portable::unpack_room(&r.dir, id)) {
+        Some(n) => (d.need, d.unpacks) = (d.need + n, true),
+        None => d.models = true,
+      }
+    }
+  }
+  for d in drives {
+    if let Some(free) = free(d.dir).filter(|&n| n < d.need) {
+      return Err(too_small(&d.name, d.need, free, d.unpacks, d.models));
+    }
+  }
+  Ok(())
+}
+
+fn too_small(drive: &str, need: u64, free: u64, unpacks: bool, models: bool) -> Error {
+  let (need, free, missing) = crate::portable::shortfall(need, free);
+  let what = if unpacks { "The download and the runtime it unpacks need" } else { "The download needs" };
+  let or = if models { ", or choose a models folder on another drive" } else { "" };
+  Error::new("disk_full", format!("{what} {need:.1} GB on {drive} and only {free:.1} GB is free: free up {missing:.1} GB more{or}"))
+}
+
+/// Fetches `files` into `dir` (see the top of this file). `cancel`: checked between chunks (a canceled file keeps its
 /// `.part` for the next try). `on`: (file, bytes done over all files, total).
 pub async fn download(base: &str, dir: &Path, files: &[Want], cancel: &AtomicBool, mut on: impl FnMut(&str, u64, u64)) -> Result<()> {
   let plan: Vec<(PathBuf, reqwest::Url)> = files.iter().map(|f| Ok((target(dir, &f.path)?, file_url(base, &f.url)?))).collect::<Result<_>>()?;
@@ -201,72 +317,52 @@ pub async fn download(base: &str, dir: &Path, files: &[Want], cancel: &AtomicBoo
   }
   let total: u64 = files.iter().map(|f| f.bytes).sum();
   // what is still to come must fit (a .part already there counts as fetched)
-  let left: u64 = plan.iter().zip(files).map(|((p, _), f)| f.bytes.saturating_sub(fs::metadata(part_of(p)).map_or(0, |m| m.len()))).sum();
+  let left: u64 = plan.iter().zip(files).map(|((p, _), f)| f.bytes.saturating_sub(part_len(&part_of(p), &f.sha256))).sum();
   if let Some(free) = free_near(dir).filter(|&free| free < left) {
-    let gb = |b: u64| b as f64 / 1e9;
-    return Err(Error::new("disk_full", format!("The models need {:.1} GB more and the drive of {} has {:.1} GB free: free up room or choose another folder", gb(left), dir.display(), gb(free))));
+    return Err(too_small(&dir.display().to_string(), left, free, false, false));
   }
   let http = client()?;
   let mut stop = watch(cancel);
-  let mut done = 0u64;
+  let (mut done, mut came) = (0u64, false); // came: something arrived in this call, so the network was there
   for ((dest, url), f) in plan.iter().zip(files) {
     let part = part_of(dest);
     if let Some(parent) = dest.parent() {
       fs::create_dir_all(parent).at(parent)?;
     }
-    let mut have = fs::metadata(&part).map_or(0, |m| m.len());
-    if have > f.bytes {
-      fs::remove_file(&part).at(&part)?;
+    let mut have = part_len(&part, &f.sha256);
+    if have == 0 || have > f.bytes {
+      drop_part(&part)?;
+      fs::write(mark_of(&part), &f.sha256).at(&part)?;
       have = 0;
     }
-    if have < f.bytes {
-      let mut req = http.get(url.clone());
-      if have > 0 {
-        req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
+    let (mut best, mut tries) = (have, 0);
+    while have < f.bytes {
+      let got = fetch(&http, url, f, &part, &mut have, cancel, &mut stop, &mut |n| on(&f.path, done + n, total)).await;
+      came |= have > best;
+      if have > best {
+        (best, tries) = (have, 0);
       }
-      let mut resp = or_cancel(&mut stop, req.send()).await?.map_err(|e| net(e, url))?;
-      let s = resp.status();
-      let mut out = if s == reqwest::StatusCode::PARTIAL_CONTENT && have > 0 {
-        fs::OpenOptions::new().append(true).open(&part).at(&part)?
-      } else if s.is_success() {
-        have = 0; // the server sent the whole file (no Range support): start again
-        fs::File::create(&part).at(&part)?
-      } else {
-        return Err(status_error(s, url));
-      };
-      on(&f.path, done + have, total);
-      loop {
-        if cancel.load(Ordering::SeqCst) {
-          out.flush().at(&part)?;
-          return Err(Error::cancelled());
+      match got {
+        Ok(()) => break,
+        // no network at all is said after one more try, not after half a minute
+        Err(e) if e.code == "offline" && tries < if came { PAUSES_MS.len() } else { 1 } => {
+          let ms = PAUSES_MS[tries];
+          tries += 1;
+          let _ = or_cancel(&mut stop, tauri::async_runtime::spawn_blocking(move || std::thread::sleep(Duration::from_millis(ms)))).await?;
+          on(&f.path, done + have, total); // the speed shown goes down while nothing comes
         }
-        let next = match or_cancel(&mut stop, resp.chunk()).await {
-          Ok(r) => r,
-          Err(e) => {
-            out.flush().at(&part)?;
-            return Err(e);
-          }
-        };
-        let Some(chunk) = next.map_err(|e| net(e, url))? else { break };
-        if have + chunk.len() as u64 > f.bytes {
-          drop(out);
-          let _ = fs::remove_file(&part);
-          return Err(Error::new("hash_mismatch", format!("{}: the server sent more than the manifest's {} bytes; the file was not kept", f.path, f.bytes)));
-        }
-        out.write_all(&chunk).at(&part)?;
-        have += chunk.len() as u64;
-        on(&f.path, done + have, total);
+        Err(e) => return Err(e),
       }
-      out.sync_all().at(&part)?;
     }
     // the whole file from the disk: a resumed one too
     let (p2, never) = (part.clone(), AtomicBool::new(false));
     let (len, sha) = tauri::async_runtime::spawn_blocking(move || sha_file(&p2, &never, |_| {})).await.map_err(|e| Error::new("internal", e.to_string()))??;
     if len != f.bytes || sha != f.sha256.to_ascii_lowercase() {
-      let _ = fs::remove_file(&part);
+      let _ = drop_part(&part);
       return Err(Error::new("hash_mismatch", format!("{} did not check out ({len} bytes, SHA-256 {sha}; the manifest says {} bytes, {}): it was deleted, Download again", f.path, f.bytes, f.sha256)));
     }
     fs::rename(&part, dest).at(dest)?;
+    let _ = drop_part(&part); // its mark
     done += f.bytes;
     on(&f.path, done, total);
   }
@@ -275,12 +371,15 @@ pub async fn download(base: &str, dir: &Path, files: &[Want], cancel: &AtomicBoo
 
 /// What is on the disk for one manifest path.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Fact {
   pub path: String,
   pub exists: bool,
   pub bytes: u64,
   /// bytes of an unfinished download (`<file>.part`)
   pub part: u64,
+  /// the version that one is part of (its whole file's SHA-256)
+  pub part_sha: Option<String>,
 }
 
 pub fn scan(dir: &Path, paths: &[String]) -> Result<Vec<Fact>> {
@@ -289,7 +388,7 @@ pub fn scan(dir: &Path, paths: &[String]) -> Result<Vec<Fact>> {
     .map(|rel| {
       let p = target(dir, rel)?;
       let m = fs::metadata(&p).ok().filter(|m| m.is_file());
-      Ok(Fact { path: rel.clone(), exists: m.is_some(), bytes: m.map_or(0, |m| m.len()), part: fs::metadata(part_of(&p)).map_or(0, |m| m.len()) })
+      Ok(Fact { path: rel.clone(), exists: m.is_some(), bytes: m.map_or(0, |m| m.len()), part: fs::metadata(part_of(&p)).map_or(0, |m| m.len()), part_sha: part_sha(&part_of(&p)) })
     })
     .collect()
 }
@@ -299,6 +398,7 @@ pub fn remove(dir: &Path, paths: &[String]) -> Result<usize> {
   let mut n = 0;
   for rel in paths {
     let p = target(dir, rel)?;
+    let _ = fs::remove_file(mark_of(&part_of(&p)));
     for q in [part_of(&p), p] {
       if fs::symlink_metadata(&q).is_ok_and(|m| m.is_file()) {
         fs::remove_file(&q).at(&q)?;
@@ -357,6 +457,7 @@ pub fn import(dir: &Path, items: &[Bring], cancel: &AtomicBool, mut on: impl FnM
     if fs::rename(&b.src, &dest).is_err() {
       // another drive (or a locked source): copy, check the copy, then let the source go
       let part = part_of(&dest);
+      drop_part(&part)?; // a download's rest: its mark must not vouch for this copy
       fs::copy(&b.src, &part).at(&part)?;
       let (n2, sha2) = sha_file(&part, cancel, |_| {})?;
       if n2 != len || sha2 != sha {
@@ -438,16 +539,19 @@ pub struct Info {
 }
 
 #[tauri::command]
-pub fn models_info(dir: Option<String>) -> Info {
-  let default = default_folder();
-  let d = dir.filter(|s| !s.trim().is_empty()).map(PathBuf::from).unwrap_or_else(|| default.clone());
-  Info {
-    default_dir: crate::files::path_str(&default),
-    env_url: std::env::var(URL_ENV).ok().filter(|s| !s.trim().is_empty()),
-    exists: d.is_dir(),
-    free: free_near(&d),
-    fake: std::env::var("PAWTRACK_CMD").is_ok_and(|s| !s.trim().is_empty()),
-  }
+pub async fn models_info(dir: Option<String>) -> Result<Info> {
+  crate::error::blocking(move || {
+    let default = default_folder();
+    let d = dir.filter(|s| !s.trim().is_empty()).map(PathBuf::from).unwrap_or_else(|| default.clone());
+    Ok(Info {
+      default_dir: crate::files::path_str(&default),
+      env_url: std::env::var(URL_ENV).ok().filter(|s| !s.trim().is_empty()),
+      exists: d.is_dir(),
+      free: free_near(&d),
+      fake: std::env::var("PAWTRACK_CMD").is_ok_and(|s| !s.trim().is_empty()),
+    })
+  })
+  .await
 }
 
 #[tauri::command]
@@ -460,15 +564,20 @@ pub async fn models_scan(dir: String, paths: Vec<String>) -> Result<Vec<Fact>> {
 #[tauri::command]
 pub async fn models_manifest(base: String) -> Result<String> {
   let url = file_url(&base, MANIFEST)?;
-  let resp = client()?.get(url.clone()).send().await.map_err(|e| net(e, &url))?;
+  let resp = client()?.get(url.clone()).send().await.map_err(|_| offline(&url))?;
   if !resp.status().is_success() {
     return Err(status_error(resp.status(), &url));
   }
   if resp.content_length().is_some_and(|n| n > MANIFEST_MAX) {
     return Err(Error::invalid(format!("{url}: too large for a manifest")));
   }
-  let b = resp.bytes().await.map_err(|e| net(e, &url))?;
+  let b = resp.bytes().await.map_err(|_| offline(&url))?;
   String::from_utf8(b.to_vec()).map_err(|_| Error::invalid(format!("{url}: not text")))
+}
+
+#[tauri::command]
+pub async fn models_room(items: Vec<Room>) -> Result<()> {
+  crate::error::blocking(move || room(&items, free_near)).await
 }
 
 #[tauri::command]
@@ -511,18 +620,26 @@ pub async fn models_remove(dir: String, paths: Vec<String>) -> Result<usize> {
 
 /// Files came, went or the folder changed: an idle tracker goes, so the next run starts with what is there now.
 #[tauri::command]
-pub fn models_changed(running: tauri::State<'_, crate::sidecar::Running>) {
-  running.drop_idle_serve();
+pub async fn models_changed(app: tauri::AppHandle) {
+  // off the main thread: the tracker is asked to exit and waited for
+  let _ = tauri::async_runtime::spawn_blocking(move || tauri::Manager::state::<crate::sidecar::Running>(&app).drop_idle_serve()).await;
 }
 
-/// A licence or download page in the user's browser (https only).
-#[tauri::command]
-pub fn open_url(url: String) -> Result<()> {
-  let u = reqwest::Url::parse(&url).map_err(|e| Error::invalid(format!("{url}: {e}")))?;
-  if u.scheme() != "https" {
-    return Err(Error::new("refused", format!("{url}: only https links are opened")));
+/// What `open_url` hands to the browser: web pages alone (a file: or program: address would open or start something). http too: a
+/// Stash server on this PC or the home network has no https.
+fn web_url(url: &str) -> Result<reqwest::Url> {
+  let u = reqwest::Url::parse(url).map_err(|e| Error::invalid(format!("{url}: {e}")))?;
+  if !matches!(u.scheme(), "https" | "http") {
+    return Err(Error::new("refused", format!("{url}: only web links are opened")));
   }
-  tauri_plugin_opener::open_url(u.as_str(), None::<&str>).map_err(|e| Error::new("io", format!("{url}: {e}")))
+  Ok(u)
+}
+
+/// A license or download page, or a scene of the user's Stash, in the browser.
+#[tauri::command]
+pub async fn open_url(url: String) -> Result<()> {
+  let u = web_url(&url)?;
+  crate::error::blocking(move || tauri_plugin_opener::open_url(u.as_str(), None::<&str>).map_err(|e| Error::new("io", format!("{url}: {e}")))).await
 }
 
 #[cfg(test)]
@@ -531,7 +648,18 @@ mod tests {
   use std::io::BufRead;
   use std::net::TcpListener;
 
-  /// A one-file HTTP/1.1 server on 127.0.0.1 (random port) that honours `Range: bytes=N-`; returns its base URL and the
+  /// Projects > Open in Stash: the address setting writes http:// itself.
+  #[test]
+  fn a_link_to_a_stash_server_opens_and_nothing_but_web_links_does() {
+    for ok in ["http://127.0.0.1:9999/scenes/12", "https://github.com/openvalence/Pawscript"] {
+      assert_eq!(web_url(ok).unwrap().as_str(), ok);
+    }
+    for bad in ["file:///C:/Windows/System32/calc.exe", r"C:\Windows\System32\calc.exe", "ms-settings:privacy", "javascript:alert(1)"] {
+      assert_eq!(web_url(bad).unwrap_err().code, "refused", "{bad}");
+    }
+  }
+
+  /// A one-file HTTP/1.1 server on 127.0.0.1 (random port) that honors `Range: bytes=N-`; returns its base URL and the
   /// Range headers it saw.
   fn serve(body: Vec<u8>, ranges: bool) -> (String, Arc<Mutex<Vec<String>>>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -592,6 +720,7 @@ mod tests {
     // an interrupted one: the .part holds the first 100,000 bytes
     fs::remove_file(&dest).unwrap();
     fs::write(part_of(&dest), &body[..100_000]).unwrap();
+    fs::write(mark_of(&part_of(&dest)), &w.sha256).unwrap();
     let mut last = 0;
     run(download(&base, t.path(), &[w], &AtomicBool::new(false), |_, d, _| last = d)).unwrap();
     assert_eq!(fs::read(&dest).unwrap(), body);
@@ -607,8 +736,100 @@ mod tests {
     let dest = t.path().join(".cache").join("sam2").join("x.pt");
     fs::create_dir_all(dest.parent().unwrap()).unwrap();
     fs::write(part_of(&dest), b"stale bytes").unwrap();
+    fs::write(mark_of(&part_of(&dest)), want(&body).sha256).unwrap();
     run(download(&base, t.path(), &[want(&body)], &AtomicBool::new(false), |_, _, _| {})).unwrap();
     assert_eq!(fs::read(&dest).unwrap(), body);
+  }
+
+  /// An update pinned another runtime.zip while the old one's download was half done.
+  #[test]
+  fn a_part_of_another_version_is_not_continued() {
+    let body = data(300_000);
+    let (base, seen) = serve(body.clone(), true);
+    let t = tempfile::tempdir().unwrap();
+    let dest = t.path().join(".cache").join("sam2").join("x.pt");
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    for mark in [Some("1".repeat(64)), None] {
+      fs::write(part_of(&dest), vec![7u8; 100_000]).unwrap();
+      let _ = fs::remove_file(mark_of(&part_of(&dest)));
+      if let Some(m) = &mark {
+        fs::write(mark_of(&part_of(&dest)), m).unwrap();
+      }
+      run(download(&base, t.path(), &[want(&body)], &AtomicBool::new(false), |_, _, _| {})).unwrap();
+      assert_eq!(fs::read(&dest).unwrap(), body, "part of {mark:?}");
+      assert!(!mark_of(&part_of(&dest)).exists());
+      fs::remove_file(&dest).unwrap();
+    }
+    assert!(seen.lock().unwrap().is_empty(), "asked for the rest of a file of another version");
+  }
+
+  /// A server that breaks its answer number k off after `cut(k)` bytes; it returns where each request wanted to start.
+  fn breaking(body: Vec<u8>, cut: fn(usize) -> usize) -> (String, Arc<Mutex<Vec<usize>>>) {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://127.0.0.1:{}/m/", l.local_addr().unwrap().port());
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let s2 = seen.clone();
+    std::thread::spawn(move || {
+      for (k, mut c) in l.incoming().flatten().enumerate() {
+        let from = std::io::BufReader::new(c.try_clone().unwrap()).lines().map_while(|l| l.ok()).take_while(|l| !l.is_empty()).find_map(|l| l.to_ascii_lowercase().strip_prefix("range: bytes=")?.trim_end_matches('-').parse().ok()).unwrap_or(0usize);
+        s2.lock().unwrap().push(from);
+        let rest = &body[from..];
+        let _ = write!(c, "HTTP/1.1 {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", if from > 0 { "206 Partial Content" } else { "200 OK" }, rest.len());
+        let _ = c.write_all(&rest[..cut(k).min(rest.len())]);
+        let _ = c.shutdown(std::net::Shutdown::Write);
+      }
+    });
+    (base, seen)
+  }
+
+  #[test]
+  fn a_connection_that_breaks_off_carries_on_by_itself() {
+    let body = data(300_000);
+    let (base, seen) = breaking(body.clone(), |k| if k < 7 { 40_000 } else { usize::MAX }); // more breaks than one row of pauses: each brought something
+    let t = tempfile::tempdir().unwrap();
+    run(download(&base, t.path(), &[want(&body)], &AtomicBool::new(false), |_, _, _| {})).unwrap();
+    assert_eq!(fs::read(t.path().join(".cache").join("sam2").join("x.pt")).unwrap(), body);
+    assert_eq!(*seen.lock().unwrap(), (0..8).map(|k| k * 40_000).collect::<Vec<_>>());
+  }
+
+  #[test]
+  fn a_connection_that_stays_away_says_so_and_keeps_the_part() {
+    let body = data(300_000);
+    let t = tempfile::tempdir().unwrap();
+    let part = part_of(&t.path().join(".cache").join("sam2").join("x.pt"));
+    let (never, w) = (AtomicBool::new(false), want(&body));
+    // nothing ever comes: one more try, then it is said
+    let (base, seen) = breaking(body.clone(), |_| 0);
+    let e = run(download(&base, t.path(), &[w.clone()], &never, |_, _, _| {})).unwrap_err();
+    assert_eq!((e.code, e.message.as_str()), ("offline", "No connection to 127.0.0.1: check the network, then try again"));
+    assert_eq!(seen.lock().unwrap().len(), 2);
+    // it breaks off in the middle and stays away: every pause is used
+    let (base, seen) = breaking(body.clone(), |k| if k == 0 { 50_000 } else { 0 });
+    let e = run(download(&base, t.path(), &[w], &never, |_, _, _| {})).unwrap_err();
+    assert_eq!(e.code, "offline", "{e}");
+    assert_eq!(*seen.lock().unwrap(), [0, 50_000, 50_000, 50_000, 50_000, 50_000]);
+    assert_eq!(fs::read(&part).unwrap(), body[..50_000]);
+  }
+
+  #[test]
+  fn the_room_for_the_zip_and_what_it_unpacks_to_is_checked_first() {
+    let t = tempfile::tempdir().unwrap();
+    let file = |path: &str, bytes: u64| Want { path: path.into(), url: "x".into(), bytes, sha256: "a".repeat(64) };
+    let all = [Room { dir: t.path().into(), files: vec![file("runtime.zip", 2_360_000_000)] }, Room { dir: t.path().join("trackers"), files: vec![file(".cache/a.pt", 2_000_000_000)] }];
+    let need = 2_360_000_000 + crate::portable::unpack_room(t.path(), "runtime").unwrap() + 2_000_000_000;
+    assert!(need > 8_000_000_000);
+    room(&all, |_| Some(need)).unwrap();
+    room(&all, |_| None).unwrap(); // not known: nothing is refused for it
+    let e = room(&all, |_| Some(5_000_000_000)).unwrap_err();
+    assert_eq!(e.code, "disk_full");
+    assert!(e.message.contains("The download and the runtime it unpacks need 8.4 GB on") && e.message.contains("only 5.0 GB is free: free up 3.4 GB more, or choose a models folder"), "{e}");
+    // what an earlier try left counts as fetched
+    fs::write(part_of(&t.path().join("runtime.zip")), vec![0u8; 1000]).unwrap();
+    fs::write(mark_of(&part_of(&t.path().join("runtime.zip"))), "a".repeat(64)).unwrap();
+    room(&all, |_| Some(need - 1000)).unwrap();
+    // another drive has room of its own
+    let two = [all[0].clone(), Room { dir: r"Q:\models".into(), files: all[1].files.clone() }];
+    room(&two, |d| Some(if d.starts_with(r"Q:\") { 2_000_000_000 } else { need - 2_000_000_000 })).unwrap();
   }
 
   #[test]
@@ -621,7 +842,7 @@ mod tests {
     let e = run(download(&base, t.path(), &[w], &AtomicBool::new(false), |_, _, _| {})).unwrap_err();
     assert_eq!(e.code, "hash_mismatch", "{e}");
     let dest = t.path().join(".cache").join("sam2").join("x.pt");
-    assert!(!dest.exists() && !part_of(&dest).exists());
+    assert!(!dest.exists() && !part_of(&dest).exists() && !mark_of(&part_of(&dest)).exists());
   }
 
   #[test]
@@ -636,14 +857,14 @@ mod tests {
       }
     }))
     .unwrap_err();
-    assert_eq!(e.code, "cancelled");
+    assert_eq!(e.code, "canceled");
     let dest = t.path().join(".cache").join("sam2").join("x.pt");
     let kept = fs::metadata(part_of(&dest)).unwrap().len();
     assert!(!dest.exists() && kept > 0 && kept < body.len() as u64, "kept {kept}");
   }
 
   #[test]
-  fn a_server_that_never_answers_can_be_cancelled() {
+  fn a_server_that_never_answers_can_be_canceled() {
     // accepts the connection, reads nothing, answers nothing (the read timeout is 60 s)
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://127.0.0.1:{}/m/", l.local_addr().unwrap().port());
@@ -660,8 +881,8 @@ mod tests {
     });
     let t0 = std::time::Instant::now();
     let e = run(download(&base, t.path(), &[want(b"abc")], &cancel, |_, _, _| {})).unwrap_err();
-    assert_eq!(e.code, "cancelled", "{e}");
-    assert!(t0.elapsed() < Duration::from_secs(5), "cancelled only after {:?}", t0.elapsed());
+    assert_eq!(e.code, "canceled", "{e}");
+    assert!(t0.elapsed() < Duration::from_secs(5), "canceled only after {:?}", t0.elapsed());
   }
 
   #[test]

@@ -1,4 +1,4 @@
-"""PROTOCOL v4.9 soft cuts: normalisation per segment and camera-trend removal (pipeline.cam_detrend), cut parsing.
+"""PROTOCOL v4.9 soft cuts: normalization per segment and camera-trend removal (pipeline.cam_detrend), cut parsing.
 CPU only. The tracker side (re-seed at a soft cut) is in test_reseed.py."""
 import json
 

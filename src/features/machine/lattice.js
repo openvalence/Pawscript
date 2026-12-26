@@ -1,12 +1,12 @@
-// Machine panel: a coarse lattice over a modelled body's abdominal cavity that moves the soft organs (the small
+// Machine panel: a coarse lattice over a modeled body's abdominal cavity that moves the soft organs (the small
 // intestine, the bladder) out of the toy's way (paw-dk87). The owner: "for the small intestine, perhaps a simple
 // lattice deform works well". Each control point is pushed away from the toy's swept volume (the toy where the
-// gut's slow return still holds it: physics.js TISSUE_RETURN), shares its push with its neighbours, and is kept
+// gut's slow return still holds it: physics.js TISSUE_RETURN), shares its push with its neighbors, and is kept
 // inside the cavity (the belly wall, as far as the skin's own bulge has moved it out; the back and the bone; the
 // flanks; the box's ends at the pelvic brim and the diaphragm). An organ vertex moves by the trilinear blend of the
 // eight control points round its resting place (gl3d.js LATTICE, latticeAt here), so the loops slide aside as a
 // whole instead of wrapping the toy in a sheath.
-import { bulgeAt } from './centreline.js';
+import { bulgeAt } from './centerline.js';
 
 /** Control points per axis (x across, y along the body, z dorsal); RANGE: the largest push (mm) the texture holds. */
 export const LATTICE = Object.freeze({ nx: 8, ny: 10, nz: 8, range: 64 });
@@ -19,8 +19,8 @@ export function latticeBox(meshes, pad = 15) {
   return { o, d: hi.map((v, q) => (v + pad - o[q]) / (n[q] - 1)), n };
 }
 
-/** The control points' displacements (Float32Array nx*ny*nz*3, x fastest) for the toy on centreline tc (centreline.js
- *  toyCentreline, world mm) with its envelope st (bulgeStations), the body moved by xb along y; body: fitProfile's
+/** The control points' displacements (Float32Array nx*ny*nz*3, x fastest) for the toy on centerline tc (centerline.js
+ *  toyCenterline, world mm) with its envelope st (bulgeStations), the body moved by xb along y; body: fitProfile's
  *  {section, boneAt, boneLine}. wall: the organs keep this far off the toy's envelope, eased over `soft` mm; bulge:
  *  {roll, wall, from, cap} to let the organs follow the belly's skin out where the toy pushes it (null: the wall at
  *  rest). extra: more swept volumes as {C, st} in the same form (gutSweep: the gut where it has moved off its resting
@@ -42,7 +42,7 @@ export function latticeField(box, body, tc, st, { xb = 0, wall = 6, soft = 30, m
     }
     if (dir) D.set(dir.map((c) => c * best), j * 3);
   }
-  // shared with the neighbours, twice (each keeps half its own, half their mean: the loops move as a mass, roughly keeping
+  // shared with the neighbors, twice (each keeps half its own, half their mean: the loops move as a mass, roughly keeping
   // their volume, not as points), then kept inside the cavity
   const at = (ix, iy, iz) => ((iz * ny + iy) * nx + ix) * 3;
   for (let pass = 0; pass < 2; pass++) { const S = Float32Array.from(D); for (let iz = 0; iz < nz; iz++) for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++) {
@@ -64,7 +64,7 @@ export function latticeField(box, body, tc, st, { xb = 0, wall = 6, soft = 30, m
       }
     }
   }
-  // and never folded: where two neighbours would come closer than a quarter cell along an axis (pressed against a
+  // and never folded: where two neighbors would come closer than a quarter cell along an axis (pressed against a
   // wall, or squeezed between the toy and it), both give back toward rest (rest is always inside the limits)
   for (let sweep = 0; sweep < 3; sweep++) for (let iz = 0; iz < nz; iz++) for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++)
     for (const [q, dx, dy, dz] of [[0, 1, 0, 0], [1, 0, 1, 0], [2, 0, 0, 1]]) {

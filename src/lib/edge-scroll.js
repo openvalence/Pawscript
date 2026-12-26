@@ -2,7 +2,7 @@
 // panning then dragging"). While a drag holds the pointer within EDGE_PX of the left / right edge of a row (or past it), the view
 // pans that way, faster the further in; every frame the drag is re-run at the last pointer position (step), so what is dragged
 // keeps the time under the pointer while the view moves under it. One helper for every row: CanvasLane (every timeline strip),
-// LaneView (the axis lanes) and lib/xform.js (a modal G on a row).
+// LaneView (the axis lanes), lib/xform.js (a modal G on a row), the tracker strips (followDrag; RunRangeStrip's hold).
 
 export const EDGE_PX = 40;           // the band inside each edge of a row where the view starts to pan
 export const EDGE_MAX_VIEWS = 1.5;   // full speed in view widths per second: one band past the edge and further
@@ -63,4 +63,20 @@ export function edgeFollow({ app, el, step, x0: press = null }) {
   }
   addEventListener('blur', blur);
   return { move, stop };
+}
+
+/** The drag of a mark that has its own pointer code (a tracker strip's), following the pointer past the edge of its row el: mv(ev) on
+ *  every move and again at the last one while the view pans, done(ev) once at its end (a pointercancel puts the view back). It listens on
+ *  the window: the mark itself may leave the page as the view moves. e: the press. -> stop(restore) */
+export function followDrag({ app, el, e, mv, done }) {
+  let last = null;
+  const edge = edgeFollow({ app, el, step: () => last && mv(last), x0: e.clientX });
+  const move = (ev) => { if (ev.pointerId !== e.pointerId) return; last = ev; mv(ev); edge.move(ev.clientX); };
+  const end = (ev) => { if (ev.pointerId !== e.pointerId) return; stop(ev.type !== 'pointerup'); done(ev); };
+  function stop(restore = false) {
+    edge.stop(restore);
+    removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+  }
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  return stop;
 }

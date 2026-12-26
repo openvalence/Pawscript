@@ -1,62 +1,59 @@
 <script>
   // Overview: the whole video [0, duration] in one strip, independent of app.view. Canvas layers, top to bottom:
-  // speed bars of the active axis (cached ImageData), plan band (bar height = intensity), problem
-  // ticks; over them scene cuts, the range, loop regions, the compare diff and the player loop. The viewport brush,
+  // speed bars of the active axis (cached ImageData), problem ticks; over them scene cuts, the range, loop regions, the compare diff and the player loop. The viewport brush,
   // playhead and snap guide are DOM overlays, so playback and view changes never repaint the canvas.
   // Brush: drag body = pan, edges = zoom, outside = draw a new view, wheel = zoom, double-click = fit,
-  // click = seek (and centre the view there if it is outside).
+  // click = seek (and center the view there if it is outside).
   import CanvasLane from './CanvasLane.svelte';
   import { theme, X, drawRange } from './draw.js';
-  import { tl, listOf, durOf, scenesOf } from './state.svelte.js';
+  import { tl, durOf, listOf } from './state.svelte.js';
   import { boundaryTimes } from './shots.js';
-  import { kindOf, rgba as hexA } from './kinds.js';
-  import { intensityOf, segState } from './plan.js';
-  import { itemAt } from './intervals.js';
+  import { rgba as hexA } from './kinds.js';
   import { localX, CLICK_PX } from './interact.js';
   import { loopLooks } from './loop-look.svelte.js';
-  import { reviewMarkers, heatmapSettings } from './deps.js';
+  import { showContextMenu } from '../../ui/kit/index.js';
+  import { reviewMarkers, heatmapSettings, problemRowsAt } from './deps.js';
   import { colorLut } from '../../lib/analyze/heatmap.js';
   import { finalOf } from '../../lib/finish.js';
-  import { brushRect, brushDrag, brushWheel, centerOn, pressKind, bands, heatImage, markerColumns, HeatBins, HEADROOM } from './overview.js';
+  import { brushRect, brushDrag, brushWheel, centerOn, pressKind, bands, heatImage, markerColumns, problemUnder, HeatBins, HEADROOM } from './overview.js';
+  import { playheadFrameStart } from '../../lib/lane.js';
 
   let { app } = $props();
 
   const LANE = 'overview';
-  const stats = { paints: 0, cold: 0, paintMs: 0, binsMs: 0, colourMs: 0, heatBuilds: 0, rebuilt: null, paintedAt: 0 };
+  const stats = { paints: 0, cold: 0, paintMs: 0, binsMs: 0, colorMs: 0, heatBuilds: 0, rebuilt: null, paintedAt: 0 };
   if (typeof window !== 'undefined') window.__tlOverviewStats = stats;
 
-  const binsBy = new Map(), luts = new Map();          // HeatBins per axis; colour LUT per scale
-  const heat = { key: '', img: null, mean: null, peak: null, vals: null, metric: 'mean' };
+  const binsBy = new Map(), luts = new Map();          // HeatBins per axis; color LUT per scale
+  const heat = { key: '', img: null, vals: null };
   let marks = new Uint8Array(0);
   const rgbOf = (s) => (/^#[0-9a-f]{6}$/i.test(s) ? [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)] : [4, 5, 7]);
   const rgba = (c, a) => (/^#[0-9a-f]{6}$/i.test(c) ? hexA(c, a) : c);   // theme tokens are hex; anything else is used as is
-  const metricOf = () => app.settings.get('timeline.overviewMetric', 'mean');
 
   function paint(ctx, w, h) {
     const p0 = performance.now(), T = theme(), dur = durOf(app), ov = { start: 0, span: dur }, B = bands(h);
     const cv = ctx.canvas, d = cv.width / w;
     ctx.fillStyle = T.bg; ctx.fillRect(0, 0, w, h);
 
-    // speed bars: bins follow edits incrementally; the coloured image is rebuilt only when its inputs change
+    // speed bars: bins follow edits incrementally; the colored image is rebuilt only when its inputs change
     const axis = app.doc.activeAxis, script = finalOf(app, axis);   // the final (lib/finish.js): what plays
     let bins = binsBy.get(axis);
     if (!bins) binsBy.set(axis, (bins = new HeatBins()));
     const b0 = performance.now(), ch = bins.update(script, dur);
     stats.binsMs = performance.now() - b0;
     if (ch) stats.rebuilt = ch;
-    const hs = heatmapSettings(app), max = hs.max || 400, metric = metricOf();
+    const hs = heatmapSettings(app), max = hs.max || 400;
     const y0 = Math.round(B.heat.y * d), Wd = cv.width, Hd = Math.round((B.heat.y + B.heat.h) * d) - y0;
-    const key = `${axis}|${bins.version}|${Wd}|${Hd}|${hs.scale}|${max}|${metric}|${T.bg}|${tl.themeTick}`;
+    const key = `${axis}|${bins.version}|${Wd}|${Hd}|${hs.scale}|${max}|${T.bg}|${tl.themeTick}`;
     if (key !== heat.key && Hd > 0) {
       const c0 = performance.now();
-      if (heat.mean?.length !== Wd) { heat.mean = new Float32Array(Wd); heat.peak = new Float32Array(Wd); }
+      if (heat.vals?.length !== Wd) heat.vals = new Float32Array(Wd);
       if (heat.img?.width !== Wd || heat.img?.height !== Hd) heat.img = new ImageData(Wd, Hd);
-      bins.columns(Wd, heat.mean, heat.peak, dur);
-      heat.vals = metric === 'peak' ? heat.peak : heat.mean; heat.metric = metric;
+      bins.columns(Wd, heat.vals, dur);
       let lut = luts.get(hs.scale);
       if (!lut) luts.set(hs.scale, (lut = colorLut(hs.scale)));
       heatImage(heat.vals, Wd, Hd, lut, max, rgbOf(T.bg), heat.img.data);
-      heat.key = key; stats.heatBuilds++; stats.colourMs = performance.now() - c0;
+      heat.key = key; stats.heatBuilds++; stats.colorMs = performance.now() - c0;
     }
     if (heat.img && Hd > 0) ctx.putImageData(heat.img, 0, y0);
     // the device limit: a hairline at its bar height; bars above it are too fast
@@ -65,25 +62,11 @@
 
     // cuts: hairlines through the bars (paw-p2p0: not at a camera move, one take goes on there)
     ctx.fillStyle = rgba(T.txHi, 0.09);
-    for (const t of boundaryTimes(scenesOf(app)).cuts) ctx.fillRect(X(ov, w, t), B.heat.y, 1, B.heat.h);
+    for (const t of boundaryTimes(listOf(app, 'shots')).cuts) ctx.fillRect(X(ov, w, t), B.heat.y, 1, B.heat.h);
     drawRange(ctx, ov, w, h, app.doc.range);
 
-    // plan: the story as kind colours; the solid part's height is the segment's intensity
-    const sel = tl.segs;
-    for (const s of listOf(app, 'plan')) {
-      const k = kindOf(s.kind), x0 = X(ov, w, s.t0), x1 = X(ov, w, s.t1), sw = Math.max(1, x1 - x0 - (x1 - x0 > 3 ? 1 : 0));
-      const ih = Math.max(2, Math.round(B.plan.h * (0.3 + 0.7 * intensityOf(s))));
-      ctx.fillStyle = rgba(k.color, 0.2); ctx.fillRect(x0, B.plan.y, sw, B.plan.h - ih);
-      ctx.fillStyle = rgba(k.color, k.dash ? 0.55 : 0.9); ctx.fillRect(x0, B.plan.y + B.plan.h - ih, sw, ih);
-      if (sel.includes(s.id)) { ctx.fillStyle = T.txHi; ctx.fillRect(x0, B.plan.y - 1, sw, 1); }
-      if (sw >= 8 && segState(s) === 'stale') {   // changed since generated: the plan lane's warn dot, small
-        const r = B.plan.h >= 9 ? 2 : 1.5;
-        ctx.fillStyle = T.warn; ctx.beginPath(); ctx.arc(x0 + sw - r - 2, B.plan.y + r + 1, r, 0, 6.2832); ctx.fill();
-      }
-    }
-
     // loop regions: a rail near the top of the bars (where only very fast bars reach), the source cycle solid, its passes /
-    // tiles lighter, each in its loop's colour (paw-llaa); the highlighted matches (tl.match) as ticks on the rail
+    // tiles lighter, each in its loop's color (paw-llaa); the highlighted matches (tl.match) as ticks on the rail
     const looks = loopLooks(app);
     if (looks.size) {
       const y = B.heat.y + 3;
@@ -187,22 +170,29 @@
     return () => el.removeEventListener('wheel', fn);
   });
 
+  // F2: a problem marker under the pointer has its own rows
+  function menu(e) {
+    e.preventDefault();
+    const el = e.currentTarget, W = el.clientWidth, dur = durOf(app), t = (localX(e, el) / W) * dur;
+    const own = problemRowsAt(app, app.doc.activeAxis, t, (3 * dur) / W);
+    if (own.length) showContextMenu(e, own);
+  }
   function hoverText(_t, x, e) {
     const W = e.currentTarget.clientWidth, dur = durOf(app), t = (x / W) * dur, out = [];
-    const s = itemAt(listOf(app, 'plan'), t);
-    if (s) { const i = intensityOf(s); out.push(kindOf(s.kind).label + (i < 1 ? ` ${Math.round(i * 100)}%` : '')); }
     const v = heat.vals?.[Math.floor((x / W) * heat.vals.length)];
-    if (v != null) out.push(`${Math.round(v)} u/s ${heat.metric}`);
+    if (v != null) out.push(`${Math.round(v)} pos/s mean`);
     const tol = (3 * dur) / W, axis = app.doc.activeAxis;
-    const p = reviewMarkers?.items.find((it) => (!it.axis || it.axis === axis) && it.t0 - tol <= t && t <= it.t1 + tol);
-    if (p) out.push(`${p.severity}: ${p.kind}`);
-    return out.join(' · ') || null;
+    const p = problemUnder(reviewMarkers?.items ?? [], axis, t, tol);
+    if (p) out.push(p.message);
+    return out.join('\n') || null;
   }
+  const help = (t, x, e) => { const p = problemUnder(reviewMarkers?.items ?? [], app.doc.activeAxis, t, (3 * dur) / W); return p ? { hit: `review.problem.${p.kind}` } : { hit: /left|right/.test(kindAt(x, e.currentTarget.clientWidth)) ? 'overview.frame' : 'overview.speed' }; };   // F1: a problem's marker, an edge of the view's frame, else the heat
 </script>
 
 <div class="ov" bind:this={root}>
-  <CanvasLane {app} lane={LANE} label="Overview" {paint} {cursor} playhead={false} wheel={false} oob={false} follow={false} {hoverText}
-    onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} ondblclick={fit}>
+  <CanvasLane {app} lane={LANE} label="Overview" {paint} {cursor} playhead={false} wheel={false} oob={false} follow={false} {hoverText} {help}
+    onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} ondblclick={fit}
+    oncontextmenu={menu}>
     {#snippet children({ w })}
       {#if w > 0}
         {@const dur = durOf(app)}
@@ -211,7 +201,7 @@
         {@const x1 = Math.max(x0 + 2, Math.round(r.x1))}
         <div class="brush" class:l={(dragKind ?? part) === 'left'} class:r={(dragKind ?? part) === 'right'} class:b={(dragKind ?? part) === 'body'}
           style:left="{x0}px" style:width="{x1 - x0}px"></div>
-        <div class="head" style:transform="translateX({Math.round((app.player.timeMs / dur) * w)}px)"></div>
+        <div class="head" style:transform="translateX({Math.round((playheadFrameStart(app.player) / dur) * w)}px)"></div>
         {#if tl.snap}<div class="snapline" style:transform="translateX({Math.round((tl.snap.t / dur) * w)}px)"></div>{/if}
       {/if}
     {/snippet}
@@ -222,7 +212,7 @@
   .ov { position: absolute; inset: 0; }
   .ov :global(.snap) { display: none; }   /* CanvasLane's guide is placed in view coords; ours (.snapline) in overview coords */
   .brush, .head, .snapline { position: absolute; top: 0; bottom: 0; pointer-events: none; }
-  /* the view: a bright frame with a dark outer keyline so it reads on any heat colour */
+  /* the view: a bright frame with a dark outer keyline so it reads on any heat color */
   .brush { --c: var(--tx-hi); box-sizing: border-box; background: color-mix(in srgb, var(--c) 8%, transparent); border: 1px solid color-mix(in srgb, var(--c) 90%, transparent);
     border-top-color: color-mix(in srgb, var(--c) 50%, transparent); border-bottom-color: color-mix(in srgb, var(--c) 50%, transparent);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg-sunken) 60%, transparent); }

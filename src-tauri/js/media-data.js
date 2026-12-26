@@ -26,13 +26,6 @@ export function parsePeaks(buf) {
   return { version, sampleRate, totalSamples, durationMs: totalSamples * 1000 / sampleRate, levels };
 }
 
-/** Level with the largest bucketMs still <= msPerPixel (finest level if none). */
-export function pickLevel(peaks, msPerPixel) {
-  let best = peaks.levels[0];
-  for (const l of peaks.levels) if (l.bucketMs <= msPerPixel && l.bucketMs > best.bucketMs) best = l;
-  return best;
-}
-
 /** Sprite tile for the frame nearest `ms`, or null if its sheet is not available yet. */
 export function thumbAt(strip, ms, level) {
   const per = strip.columns * strip.rows;

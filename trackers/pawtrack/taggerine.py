@@ -1,9 +1,9 @@
 """taggerine as an OPTIONAL feature source for the learned seeder (PROTOCOL v4.28, paw-26iv).
 
 lodestones/taggerine: a DINOv3 ViT-H/16+ fine-tuned end to end on e621 + Danbooru tags (card: Apache-2.0; the DINOv3 backbone is
-under Meta's dinov3 licence: read it before a public release). The seeder probe (experiments/seeder-probe/RESULTS.md) found its
-patch tokens of layer 22 at a long side of ~1024 px the best frozen features for the part head (found 0.59 / IoU 0.34 / centre
-0.049 against the Hydra tagger's 0.51 / 0.27 / 0.059, grouped 5-fold on 52 labelled frames).
+under Meta's dinov3 license: read it before a public release). The seeder probe (experiments/seeder-probe/RESULTS.md) found its
+patch tokens of layer 22 at a long side of ~1024 px the best frozen features for the part head (found 0.59 / IoU 0.34 / center
+0.049 against the Hydra tagger's 0.51 / 0.27 / 0.059, grouped 5-fold on 52 labeled frames).
 
 This module is OWN code (torch + safetensors only), written from the checkpoint's key names and the published architecture
 constants; the downloaded repo script is never imported or run, nothing is unpickled (`safetensors.torch.load_file`, never
@@ -28,7 +28,7 @@ VOCAB = CACHE / "tagger_vocab.json"
 # long side of the picture scaled to LONG_SIDE px, a multiple of the 16 px patch)
 LAYER, LONG_SIDE = 22, 1024
 SOURCE = {"source": "taggerine", "layer": LAYER, "long_side": LONG_SIDE}
-GB = 2.4   # what a job asks vram.cap for. Measured in this sidecar path (53 labelled pictures, ~1024 px): resident weights 1.57 GiB, peak allocated 1.78 GiB, peak reserved 2.18 GiB
+GB = 2.4   # what a job asks vram.cap for. Measured in this sidecar path (53 labeled pictures, ~1024 px): resident weights 1.57 GiB, peak allocated 1.78 GiB, peak reserved 2.18 GiB
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 _MODEL = {}
 
@@ -80,7 +80,7 @@ class Backbone:
         return torch.cos(ang).to(self.dtype)[None, None], torch.sin(ang).to(self.dtype)[None, None]
 
     def tokens(self, x, want=(LAYER,)):
-        """x (1, 3, H, W) normalised, H and W multiples of 16 -> ({n: block n's output after the final norm (1, 1 + R + N, D)}, (gh, gw))."""
+        """x (1, 3, H, W) normalized, H and W multiples of 16 -> ({n: block n's output after the final norm (1, 1 + R + N, D)}, (gh, gw))."""
         torch = self.torch
         F = torch.nn.functional
         gh, gw = x.shape[2] // self.P, x.shape[3] // self.P
@@ -123,7 +123,7 @@ def size_for(w, h, long_side=LONG_SIDE, patch=Backbone.P):
 
 
 def to_tensor(bgr, hw, device):
-    """BGR uint8 -> (1, 3, h, w) normalised float32 on `device` at hw = (h, w)."""
+    """BGR uint8 -> (1, 3, h, w) normalized float32 on `device` at hw = (h, w)."""
     import cv2
     import torch
     h, w = hw

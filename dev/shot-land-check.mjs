@@ -19,7 +19,7 @@ async function painted() {
     return v;
   }, { png });
 }
-const read = () => ev(() => { const p = app.player, s = app.doc.scenes || []; const t = p.playheadMs; const at = (x) => s.findIndex((q) => x >= q.start_ms && x < q.end_ms);
+const read = () => ev(() => { const p = app.player, s = app.doc.shots || []; const t = p.playheadMs; const at = (x) => s.findIndex((q) => x >= q.start_ms && x < q.end_ms);
   return { frame: p.frame, timeMs: p.timeMs, head: t, shot: at(t), shotTime: at(p.timeMs) }; });
 for (const clip of clips) {
   await ev(async (p) => { app.dialog?.resolve('discard'); await app.project.openVideo(p, { force: true }); }, clip);
@@ -29,7 +29,7 @@ for (const clip of clips) {
   const info = await ev(() => ({ fms: app.player.frameMs, count: app.player.clock.count, t0: app.player.startMs }));
   const cuts = [300, 777, 1001, 2043, 2150, 2201].filter((k) => k < info.count - 5);   // frame indices; starts like 2043 -> 68100 ms at 30 fps
   const starts = await ev((cuts) => cuts.map((k) => Math.round(app.player.timeOfFrame(k))), cuts);
-  await ev(([st, dur]) => { app.doc.scenes = [0, ...st].map((s, i, a) => ({ start_ms: s, end_ms: i + 1 < a.length ? a[i + 1] : dur })); }, [starts, await ev(() => app.player.durationMs)]);
+  await ev(([st, dur]) => { window.__pawDev.setScenes([0, ...st].map((s, i, a) => ({ start_ms: s, end_ms: i + 1 < a.length ? a[i + 1] : dur }))); }, [starts, await ev(() => app.player.durationMs)]);
   await page.waitForTimeout(500);
   console.log(JSON.stringify({ clip: clip.split(/[\/]/).pop(), fps: +(1000 / info.fms).toFixed(3), cuts, starts }));
   let clipBad = 0;

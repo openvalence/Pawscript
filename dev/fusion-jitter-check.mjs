@@ -29,7 +29,7 @@ try {
       tr.runs = []; app.doc.ghosts = []; tr.select('');
       app.setMode('track');
       app.doc.media = { ...app.doc.media, width: 1920, height: 1080, hash: { algo: 'q1', value: 'fusionjit01' } };
-      app.doc.scenes = [{ start_ms: 0, end_ms: 20000, tags: ['anal', 'penetration'] }];
+      window.__pawDev.setScenes([{ start_ms: 0, end_ms: 20000, tags: ['anal', 'penetration'] }]);
       const T = chans.who_pair_proj.map(([t]) => t);
       const run = D.makeRun({ n: 3, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: 20000 }, roi: null,
         result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: 19900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: chans, notes: [] },
@@ -41,7 +41,7 @@ try {
       app.setView({ start: 0, span: 20000 });
       window.sig = () => JSON.stringify((TR.ghost(RID).script || []).map((p) => [p.at, p.pos]));
       window.hist = () => app._history.index;
-      window.fuseOf = () => (app.doc.scenes[0].derives?.[RID] ?? app.doc.scenes[0].derive)?.fuse || null;
+      window.fuseOf = () => (app.doc.shots[0].derives?.[RID] ?? app.doc.shots[0].derive)?.fuse || null;
       tr.linkScene(0, run.id, 'fused');
     }, chans);
     await page.evaluate(() => app.player.seek(5000));
@@ -78,7 +78,7 @@ try {
       const k = tr.scenes.findIndex((s) => s.start_ms < run.range.end && s.end_ms > run.range.start);
       tr.select(run.id); tr.linkScene(k, run.id, 'fused');
       app.settings.set('tracking.trails', 'blobs');
-      for (const [key, v] of Object.entries({ fusion: true, heat: false, points: false, labels: 'off', hud: false, trails: false, hulls: false, axis: false })) app.settings.set('tracking.blobs.' + key, v);
+      for (const [key, v] of Object.entries({ fusion: true, heat: false, points: false, labels: 'off', hud: false, trails: false, axis: false })) app.settings.set('tracking.blobs.' + key, v);
       const s = tr.scenes[k], t = Math.round((Math.max(s.start_ms, run.range.start) + Math.min(s.end_ms, run.range.end)) / 2);
       app.player.seek(t);
       return { id: run.id, k, t };
@@ -105,7 +105,7 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/fusion-view-dir.png` });
     await page.evaluate(() => app.settings.set('tracking.blobs.fusion', false)); await page.waitForTimeout(800);
     const off = await inkCount();
-    ok(on.n > off.n + 200, `the Fusion view paints (coloured pixels on ${on.n} vs off ${off.n}, ${on.canvases} canvases)`);
+    ok(on.n > off.n + 200, `the Fusion view paints (colored pixels on ${on.n} vs off ${off.n}, ${on.canvases} canvases)`);
     await page.evaluate(() => app.settings.set('tracking.blobs.fusion', true));
   } else { console.log('usage: node dev/fusion-jitter-check.mjs panel | video [SHOT_DIR]'); fails++; }
 } finally {

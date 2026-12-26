@@ -1,6 +1,6 @@
 // heat-gl.js -- the tracker view's heat splats drawn in one WebGL2 call (paw-bz1t). The 2D path (blobs.js drawHeat) blitted
 // one 64 px sprite per visible point (drawImage x 1024..4096 a frame: the overlay's largest main-thread cost); here each
-// sprite's own pixels (the same 2D-canvas gradient, uploaded once per colour into a texture array) are drawn as instanced
+// sprite's own pixels (the same 2D-canvas gradient, uploaded once per color into a texture array) are drawn as instanced
 // quads, linear filtering, multiplied by the splat's alpha, blended source-over premultiplied: what drawImage does with
 // globalAlpha. The caller composites the result exactly as before (dev/perf/blobs-window.mjs compares the pixels).
 // heatGL() -> {draw(W, H, splats, spriteOf) -> canvas | null} | null (no WebGL2: the caller keeps the 2D path).
@@ -15,7 +15,7 @@ precision highp float; precision highp sampler2DArray;
 uniform sampler2DArray t;
 in vec3 uv; in float a; out vec4 o;
 void main() { o = texture(t, uv) * a; }`;
-const S = 64, LAYERS = 64;   // the 2D path's sprite size; colours held (a theme switch mints new ones: full = start over)
+const S = 64, LAYERS = 64;   // the 2D path's sprite size; colors held (a theme switch mints new ones: full = start over)
 
 export function heatGL() {
   if (typeof document === 'undefined') return null;
@@ -49,7 +49,7 @@ export function heatGL() {
       gl.viewport(0, 0, W, H); gl.uniform2f(uSize, W, H);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       if (buf.length < 5 * splats.length) buf = new Float32Array(5 * splats.length);
-      if (layer.size > LAYERS - 40) layer.clear();   // a frame uses at most 38 colours (slotOf): never reused mid-frame
+      if (layer.size > LAYERS - 40) layer.clear();   // a frame uses at most 38 colors (slotOf): never reused mid-frame
       let n = 0;
       for (const s of splats) {
         const sp = spriteOf(s.c);

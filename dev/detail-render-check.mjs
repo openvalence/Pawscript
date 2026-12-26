@@ -1,7 +1,7 @@
 // dev/detail-render-check.mjs -- paw-na9u in the REAL window (your test instance: node dev/test-app.mjs start ...; CDP_* env).
 // A synthetic run (test/how-synth.mjs): 8 rounded (sine) strokes, 6 strokes with a true flat top (360 ms), 8 slow-then-fast
 // out-moves, linked to 'fused' with Smart stroke on. It asserts what is painted:
-//   1. By render is the default (the chip reads "render"); the popover's "+ mid + hold" switches to the old Detail in ONE
+//   1. By render is the default (the chip reads "device curve"); the popover's "+ mid + hold" switches to the old Detail in ONE
 //      undo step, undo brings By render's points back exactly;
 //   2. By render: no hold on the rounded strokes (no trapezoids), a point marking the dwell on the flat tops (flat or a slow
 //      transition, as the trace is), a point on the slow-then-fast out-moves; the old Detail's holds there for comparison;
@@ -36,7 +36,7 @@ try {
     app.setMode('track');
     app.doc.media = { ...app.doc.media, width: 1920, height: 1080, hash: { algo: 'q1', value: 'detailrender01' } };
     app.doc.project = { ...(app.doc.project || {}), path: 'C:\\pawtest\\detail-render.pawproj' };
-    app.doc.scenes = [{ start_ms: 0, end_ms: END, tags: ['penetration'] }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: END, tags: ['penetration'] }]);
     const T = chans.who_pair_proj.map(([t]) => t);
     const run = D.makeRun({ n: 4, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: END }, roi: null,
       result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: END - 100, pos: 100 }], scenes: [{ start_ms: 0, end_ms: END, sign: 1 }], channels: chans, notes: [] },
@@ -54,13 +54,13 @@ try {
   // 1. By render is the default; the chip switches to the old Detail in ONE undo step and back
   const chip = page.locator('[data-testid="detail-chip"]');
   await chip.waitFor({ timeout: 15000 });
-  ok(/render/.test(await chip.innerText()), `the chip reads the default: "${await chip.innerText()}"`);
+  ok(/device curve/.test(await chip.innerText()), `the chip reads the default: "${await chip.innerText()}"`);
   const G = await ghost();
   await chip.dispatchEvent('click');   // (at the lane's left edge the lane's fold button sits over it)
   const pop = page.locator('[data-testid="detail"]');
   await pop.waitFor({ timeout: 5000 });
   const pick = (name) => pop.getByRole('radio', { name, exact: true }).or(pop.getByRole('button', { name, exact: true })).first();
-  ok(await pick('render').count() > 0 && await pick('+ mid + hold').count() > 0 && !(await pick('render').getAttribute('title')), 'the popover has "render" and "+ mid + hold", no native title');
+  ok(await pick('device curve').count() > 0 && await pick('+ mid + hold').count() > 0 && !(await pick('device curve').getAttribute('title')), 'the popover has "device curve" and "+ mid + hold", no native title');
   await pick('+ mid + hold').click();
   await settle();
   await page.keyboard.press('Escape');
@@ -69,7 +69,7 @@ try {
   await page.evaluate(() => app.undo());
   await settle();
   const back = await ghost();
-  ok(/render/.test(await chip.innerText()) && JSON.stringify(back) === JSON.stringify(G), `one undo step: By render again, its points exactly ("${await chip.innerText()}")`);
+  ok(/device curve/.test(await chip.innerText()) && JSON.stringify(back) === JSON.stringify(G), `one undo step: By render again, its points exactly ("${await chip.innerText()}")`);
   // 2. what By render placed
   const hs = count(G, SINE, /^hold$/), xs = count(G, SINE, /^(mid|shoulder)$/), hf = count(G, FLAT, /^hold$/), ps = count(G, SLOW, /^(mid|shoulder)$/);
   ok(hs === 0, `rounded strokes: no hold (the old Detail put ${oldHoldsSine} there), ${xs} other points on 16 half-strokes`);

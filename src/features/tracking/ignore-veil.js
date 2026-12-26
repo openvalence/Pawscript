@@ -1,6 +1,6 @@
 // ignore-veil.js -- how an ignore region (groups.js IGNORE, paw-855t) is drawn: the picture as the trainer will "see" it, that region
 // blacked out. A dark veil over the painted area with a diagonal hatch, unlike a part's light tint (GroupsOverlay.svelte tint(): a
-// colour at <= 43 % alpha, no hatch). Pure: the RGBA bytes of one mask (any size, m.a floats 0..1), drawn like a tinted mask.
+// color at <= 43 % alpha, no hatch). Pure: the RGBA bytes of one mask (any size, m.a floats 0..1), drawn like a tinted mask.
 export const VEIL_ALPHA = 190;   // 0..255 at full mask value (the part tint peaks at 110)
 export const HATCH_PX = 5;       // hatch lines run every this many mask px, 45 degrees
 /** RGBA bytes (w * h * 4) of the veil: near-black, a lighter diagonal hatch, alpha = mask value; fully clear where the mask is 0. */

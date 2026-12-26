@@ -17,7 +17,7 @@ export const newId = (prefix) => prefix + Date.now().toString(36) + (seq++).toSt
 
 // ---------------------------------------------------------------- node definitions
 
-const PORT_TYPES = new Set(['script', 'signal', 'spans', 'number', 'any']);
+const PORT_TYPES = new Set(['script', 'signal', 'spans', 'number', 'map', 'any']);
 const NUMERIC = new Set(['number', 'float', 'int']);
 const DEFINED = new WeakSet();
 const deepFreeze = (o) => {
@@ -210,7 +210,7 @@ function coerceByKind(def, byKind) {
   return out;
 }
 
-/** Full params for a new node: defaults, seeds randomised, then `params` applied, all coerced. */
+/** Full params for a new node: defaults, seeds randomized, then `params` applied, all coerced. */
 function fullParams(def, params = {}) {
   const base = {};
   for (const p of def.params) if (p.seed && !(p.key in params)) base[p.key] = freshSeed(p);
@@ -464,7 +464,7 @@ export function dissolveNodes(g, reg, ids) {
 }
 
 /** Copies nodes (new ids, offset) and the links among them. -> { graph, map: { oldId: newId } } */
-export function duplicate(g, ids, { dx = 40, dy = 40 } = {}) {
+export function duplicate(g, ids, { dx = 40, dy = 40, keepInputs = false } = {}) {
   const set = new Set(ids);
   const map = {};
   const copies = [];
@@ -473,7 +473,8 @@ export function duplicate(g, ids, { dx = 40, dy = 40 } = {}) {
     map[n.id] = newId('n');
     copies.push({ ...n, id: map[n.id], x: n.x + dx, y: n.y + dy });
   }
-  const links = g.links.filter((l) => map[l.from] && map[l.to]).map((l) => ({ ...l, id: newId('l'), from: map[l.from], to: map[l.to] }));
+  // keepInputs: a copy's inputs fed from outside the copied set keep their wires (the mask chain's Shift+D)
+  const links = g.links.filter((l) => map[l.to] && (map[l.from] || keepInputs)).map((l) => ({ ...l, id: newId('l'), from: map[l.from] || l.from, to: map[l.to] }));
   if (!copies.length) return { graph: g, map };
   return { graph: { ...g, nodes: [...g.nodes, ...copies], links: [...g.links, ...links] }, map };
 }

@@ -19,9 +19,6 @@ export class Player {
   durationMs = $state(0);
   loop = $state.raw(null);          // { t0, t1 } | null: playback wraps inside it
   ready = $state(false);            // a video is attached and has metadata (or clock mode with a duration)
-  // stabilised preview (paw-2zy): t -> {x, y} the camera's drift at t (frame widths / heights), or null; the stage shifts
-  // the picture (and its overlays) by minus that, so the action sits still and the frame edges move. A feature sets it.
-  stab = $state.raw(null);
   el = null;
   frameKnown = false;               // frameMs is from the probe or learned (not the 30 fps guess)
   isVfr = false;
@@ -77,6 +74,7 @@ export class Player {
     this.mediaSec = 0;
     if (this.el) this.el.currentTime = ms / 1000;
   }
+  scrub(ms) { this.seek(ms); }   // no decoded frames here (features/video's player has them)
   play() {
     if (this.el) { this.el.play()?.catch?.(() => {}); return; }
     if (this.playing || !this.durationMs) return;

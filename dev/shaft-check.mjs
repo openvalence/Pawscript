@@ -17,10 +17,10 @@ await wait(1500);
 const circ = (cx, cy, r) => Array.from({ length: 12 }, (_, k) => [+(cx + r * Math.cos(k / 2)).toFixed(4), +(cy + r * Math.sin(k / 2) * 1.7).toFixed(4)]);
 await ev((polys) => {
   const H = window.H;
-  H.app.doc.scenes = [{ start_ms: 0, end_ms: 20000 }, { start_ms: 20000, end_ms: 60027, tags: ['anal', 'penetration'], groups: [
+  window.__pawDev.setScenes([{ start_ms: 0, end_ms: 20000 }, { start_ms: 20000, end_ms: 60027, tags: ['anal', 'penetration'], groups: [
     { name: 'c1_penis', who: 'c1', part: 'penis', poly: polys[0], t_ms: 30000, pinned: true, source: 'user' },
     { name: 'c2_anus', who: 'c2', part: 'anus', poly: polys[1], t_ms: 30000, pinned: true, source: 'user' },
-    { name: 'c2_hips', who: 'c2', part: 'hips', poly: polys[2], t_ms: 30000, pinned: true, source: 'user' }] }];
+    { name: 'c2_hips', who: 'c2', part: 'hips', poly: polys[2], t_ms: 30000, pinned: true, source: 'user' }] }]);
   H.tr.selectTracker('fake.pinned'); H.app.player.seek(30000);
 }, [circ(0.4, 0.45, 0.04), circ(0.55, 0.55, 0.03), circ(0.6, 0.5, 0.08)]);
 await wait(400);
@@ -70,7 +70,7 @@ ok(!!g, 'overlay data: ' + JSON.stringify(g));
 // the gauge sits beside the entry edge (above / below / ahead / behind, clear of labels): probe there for the marks menu
 const vw = await ev(() => { const v = document.querySelector('[data-testid="video-stage"] video'); const r = v.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
 let opened = false;
-for (const [dx, dy] of [[0, 0], [0, 30], [0, -30], [0, 24], [0, -24], [45, 0], [-45, 0], [35, 0], [-35, 0]]) {
+for (const [dx, dy] of [[0, 0], [0, 30], [0, -30], [0, 24], [0, -24], [45, 0], [-45, 0], [35, 0], [-35, 0], [35, 30], [35, -30], [-35, 30], [-35, -30]]) {
   await p.mouse.click(vw.x + g.entry[0] * vw.w + dx, vw.y + g.entry[1] * vw.h + dy); await wait(200);
   if (await p.locator('[role="menu"]', { hasText: 'Fully out here' }).count()) { opened = true; break; }
 }

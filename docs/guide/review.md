@@ -1,329 +1,368 @@
 # Review
 
-The Review tab checks a finished (or half-finished) script against a device, gives you the numbers, and compares it with a reference. Open it with **Ctrl+4** (or the command `review.open`, menu View). Four panels dock on the right: **Problems**, **Statistics**, **Compare**, **Device and heatmap**.
+The Review tab finds what is wrong with a script before somebody plays it.
 
-Positions follow the app convention: 0 = deepest / fully in, 100 = out.
+> **Reference**  
+> Tab: **Review**  
+> Key: `Ctrl+4`  
+
+It marks problems on the timeline, counts the strokes and compares the script with another one. For example, a red tick at 3:12 in the overview marks a move far over the speed limit, and its right-click menu selects the points.
+
+The checks read the script as it plays, with Autorange and the modifiers in it, and they run again after every edit.
+
+[![Select its points brings the lane to a move that is too fast, and the red tick goes away once the move is corrected](img/loop-review.webp)](img/loop-review.mp4)
+
+*Find a problem, go to it, correct it.*
+
+> **Note:** No check can tell whether a stroke goes the wrong way or comes late. Before going through the numbers, watch the whole video once with the script. [Check before you publish](good-script.md#check-before-you-publish) lists what to look for.
 
 ## Problems
 
-The problem finder runs on the active axis (or every axis, see Scope) against the active device profile. It reruns about 140 ms after any edit and only re-checks the neighborhood of the change on long scripts, so it keeps up while you work.
+A problem is a small tick at the bottom of the overview and of the stroke lane. Its color says how serious it is: red is an error, amber a warning, and blue only information.
 
-### Walk the list
+![The overview with a red and an amber tick shown larger above it, the right-click menu of the red one, and the count in the status bar](img/problems.png)
 
-| Key | Command | What it does |
+1. A red tick, which is an error.
+2. An amber tick, which is a warning.
+3. The number of errors and warnings, in the status bar. If there are none, the triangle is gone.
+
+To go through them:
+
+1. Zoom the lane with the wheel until single strokes can be seen. The overview above it still shows the whole video.
+2. Hold the pointer on the first red tick in the overview to read what is wrong.
+3. Right-click it and pick **Select its points**.
+4. Click the time ruler a little before the spot, and play it.
+5. Correct it with the table below. The tick goes away when it is right.
+6. Go on with the next red tick, and look at the amber ones after that.
+
+The ticks in the overview belong to the lane you work on. The right-click menu of a tick has a short name of the problem at the top, such as **Problem: speed limit**, and two entries:
+
+**Select its points**
+: Selects the points of the problem and moves the lane there if they are out of view. The playhead stays where it is. If the problem is on another lane, that lane becomes the active one.
+
+**Copy message**
+: Copies the sentence that the tick shows, for example for a question to somebody else.
+
+Correct every error, look at every warning once, and leave the warnings that match the video. The count does not have to reach 0.
+
+### Errors and warnings
+
+Under the pointer, a tick in the overview shows a sentence with the numbers and the time of the problem. If several problems lie under one tick, it shows the most serious one. The tables below list the words to look for, and `…` stands for the rest.
+
+| Tick | What it means | What to do |
 |---|---|---|
-| F8 | `review.nextProblem` | Jump to the next problem after the playhead: seeks there, selects its points, scrolls the view |
-| Shift+F8 | `review.prevProblem` | Previous problem |
-| Ctrl+F8 | `review.fixProblem` | Apply the problem's fix (one undo step), then select the next one without moving the playhead |
-| Ctrl+Shift+F8 | `review.fixAllOfKind` | Run the kind's fix over the whole of every in-scope axis that has a non-ignored problem of that kind (one undo step). Ignored problems of that kind on those axes get fixed too; only the toast count leaves them out |
-| Alt+F8 | `review.ignoreProblem` | Ignore this problem and move to the next |
-| - | `review.ignoreKind` | Ignore every problem of this kind |
-| - | `review.recheck` | Re-run the finder now |
+| **Peak … pos/s is over the 800 pos/s ceiling** | A move is faster than 800 pos/s. Over 1200 it is an error | Select its points and press `Alt+L` (**Limit speed**). If no point on the lane gets selected, a modifier makes the move, so make the modifier weaker or longer |
+| **… shorter than 20 ms** | Two points are less than 20 ms apart, and the position changes | Delete one of the two |
+| **… s with no points between …** | 5 seconds or more without a point, with strokes before and after | Watch it. If something moves, [track the shot](tracking.md#track-a-shot). If nothing moves, leave it, or mark the shot as **Idle** |
+| **Position jumps … units across the cut** | The position changes by 50 or more across a cut | Watch the strokes on both sides. If one side goes the wrong way, press `F` there. If both are right, leave it |
+| **… after the end of the media** | Points after the end of the video | Delete them |
+| **… without a usable time or position**, **… outside 0..100**, **… before time 0**, **… out of time order**, **… share a timestamp** | A broken point: no number, outside 0 to 100, before 0:00, or in the wrong order | These come from an imported file. Delete the point, or import a good copy |
 
-"This problem" is the selected one, else the first problem at or after the playhead, else the first in the list. The list wraps at both ends. Clicking a row does the same as F8 for that row; hover or select a row for its **Fix** and **Ignore** buttons.
+Long, even strokes give many warnings about a jump across a cut, because a cut falls in the middle of a stroke. If the direction is right on both sides, they need no correction.
 
-### Hear it
+**A cut too fast to play**
+: A message in the status bar. Points that were placed by hand at a cut ask for more than 800 pos/s, and the join at a cut never moves such points. **Show** goes to the first one. Move one of the points closer to the other in depth, or further away in time.
 
-| Key | Command | What it does |
+### Information
+
+Blue ticks are not counted in the status bar, and a script can be published with all of them.
+
+| Tick | What it means | What to do |
 |---|---|---|
-| F9 | `review.playFromPrevious` | Seek 1.5 s before the previous problem and play |
-| Shift+F9 | `review.loopProblem` | Loop from 1.5 s before to 1 s after the current (else nearest next) problem; press again to release |
-| Ctrl+F9 | `review.stepWhilePlaying` | While playing, once the playhead passes the selected problem by 1 s, jump to 1.5 s before the next one and keep playing. If paused, starts from the next problem. Press again to stop |
+| **… in a flat hold at … add nothing** | Points in the middle of a flat line | Nothing |
+| **Rhythm continues unbroken across the cut** | The rhythm goes on over a cut without a break | Nothing, if the picture goes on too. If the new shot has another pace, correct its strokes |
+| **… tiny reversals** | Three or more turns in a row of 2 or less | If the device would tremble in a hold, select the points and press `Shift+S` (**Simplify**) |
+| **Micro glitch** | A wiggle of less than 6 units within 60 ms, often where two parts meet | Delete the point in the middle |
 
-### Filter, sort, scope
+### What is checked
 
-Head of the panel: a search field (matches message, kind and axis), three severity toggles with counts (Errors, Warnings, Notes), a Kind select, and a menu button with sort (**By time**, **By severity**, **By kind**, **By length**, plus Reverse order) and scope (**Active axis** / **All axes**; also command `review.allAxes`, setting `review.scope`). With scope All axes each row shows its axis.
+> **Reference**  
+> Panel: **Settings**, under **Playback & device**  
+> Key: `Ctrl+,`  
 
-Footer: total count, ignored count, the profile name (click: opens Device and heatmap), **Fix all (n)** and **Ignore kind** for the selected kind (the selected problem's kind, else the one kind picked in the Kind select; hidden otherwise), and an **Ignored** toggle that lists ignored problems too (shown once anything is ignored).
+**Review checks**
+: Which lanes are checked. **Focused lane** checks the one you work on, and **Every lane** also checks roll, twist and the others.
 
-### Ignore rules
+**Check the device profile**
+: Also checks the limits of the chosen [device profile](#device-profiles). Off by default. The checks for fast moves and close points then use the figures of the profile, or the limit for a script where that one is stricter. If your own profile has a narrower **Range low** or **Range high**, the points outside it are marked too. For the Nucleus Capstan, a blue tick with **The planner will reshape this** marks the strokes that the machine will round off. The ticks for fast moves and close points are then only blue too. A move over 800 pos/s is then easy to miss, so turn the check off again before you publish. Leave it off for a script that is going to be shared.
 
-Ignored ids and kinds are saved in the project (`.pawproj`, block `review`), so they survive reopening. Ids that no longer match a problem are dropped on the next recheck while scope is All axes; with Active axis they stay in the block. An ignored row shows struck through when **Ignored** is on; its eye button un-ignores it.
+> **See also:** [Usual faults and what their repair costs](good-script.md#the-usual-faults), [When a track is wrong](fix-tracking.md)
 
-### What it finds
+## The speed limit
 
-Severity: error / warn / info. `fix` = what Ctrl+F8 does. Problems without a fix need a human.
+A script is held to 800 pos/s. That is a full stroke in 125 ms, about as fast as a body or a hand moves. A faster move is a fault in the script, for example a point at the wrong frame.
 
-| Kind | Severity | Trigger | Fix |
-|---|---|---|---|
-| `invalid-action`, `out-of-order`, `duplicate-time`, `negative-time`, `invalid-position` | error | Imported file that is not normalized | Clean up (normalize) |
-| `speed-limit` | error above 1.5x the limit, else warn | Segment faster than the profile's max speed | Slow to limit (`capSpeed`, method `pull`, to the profile's `maxSpeed`) |
-| `too-close` | warn | Two moving points closer than the profile's `minIntervalMs` | Merge close points (`thinMinGap`, keep `extreme`) |
-| `kinematic-limit` | error if more than 20 % short, else warn | Profiles with kinematics only: a stroke the device cannot finish in time under its v/a/j limits | Slow to limit (`capSpeed`, method `retime`, ripple) - an approximation |
-| `long-gap` | warn | 5 s or more without points, with at least 2 reversals in the 10 s on both sides | none |
-| `redundant` | info | Points in the middle of a flat hold | Remove redundant points (`simplify`, tolerance 0) |
-| `out-of-range` | warn | Positions outside the profile's range (only when range is narrower than 0..100) | Clamp to range (`limitRange`, mode `clamp`) |
-| `jitter` | info | 3 or more alternating reversals of at most 2 units | Remove jitter (`removeMicroReversals`, threshold 3) |
-| `micro` | info | a micro glitch a join left: a blip, back-step or stall under 6 units in under 60 ms (the Clean joins thresholds, see Editing) | Clean micro glitch (`cleanMicro`) |
-| `past-media` | error | Points after the end of the video | Trim to media (`deletePoints` after the media end) |
-| `chapter-jump` | warn | Position moves 50 or more units across a chapter start (150 ms either side) | none; check sync |
-| `empty-chapter` | warn | Chapter of 3 s or more with fewer than 2 reversals | none |
+Many devices are slower than that, but the script does not have to be made for them. The player fits it to the device when it plays. A script that is slowed down for one device has lost its fast strokes for everybody whose device could play them.
 
-Reversals count at 10 units of prominence (3 for the kinematic check). Thresholds are the finder's defaults; there is no UI to change them. The finder also knows `cut-jump` and `cut-sync` (scene cuts), but the Problems panel never passes it scene cuts, so those do not appear in the app.
-
-### Planner devices: overspeed is a signal, not a blocker
-
-With a profile whose `limits` is `planner` (built-in: Nucleus Capstan) the device runs its own motion planner and reshapes anything it cannot follow. So `speed-limit`, `too-close` and `kinematic-limit` are reported as **info**, prefixed "The planner will reshape this", and `kinematic-limit` is renamed `planner-reshaped`. They have no fix: Ctrl+F8 and Fix all skip them. The panel counts them under Notes with everything else of info severity. A `planner-reshaped` stroke whose position shortfall is under 1 unit is not reported at all; `speed-limit` and `too-close` are reported as usual.
-
-What reshaping means in practice: the planner never gives up time. A point it cannot reach is moved toward the previous achieved position by the least amount needed, so over-limit input comes out shallower (peaks and valleys cut), not late. Use the Machine preview (below) to see exactly what it will do.
-
-## Device profiles
-
-Panel **Device and heatmap**. The profile drives the problem checks, the heatmap top-of-scale (by default), the simulator's over-limit readout and the Limit speed action. Setting: `review.profile`. Cycle with `review.nextProfile`.
-
-| Field | Unit | Meaning |
-|---|---|---|
-| Max speed | u/s (position units per second; 1 unit = 1 % of stroke) | Fastest segment the device follows |
-| Min interval | ms | Shortest gap between two moving points |
-| Range low / high | 0..100 | Usable position window |
-| Latency offset | ms | Informational; the player's sync offset is separate |
-
-Built-in profiles (all figures except Nucleus Capstan are unverified guesses; edit them to your device):
-
-| Profile | id | Max speed | Min interval | Range | Notes |
-|---|---|---|---|---|---|
-| Generic stroker (conservative) | `generic` | 250 | 80 | 0..100 | Default |
-| Generic stroker (fast) | `generic-fast` | 400 | 50 | 0..100 | Optimistic |
-| The Handy | `handy` | 360 | 60 | 0..100 | |
-| Kiiroo Keon | `keon` | 300 | 80 | 0..100 | |
-| Fleshlight Launch | `launch` | 200 | 100 | 0..100 | |
-| OSR2 / SR6 (DIY) | `osr2` | 330 | 60 | 0..100 | Servo dependent |
-| Nucleus Capstan | `nucleus-capstan` | derived (600 at 200 mm) | 20 | 0..100 | Planner; v/a/j supplied by its maker |
-
-Built-ins are read-only. To edit: **Duplicate** (makes `<name> copy`), or **New** (a copy of the generic profile named Custom), then type into the fields; the Name saves as you type, the numeric fields save on commit (Enter or leaving the field), and nothing saves while any field shows an error (setting `review.profiles`). **Delete** removes a custom profile and falls back to generic.
-
-**Limit speed to N u/s** (`review.limitSpeed`): lowers amplitudes on the active axis so no segment exceeds the profile's max speed, as one undo step. This is the `speed-limit` fix applied to the whole axis.
-
-### Nucleus Capstan and the stroke window
-
-This profile carries kinematic limits in millimetres: vMax 1200 mm/s, aMax 100 000 mm/s², jMax 20 000 000 mm/s³. Position units map to mm through the rail length you actually run, so the panel shows a **Stroke window** slider, 100..300 mm in 5 mm steps (default 200, setting `review.strokeMm` per profile).
-
-- A longer window makes every position unit longer, so the same script needs more mm/s: max speed in u/s drops (1200 mm/s over 300 mm = 400 u/s; over 100 mm = 1200 u/s) and more strokes get flagged as planner-reshaped.
-- Moving the slider reruns the problem check and the Machine preview, so you can find the window at which a script starts to get reshaped.
-- Typing a Max speed into a duplicated copy stops it being derived from the window.
-
-## Heatmap
-
-The overview strip (timeline) colors the active axis by speed; the lanes color the line the same way (**H**, `lanes.toggleSpeedColors`), as does the on-video simulator's piston. All three use one setting pair:
-
-| Control | Setting | Default |
-|---|---|---|
-| Color scale: Heat / Viridis / Cividis / Gray | `review.heatmapScale` | `heat` |
-| Follow the device speed limit (switch) | `review.heatmapMax` = 0 | on |
-| Top of scale, 50..2000 u/s | `review.heatmapMax` | profile max speed |
-
-The legend bar under the scale shows 0 .. top of scale with a tick at the device limit. Color at or beyond the top means "at least this fast". Overview bars draw mean speed per column by default; `timeline.overview.metric` (View menu) switches to peak. Bars are scaled so the top of scale sits at mid height; the hairline across them marks that top of scale, which is the device limit while **Follow the device speed limit** is on and your custom top otherwise. Hovering the overview reads the speed, chapter, and any problem under the pointer; problem ticks sit under the bars (worst severity per column), the selected problem gets a full-height line.
+For a player that cannot do this, [**Export funscripts…**](publish.md#export) (`Ctrl+E`) has **Device safe**. It writes a separate copy, held to the limits of the chosen profile.
 
 ## Statistics
 
-Panel **Statistics**. Recomputes live, about 160 ms after an edit.
+> **Reference**  
+> Tab: **Review**  
+> Panel: **Statistics**  
 
-Scope: **Whole**, **Range** (the I/O range), **Selection** (needs 2+ selected points on the active axis), **Chapter** (pick one). A scope that is not set falls back to the whole script and says so.
+The Statistics panel shows numbers and charts of the lane you work on, as it plays. Use them to find a part to look at, because a number alone does not make a script good or bad.
 
-Numbers: duration, actions, strokes/min (and active strokes/min, excluding rest), stroke count (full cycles), average / median / 90th percentile / peak speed, share of segments over the profile's speed limit, mean amplitude, typical range (p5..p95), time at rest, longest gap, mean move duration, up vs down speed.
+![The Statistics panel over the whole script, with the numbers at the top and the Position and Speed charts below them](img/statistics.png)
 
-Charts: position histogram (share of time per 5-unit band; tall end bars mean the stroke sits at its limits), speed distribution (24 bins, red bars beyond the profile limit, the limit marked), strokes per minute over time, mean amplitude over time (40 bins each).
+**Whole**, **Range**, **Selection**
+: What is counted: the whole script, the range set with `I` and `O`, or the selected points. If there is no range or no selection, the panel says so and shows the whole script.
 
-Chapters table (when the project has chapters): length, strokes/min, average and p90 speed, share over limit. Click a row to jump there and switch the scope to that chapter.
+**Copy as text**
+: Writes the numbers to the clipboard, for a release post or a note.
 
-**Copy as text** (button) copies the numbers and the chapter table, tab separated. `review.copyStats` copies the active axis over the range (or the whole script) from anywhere.
+These numbers point to a fault:
+
+| Number | What it is | When to look closer |
+|---|---|---|
+| **Over the ceiling** | The share of moves over 800 pos/s | Above 0 %. The red bars in the Speed chart are the same moves |
+| **Time at rest** | The share of the time with no motion | Higher than the video explains, which often means a forgotten shot |
+| **Longest gap** | The longest time between two points | Longer than any pause in the video, for the same reason |
+| **Typical range (p5–p95)** | The depth used most of the time, without the few extremes | Much smaller than 0 to 100 in a video with deep strokes. See [Autorange](autorange.md) |
+| **Mean amplitude** | The average depth of one move, from turn to turn | Small in a part with long strokes |
+| **Strokes/min (active)** | The pace, without the pauses | Twice or half the pace that you count in the video |
+| **Peak speed** | The fastest move | Over 800 pos/s |
+
+The others describe the script and need no correction:
+
+| Number | What it is |
+|---|---|
+| **Duration** | The time covered |
+| **Points that play** | All points, with those that modifiers add |
+| **Strokes (cycles)** | How many strokes there are. A stroke is one down and up together |
+| **Strokes/min** | The pace, with the pauses in it. It is counted from the first point to the last |
+| **Avg speed** | The average speed of all moves. It says how hard a device has to work, and nothing about the pace |
+| **Median speed** | Half of the moves are slower than this, and half are faster |
+| **90th pct speed** | 9 of 10 moves are slower than this. If **Peak speed** is far above it, a few single moves are the fast ones |
+| **Mean move time** | The average time of one move, from turn to turn. Two moves make a stroke |
+| **Up / down speed** | The average speed out, and the average speed in. If the first is higher, it pulls out faster than it goes in |
+
+To check the pace of a part:
+
+1. Set a range with `I` and `O` over ten seconds.
+2. Count the strokes in the video, and multiply by 6.
+3. Choose **Range** in the panel and compare the result with **Strokes/min (active)**. Moves smaller than 10 positions are not counted.
+
+If the script has half the strokes you counted, the tracker joined two into one. [When a track is wrong](fix-tracking.md) says what to do.
+
+### Charts
+
+**Position**
+: The share of the time spent at each depth. 0 is deepest and 100 is out. A tall bar at either end means that the script sits at its limit there.
+
+**Speed**
+: The moves sorted by speed. The mark is the limit of 800 pos/s, and the bars past it are red.
+
+**Strokes per minute**
+: The pace over time. A flat line over many minutes means that every part has the same pace. If the video does not, the script misses its build-up.
+
+**Amplitude**
+: The average depth of the moves over time. If it is flat, every part feels equally deep. [Autorange](autorange.md) gives each action its own depth, and a [modifier](modifiers.md) changes one part.
+
+## Heatmap
+
+> **Reference**  
+> Tab: **Review**  
+> Panel: **Heatmap**  
+> Key: `H` (**Speed colors** on the lane)  
+
+The heatmap colors the script by speed, from slow to fast. The overview always shows it, and `H` turns the same colors on and off on the lane you work on.
+
+The overview shows the whole video at once, so these can be seen without playing it:
+
+- An empty stretch has no motion. Check that nothing was forgotten there.
+- One color from start to end means no build-up. Compare it with the video.
+- A thin, bright line in a slow part is often a single bad point.
+- The thin line at half the height of the overview is the top of the scale, 800 pos/s unless you change it. A bar that reaches above the line is faster than that.
+
+**Color scale**
+: **Heat**, **Viridis**, **Cividis** or **Gray**. Viridis and Cividis are easier to tell apart for people who are color blind.
+
+**The color bar**
+: Which color stands for which speed, from no motion at the left to the top of the scale at the right. The white tick marks the limit of 800 pos/s. Moves at the top of the scale or faster all have the last color.
+
+**Follow the speed ceiling**
+: Ends the scale at 800 pos/s, the limit for a script. On by default.
+
+**Top of scale**
+: The speed that gets the last color, 50 to 2000 pos/s. It can be set while **Follow the speed ceiling** is off. A lower value, such as 400, shows the differences in a slow video. A higher one leaves more colors for the fast parts.
 
 ## Compare
 
-Panel **Compare**: the active axis against a ghost. A ghost comes from importing a funscript (Ctrl+Shift+O) onto an axis that already has points and choosing **Add as reference ghost** (on an empty axis the import replaces the axis without asking), from opening a video with funscripts beside it and choosing **Use as reference only**, or from a tracker run. Pick the ghost and the span: **Whole script**, **Selected range**, or a chapter.
+> **Reference**  
+> Tab: **Review**  
+> Panel: **Compare**  
 
-### Agreement
+The Compare panel puts the script beside a second one, called a ghost. It is drawn behind the strokes and does not play. A ghost can be an earlier version, a script from somebody else or a tracker run of the same video.
 
-The headline is turning-point F1: the harmonic mean of precision (share of your extremes with a matching reference extreme within 150 ms, same kind, one-to-one) and recall (share of reference extremes you matched). The panel's hint words it loosely as a share; the number is F1. It colors green at 80 % and above, amber from 55 %, red below.
+![The Compare panel with an agreement of 87 % and the list of Regions below, and the ghost as a dashed line behind the strokes on the lane](img/compare.png)
 
-Quick numbers (in-browser, instant): matched / extra / missing, precision, recall, timing error (median and 90th percentile), timing bias (> 0: your extremes are late), best lag, position and velocity correlation at 100 Hz.
+### Compare with an earlier version
 
-**Run** under Full score asks the tracking tracker for the exact scorer: sign detection (was the script flipped?), lag, and, when the span covers more than one chapter, a per-scene table (F1 and lag per chapter; click a row to view it). Needs the tracker running; otherwise the button is disabled.
+This shows what changed since the last publish.
 
-### Differences
+> **Note:** The ghost holds the baked points, the tracked shots and the hand edits of that version. Its modifiers, **Autorange** and **Gap fill** are left out.
 
-Two tabs, both also drawn as markers on the overview:
+1. Open **Checkpoints** in the File menu.
+2. Find the version and press **Compare** in its row. Its script appears on the lane.
+3. Open the Compare panel in the Review tab and pick the version at the top.
+4. Press **Compare** in the list again to take it away.
 
-- **Regions**: 2 s windows where the mean position difference is 8 units or more, worst first (up to 25), with mean and peak error. Click a row to view it; **Enter** or the row's import button adopts the ghost over that window.
-- **Extremes**: unmatched turning points, "only in yours" or "missing in yours".
+### Compare with a script from someone else
 
-### Adopt
+1. Press `Ctrl+Shift+O` and pick the funscript.
+2. Choose **Add as reference ghost**. **Replace stroke** would overwrite the script.
+3. Open the Compare panel and pick the file at the top.
 
-| Command | What it does |
+If the other script lies beside the video, choose **Reference** when Pawscript asks about it at the first open. See [Scripts beside the video](library.md#scripts-beside-the-video).
+
+### Read the result
+
+1. Set **Compare over** to the whole script or to the selected range.
+2. Look at **Agreement**, and then at **Timing bias** below it. If the bias is above 0, your turns come later than the ghost's. A steady difference in every shot is often an offset between two copies of the video.
+3. Choose **Regions** under **Differences** and click a row to go there.
+4. Play it and decide which script is right.
+5. If the ghost is right, press the button in the row.
+
+**Ghost to compare with**
+: The second script. The list has only ghosts of the active axis, so a roll lane is never compared with a stroke.
+
+**Compare over**
+: **Whole script**, or **Selected range** for the range set with `I` and `O`.
+
+**Agreement**
+: The share of turns that both scripts have within 150 ms. It is green from 80 % and red under 55 %. Two scripts can agree and both be late, and a low score can mean that yours is better. Use it to find the places that differ, then watch them.
+
+**Quick numbers**
+: The comparison in figures, worked out at once after each change. [The numbers in full](#the-numbers-in-full) explains each of them.
+
+**Full score**
+: The same figures from the tracker, after a press on **Score with tracker**. It says whether the score is for your script the right way up, and finds the shift that fits best.
+
+**Differences**
+: Where the two scripts part, as a list of **Regions** or of **Extremes**. The list shows the worst places first, and a click on a line goes there.
+
+**Score with tracker**
+: Works out the agreement again and also checks the direction. If your script fits better the other way up, **Direction** says **Upside down** and **Agreement** shows the score of the script turned over. Press `F` on the shot to turn it over. The tracker has to be running.
+: The direction is decided once for everything under **Compare over**. To check a single shot, set the range to it first.
+
+**Regions**
+: The stretches of 2 seconds that differ most, the worst first. **Mean** is the average difference in position there, and **Peak** the largest.
+
+**Extremes**
+: Single turns that only one of the scripts has. A click on a row goes there.
+
+**Nothing to compare with**
+: No ghost is loaded. Import a script with `Ctrl+Shift+O` and **Add as reference ghost**, or track a shot, and pick it at the top.
+
+**Adopt this region**
+: The button in a row of **Regions**. It takes the ghost's points for that stretch, and `Enter` on the row does the same. One undo step.
+
+**Adopt in range**
+: Takes the ghost's points for the range set with `I` and `O`. One undo step.
+
+**Clear markers**
+: Removes the marks of the differences from the timeline. The script does not change.
+
+**Copy as text**
+: Writes the numbers to the clipboard.
+
+In a tracked shot, adopted strokes lie on the **Hand edits** row above the track, and the shot stays live. See [Editing](editing.md).
+
+> **Note:** Ask the author before another person's points go into a script that will be published.
+
+### The numbers in full
+
+| Number | What it is |
 |---|---|
-| `review.compareAdoptRange` (also the **Adopt in range** button) | Replace your script with the ghost over the I/O range, one undo step |
-| `review.compareClear` (**Clear markers**) | Remove the difference markers from the overview |
+| **Matched / extra / missing** | Turns in both scripts, only in yours, only in the ghost. Many extra ones mean that yours has more strokes, or that the ghost left some out |
+| **Turning-point F1** | Precision and recall in one number. It is the same as **Agreement** |
+| **Precision** | The share of your turns that the ghost has too. A low number means that your script has strokes the ghost does not |
+| **Recall** | The share of the ghost's turns that you have too. A low number means that strokes are missing in yours |
+| **Direction** | **Upside down** if your script fits the ghost better the other way up, **Right way up** if not. Only under **Full score** |
+| **F1 as it is** | The score of your script without turning it over. Only shown when the direction is **Upside down** |
+| **Timing error (median)** | How far matched turns lie apart. Half of them are closer than this. One frame is 33 ms at 30 fps |
+| **Timing error (90th pct)** | 9 of 10 matched turns lie closer than this. A high number beside a low median means that single places are off |
+| **Timing bias** | The usual difference of matched turns. Above 0, yours are late |
+| **Best lag** | The shift that would line the two scripts up best. Above 0, yours is late. If every shot shows the same shift, the two copies of the video may start at different times |
+| **Position correlation** | 1 when both scripts move the same way, 0 when they have nothing in common, below 0 when one is upside down. Under **Full score** it is measured the better way up, so read it under **Quick numbers** |
+| **Velocity correlation** | The same for the speed of the moves in place of the position. It leaves out how deep each script sits |
 
-Adopting replaces the range directly; like any hand edit it bakes the live shots it covers.
+### Show the differences on the lane
 
-**Copy as text** copies the score rows (tracker result if there is one, else quick) and the scene table.
+A reference also has a strip of its own under the lane. Right-click the lane, open **References** and the name of the file. The entries there are for that file alone:
 
-## Machine preview
+**Diff**
+: Draws the strip. It is solid where the turns agree and faint where a turn is missing or extra, and it is empty where the reference has no points. A click on a faint place goes to that turn. Hover the strip to read the counts, for the whole script or for the range.
 
-`view.machinePreview` (View menu, "Machine preview (device kinematics)"; setting `view.machinePreview`) shows what the device will actually do with the active axis. It needs a profile with kinematics (Nucleus Capstan, or a copy of it).
+**Color**
+: The color of the reference line and of its strip.
 
-- A yellow ghost named "Machine preview (<profile>, <engine>)" appears on the lane for the visible range plus one view-width either side; it follows as you pan and is never saved.
-- The on-video simulator's piston, trail and look-ahead follow the machine; the raw script shows as a dashed line with a hollow marker.
-- Engine `kinetic` is the device's own Kinetic2 planner (bundled). `scurve` is the analytic fallback when the planner cannot load; it trims and lags slightly differently on dense fast runs.
-- Where the ghost falls short of your points is where the planner reshapes: the same strokes the Problems panel lists as planner-reshaped. Change the stroke window to see the preview move.
+**Remove**
+: Takes the reference out of the project. The file on the disk stays as it is, and **Undo** in the message brings the line back.
 
-## The Machine panel
+> **See also:** [Checkpoints](library.md#go-back-to-an-earlier-state), [Bring in an existing script](library.md#bring-in-an-existing-script)
 
-**Stroker mode** (the Machine | Stroker switch at the top) drives a sleeve over your own size with the script, in the panel's 3D view (the sleeve cut open on your side so the contact shows; Cutaway is the flat drawing). On the model, drag the tip for the length, the side for the girth and the corona for the glans. The two markers on the rail under it set where the sleeve's entrance is at pos 0 (deepest) and at pos 100; they reach 6 cm past the hilt and past the tip. Cross them to invert. The sleeve comes from presets (closed long, closed short, open-ended short, ring, and approximate Fleshlight Quickshot, Flight Pilot and standard channels) or from a picture through the toy import; drag its channel to shape it, and set its softness and whether its end is open or closed. A closed end pressed by the tip, or the case pushed past the hilt, presses softly instead of stopping; the totals add the end-contact and past-hilt time. Drag empty space to orbit, Shift+drag to pan, the wheel zooms to the pointer and a double-click frames it; the view presets are Side, 3/4, Top, Tip-on and Cutaway. The color along the penis is the stimulation: brighter is more. It is an estimate from shape and motion, not a measurement of sensation.
+## Device profiles
 
-A 3D view of a thrust machine playing the active axis: the picked toy (its own model and colorway) on the carriage,
-a generic body, and the hole. The toy is soft silicone: it compresses against the ring and lags the carriage, and a
-knot takes time to go in. A knot snaps through: pushed against the rim it stalls while the toy compresses and the rim
-is forced open; once its widest point passes, the ring closes behind it and the knot shoots in past the carriage,
-overshoots a little and settles (pulled, it flies out the same way). Cold and tight means a high peak and a long build,
-or no way over at all; warm means a lower peak and a softer snap. The knot-in line's tooltip gives the last snap's peak
-force and speed. Past the anal canal it follows an internal path with typical adult anatomy to scale (the
-anorectal angle, the rectum along the sacral curve, the rectosigmoid bend at about 15 cm, the start of the sigmoid);
-each bend has to straighten before a stiff toy gets past it, and depth readiness builds with time spent working near
-it. Readouts say how deep is comfortable now, how long until the rectosigmoid bend is ready, and mark a push that
-forces a bend as "forcing". It is a typical-anatomy model with plausible dynamics for planning scripts and scenes,
-not a measurement of any body and not guidance on what is safe for a person; fantasy characters reuse the
-human-derived path, scaled.
+> **Reference**  
+> Panel: **Device**, under **Profile**  
 
-- **Character** picks the creature (with View › Furry items off, only the Human and your own models are offered): Generic, Human (a real anatomical model, below), Canine (a bushy curled tail),
-  Feline (long, thin, S-curved), Equine (a short dock with a long fall of hair) or Dragon (a thick tail that carries on
-  from the spine). Every tail is held up and swept to the receiver's right, so it never covers the opening, the toy or
-  the rail in any view; the cutaway slices it like the body. The built-in body is a slim, soft young adult on all fours with the back arched:
-  the hips and full, round glutes are the widest part (the waist about two thirds of their width), a narrow waist
-  and tucked abdomen, a narrower ribcage, thighs full at the top and set apart, tapering to the knee (proportions
-  within anthropometric survey figures, scaled by the height). **Height** and **Build** (Tuning) set
-  size and shape: slim narrows it, chubby adds soft volume to the glutes, hips and thighs first, then the belly.
-  **Anatomy** (Tuning) switches the plain genital mass between the thighs off (Neutral). **Experience** (New, Some, Exp., Very) sets how
-  the tissue behaves, whatever the character, including how much the deep bends resist. **Warmed start** (Tuning, after Experience; None by default) starts the script
-  warmed: the state the model itself reaches after slow strokes with the toy, working up to the depth the script uses
-  (Light: at least 2 minutes, and with a knot until the ring is half ready for it; Full: at least 5 minutes, until it is
-  ready, at most 15); the tooltip says what it gave for this toy and script. However long and stiff the toy, the internal path keeps it inside the
-  body's flanks; it bends along the side as far as its stiffness lets it, and its surface may push the belly out (the
-  bulge).
-- **Human** (Character) is Z-Anatomy's male model (BodyParts3D anatomy, 171 cm standing), posed on all fours (thighs
-  vertical, palms flat, arms straight, so the torso rises about 11 degrees toward the shoulders), the head removed (the
-  last few cm before the cut at the base of the neck fade out) and in layers: **Skin**, **Skeleton** (shown), **Rectum
-  and colon**, **Small intestine**, **Stomach and oesophagus**, **Bladder**, **Prostate and genitals**, **Kidneys and
-  adrenals**, **Liver, gallbladder, pancreas, spleen**, **Lungs, heart, trachea**, and **Opening (ring)**. The panel's **...** menu › **Body
-  layers…** opens a row per layer: a slider for its opacity (0 = off) and its name, which switches it off or back to its
-  last opacity; **Reset** restores skin and skeleton. Left alone, the skin is see-through (35 %) while an inner layer
-  shows (55 % alone); the cutaway slices every layer. The opening hugs the toy's own section (its mesh's,
-  oval, flat or lobed, as it is rolled, with a little tissue on it; the fine surface detail smoothed out), at the
-  verge and along the canal, round again where the ring stands off it, closed as before when the toy is out. Its
-  marker, on every body (the **Opening (ring)** layer on the Human, whose opacity is its brightness), is the hole's
-  edge carried inward: a thin sleeve of light in the rim's own green (warmer with strain) from the canal's inner end
-  out to the rim, where it turns out over the skin round the hole as a short flange (from outside, a glow exactly where
-  the hole is and as wide as it is open), brightest at the hole and fading to clear at both edges, seen through skin,
-  bone and the toy from any side (dimmer behind them);
-  it moves and stretches because the hole does: in on the push, out on the pull, a knot pulled from inside drawing it
-  out until it lets go. On the phone, Lite draws the hole as the outline's oval and the marker in one pass. Readouts
-  give the opening's width against its relaxed size. The gut never narrows round the toy: it is at least the toy plus its wall where the toy is (per vertex, from the
-  toy's own profile, so a knot or a ridge shows in the wall; Lite on the phone keeps the coarser stations)
-  and eases back to its own width over 18 mm past the tip. Toy parts hidden behind bone or organs show faintly through them (not through an opaque skin). The toy runs inside the
-  model's own colon: its rectum, sigmoid and descending colon are carried by the solved path and opened round the toy
-  (there is no separate tube for this body; the canal shows at 55 % or the colon layer's opacity, whichever is more), the
-  rectum held to the sacrum, the sigmoid the mobile part a stiff toy straightens and carries toward the midline and the
-  belly, the descending colon held to the back wall: it gives about a centimetre, and it is a third bend (about 40
-  degrees, left and back) that readies with depth work far more slowly and less than the first two (minutes to tens of
-  minutes, never past a ceiling; **Descending give** in Tuning, 33 % by default, raises it: about a third of people have
-  a mobile portion there). A toy flexible enough for what is left of its turn gets through once it has readied enough;
-  one too stiff for it even at the ceiling stops there and the readout says "Stopped at the descending colon: too stiff
-  for the turn it has left"; one held in it while it is still opening reads "Working through the descending turn: N % of
-  the way" (its readiness of what this toy needs). In the cutaway the canal's lining is drawn in a lit mucosa tone. How far a tip gets into the turn first depends on the toy: a slender, soft tip about 20 mm,
-  a wide, firm one a few mm (the readout's "reach"); with the Human at 180 cm typical toys meet it at 280-300 mm, matching
-  one person's measurement. With use the sigmoid straightens too: the longer, deeper and wider it is
-  carried, the straighter its own resting shape, drawn in toward the midline and forward onto the lower front of the
-  belly (over minutes; it takes part of the rectosigmoid turn away, and Light / Full warmed starts begin with some of
-  it), easing back over tens of minutes left alone. Then the toy sets the path: as the descending colon's turn opens,
-  the sigmoid and the descending colon's lower part come off their resting places and are carried onto the toy (only the
-  rectum and the colon above the drawn path stay anchored; the gut keeps its length, taking up its slack), so a deep toy
-  swings forward and to the center and lies along the belly's front wall: the bulge runs up the middle of the belly
-  toward the navel as it goes deeper (tens of mm for a large toy). A stiff toy holds its own line, a flexible one meets
-  the carried gut; the readout's "along the toy N %" says how far it has come. **Experience** decides how much the
-  rectosigmoid turn and the descending turn resist, where their readiness starts and how fast it builds over a session:
-  New, the toy slows or stalls at each bend (about 150 mm, then 280-300 mm on the Human at 180 cm) and the gut takes most
-  of a session to come onto the toy; Very, little resistance at either and the gut lies along the toy almost from the
-  start. Both are estimates from anatomy texts and
-  one person's measurement, not a measurement of anyone's body. The small
-  intestine and the bladder slide aside as a mass where the toy passes (a coarse lattice over the abdomen, kept inside
-  the belly wall, the back and the flanks; the belly's skin moves out with them where the toy bulges it). The gut sinks back in its own time when the toy
-  withdraws: the rectum within about a second (0.75 s time constant), the sigmoid and the loops it pushed over a few
-  seconds (3 s), with no spring-back; while stroking the sigmoid stays near where the deepest strokes leave it, and a
-  seek shows the same as playing there. The colon lies on the toy where it is (its folds pressed flat to it) and turns
-  only as its line bends, never spinning with the toy's roll. Pushing in, the toy's tip wobbles a few mm (a soft toy
-  more; settled while held); the readouts never see it. The bends sit where its own colon puts them (the rectosigmoid junction where
-  its rectum ends, 148 mm in). The simulation reads the real anatomy: the opening
-  where the anal sphincter's axis meets the skin, the rail's line along the rectum (from the opening to the
-  rectosigmoid junction; the anal canal itself points about 23 degrees further toward the belly, which the rail
-  straightens), the internal path along the colon's own center line (rectum, sigmoid, descending colon on the left),
-  the bone under it from the front of the coccyx, sacrum and spine (the coccyx's tip yields), and the torso and belly
-  from the skin. Its rectum lies close under the sacrum and the sacral promontory is in line with it, so a stiff deep
-  toy is turned toward the belly sooner than in the built-in bodies. While the drawn path shows, the colon around it
-  stays faint. **Opening height** and **Opening depth** (Tuning › Calibration) move the opening; **Height** scales the model; **Build** and **Anatomy** do not apply. Kidneys are generated shapes (the
-  atlas's kidney model is not included); muscles, vessels and nerves are left out. Attribution:
-  `src/features/machine/bodies/human.ATTRIBUTION.txt` (and THIRD-PARTY.md); built by `tools/zanatomy_export.py`
-  (Blender, background) and `tools/build-body-layers.mjs`.
-- **Prostate stimulation** (the Human; ... › **Track prostate stimulation**, on by default): how much the toy works the
-  prostate through the front wall of the rectum, 0-100 %: touching it (within 6 mm), times how hard it presses (its
-  girth at that level, full at 8 mm of indentation) and how fast it slides past (full at 150 mm/s). The readout line
-  says the number and touched / stroked / pressed; the prostate glows with it in the **Prostate and genitals** layer;
-  each spell above 25 % is a warm bar along the top of the stroke lane (with **Knot events on the timeline**) and the
-  summary counts the spells in view, their time, peak and mean. A thicker toy, a deeper stroke range, a warmed start
-  and an entry angle toward the belly raise it; a thin toy or shallow strokes never reach it.
-- **Your own models.** Any other model in `src/features/machine/bodies/` (`<id>.json` + `.bin`, built from an OBJ and
-  MTL by `tools/build-body-asset.mjs`; kept out of the repo) is offered too, only where its files are: its opening, the
-  rail's line (along the torso), the sections, the belly and the bone under the back are found from its own shape; the
-  two Calibration sliders move the opening, kept per character; Height scales it against the height in its json.
-- **Entry angle** (Tuning, every character; kept per character; double-click it for 0): the toy's line into the body
-  tilted toward the back (+) or the belly (-) about the opening, up to 25 degrees, from the body's own line (the Human:
-  along its rectum; your own models: along the torso; the built-in bodies: along their canal). The body stays kneeling
-  level on its floor and the rail and machine tilt; the internal path, the bone stop and the bulge follow the angle.
-- **The belly bulge.** Where the toy runs close under a thin belly wall, the skin stands out over its own form (the
-  head, the taper, a knot): the skin itself is displaced and its shading shows the swelling, with only a soft, even
-  footprint over it (no contour rings); the pushed skin is a little more opaque so it reads over the toy. On the Human
-  the swelling is smooth (the belly's skin is drawn finer there, the push eases in over a wide band and saturates
-  softly); the groin's creases and the genitals stay put. A thick wall
-  (Build) softens it or hides it. The readout line with the rim says "bulge N mm" (the peak). Over the pelvis bone nothing shows: a knot about 10 cm
-  in sits inside the pelvis; what shows is the shaft and the head further in, mostly on the receiver's left (the
-  sigmoid's side), and only with a long toy deep in a slim body. The back never bulges: the toy's surface stays under
-  the front of the sacrum and the lumbar spine (bone), and a toy that meets it slides along it toward the belly.
-- **...** at the end of the top bar: **View** (every preset, including **Below** (looking up at the belly) and
-  **3/4 below** (from the receiver's left)); **Body layers** (the Human); turn or flip the toy (kept per toy; double-click the toy for its default), pick
-  its colorway, import a toy from a picture.
-- **Depth readiness along the path.** Every 5 mm of the rectum and sigmoid has its own resting width, its own
-  readiness (built by depth work at or near it, fading when left alone) and a residual opening after a toy has
-  stretched it. The rectal ampulla relaxes within a minute and stays open for many minutes after; the rectosigmoid
-  junction is a narrowing that opens over minutes of repeated depth work and closes faster unless well worked; the
-  sigmoid is narrower and recovers quickly at first. After withdrawing a deep toy the tube in the view stays open
-  where it was stretched and closes over seconds (the stretch) and minutes (the tone); a soon re-entry is easier at
-  both bends. The tube is tinted blue by readiness along its length; a bend being forced shows on its edge in the
-  strain color instead. The junction's label carries a small ring and "N % ready" for the toy on the carriage.
-- The **depth** row in Readouts is a depth map: four small bars, anal canal (its warm-up) · rectum · junction · sigmoid
-  (readiness, of the most depth work gives), the junction's with a tick at what this toy needs, and on the Human a fifth,
-  the descending colon's turn (of what depth work can open it, with this toy's need as the tick); the number is the
-  junction's readiness for this toy. Hover a bar for what it means (the sigmoid's says how straightened it is). The depth
-  line adds "straightened N %" and "Descending: ready / ~N more depth work / not with this toy, reach N mm".
-- **Readouts** folds the event strip and the readout rows away (remembered). Folded, its header still shows the knot
-  badge, readiness and the one status that matters most (forcing, at the force limit, stalled or blocked at a bend),
-  and the 3D view takes nearly the whole panel. The view only changes size when you fold or unfold it.
-- The **stroke window**: drag an end or the middle to set it. Double-click resets it. Hold `Shift` while dragging for no snap.
-- The stroke window's readout shows **H+20** when the deepest point is 20 mm past the hilt.
-- **Knot events on the timeline** (the panel's **...** menu; off by default) draws what the Machine simulates over the
-  stroke lane while the panel is open: a filled dot where a knot went in and a hollow one where it popped, each with a
-  thin line back to the stroke that caused it (where a rigid toy would have), a red cross for a knot or pop that did not
-  happen, small triangles along the bottom for the bends (warn color when forced, red when stalled) and a quiet bar
-  where the machine sat at its force limit. It follows the final script and the panel's toy, experience and stroke
-  window, and goes away when the panel closes. The lane's ghost toggle hides it too.
-- The **hilt** (the last point of the toy that goes in) is where the toy's own shape turns from shaft into base (the
-  neck or knee before the base flare; a knot or a medial ring counts as shaft), found from its model; the catalog's
-  usable length only picks between candidates. If it is still not where you would put it, **Alt+drag** the hilt mark on
-  the stroke window (saved for that toy, as a share of its length, so it holds at every size); **Alt+double-click** it
-  gives the model's back. Past the hilt the base seats progressively along its flare.
-- **Depth from video**: when the tracker has measured the shaft (a run with a penis group's depth glyph on), the stroke
-  window gets a header **S / V / S+V**. **S** plays the script; **V** plays the video's depth where its reading is
-  confident (inserted share x this toy's usable length; the script elsewhere); **S+V** plays the script and shows the
-  video's depth as an orange bar on the stroke window and a dashed outline in the view. The force-limit readout line then
-  says how far the script is from the video now and over the visible range (average, worst, where the script runs against
-  it), and the knot badge gets "video: in / entrance / out" when the video disagrees. Where the reading is not confident
-  nothing is shown for the video. The device always gets the script.
-- Library toys are drawn at their own model's density and subdivided once when picked, so they stay smooth up close.
+A device profile holds the limits of one device. It changes three things: how the script plays on a connected device, the **Device safe** export, and the preview on the lane. The project and the published script stay as they are.
+
+| Profile | Fastest move | Shortest gap | Moves sent earlier by |
+|---|---|---|---|
+| Generic stroker (conservative), the default | 250 pos/s | 80 ms | 0 ms |
+| Generic stroker (fast) | 400 pos/s | 50 ms | 0 ms |
+| The Handy | 360 pos/s | 60 ms | 100 ms |
+| Kiiroo Keon | 300 pos/s | 80 ms | 150 ms |
+| OSR2 / SR6 (DIY) | 330 pos/s | 60 ms | 50 ms |
+| Nucleus Capstan | From its stroke window, 1200 pos/s at 100 mm | 20 ms | 0 ms |
+
+The speed of the Nucleus Capstan comes from its maker. Every other figure in the table is an estimate.
+
+If your device is not in the list, use **Generic stroker (conservative)**. To set your own limits, press **Duplicate** and change **Max speed** and **Min interval** in the copy.
+
+**Device profile**
+: The profile in use. The same choice is in Settings under **Playback & device**.
+
+**Duplicate**, **New**, **Delete**
+: Copy the profile, start one from the conservative values, or remove one of your own. A built-in profile can be neither changed nor deleted.
+
+**Name**
+: The name in the list of profiles. Name a copy after your device, so it can be told from the built-in one.
+
+**Stroke window**
+: The length that the machine travels between position 0 and 100, for the Nucleus Capstan only, 100 to 300 mm. A longer window lowers the fastest move in pos/s, because the same speed covers a smaller share of it.
+
+**Max speed**
+: The fastest move that is sent, in pos/s. Too high, and the device falls behind or skips. Too low, and fast strokes get shorter than they have to.
+
+**Min interval**
+: The shortest time between two commands. A slow connection needs a longer one, because a device that gets commands faster than it takes them falls behind.
+
+**Range low**, **Range high**
+: The part of the stroke the device can use. The script is fitted between them on the device and in **Device safe**.
+
+**Latency**
+: The time the device needs from a command to the motion, in ms. Moves are sent that much earlier, so a larger value makes the device move earlier. For a correction by eye use **Latency offset** under [**Playback**](playback.md#adjust-the-playback), where a larger value makes the device move later.
+
+**Interpolation**
+: How the device is led from point to point. **PCHIP** follows a smooth curve through each point and never goes past it. **Linear** goes straight, with a harder turn. The Nucleus Capstan has no such choice, because it plans its own curve.
+
+### See what the device will do
+
+> **Reference**  
+> Menu: **View > Device preview**  
+
+**Device preview** draws the motion of the device as a second line on the lane. Where it stays inside the strokes, the device is too slow for them.
+
+It needs a profile that knows how fast the device can start and stop. The two generic profiles do not, and the command is gray with them. Pick the Handy, the Keon, the OSR2 / SR6 or the Capstan.
+
+If the strokes get too small on the device, that is the limit of the device, and the script needs no change.
+
+## Next
+
+- [Preview and devices](playback.md) for the last watch, on the screen or on a device.
+- [Save, publish and export](publish.md) when the script is ready.

@@ -4,6 +4,7 @@
 
 import { rational, TOL_MS } from '../features/video/frames.js';
 import { thin, textW, fitText } from '../features/timeline/lod.js';
+import { lineW } from './line-widths.js';
 
 export const MIN_SPAN = 200;
 
@@ -50,21 +51,41 @@ export function frameStart(n, grid) {
  *  position (paw-kxz4: a point keeps its place in the real frame it was measured in, on any clock). Points are stored as plain
  *  ms and never snapped by the frame grid; the sidecar dates its samples by the file's pts, already on the clock. */
 export const timeInFrame = (n, frac, grid) => frameStart(n, grid) + frac * (frameStart(n + 1, grid) - frameStart(n, grid));
-/** The frame that contains time t: the player clock's own rule (TOL_MS early accepted), so the ruler, the grey frame cursor, the
+/** The frame that contains time t: the player clock's own rule (TOL_MS early accepted), so the ruler, the gray frame cursor, the
  *  hover tip and snapping name the frame the picture shows (paw-bf4o). Not clamped to the video's frames. */
 export function frameAt(t, grid) {
   const c = clockOf(grid);
   if (c?.kind === 'table' && t >= c.endOf(c.count - 1) - TOL_MS) return c.count + Math.floor((t + TOL_MS - c.endOf(c.count - 1)) / c.frameMs);
   return c.kind === 'cfr' ? Math.floor(((t - (c.t0 || 0) + TOL_MS) * c.num) / (1000 * c.den)) : c.frameAt(t);
 }
-/** paw-ef73.14: where structure lands (cuts, scene / shot / loop edges, chapters, bookmarks, ranges, spans): the start of
+/** paw-ef73.14: where structure lands (cuts, scene / shot / loop edges, bookmarks, ranges, spans): the start of
  *  the frame containing t; no grid: t rounded to ms. */
 export const frameStartOf = (t, grid) => (clockOf(grid) ? frameTime(frameAt(t, grid), grid) : Math.round(t));
+/** The first frame start at or after t: a playhead sent "to the start" of a piece that begins inside a frame (a split run is cut at a
+ *  script point) must rest in that piece, not in the one before it. */
+export function frameFrom(t, grid) { const s = frameStartOf(t, grid); return s < Math.round(t) ? frameTime(frameAt(t, grid) + 1, grid) : s; }
+/** The frame start nearest t (Quantize to frames on the clock); past the clock's last frame, whole frames on as frameStart. */
+export function nearestFrameTime(t, grid) {
+  const n = frameAt(t, grid), a = frameTime(n, grid), b = frameTime(n + 1, grid);
+  return b - t < t - a ? b : a;
+}
+/** Task 4.5: a frame inside t: the first frame start at least a frame after t (dir 1), or the last at least a frame before it (dir -1),
+ *  integer ms as stored (± 1 ms: stored starts are rounded); no grid: t rounded, then 1 ms on. A drag's limit a frame inside a
+ *  neighbor lands here, never at neighbor ± frameLen (off the grid on a 30 fps clock: 33.333…). */
+export function frameStep(t, grid, dir) {
+  if (!clockOf(grid)) return Math.round(t) + dir;
+  const v = t + dir * frameLen(grid), n = frameAt(v - dir, grid), s = frameTime(n, grid);
+  return dir > 0 && s < v - 1 ? frameTime(n + 1, grid) : s;
+}
 /** The player's grid: its clock (no video: the default 30 fps clock). */
 export const gridOf = (p) => p?.clock || p?.frameMs || 0;
-/** Where structure at the playhead lands: the start of the frame on screen (the player's own frame index: its timeMs is
- *  the video's presentation time, which can sit a hair under the frame's start), wherever the playhead rests. */
-export const playheadFrameStart = (p) => (Number.isInteger(p?.frame) && typeof p.timeOfFrame === 'function' && p.frameMs > 0 && !p.playing ? Math.round(p.timeOfFrame(p.frame)) : frameStartOf(p?.timeMs ?? 0, gridOf(p)));
+/** Where the playhead, frame steps and snapping land (lib/fold.js): with Fold held frames on, a grid of the drawings only; else gridOf.
+ *  For landing only: frame numbers, analysis and anything stored per frame keep gridOf (the video's real frames). */
+export const navGridOf = (p) => p?.foldGrid || gridOf(p);
+/** Where the playhead is, for structure (cuts, spans, marks, jumps, "the shot here"): the start of its frame, wherever in it the
+ *  playhead rests. While a seek is still landing that is the frame it goes to (player.landing), never player.timeMs, the frame still
+ *  on screen; else the frame on screen (the player's own frame index: its timeMs can sit a hair under the frame's start). */
+export const playheadFrameStart = (p) => (p?.landing != null ? Math.round(p.timeOfFrame(p.landing)) : Number.isInteger(p?.frame) && typeof p.timeOfFrame === 'function' && p.frameMs > 0 && !p.playing ? Math.round(p.timeOfFrame(p.frame)) : frameStartOf(p?.timeMs ?? 0, gridOf(p)));
 
 /** The out-of-range parts of a view in % of its width (paw-g56v): before 0 = [0, pre), past the end = [post, 100]. */
 export function oobBands(v, dur) {
@@ -86,7 +107,7 @@ export function lowerBound(a, x) {
   while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; }
   return lo;
 }
-/** [i0, i1) covering [a, b] plus one neighbour each side, so lines run off the edge. */
+/** [i0, i1) covering [a, b] plus one neighbor each side, so lines run off the edge. */
 export function visibleSlice(t, a, b) {
   return [Math.max(0, lowerBound(t, a) - 1), Math.min(t.length, lowerBound(t, b) + 1)];
 }
@@ -151,14 +172,14 @@ function drawGround(ctx, w, h, view, o, Y) {
   for (const [x, t] of labels) if (t >= 0 && !(t > o.dur)) ctx.fillText(step >= 1000 ? t / 1000 + 's' : t + 'ms', x + 3, 10);   // no labels out of range (paw-g56v)
 }
 /** paw-bg90: the marks' labels by their own width (lod.js thin, 4 px apart): a forced mark's (the selected run's seed) always,
- *  the rest left to right while they do not overlap. -> [[mark, x, labelled]] in the marks' order. */
+ *  the rest left to right while they do not overlap. -> [[mark, x, labeled]] in the marks' order. */
 export function markLabels(ctx, marks, xOf) {
   const xs = marks.map((m) => xOf(m.t)), keep = thin(marks.map((m, i) => ({ x0: xs[i] + 3, x1: xs[i] + 3 + textW(ctx, m.label || ''), force: !!m.force, skip: !m.label })), 4);
   return marks.map((m, i) => [m, xs[i], keep[i]]);
 }
 function drawLayers(ctx, w, h, view, layers, o, Y, padT, padB) {
   const a = view.start, b = view.start + view.span;
-  // spans as labelled translucent bands behind the lines
+  // spans as labeled translucent bands behind the lines
   ctx.font = '10px ' + cssVar('--mono', 'monospace');
   for (const bd of o.bands || []) {
     if (bd.t1 < a || bd.t0 > b) continue;
@@ -166,7 +187,7 @@ function drawLayers(ctx, w, h, view, layers, o, Y, padT, padB) {
     ctx.fillStyle = bd.color; ctx.globalAlpha = 0.14; ctx.fillRect(x0, padT, x1 - x0, h - padT - padB);
     ctx.globalAlpha = 0.9; ctx.fillRect(x0, padT, x1 - x0, 2);
     const lx = Math.max(x0, o.left || 0);   // o.left: px a gutter covers at the left (the combined lane's name gutter)
-    const txt = fitText(ctx, bd.label, x1 - lx - 6);   // paw-bg90: the label ellipsised to its band, else none
+    const txt = fitText(ctx, bd.label, x1 - lx - 6);   // paw-bg90: the label ellipsized to its band, else none
     if (txt) ctx.fillText(txt, lx + 3, h - padB - 3);
   }
   ctx.globalAlpha = 1;
@@ -175,7 +196,7 @@ function drawLayers(ctx, w, h, view, layers, o, Y, padT, padB) {
     ctx.strokeStyle = ctx.fillStyle = L.color;
     if (L.pat && L.pat.length) {   // ghost points
       const [p0, p1] = visibleSlice(L.pat, a, b);
-      ctx.globalAlpha = base * (L.ref ? 0.95 : 0.5); ctx.lineWidth = L.ref ? 1.75 : 1; ctx.setLineDash(L.ref ? [7, 4] : []); ctx.beginPath();
+      ctx.globalAlpha = base * (L.ref ? 0.95 : 0.5); ctx.lineWidth = lineW('tracking', L.ref ? 0.5 : -0.25); ctx.setLineDash(L.ref ? [7, 4] : []); ctx.beginPath();
       for (let i = p0; i < p1; i++) { const x = msToX(view, w, L.pat[i]), y = Y(L.ppos[i] / 100); i === p0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
       ctx.stroke(); ctx.setLineDash([]);
       if (p1 - p0 < w / 3) for (let i = p0; i < p1; i++) {
@@ -184,7 +205,8 @@ function drawLayers(ctx, w, h, view, layers, o, Y, padT, padB) {
     }
     if (L.t && L.t.length) {   // raw signal
       const [i0, i1] = visibleSlice(L.t, a, b);
-      ctx.globalAlpha = base * (L.alpha ?? 1); ctx.lineWidth = L.lw ?? 1.25; ctx.setLineDash(L.dash || []); ctx.beginPath();
+      ctx.globalAlpha = base * (L.alpha ?? 1); ctx.lineWidth = lineW('tracking', (L.lw ?? 1.25) - 1.25);   // a layer's own lw: its step from the tracking width
+      ctx.setLineDash(L.dash || []); ctx.beginPath();   // paw-5jwv: a path of its own (a canvas path outlives clearRect: an open one re-strokes every earlier paint)
       if (i1 - i0 > 2 * w) {
         const { min, max } = envelope(L.t, L.v, i0, i1, view, w);
         for (let c = 0; c < w; c++) if (min[c] === min[c]) { ctx.moveTo(c + 0.5, Y(min[c])); ctx.lineTo(c + 0.5, Y(max[c]) - 0.5); }
@@ -202,7 +224,7 @@ function drawLayers(ctx, w, h, view, layers, o, Y, padT, padB) {
     }
   }
   ctx.globalAlpha = 1;
-  // marks (run events, loop cycles): labelled ticks; labels only where there is room
+  // marks (run events, loop cycles): labeled ticks; labels only where there is room
   ctx.font = '10px ' + cssVar('--mono', 'monospace'); ctx.lineWidth = 1;
   const shown = markLabels(ctx, (o.marks || []).filter((m) => m.t >= a && m.t <= b), (t) => msToX(view, w, t) + 0.5);
   for (const [m, x, label] of shown) {

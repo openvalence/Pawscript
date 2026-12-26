@@ -4,10 +4,10 @@ import { History } from '../src/app/history.js';
 
 // a plain-object document with the same read/write shape as src/app/doc.svelte.js
 function setup(opts = {}) {
-  const doc = { axes: { stroke: [] }, chapters: [], sel: { ats: [] } };
+  const doc = { axes: { stroke: [] }, bookmarks: [], sel: { ats: [] } };
   let clock = 0;
   const h = new History({
-    read: () => ({ ...Object.fromEntries(Object.entries(doc.axes).map(([k, v]) => ['axes.' + k, v])), chapters: doc.chapters }),
+    read: () => ({ ...Object.fromEntries(Object.entries(doc.axes).map(([k, v]) => ['axes.' + k, v])), bookmarks: doc.bookmarks }),
     write: (p, v) => {
       if (p.startsWith('axes.')) { const n = { ...doc.axes }; if (v === undefined) delete n[p.slice(5)]; else n[p.slice(5)] = v; doc.axes = n; }
       else doc[p] = v;
@@ -45,15 +45,15 @@ test('a transaction groups several axes and doc values into one entry', () => {
     doc.axes = { ...doc.axes, stroke: A([0, 0]) };
     doc.axes = { ...doc.axes, roll: A([5, 50]) };
     doc.axes = { ...doc.axes, stroke: A([0, 0], [10, 100]) };
-    doc.chapters = [{ id: 'c', t0: 0, t1: 10 }];
+    doc.bookmarks = [{ id: 'c', t0: 0, t1: 10 }];
   });
   assert.equal(h.entries.length, 1);
   assert.equal(h.entries[0].patches.length, 3);
   h.undo();
   assert.deepEqual(doc.axes, { stroke: [] });   // the axis that did not exist is removed again
-  assert.deepEqual(doc.chapters, []);
+  assert.deepEqual(doc.bookmarks, []);
   h.redo();
-  assert.equal(doc.axes.roll.length, 1); assert.equal(doc.axes.stroke.length, 2); assert.equal(doc.chapters.length, 1);
+  assert.equal(doc.axes.roll.length, 1); assert.equal(doc.axes.stroke.length, 2); assert.equal(doc.bookmarks.length, 1);
 });
 
 test('nested transactions: only the outermost records', () => {
@@ -67,8 +67,8 @@ test('nested transactions: only the outermost records', () => {
 test('a throw rolls back and records nothing', () => {
   const { doc, h } = setup();
   const s0 = doc.axes.stroke;
-  assert.throws(() => h.transact('Bad', () => { doc.axes = { ...doc.axes, stroke: A([1, 1]) }; doc.chapters = [1]; throw new Error('boom'); }), /boom/);
-  assert.equal(doc.axes.stroke, s0); assert.deepEqual(doc.chapters, []);
+  assert.throws(() => h.transact('Bad', () => { doc.axes = { ...doc.axes, stroke: A([1, 1]) }; doc.bookmarks = [1]; throw new Error('boom'); }), /boom/);
+  assert.equal(doc.axes.stroke, s0); assert.deepEqual(doc.bookmarks, []);
   assert.equal(h.entries.length, 0); assert.equal(h.busy, false);
 });
 
@@ -76,8 +76,8 @@ test('async transaction commits on resolve, rolls back on reject', async () => {
   const { doc, h } = setup();
   await h.transact('Async', async () => { doc.axes = { ...doc.axes, stroke: A([1, 1]) }; await null; doc.axes = { ...doc.axes, stroke: A([1, 1], [2, 2]) }; });
   assert.equal(h.entries.length, 1); assert.equal(doc.axes.stroke.length, 2);
-  await assert.rejects(h.transact('Async bad', async () => { doc.chapters = [1]; await null; throw new Error('no'); }));
-  assert.deepEqual(doc.chapters, []); assert.equal(h.entries.length, 1);
+  await assert.rejects(h.transact('Async bad', async () => { doc.bookmarks = [1]; await null; throw new Error('no'); }));
+  assert.deepEqual(doc.bookmarks, []); assert.equal(h.entries.length, 1);
 });
 
 test('begin/commit groups a drag; cancel reverts it', () => {
@@ -216,7 +216,7 @@ test('undo or redo during an open group: the dead handle is ignored and recordin
   }
 });
 
-test('a cancelled dead handle does not restore stale values', () => {
+test('a canceled dead handle does not restore stale values', () => {
   const { doc, h, edit } = setup();
   const g = h.begin('Drag');
   doc.axes = { ...doc.axes, stroke: A([5, 5]) };
@@ -225,6 +225,63 @@ test('a cancelled dead handle does not restore stale values', () => {
   g.cancel();
   assert.deepEqual(doc.axes.stroke, A([7, 7]));
   assert.equal(h.depth, 0);
+});
+
+// paw-700l: a drag that writes live (ModHandles, RangeOverlay, FxEditor) goes on writing after a Ctrl+Z mid-drag (the pointer is
+// still down); its dead handle's commit records what it wrote since as one step, its cancel puts that back
+test('Ctrl+Z mid-drag, more moves, release: the released value is one undo step and Ctrl+Y does not overwrite it', () => {
+  const { doc, h, edit } = setup();
+  edit('earlier', 'stroke', A([0, 20]));
+  const g = h.begin('Drag');
+  doc.axes = { ...doc.axes, stroke: A([0, 30]) };
+  h.undo();                                    // records the drag so far, undoes it
+  assert.deepEqual(doc.axes.stroke, A([0, 20]));
+  doc.axes = { ...doc.axes, stroke: A([0, 40]) }; doc.axes = { ...doc.axes, stroke: A([0, 50]) };
+  g.commit();                                  // release
+  assert.deepEqual(h.entries.map((e) => e.label), ['earlier', 'Drag']);
+  assert.equal(h.canRedo, false, 'the partial drag is not a redo step over the release');
+  h.redo(); assert.deepEqual(doc.axes.stroke, A([0, 50]));
+  h.undo(); assert.deepEqual(doc.axes.stroke, A([0, 20]));
+  h.undo(); assert.deepEqual(doc.axes.stroke, []);
+  h.redo(); h.redo(); assert.deepEqual(doc.axes.stroke, A([0, 50]), 'the released value is reachable');
+});
+
+test('Ctrl+Z mid-drag, then Esc: the writes after the undo go, the partial drag stays a redo step', () => {
+  const { doc, h, edit } = setup();
+  edit('earlier', 'stroke', A([0, 20]));
+  const g = h.begin('Drag');
+  doc.axes = { ...doc.axes, stroke: A([0, 30]) };
+  h.undo();
+  doc.axes = { ...doc.axes, stroke: A([0, 50]) };
+  g.cancel();
+  assert.deepEqual(doc.axes.stroke, A([0, 20]));
+  assert.equal(h.canRedo, true);
+});
+
+test('a dead handle records only what was written after the undo, not an edit that landed in between', () => {
+  const { doc, h, edit } = setup();
+  edit('a1', 'stroke', A([0, 1]));
+  const g = h.begin('Drag');
+  doc.axes = { ...doc.axes, stroke: A([0, 2]) };
+  h.undo();
+  doc.axes = { ...doc.axes, stroke: A([0, 3]) };
+  h.transact('bookmark', () => { doc.bookmarks = [{ t0: 0 }]; });   // lands mid-drag
+  doc.axes = { ...doc.axes, stroke: A([0, 4]) };
+  g.commit();
+  assert.deepEqual(h.entries.map((e) => e.label), ['a1', 'bookmark', 'Drag']);
+  h.undo(); assert.deepEqual([doc.axes.stroke, doc.bookmarks.length], [A([0, 1]), 1], 'undoing the drag keeps the bookmark');
+  h.undo(); assert.deepEqual([doc.axes.stroke, doc.bookmarks.length], [A([0, 1]), 0]);
+});
+
+test('a handle from before a new document stays ignored', () => {
+  const { doc, h } = setup();
+  const g = h.begin('Drag');
+  h.reset();
+  doc.axes = { ...doc.axes, stroke: A([0, 9]) };
+  const warn = console.warn; console.warn = () => {};
+  g.commit();
+  console.warn = warn;
+  assert.equal(h.entries.length, 0);
 });
 
 test('undo depth on a large document: a one-point edit costs the change, not the whole array', () => {

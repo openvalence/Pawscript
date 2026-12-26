@@ -2,7 +2,8 @@
 // start ...; the fake sidecar), on the groups-hide clip (dev/groups-hide-check.mjs --make <clip>: 1280 x 720, 4 s, one shot, an
 // orange and a green box on blue). Real pointer strokes paint; real keys press Ctrl+T; asserted on the store, the toasts, the menu and
 // what the canvases paint:
-//  1. nothing painted: Ctrl+T says to paint the part and offers Groups (no run, nothing drawn on the video by a click or a drag);
+//  1. nothing painted: Ctrl+T opens Groups and says to paint the part (a4620f5e, paw-bunr; no run, nothing drawn on the video by a
+//     click or a drag);
 //  2. the part painted on frame A, undo takes it away (no seed mark), redo brings it back (the mark);
 //  3. Ctrl+T: ONE run, SAM (the panel's tracker is the grid's / takes no box), over the shot, its box = the painting's bounds +
 //     10 %, its frame A; the seed mark on the timeline; Ctrl+T again replaces it;
@@ -58,7 +59,7 @@ const markAt = (t) => ev((t) => {
   const want = probe.getImageData(0, 0, 1, 1).data, ctx = c.getContext('2d'), v = app.view, w = c.clientWidth, h = c.clientHeight, x = ((t - v.start) / v.span) * w;
   return [x - 1, x, x + 1].some((X) => { const p = ctx.getImageData(Math.round(X * d), Math.floor((h - 7) * d), 1, 1).data; return Math.abs(p[0] - want[0]) + Math.abs(p[1] - want[1]) + Math.abs(p[2] - want[2]) < 40; });
 }, t);
-// the overlay canvas at a normalised video point: [r, g, b, a]
+// the overlay canvas at a normalized video point: [r, g, b, a]
 const px = (nx, ny) => ev(([nx, ny]) => {
   const cv = document.querySelector('[data-testid="video-stage"] canvas.ov'), r = cv.getBoundingClientRect(), k = cv.width / r.width, v = document.querySelector('[data-testid="video-stage"] video').getBoundingClientRect();
   return [...cv.getContext('2d').getImageData(Math.round((v.x - r.x + nx * v.width) * k), Math.round((v.y - r.y + ny * v.height) * k), 1, 1).data];
@@ -70,18 +71,19 @@ try {
   const D = await ev(() => app.durationMs);
   await ev((D) => {
     app.setMode('track'); app.player.pause();
-    app.doc.scenes = [{ start_ms: 0, end_ms: D }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: D }]);
     for (const [k, v] of [['tracking.groups.snap', false], ['tracking.groups.circle', false], ['tracking.groups.grow', false], ['tracking.groups.askAfter', false], ['tracking.groups.brush', 0.05], ['tracking.scenes', 'document']]) app.settings.set(k, v);
     const tr = window.__pawDev.trackingFor(app);
     tr.runs = []; app.doc.ghosts = (app.doc.ghosts || []).filter((g) => g.source?.kind !== 'tracker');
-    tr.selectTracker('fake.none');   // the panel's tracker takes no box (as the grid's after T): Track ROI takes SAM
+    tr.selectTracker('fake.points');   // the panel's tracker takes no box (as the grid's after T): Track ROI takes SAM (not fake.none: a
+    // whole-frame tracker runs on Ctrl+T itself since 480ad207, paw-9nvi.8)
     app.doc.range = null;
     app.setView({ start: 0, span: D });
   }, D);
-  await page.waitForFunction(() => window.__pawDev.trackingFor(app).listed && window.__pawDev.trackingFor(app).trackerId === 'fake.none', null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__pawDev.trackingFor(app).listed && window.__pawDev.trackingFor(app).trackerId === 'fake.points', null, { timeout: 30000 });
 
   // ---- 1. nothing painted ----
-  await seek(A); await listen();
+  await seek(A); await listen(); await ev(() => { app.__said.length = 0; });   // (a page an earlier run left: its toasts)
   const b0 = await vbox();
   await page.mouse.move(...at(b0, 0.3, 0.3)); await page.mouse.down(); await page.mouse.move(...at(b0, 0.5, 0.6), { steps: 6 }); await page.mouse.up();
   await page.mouse.click(...at(b0, 0.7, 0.7)); await wait(300);
@@ -89,11 +91,8 @@ try {
   ok(await ev(() => app.commands.enabled('track.run')), `Track ROI is enabled with nothing painted (it says what to do): ${await ev(() => app.commands.whyNot('track.run'))}`);
   await ctrlT();
   let tt = await toasts();
-  ok(/tracks a painted part: paint it with Groups/.test(tt) && (await runs()).length === 0, `Ctrl+T, nothing painted: "${tt.slice(0, 160)}", no run`);
-  const offer = page.getByRole('button', { name: 'Open Groups' });
-  ok(await offer.count() > 0, 'the toast offers Open Groups');
-  if (await offer.count()) { await offer.first().click(); await wait(400); }
-  ok(await ev(() => window.__pawDev.groupsFor(app).on), 'Open Groups opens the tool');
+  ok(/Paint the part to track on the video/.test(tt) && (await runs()).length === 0, `Ctrl+T, nothing painted: "${tt.slice(0, 160)}", no run`);
+  ok(await ev(() => window.__pawDev.groupsFor(app).on), 'it opens the Groups tool');
   await shot('roi-1-nothing-painted');
 
   // ---- 2. paint the part on A; undo / redo ----
@@ -186,7 +185,7 @@ try {
   await page.waitForFunction((id) => window.__pawDev.trackingFor(app).runs.some((r) => r.id === id), old.id, { timeout: 20000 }).catch(() => {});
   const back = await ev((id) => { const r = __pawDev.trackingFor(app).runs.find((x) => x.id === id); return r && { roi: r.roi, n: r.samples.t.length, pts: app.doc.ghosts.find((g) => g.id === id)?.script.length, tracker: r.tracker?.id ?? r.tracker }; }, old.id);
   ok(back && JSON.stringify(back.roi) === JSON.stringify(old.roi) && back.n === old.n && back.pts === old.pts, `reopened: the box run loads with its box and its points (${JSON.stringify(back)})`);
-  await ev((id) => { app.setMode('track'); app.transact('test: no parts', () => { app.doc.scenes = app.doc.scenes.map((s) => ({ ...s, groups: [] })); }); const tr = __pawDev.trackingFor(app); tr.select(id); app.doc.range = null; }, old.id);
+  await ev((id) => { app.setMode('track'); app.transact('test: no parts', () => { app.doc.shots = app.doc.shots.map((s) => ({ ...s, groups: [] })); }); const tr = __pawDev.trackingFor(app); tr.select(id); app.doc.range = null; }, old.id);
   await page.waitForFunction(() => window.__pawDev.trackingFor(app).listed, null, { timeout: 30000 });
   const ids6 = (await runs()).map((r) => r.id);
   await listen(); await seek(2000); await ctrlT(); await idle();

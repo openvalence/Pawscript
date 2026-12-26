@@ -1,26 +1,32 @@
-"""Camera motion before tracking (CPU, < 1 ms/frame): per consecutive frame pair at the cut detector's 160 px grey, a
-global similarity (translation of the frame centre + scale) from Shi-Tomasi corners, pyramidal LK and a RANSAC
-partial-affine fit (inlier share = confidence), plus the median motion of the border ring and of the centre (central
+"""Camera motion before tracking (CPU, < 1 ms/frame): per consecutive frame pair at the cut detector's 160 px gray, a
+global similarity (translation of the frame center + scale) from Shi-Tomasi corners, pyramidal LK and a RANSAC
+partial-affine fit (inlier share = confidence), plus the median motion of the border ring and of the center (central
 half x half); with too few corners (flat animation backgrounds) phase correlation gives the translation (whole frame,
-and the centre crop) alone, its response = confidence.
+and the center crop) alone, its response = confidence.
 
-Held frames (animation on twos / threes, or a static shot): a frame whose 99th-percentile grey difference to the last
+Held frames (animation on twos / threes, or a static shot): a frame whose 99th-percentile gray difference to the last
 new drawing is under HELD is not estimated; the next new drawing is compared with that drawing and the motion is spread
 evenly over the frames in between, so 0, 0, x stays a steady x / 3 per frame (and a slow pan is measured over a longer,
 more precise baseline). The cut detector's frames reset it (cut()).
 
-Two natures (classify()): over a centred NET_MS window (a few stroke periods), the NET displacement (mean velocity, frame
+The still test (still_share()): each new drawing is also compared with the drawing BASE_MS back, on corners of the
+border ring alone. Corners that stayed within STILL_PX over that long are background behind a camera that did not move:
+no pan, zoom or shake at its threshold leaves them there. An oscillation of the path without net motion counts only
+where that evidence is missing (bodies that fill the ring bend the path with nothing behind them moving).
+
+Two natures (classify()): over a centered NET_MS window (a few stroke periods), the NET displacement (mean velocity, frame
 sizes / s; log scale / s for zoom) against the OSCILLATION about it (RMS of the camera path minus its moving average,
 frame sizes):
-  progressive  net >= its threshold: zoom (radial: scale), orbit (the border streams past while the centre stays put:
-               a turntable around the action), pan (border and centre agree; a tilt is a pan 'up' / 'down'). A
+  progressive  net >= its threshold: zoom (radial: scale), orbit (the border streams past while the center stays put:
+               a turntable around the action), pan (border and center agree; a tilt is a pan 'up' / 'down'). A
                progressive segment that also bobs carries recip_amp.
   reciprocal   no net motion, oscillation >= OSC and periodic (velocity autocorrelation peak >= PERIODIC between 0.2
                and 2.5 s): the camera rides the stroke. Its path IS a stroke signal. Never splits a scene.
   handheld     no net motion, oscillation >= OSC, not periodic.
+  An oscillating run (reciprocal or handheld) whose frames mostly carry a still share >= STILL_MIN is static.
   static       neither.
 A moving kind holds while its measure stays above EXIT x its threshold (hysteresis); runs shorter than MIN_MS merge into
-a neighbour. Segments {t0, t1, kind, dir?, amount, recip_amp?}:
+a neighbor. Segments {t0, t1, kind, dir?, amount, recip_amp?}:
   pan / orbit  dir = where the CAMERA goes (content moving left = 'right'), amount = net travel in frame sizes
                (orbit: of the border)
   zoom         dir 'in' | 'out', amount = scale factor over the segment (end / start, > 1 = in)
@@ -30,40 +36,87 @@ a neighbour. Segments {t0, t1, kind, dir?, amount, recip_amp?}:
 Thresholds: tuned on the gold set against the CoTracker grids' camera and the reference scripts (eval/camera_eval.py).
 """
 import math
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
 
-from pawtrack.scenes import SCAN_WIDTH, keep_pixels
+from pawtrack.scenes import SCAN_WIDTH
 
-HELD = 4.0        # grey levels, 99th pct |diff| (loops.held_from_diffs' floor): below = the same drawing
+HELD = 4.0        # gray levels, 99th pct |diff| (loops.held_from_diffs' floor): below = the same drawing
 NET_MS = 1000     # window for net motion and oscillation (a few stroke periods)
 PAN = 0.06        # net speed, frame sizes / s
 ZOOM = 0.08       # net zoom, log scale / s
-ORBIT = 0.4       # orbit: centre speed < ORBIT x border speed
+ORBIT = 0.4       # orbit: center speed < ORBIT x border speed
 OSC = 0.008       # oscillation RMS, frame sizes (border ring path)
 PERIODIC = 0.3    # velocity autocorrelation peak that makes an oscillation reciprocal
 EXIT = 0.6        # hysteresis: a moving kind holds above EXIT x its threshold
 MIN_MS = 400      # shortest segment
 MIN_CONF = 0.25   # estimates below count as no motion
+BASE_MS = 500     # the still test's baseline: a drawing against the one this far back
+STILL_PX = 0.3    # px at SCAN_WIDTH: a corner that moved less over BASE_MS did not move
+STILL_MIN = 0.2   # share of the border ring's corners that did not move: the background is still, the camera with it
 KINDS = ("static", "reciprocal", "pan", "zoom", "orbit", "handheld")
-PROGRESSIVE = ("pan", "zoom", "orbit", "handheld")  # these split a scene (handheld too: the shot is not steady)
+PROGRESSIVE = ("pan", "zoom", "orbit", "handheld")  # the camera travels (handheld too: the shot is not steady); pipeline.cam_detrend keeps a copy
 
 
-def _grey(img):
+class Jobs:
+    """Measurements of frames that do not wait for each other, on a thread pool (cv2 and numpy release the GIL) while the caller
+    reads the next frame: jobs(fn, *args), at most 4 a thread waiting; done() waits for the rest. A failure is raised in the caller."""
+
+    def __init__(self):
+        from pawtrack.groups import default_threads
+        n = default_threads()
+        self.ex, self.cap, self.q = ThreadPoolExecutor(n), 4 * n, deque()
+
+    def __call__(self, fn, *args):
+        self.q.append(self.ex.submit(fn, *args))
+        while len(self.q) > self.cap:
+            self.q.popleft().result()
+
+    def done(self):
+        while self.q:
+            self.q.popleft().result()
+
+    def close(self):
+        self.ex.shutdown(cancel_futures=True)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+
+def _now(fn, *args):
+    fn(*args)
+
+
+def pct8(x, q):
+    """np.percentile(x, q) of a uint8 picture, the same number, from its histogram (about 8 times faster on a 160 px frame)."""
+    c = np.cumsum(cv2.calcHist([x], [0], None, [256], [0, 256]).ravel().astype(np.int64))
+    at = (x.size - 1) * (q / 100)
+    lo = int(at)
+    a, b = (int(v) for v in np.searchsorted(c, (lo + 1, min(lo + 2, x.size))))
+    f = at - lo
+    return b - (b - a) * (1 - f) if f >= 0.5 else a + (b - a) * f
+
+
+def _gray(img):
     if img.shape[1] > SCAN_WIDTH:
         img = cv2.resize(img, (SCAN_WIDTH, max(2, img.shape[0] * SCAN_WIDTH // img.shape[1])), interpolation=cv2.INTER_AREA)
     return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
 
 
-def estimate(a, b, pa=None, keep=None):
-    """Grey uint8 frames a -> b: [dx, dy] px of the frame centre (content motion), log scale (> 0 = content grows),
+def estimate(a, b, pa=None):
+    """Gray uint8 frames a -> b: [dx, dy] px of the frame center (content motion), log scale (> 0 = content grows),
     confidence 0..1 (inlier share of one global similarity), then the median motion [bx, by] of the border ring (outside
-    the central half x half) and [cx, cy] of the centre (NaN with < 4 points there). pa = a's corners
-    (goodFeaturesToTrack), computed when None; keep (optional, uint8 255 = use, the frame's size): where corners may be."""
+    the central half x half) and [cx, cy] of the center (NaN with < 4 points there). pa = a's corners
+    (goodFeaturesToTrack), computed when None."""
     h, w = a.shape
     if pa is None:
-        pa = cv2.goodFeaturesToTrack(a, 200, 0.01, 4, blockSize=5, mask=keep)
+        pa = cv2.goodFeaturesToTrack(a, 200, 0.01, 4, blockSize=5)
     if pa is not None and len(pa) >= 12:
         pb, st, _ = cv2.calcOpticalFlowPyrLK(a, b, pa, None, winSize=(15, 15), maxLevel=3)
         ok = st.ravel() == 1
@@ -83,6 +136,23 @@ def estimate(a, b, pa=None, keep=None):
     return [float(dx), float(dy), 0.0, float(r), float(dx), float(dy), float(cx), float(cy)]
 
 
+def ring_corners(g):
+    """Corners of gray g's border ring (outside the central half x half)."""
+    h, w = g.shape
+    m = np.full((h, w), 255, np.uint8)
+    m[h // 4:h - h // 4, w // 4:w - w // 4] = 0
+    return cv2.goodFeaturesToTrack(g, 100, 0.01, 4, blockSize=5, mask=m)
+
+
+def still_share(a, b, pa):
+    """Gray uint8 frames a -> b, a's ring corners pa: the share of them that stayed within STILL_PX (NaN with < 8)."""
+    if pa is None or len(pa) < 8:
+        return math.nan
+    pb, st, _ = cv2.calcOpticalFlowPyrLK(a, b, pa, None, winSize=(15, 15), maxLevel=3)
+    d = (pb - pa).reshape(-1, 2)[st.ravel() == 1]
+    return float((np.hypot(d[:, 0], d[:, 1]) < STILL_PX).sum()) / len(pa)
+
+
 _HANN = {}
 
 
@@ -93,41 +163,81 @@ def _hann(shape):
 
 
 class CameraDetector:
-    """Call once per frame, in order (cut() at each hard cut); then segments(t0, t1) per scene."""
+    """Call once per frame, in order (cut() at each hard cut); then segments(t0, t1) per scene. jobs (Jobs): the fits run there,
+    so the rows are whole after its done(). twin: a CameraDetector given each of the same gray frames just before this one, with
+    other cuts: where both compare the same drawings its fit is taken, by settle() after done()."""
 
-    def __init__(self, mask=None):
-        """mask: optional ignore grid (scenes.keep_pixels; True = ignore): no corner is taken there, so a burnt-in logo
-        never votes "static" during a pan."""
+    def __init__(self, jobs=None, twin=None):
+        self.jobs, self.twin, self.fit, self.same = jobs or _now, twin, None, []
         self.t, self.m = [], []  # m: per frame [dx / w, dy / h, log scale, conf, bx / w, by / h, cx / w, cy / h] (estimate())
-        self.ref = self.pa = None
+        self.s = []  # per frame still share (still_share(); NaN = not measured)
+        self.d = []  # per frame the index of the drawing whose estimate it has (its own, or the next new one after a hold); -1 = none
+        self.back = []  # the drawings since the one BASE_MS back, oldest first: [t, gray, ring corners | None]
+        self.ref = None
         self.pend = 0
-        self.mask, self.keep = mask, None
 
     def cut(self):
         self.ref = None
 
     def __call__(self, t_ms, img):
-        g = _grey(img)
+        g = _gray(img)
         self.t.append(t_ms)
         self.m.append([0.0] * 8)
+        self.s.append(math.nan)
+        self.d.append(-1)
         if self.ref is None or self.ref.shape != g.shape:
-            self.ref, self.pa, self.pend = g, None, 0
+            self.ref, self.pend = g, 0
+            self.back = [[t_ms, g, None]]
             return
         self.pend += 1
-        if np.percentile(cv2.absdiff(g, self.ref), 99) < HELD:
+        if pct8(cv2.absdiff(g, self.ref), 99) < HELD:
             return  # held: filled in when the drawing changes
-        if self.mask is not None and (self.keep is None or self.keep.shape != g.shape):
-            k = keep_pixels(self.mask, g.shape)
-            self.keep = None if k is None else k.astype(np.uint8) * 255
-        if self.pa is None:
-            self.pa = cv2.goodFeaturesToTrack(self.ref, 200, 0.01, 4, blockSize=5, mask=self.keep)
-        e = estimate(self.ref, g, self.pa, self.keep)
-        h, w = g.shape
-        n = self.pend
+        while len(self.back) > 1 and t_ms - self.back[1][0] >= BASE_MS:
+            self.back.pop(0)
+        key, n = self.back[0], len(self.m)
+        key = key if t_ms - key[0] >= BASE_MS else None
+        self.fit = [self.ref, g, key and key[1]]
+        if self.twin and self.twin.fit and all(a is b for a, b in zip(self.fit, self.twin.fit)):
+            self.same.append((n - self.pend, n))
+        else:
+            self.jobs(self._fit, self.ref, g, key, n - self.pend, n)
+        self.back.append([t_ms, g, None])
+        self.ref, self.pend = g, 0
+
+    def _fit(self, ref, g, key, i, j):
+        """The motion ref -> g and the still share since the drawing `key`, into the rows of the frames i .. j - 1."""
+        e, (h, w), n = estimate(ref, g), g.shape, j - i
         row = [e[0] / w / n, e[1] / h / n, e[2] / n, e[3], e[4] / w / n, e[5] / h / n, e[6] / w / n, e[7] / h / n]
-        for k in range(len(self.m) - n, len(self.m)):
-            self.m[k] = row
-        self.ref, self.pa, self.pend = g, None, 0
+        share = math.nan
+        if key:
+            if key[2] is None:
+                key[2] = ring_corners(key[1])
+            share = still_share(key[1], g, key[2])
+        for k in range(i, j):
+            self.m[k], self.s[k], self.d[k] = row, share, j - 1
+
+    def settle(self):
+        for i, j in self.same:
+            self.m[i:j], self.s[i:j], self.d[i:j] = [self.twin.m[j - 1]] * (j - i), [self.twin.s[j - 1]] * (j - i), [j - 1] * (j - i)
+
+    def recut(self, cuts):
+        """A pass that was never reset, as one reset at the first frame at or after each of `cuts` (ms) leaves it (paw-h7tw7) ->
+        a CameraDetector with those rows. A reset forgets the drawing before it: its frame has no motion, the held frames
+        before it are never filled, those after it share their drawing's motion among themselves, and nothing is BASE_MS back yet."""
+        t, d = np.asarray(self.t, float), np.asarray(self.d, int)
+        m, s = np.array(self.m, float).reshape(-1, 8), np.array(self.s, float)
+        for c in sorted({int(np.searchsorted(t, x)) for x in cuts} - {len(t)}):
+            e, r = d[c], c
+            while e >= 0 and r > 0 and d[r - 1] == e:
+                r -= 1
+            if e > c:
+                m[c + 1:e + 1, [0, 1, 2, 4, 5, 6, 7]] *= (e - r + 1) / (e - c)
+            m[r:c + 1], s[r:c + 1] = 0, math.nan
+            w = np.arange(c + 1, np.searchsorted(t, t[c] + BASE_MS))
+            s[w[t[d[w]] - t[c] < BASE_MS]] = math.nan
+        out = CameraDetector()
+        out.t, out.m, out.s, out.d = self.t, m, s, d
+        return out
 
     def motion(self, t0=-math.inf, t1=math.inf):
         """-> (t (n,), m (n, 8)) of the frames in [t0, t1)."""
@@ -135,9 +245,14 @@ class CameraDetector:
         sel = (t >= t0) & (t < t1)
         return t[sel], np.asarray(self.m, float).reshape(-1, 8)[sel]
 
+    def still(self, t0=-math.inf, t1=math.inf):
+        """-> the still share (n,) of the frames in [t0, t1)."""
+        t = np.asarray(self.t, float)
+        return np.asarray(self.s, float)[(t >= t0) & (t < t1)]
+
     def segments(self, t0, t1):
         t, m = self.motion(t0, t1)
-        return classify(t, m, t1)
+        return classify(t, m, t1, self.still(t0, t1))
 
 
 def _smooth(x, k):
@@ -149,7 +264,7 @@ def _smooth(x, k):
 
 def measures(t, m):
     """Per frame, over the NET_MS window: net velocity vx, vy (frame sizes / s) and speed, zoom rate z (log / s), border
-    and centre speed, osc (frame sizes), plus dt (s), the per-second velocity v (n, 2) and the camera path."""
+    and center speed, osc (frame sizes), plus dt (s), the per-second velocity v (n, 2) and the camera path."""
     n = len(t)
     dt = float(np.median(np.diff(t))) / 1000 if n > 1 else 1 / 30
     dt = dt if dt > 0 else 1 / 30
@@ -160,16 +275,16 @@ def measures(t, m):
     c = np.where(ok[:, None] & np.isfinite(m[:, 6:8]), m[:, 6:8], g[:, :2])
     sm = lambda x: np.stack([_smooth(x[:, j], k) for j in range(x.shape[1])], 1) / dt
     vs, bs, cs = sm(g), sm(b), sm(c)
-    path = np.cumsum(b, 0)  # the camera path: the border ring's (background, more often than the centre)
+    path = np.cumsum(b, 0)  # the camera path: the border ring's (background, more often than the center)
     trend = np.stack([_smooth(path[:, j], k) for j in range(2)], 1)
     osc = np.sqrt(_smooth(((path - trend) ** 2).sum(1), k))
     return {"vx": vs[:, 0], "vy": vs[:, 1], "z": vs[:, 2], "speed": np.hypot(vs[:, 0], vs[:, 1]),
-            "border": np.hypot(bs[:, 0], bs[:, 1]), "centre": np.hypot(cs[:, 0], cs[:, 1]), "bx": bs[:, 0], "by": bs[:, 1],
+            "border": np.hypot(bs[:, 0], bs[:, 1]), "center": np.hypot(cs[:, 0], cs[:, 1]), "bx": bs[:, 0], "by": bs[:, 1],
             "osc": osc, "dt": dt, "v": b / dt, "path": path}
 
 
 def periodic(v, dt):
-    """Velocity (n, 2) -> peak of its normalised autocorrelation (on the main axis) between 0.2 and 2.5 s lag."""
+    """Velocity (n, 2) -> peak of its normalized autocorrelation (on the main axis) between 0.2 and 2.5 s lag."""
     if len(v) < 8:
         return 0.0
     c = v - v.mean(0)
@@ -185,8 +300,9 @@ def periodic(v, dt):
 I = {k: i for i, k in enumerate(KINDS)}
 
 
-def labels(t, m):
-    """Per-frame kind (index into KINDS) with hysteresis and min durations; -> (labels, measures | None)."""
+def labels(t, m, still=None):
+    """Per-frame kind (index into KINDS) with hysteresis and min durations; still: the frames' still share
+    (CameraDetector.still), None = not measured; -> (labels, measures | None)."""
     n = len(t)
     if n == 0:
         return np.zeros(0, int), None
@@ -194,7 +310,7 @@ def labels(t, m):
     if t[-1] - t[0] < NET_MS:  # shorter than the window: too little to tell a camera move from noise
         return np.zeros(n, int), q
     mov = np.maximum(q["speed"], q["border"]) / PAN
-    orbit = (q["centre"] < ORBIT * q["border"]) & (q["border"] >= EXIT * PAN)
+    orbit = (q["center"] < ORBIT * q["border"]) & (q["border"] >= EXIT * PAN)
     val = {I["zoom"]: np.abs(q["z"]) / ZOOM, I["orbit"]: np.where(orbit, q["border"] / PAN, 0.0),
            I["pan"]: np.where(orbit, 0.0, mov), I["handheld"]: q["osc"] / OSC}
     order = (I["zoom"], I["orbit"], I["pan"], I["handheld"])
@@ -206,7 +322,7 @@ def labels(t, m):
         cur = next((k for k in order if val[k][i] >= 1.0), 0)
         lab[i] = cur
     min_n = max(1, int(round(MIN_MS / 1000 / q["dt"])))
-    while True:  # merge the shortest too-short run into its longer neighbour
+    while True:  # merge the shortest too-short run into its longer neighbor
         runs = _runs(lab)
         short = [r for r in runs if r[2] - r[1] < min_n]
         if not short or len(runs) == 1:
@@ -216,7 +332,11 @@ def labels(t, m):
         nb = [runs[j] for j in (i - 1, i + 1) if 0 <= j < len(runs)]
         lab[a:b] = max(nb, key=lambda r: r[2] - r[1])[0]
     for k, a, b in _runs(lab):  # an oscillation without net motion: periodic = reciprocal, else handheld
-        if k == I["handheld"] and periodic(q["v"][a:b], q["dt"]) >= PERIODIC:
+        if k != I["handheld"]:
+            continue
+        if still is not None and np.mean(np.nan_to_num(still[a:b]) >= STILL_MIN) >= 0.5:
+            lab[a:b] = I["static"]  # the background behind it did not move
+        elif periodic(q["v"][a:b], q["dt"]) >= PERIODIC:
             lab[a:b] = I["reciprocal"]
     return lab, q
 
@@ -230,9 +350,10 @@ def _runs(lab):
     return out
 
 
-def classify(t, m, t_end=None):
-    """Frames t (ms), motion m (n, 8) -> segments [{t0, t1, kind, dir?, amount, recip_amp?}] tiling [t[0], t_end)."""
-    lab, q = labels(t, m)
+def classify(t, m, t_end=None, still=None):
+    """Frames t (ms), motion m (n, 8), still as in labels() -> segments [{t0, t1, kind, dir?, amount, recip_amp?}]
+    tiling [t[0], t_end)."""
+    lab, q = labels(t, m, still)
     if q is None:
         return []
     t_end = t_end if t_end is not None else t[-1] + 1000 * q["dt"]
@@ -259,43 +380,4 @@ def classify(t, m, t_end=None):
         if kind in ("pan", "zoom", "orbit") and osc >= OSC:
             s["recip_amp"] = osc
         out.append(s)
-    return out
-
-
-def dominant(segs):
-    """The kind covering most of the segments' time, None for none."""
-    tot = {}
-    for s in segs:
-        tot[s["kind"]] = tot.get(s["kind"], 0) + s["t1"] - s["t0"]
-    return max(tot, key=tot.get) if tot else None
-
-
-def split_scenes(scenes, cam, min_ms):
-    """Scenes [{start_ms, end_ms, kind?, transition?}] (scenes.CutDetector.finish) -> the same split where the camera
-    turns progressive or steady again (a boundary between static and reciprocal never splits: a camera riding the
-    stroke is the same steady shot), each piece >= min_ms. Each piece: the scene's fields and its camera segments;
-    pieces after a scene's first continue it (continues: true, split: 'camera': same shot, the camera moved); the
-    scene's transition in stays on its first piece, out on its last, None between pieces."""
-    out = []
-    for sc in scenes:
-        a, b = sc["start_ms"], sc["end_ms"]
-        segs = cam.segments(a, b)
-        cuts, last = [], a
-        for p, s in zip(segs, segs[1:]):
-            if (p["kind"] in PROGRESSIVE or s["kind"] in PROGRESSIVE) and s["t0"] - last >= min_ms and b - s["t0"] >= min_ms:
-                cuts.append(s["t0"])
-                last = s["t0"]
-        for j, (x, y) in enumerate(zip([a, *cuts], [*cuts, b])):
-            piece = [{**s, "t0": max(s["t0"], x), "t1": min(s["t1"], y)} for s in segs if s["t1"] > x and s["t0"] < y]
-            o = {**sc, "start_ms": x, "end_ms": y, "camera": piece, **({"continues": True, "split": "camera"} if j else {})}
-            if "transition" in sc and cuts:
-                tr = dict(sc["transition"])
-                if j:
-                    tr["in"] = None
-                    tr.pop("in_ms", None)
-                if j < len(cuts):
-                    tr["out"] = None
-                    tr.pop("out_ms", None)
-                o["transition"] = tr
-            out.append(o)
     return out

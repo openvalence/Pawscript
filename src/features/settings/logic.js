@@ -30,15 +30,21 @@ export function controlOf(e, options = e.options) {
   if (options) return options.length <= 3 && options.reduce((n, o) => n + String(o.label).length, 0) <= 24 ? 'segmented' : 'select';   // a long segmented one takes its own line (the panel's .wide)
   if (e.type === 'boolean') return 'switch';
   if (e.type === 'number') return 'number';
-  if (e.type === 'string') return e.folder ? 'folder' : 'text';
+  if (e.type === 'string') return e.folder || e.file ? 'folder' : 'text';
   if (e.type === 'array' && e.folder) return 'folders';
   return 'readonly';   // an object or list held as state: shown as a summary, with its reset
 }
 
-/** The rows to show: preferences (internal ones only with advanced on) whose label, doc or key holds the query. */
-export function visibleEntries({ query = '', advanced = false, entries = schemaEntries() } = {}) {
-  const q = query.trim().toLowerCase();
-  return entries.filter((e) => (advanced || !e.internal) && (!q || [e.label, e.doc, e.key].some((s) => String(s || '').toLowerCase().includes(q))));
+/** What a search looks in: the label, doc, key, group and every choice's label, lowercased. */
+const haystack = (e) => [e.label, e.doc, e.key, e.group, ...(e.options || []).map((o) => o.label)].map((s) => String(s || '').toLowerCase()).join('\n');
+/** The rows to show: preferences whose label, doc, key, group or choices hold every word of the query. Internal ones only with
+ *  advanced on, and then only the held values with a reset of their own (a read-only summary of a layout or a list is not a
+ *  row to read, and the tracker view's own options live in its popover): `listed` says which. changed: (key) => bool narrows
+ *  the rows to the ones that differ from their defaults. */
+export function visibleEntries({ query = '', advanced = false, entries = schemaEntries(), changed = null } = {}) {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = (e) => !e.internal || (advanced && e.listed !== false && (e.listed || controlOf(e) !== 'readonly'));
+  return entries.filter((e) => shown(e) && (!changed || changed(e.key)) && (!words.length || words.every((w) => haystack(e).includes(w))));
 }
 /** entries -> [{group, items}] in GROUPS order, empty groups left out. */
 export const grouped = (entries) => GROUPS.map((group) => ({ group, items: entries.filter((e) => e.group === group) })).filter((g) => g.items.length);
@@ -59,29 +65,38 @@ export function summary(v) {
   return String(v);
 }
 
-/** The settings file's text: every stored key (unknown ones too: a newer build's survive a round trip). */
-export const exportText = (settings) => J({ kind: FILE_KIND, values: settings.values }, null, 2) + '\n';
-/** A settings file's text -> {values, skipped: [key]}: what fits the schema (a key it does not list is kept as is). Throws
- *  on text that is not a settings file. */
+/** Keys a settings file never carries: personal ones (folders, your size and name, the hub pairing, the Stash address) and the
+ *  per-video axis and span labels. Another scripter's file must not pair your hub or write your folders into a PC. */
+export const personal = (k) => !!SCHEMA[k]?.private || k.startsWith('tracking.axis:') || k.startsWith('tracking.spans:');
+/** The settings file's text: every stored key but the personal and per-video ones (unknown keys too: a newer build's survive a round trip). */
+export const exportText = (settings) => J({ kind: FILE_KIND, values: Object.fromEntries(Object.entries(settings.values).filter(([k]) => !personal(k))) }, null, 2) + '\n';
+/** A settings file's text -> {values, skipped: [key], misfit: [key]}: what fits the schema (a key it does not list is kept as is);
+ *  skipped: personal or per-video keys; misfit: values the schema refuses. Throws on text that is not a settings file. */
 export function parseImport(text, settings) {
   const o = JSON.parse(text);
   const vals = o && typeof o === 'object' && !Array.isArray(o) ? (o.kind === FILE_KIND && o.values && typeof o.values === 'object' ? o.values : o) : null;
   if (!vals || Array.isArray(vals)) throw new Error('not a settings file');
-  const values = {}, skipped = [];
-  for (const [k, v] of Object.entries(vals)) (settings.accepts(k, v) ? (values[k] = v) : skipped.push(k));
-  return { values, skipped };
+  const values = {}, skipped = [], misfit = [];
+  for (const [k, v] of Object.entries(vals)) {
+    if (personal(k)) skipped.push(k);
+    else if (settings.accepts(k, v)) values[k] = v;
+    else misfit.push(k);
+  }
+  return { values, skipped, misfit };
 }
-/** What Reset all clears: the stored preferences (internal state, layout, recent lists and keys the schema does not list stay). */
-export const resettable = (settings) => Object.keys(settings.values).filter((k) => SCHEMA[k] && !SCHEMA[k].internal && !SCHEMA[k].auto);
+/** What Reset all clears: the stored preferences (internal state, layout, recent lists, personal values and keys the schema does not list stay). */
+export const resettable = (settings) => Object.keys(settings.values).filter((k) => SCHEMA[k] && !SCHEMA[k].internal && !SCHEMA[k].auto && !SCHEMA[k].private);
 
 /** Push a changed setting where it is held outside the settings (the panel, import and Reset all call it; the commands that
- *  already write these keys apply them themselves). */
-export function applySetting(app, key) {
+ *  already write these keys apply them themselves). was: its value (get) before the write, for what is said only on a change. */
+export function applySetting(app, key, was) {
   const v = app.settings.get(key);
-  if (key === 'ui.theme' || key === 'ui.density') applyLook(app);
+  if (key === 'ui.theme' || key === 'ui.density' || key === 'ui.ditherFills') applyLook(app);
   else if (key === 'media.cacheGb') app.player?.setCacheLimit?.(v);
   else if (key === 'video.scrubCache' && v) app.player?.buildScrubCache?.();
   else if (key === 'tracking.lastTracker' || key === 'tracking.model' || key === 'tracking.boxPoints') peekTracking(app)?.applyPrefs?.(key);
+  // new library projects go to the new folder at once; nothing moves the ones already made
+  else if (key === 'library.dir' && was !== undefined && J(was) !== J(v)) app.toast?.('Library folder changed. Projects already in the old folder stay there: move their folders into the new one to keep them in the library', 'warn', { timeout: 15000 });
 }
 
 /** The Settings panel opened at a setting's row (paw-m3b6: the palette's "Setting: …" row, a Prop's Show in Settings, a Quick menu
@@ -94,9 +109,9 @@ export function openSettingAt(app, key) {
 }
 /** A boolean setting flipped (palette, Quick menu), said in a quiet toast. -> the new value */
 export function toggleSetting(app, key) {
-  const on = app.settings.get(key) !== true;
+  const was = app.settings.get(key), on = was !== true;
   app.settings.set(key, on);
-  applySetting(app, key);
+  applySetting(app, key, was);
   app.toast?.(`${SCHEMA[key]?.label || key}: ${on ? 'on' : 'off'}`, 'quiet');
   return on;
 }

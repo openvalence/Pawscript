@@ -1,11 +1,11 @@
 // paw-4c48.7: lib/shaft.js shaftGeom / geomAt / lenOf / shaftOverlay: the shaft drawn and measured along the penis group
 // itself. A synthetic shot with a KNOWN story: a rigid penis at -40 deg (up-right, square units) thrusting along its own axis
-// into a fixed entry, its base 0.06 frame heights off the Top's hips centre, its members hidden past the entry; the stored
+// into a fixed entry, its base 0.06 frame heights off the Top's hips center, its members hidden past the entry; the stored
 // sidecar channels glitch the way an owner clip's shot 33 did (every 6th frame the entry swings 30 deg off the
 // axis: the SAM mask's own axis, pawtrack/shaft.py measure before the fix).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shaftGeom, geomAt, lenOf, shaftOverlay, shaftState, shaftDepth, despike, fullText, GEO, depthScale } from '../src/lib/shaft.js';
+import { shaftGeom, geomAt, lenOf, shaftOverlay, shaftState, shaftDepth, despike, GEO, depthScale } from '../src/lib/shaft.js';
 import { channelOf } from '../src/lib/runs.js';
 
 const A = 16 / 9, FPS = 30, N = 120, T = Array.from({ length: N }, (_, i) => Math.round((i * 1000) / FPS));
@@ -64,6 +64,13 @@ test('the geometry comes from the penis group: along its axis, base on its base,
   assert.ok(Math.abs(G.L[3] - vis(T[3]) * LF * Math.cos(Math.PI / 6)) < 1e-3 && Math.abs(G.L[4] - vis(T[4]) * LF) < 1e-3);
 });
 
+test('the base end: the balls first (they always sit at the root), before the sheath', () => {
+  const r = makeRun();
+  r.scenes[0].groups.sem_c2_balls = { id: 5 };
+  r.frames.ov.forEach((o, i) => { const b = baseSq(T[i]); for (const d of [-0.01, 0.01]) o.pts.push([+((b[0] - 0.03 * U[0] + d) / A).toFixed(4), +(b[1] - 0.03 * U[1] + 0.02).toFixed(4), 1, -1, 0, 5]); });
+  assert.equal(shaftGeom(r, 0, 'c2_penis', { aspect: A }).why, 'balls');
+});
+
 test('the base end: the sheath first; without own parts or a stored direction: away from the partner', () => {
   const r = makeRun({ noOwn: true });
   for (const c of ['bx', 'by', 'ex', 'ey']) delete r.channels[`sem_c2_penis_${c}`];
@@ -83,19 +90,19 @@ test('older runs without the members: the stored axis through the spike filter',
   assert.ok(Math.abs(a[3]) < 1e-9 && Number.isNaN(a[6]));
 });
 
-test('dropouts: under 3 members for a few frames are interpolated; a long gap holds the last placement and says so', () => {
-  const r = makeRun({ drop: (i) => (i >= 40 && i < 44) || (i >= 60 && i < 85), storedGap: (i) => i >= 60 && i < 85 });
+test('dropouts: under 3 members, the shaft pass outline places the frame; without one a short gap is interpolated, a long one holds and says so', () => {
+  const r = makeRun({ drop: (i) => (i >= 40 && i < 44) || (i >= 48 && i < 52) || (i >= 60 && i < 85), storedGap: (i) => (i >= 48 && i < 52) || (i >= 60 && i < 85) });
   const G = shaftGeom(r, 0, 'c2_penis', { aspect: A });
-  assert.ok([40, 41, 42, 43].every((i) => G.src[i] === 0 && Math.abs(deg(wrap(G.ang[i] - ANG))) < 0.5), 'short gap: interpolated on the axis');
+  assert.ok([40, 41, 42, 43].every((i) => G.src[i] === 1 && Math.abs(deg(wrap(G.ang[i] - ANG))) < 0.5), 'members lost, outline measured: placed by it, never held');
+  assert.ok([48, 49, 50, 51].every((i) => G.src[i] === 0 && Math.abs(deg(wrap(G.ang[i] - ANG))) < 0.5), 'short gap with neither: interpolated on the axis');
   assert.ok(Math.hypot(G.bx[70] - G.bx[59], G.by[70] - G.by[59]) < 1e-9, 'long gap (833 ms > HOLD_MS): the last good placement held');
   assert.ok(GEO.HOLD_MS < T[85] - T[59]);
   const g = geomAt(G, T[70], A);
   assert.equal(g.held, true);
   const o = shaftOverlay(r, T[70], null, { aspect: A });
   assert.equal(o, null, 'no reading there (the stored channels are empty): nothing drawn');
-  const o2 = shaftOverlay(r, T[42], null, { aspect: A });
-  assert.equal(o2.state, 'held');
-  assert.match(o2.why, /held/);
+  assert.notEqual(shaftOverlay(r, T[42], null, { aspect: A }).state, 'held', 'the members turned over: the outline is what is seen');
+  assert.equal(shaftOverlay(r, T[50], null, { aspect: A }), null, 'neither members nor an outline: no reading drawn');
   assert.equal(shaftOverlay(r, T[30], null, { aspect: A }).state, 'seen');
 });
 
@@ -117,12 +124,62 @@ test('the visible share is taken along the corrected axis everywhere it is read 
   assert.ok(Math.abs(st.len[3] - c.v[3]) < 1e-6);
   const ax = st.frame(3).axis;
   assert.ok(Math.abs(deg(wrap(Math.atan2(ax[1], ax[0]) - ANG))) < 0.5, 'the strip\'s axis is the corrected one');
-  assert.match(fullText(st), /tip free \(5 shaft widths\)/);
-  assert.match(fullText({ ...st, full: 'relative' }), /relative/);
 });
 
 test('the reference axis is the median of the stored axes on the whole-shaft frames: the old pass\'s glitch frames do not pull it', () => {
   const G = shaftGeom(makeRun({ allVis: true }), 0, 'c2_penis', { aspect: A });
   assert.equal(G.from, 'members');
   for (let i = 0; i < N; i += 7) assert.ok(Math.abs(deg(wrap(G.ang[i] - ANG))) < 0.5, `frame ${i}: ${deg(G.ang[i]).toFixed(2)}`);
+});
+test('paw-wc45: the owner\'s correction reaches the overlay and the rail: a snapped axis, a full length that re-scales the depth', async () => {
+  const { railContext, railAt, railPos } = await import('../src/lib/shaft.js');
+  const r = makeRun({ allVis: false }), o0 = shaftOverlay(r, T[30], null, { aspect: A });
+  const up = ANG + 0.15, o1 = shaftOverlay(r, T[30], { fix: [{ t: 0, a: up }] }, { aspect: A });   // a turn that keeps it on the penis
+  assert.ok(Math.abs(Math.atan2(o1.u[1], o1.u[0]) - up) < 1e-9 && Math.abs(Math.atan2(o0.u[1], o0.u[0]) - up) > 0.1, 'the axis turned as set');
+  // paw-ktat: a turn that takes the gauge off the penis (vertical, on a penis at -40 deg) loses to the region
+  const o2 = shaftOverlay(r, T[30], { fix: [{ t: 0, a: -Math.PI / 2 }] }, { aspect: A });
+  assert.ok(o2.region && Math.abs(deg(wrap(Math.atan2(o2.u[1], o2.u[0]) - ANG))) < 10, `the region's axis: ${deg(Math.atan2(o2.u[1], o2.u[0])).toFixed(1)}`);
+  const vis = geomAt(shaftGeom(r, 0, 'c2_penis', { aspect: A }), T[30], A).L;   // the measured visible length
+  const ctx = railContext(r, 0, { fix: [{ t: 0, L: 2 * vis }] }, { aspect: A, reading: 'sam' });
+  assert.equal(ctx.scale, 'fix');
+  const p = railPos(railAt(ctx, T[30], A), A);
+  assert.ok(Math.abs(p - 50) < 3, `half of the set length outside: pos ${p}`);
+  const big = railContext(r, 0, { fix: [{ t: 0, L: 2.5 * vis }] }, { aspect: A, reading: 'sam' }), q = railAt(big, T[30], A);
+  assert.ok(Math.abs(Math.hypot((q.O[0] - q.D[0]) * A, q.O[1] - q.D[1]) - 2.5 * vis) < 1e-9, 'a long hand-set length is on the rail, unclamped');
+});
+
+test('a shot never seen whole, its members turned over: the drawing follows the outline, the hand-set length gives the depth, without it the reading is relative', async () => {
+  const { railContext, railAt, railPos } = await import('../src/lib/shaft.js');
+  // the most it is ever seen is 0.9 of it, and the record says so (full relative): the visible share is against that
+  const r = makeRun({ drop: (i) => i % 30 > 3 });
+  r.scenes[0].shaft.c2_penis = { ...r.scenes[0].shaft.c2_penis, from: 'mask', full: 'relative' };
+  r.channels.sem_c2_penis_len = channelOf(T.map((t) => [t, vis(t) / 0.9]));
+  const G = shaftGeom(r, 0, 'c2_penis', { aspect: A });
+  assert.ok(G.src.filter((q) => q === 0).length === 0, 'no frame held: the outline places the ones without members');
+  const err = (ctx) => Math.max(...T.map((t, i) => (i < 5 || i > N - 5 || glitch(i) ? 0 : Math.abs(railPos(railAt(ctx, t, A), A) - 100 * vis(t)))));   // the glitch frames' entry is 30 deg off
+  const hand = err(railContext(r, 0, { fix: [{ t: 0, L: LF }] }, { aspect: A, reading: 'sam' }));
+  const none = err(railContext(r, 0, null, { aspect: A, reading: 'sam' }));
+  assert.ok(hand < 4, `hand-set length: depth within ${hand.toFixed(1)}`);
+  assert.ok(none > 2 * hand, `without it the depth is against the longest seen (relative): off by ${none.toFixed(1)}`);
+});
+
+test('paw-wc45 / paw-o23z: a mask-measured record (from "mask") draws through the same corrected geometry and rail', async () => {
+  const { railContext, railAt, railPos } = await import('../src/lib/shaft.js');
+  const r = makeRun();
+  r.scenes[0].shaft.c2_penis = { ...r.scenes[0].shaft.c2_penis, from: 'mask' };
+  const up = ANG + 0.15, o = shaftOverlay(r, T[30], { fix: [{ t: 0, a: up }] }, { aspect: A });
+  assert.ok(o && Math.abs(Math.atan2(o.u[1], o.u[0]) - up) < 1e-9, 'the corrected axis');
+  const vis = geomAt(shaftGeom(r, 0, 'c2_penis', { aspect: A }), T[30], A).L, ctx = railContext(r, 0, { fix: [{ t: 0, L: 2 * vis }] }, { aspect: A, reading: 'sam' });
+  assert.ok(Math.abs(railPos(railAt(ctx, T[30], A), A) - 50) < 3, 'the hand-set length on its rail');
+});
+
+test('paw-kdh5j: a copy of the run (every compose makes one) shares the geometry; other shaft channels, frames or scenes measure again', () => {
+  const r = makeRun(), G = shaftGeom(r, 0, 'c2_penis', { aspect: A }), n = 'sem_c2_penis_', L = lenOf(r, 'c2_penis', A);
+  const copy = { ...r, channels: { ...r.channels, fused: { t: [0], v: [0] } } };
+  assert.equal(shaftGeom(copy, 0, 'c2_penis', { aspect: A }), G);
+  assert.equal(lenOf(copy, 'c2_penis', A), L);
+  assert.notEqual(shaftGeom({ ...r, scenes: [...r.scenes] }, 0, 'c2_penis', { aspect: A }), G);
+  assert.equal(shaftGeom(r, 0, 'c2_penis', { aspect: A }), G, 'the last few are kept, not only the last');
+  for (const k of ['bx', 'by', 'ex', 'ey', 'w', 'len']) assert.notEqual(shaftGeom({ ...r, channels: { ...r.channels, [n + k]: { ...(r.channels[n + k] || { t: [0], v: [0] }) } } }, 0, 'c2_penis', { aspect: A }), G, k);
+  for (const k of ['frames', 'scenes', 'notes']) assert.notEqual(shaftGeom({ ...r, [k]: Array.isArray(r[k]) ? [...r[k]] : { ...r[k] } }, 0, 'c2_penis', { aspect: A }), G, k);
 });

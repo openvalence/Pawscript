@@ -1,0 +1,42 @@
+name: Bug report
+description: Something does not work, or works differently than the guide says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Do not attach explicit pictures or videos, and check a screenshot for names and folders.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, step by step, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Bug report
+      description: In Pawscript, press Help > Copy bug report and paste it here. It holds no file names, paths or project names. If Pawscript does not start, write the version and your graphics card.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: download
+    attributes:
+      label: Download
+      options:
+        - Installer (.msix)
+        - Portable zip
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: video
+    attributes:
+      label: Kind of video
+      description: If the problem is about tracking.
+      options:
+        - 2D animation
+        - 3D animation
+        - Live action
+        - Not about tracking

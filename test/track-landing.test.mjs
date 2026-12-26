@@ -24,7 +24,7 @@ function fakeSidecar() {
         if (e.type === 'error') error = e.message;
       }
     });
-    p.on('close', () => resolve({ result: result && (({ type, ...r }) => r)(result), error, cancelled: false }));   // eslint-disable-line no-unused-vars
+    p.on('close', () => resolve({ result: result && (({ type, ...r }) => r)(result), error, canceled: false }));   // eslint-disable-line no-unused-vars
     p.stdin.end(JSON.stringify(request) + '\n');
   });
 }
@@ -35,7 +35,7 @@ test('the playhead goes back where it was parked; undo and redo wait for the lan
   try {
     const M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
     const groups = [G('c1', 'hips', 500, [0.3, 0.5, 0.45, 0.65]), G('c2', 'hips', 500, [0.55, 0.3, 0.7, 0.45])];
-    const doc = { ...M.sampleDoc(), axes: { stroke: [] }, scenes: [{ start_ms: 0, end_ms: 6000, groups }], ghosts: [], media: { ...M.sampleDoc().media, path: 'C:/v/clip.mp4', fps: 30, width: 640, height: 360 } };
+    const doc = { ...M.sampleDoc(), axes: { stroke: [] }, shots: [{ start_ms: 0, end_ms: 6000, groups }], ghosts: [], media: { ...M.sampleDoc().media, path: 'C:/v/clip.mp4', fps: 30, width: 640, height: 360 } };
     const app = M.createMockApp({ doc, keys: false, backend: { ...M.mockBackend(), sidecar: fakeSidecar() } });
     const toasts = [], toast0 = app.toast.bind(app);
     app.toast = (m, k, o) => { toasts.push(m); return toast0(m, k, o); };
@@ -45,23 +45,23 @@ test('the playhead goes back where it was parked; undo and redo wait for the lan
     await tr.list();
     tr.selectTracker('fake.groups');
     app.doc.range = { t0: 0, t1: 6000 };
-    const ch0 = app.doc.chapters;
-    app.transact('Chapter', () => { app.doc.chapters = [{ id: 'c1', t0: 0, t1: 900, name: 'intro', color: '#888' }]; });
+    const ch0 = app.doc.bookmarks;
+    app.transact('Bookmark', () => { app.doc.bookmarks = [{ id: 'c1', at: 900, note: 'intro' }]; });
     await app.player.seek(3000);
     const parked = app.player.timeMs;
     const p = tr.track();
     for (let i = 0; i < 400 && tr.busy !== 'track'; i++) await new Promise((r) => setTimeout(r, 5));
     assert.equal(tr.busy, 'track', 'the track runs');
     assert.ok(!app.undo(), 'undo refused while it runs');
-    assert.equal(app.doc.chapters[0]?.id, 'c1', 'nothing undone');
+    assert.equal(app.doc.bookmarks[0]?.id, 'c1', 'nothing undone');
     assert.ok(toasts.some((m) => /Undo waits/.test(m)), `says why (${toasts.at(-1)})`);
     await p;
     assert.equal(tr.runs.length, 1, tr.error);
     assert.ok(Math.abs(app.player.timeMs - parked) <= 34, `the playhead back where it was parked (${app.player.timeMs} vs ${parked})`);
     assert.ok(app.undo(), 'after the landing undo works');
-    assert.equal(app.doc.chapters, ch0);
+    assert.equal(app.doc.bookmarks, ch0);
     assert.ok(app.redo());
-    assert.equal(app.doc.chapters[0]?.id, 'c1', 'and redo');
+    assert.equal(app.doc.bookmarks[0]?.id, 'c1', 'and redo');
     tr.destroy();
   } finally { await server.close(); }
 });

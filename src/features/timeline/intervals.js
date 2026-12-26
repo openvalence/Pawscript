@@ -1,11 +1,11 @@
 // intervals.js -- pure edits on interval lists: [{id, t0, t1, ...}] sorted by t0, never overlapping, t0 < t1,
-// integer ms inside [0, dur]. Used for plan segments, chapters and loop regions. Every function returns a new
+// integer ms inside [0, dur]. Used for plan segments and loop regions. Every function returns a new
 // list (untouched items keep their identity) or null when the edit is impossible; inputs are never mutated.
 //
-// Neighbour rules while dragging (callers map modifiers to them):
-//   clamp  stop at the neighbour                                    (default for moves; Alt for edges)
-//   roll   an edge shared with a touching neighbour moves both      (default for edges)
-//   push   neighbours are shoved along, keeping their length        (Ctrl)
+// Neighbor rules while dragging (callers map modifiers to them):
+//   clamp  stop at the neighbor                                    (default for moves; Alt for edges)
+//   roll   an edge shared with a touching neighbor moves both      (default for edges)
+//   push   neighbors are shoved along, keeping their length        (Ctrl)
 
 import { frameStartOf } from '../../lib/lane.js';
 
@@ -44,8 +44,6 @@ export function repairIntervals(list) {
   return { list: same ? list : out, dropped, trimmed };
 }
 
-/** The item containing t (t0 <= t < t1), or null. */
-export const itemAt = (list, t) => list.find((x) => x.t0 <= t && t < x.t1) ?? null;
 /** The items a box from t0 to t1 touches (the box hit of an interval row: a drag on empty space, B, C). */
 export const spansIn = (list, t0, t1) => list.filter((x) => x.t1 >= Math.min(t0, t1) && x.t0 <= Math.max(t0, t1));
 /** An id selection combined with box hits: mode 'add' (Shift) | 'sub' (Ctrl, or B / C's take-out) | 'replace'. */
@@ -63,14 +61,12 @@ export function gapAt(list, t, dur) {
 }
 
 /** Next item starting after t (dir > 0) or the last starting before t (dir < 0); eps avoids sticking. */
-export function neighbour(list, t, dir, eps = 1) {
+export function neighbor(list, t, dir, eps = 1) {
   if (dir > 0) return list.find((x) => x.t0 > t + eps) ?? null;
   for (let i = list.length - 1; i >= 0; i--) if (list[i].t0 < t - eps) return list[i];
   return null;
 }
 
-/** All item edges except those of `exclude` ids, for snapping. */
-export const edgesOf = (list, exclude = new Set()) => list.filter((x) => !exclude.has(x.id)).flatMap((x) => [x.t0, x.t1]);
 
 // ---- snapping ----
 /** Snap targets: numbers or {t, label}, any order -> sorted [{t, label}] without duplicates. */
@@ -106,15 +102,6 @@ export function snapDelta(edges, dt, targets = [], tol = 0, frameMs = 0) {
 }
 
 // ---- edits ----
-/** Insert {t0, t1, ...} confined to the free gap containing `anchor` (default t0). t0 > t1 is fine (drag left). */
-export function create(list, item, { dur, minLen = 1, anchor = item.t0 } = {}) {
-  const g = gapAt(list, anchor, dur);
-  if (!g) return null;
-  const t0 = Math.round(Math.max(Math.min(item.t0, item.t1), g.t0)), t1 = Math.round(Math.min(Math.max(item.t0, item.t1), g.t1));
-  if (t1 - t0 < minLen) return null;
-  return sorted([...list, { ...item, t0, t1 }]);
-}
-
 // One push pass: selected items shift by d, others only when shoved. null if anything leaves [0, dur].
 function pushPass(L, sel, d, dur) {
   const out = L.slice();
@@ -144,7 +131,7 @@ function pushPass(L, sel, d, dur) {
 
 /**
  * Move the items `ids` by dt ms. o: {dur, push, targets, tol, frameMs}. Snapping first (any group edge onto a
- * target, else the frame grid), then the neighbour rule. -> {list, dt (applied), snap (target or null)}.
+ * target, else the frame grid), then the neighbor rule. -> {list, dt (applied), snap (target or null)}.
  */
 export function move(list, ids, dt, { dur, push = false, targets, tol = 0, frameMs = 0 } = {}) {
   const sel = new Set(ids), L = sorted(list), group = L.filter((x) => sel.has(x.id));

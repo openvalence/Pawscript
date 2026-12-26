@@ -59,7 +59,7 @@ try {
   writeFileSync(proj, JSON.stringify({ format: 'pawproj', version: 3, media: { path: clip, name: clip.split(/[\\/]/).pop(), durationMs: 14000, fps: 30 }, axes: { stroke: [] }, scenes: shots }));
   await ev(() => { window.__asked = []; const c = app.choose.bind(app); app.choose = (o) => { window.__asked.push(o?.title || '?'); return c(o); }; });
   await ev((p) => app.project.openPaths([p]), proj);
-  await page.waitForFunction(() => app.doc.media && app.player.ready && app.doc.scenes?.length === 3, null, { timeout: 60000 });
+  await page.waitForFunction(() => app.doc.media && app.player.ready && app.doc.shots?.length === 3, null, { timeout: 60000 });
   await ev(() => app.setMode('refine'));
   await settle();
   // a first commit: the base the next ones are compared with

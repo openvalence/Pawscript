@@ -1,6 +1,6 @@
 // lib/graph property tests on seeded random DAGs: evaluation-order independence, cache correctness (incremental ===
 // fresh full evaluation after random edits), exact recompute sets, windowed === full on the window, async === sync,
-// serialise/parse round trip, and validation never throwing on random (even cyclic or broken) graphs.
+// serialize/parse round trip, and validation never throwing on random (even cyclic or broken) graphs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRegistry, emptyGraph, addNode, connect, setParams, setNodeProps, downstreamOf, upstreamOf } from '../src/lib/graph/model.js';
@@ -159,7 +159,7 @@ test('windowed evaluation equals the full evaluation on the window (local and mi
   for (const seed of SEEDS) {
     for (const local of [true, false]) {
       // interp: false — t.mix reads `b` through posAt, i.e. between b's actions; at a window edge that uses b's
-      // neighbour outside the window, which a windowed producer with halo > 0 cannot make exact (reported limit)
+      // neighbor outside the window, which a windowed producer with halo > 0 cannot make exact (reported limit)
       const { g, rnd, axes } = randomDag(seed, { local, interp: false });
       const p = compile(g, reg);
       const cache = createCache();
@@ -189,7 +189,7 @@ test('async evaluate with forced yields equals evaluateSync', async () => {
   }
 });
 
-test('serialise / parse round trip is the identity and evaluates identically', () => {
+test('serialize / parse round trip is the identity and evaluates identically', () => {
   for (const seed of SEEDS) {
     const { g, axes } = randomDag(seed);
     const json = JSON.parse(JSON.stringify(serializeGraph(g)));

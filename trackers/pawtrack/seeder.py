@@ -4,7 +4,7 @@ trained on the owner's painted groups, for Suggest (partlabel.suggest).
 Recipe measured by the seeder probe (experiments/seeder-probe, RESULTS.md: leave-one-video-out part found 0.39 vs the
 tag CAM's 0.21): a 1-hidden-layer MLP (1152 -> 256 -> 9 parts, ReLU, dropout 0.2) per 16 px patch, masked BCE with
 balanced positives (patch >= 50 % covered by a painted part = positive, partly covered = ignored), AdamW 1e-3 / 1e-4,
-batches of 4096 patches, 10 epochs (about 50-70 steps on the probe's 29 frames: short training generalises to a new
+batches of 4096 patches, 10 epochs (about 50-70 steps on the probe's 29 frames: short training generalizes to a new
 video, long training over-fits the training videos' characters). Heat >= 0.5 -> 8-connected blobs, the best 2 per part
 (4 for hand / paws) by peak x sqrt(cells); the blob is the outline (no GrabCut / SAM). Parts with fewer than MIN_LABELS
 painted examples or from fewer than MIN_VIDEOS videos keep the tag CAM (in the probe the head lost tail / paws with
@@ -21,14 +21,14 @@ source (Hydra keeps <seed_dir>/feats, taggerine <seed_dir>/feats-taggerine-l22-1
 and is never used with the other; the fingerprint names a non-Hydra source, so changing source retrains on the next Train.
 Ignore regions (PROTOCOL v4.31, paw-855t): a label may mark parts of the picture (an inset crop of another angle) to be ignored: a label
 file's `ignore: [mask]`, a .pawproj scene's groups named ignore, ignore2 ... A part painted inside one is still a label (the part wins
-inside its own mask; the rest of the region stays ignored). Training: those pixels are filled with the picture's MEAN colour (of the
-pixels that stay) BEFORE feature extraction, so the backbone's attention cannot carry the inset into its neighbours, and the patches
+inside its own mask; the rest of the region stays ignored). Training: those pixels are filled with the picture's MEAN color (of the
+pixels that stay) BEFORE feature extraction, so the backbone's attention cannot carry the inset into its neighbors, and the patches
 they cover (>= IGN_COV) take no part in the loss for any part (target -1, not 0); the feature cache name carries the mask's hash.
 Partial labels (PROTOCOL v4.31): "not painted" is NOT "not there" (the owner paints some parts of a picture, not all). A patch under a painted
 part is a positive (full weight); a patch under none is a WEAK negative of every part (NEG_WEIGHT of a strong one, after class balancing);
 reliable negatives stay strong: a patch under painted part X for the parts that cannot share that spot (partlabel.ON_PART: under a penis
 is no negative of a knot or sheath, is one of a head), every patch of a "nothing here" picture, every unpainted patch of a picture the owner
-marked fully labelled (`complete: true` in its label file). Ignore regions weigh 0. NEG_WEIGHT was chosen on the held-out score
+marked fully labeled (`complete: true` in its label file). Ignore regions weigh 0. NEG_WEIGHT was chosen on the held-out score
 (tests/test_seeder_weak.py is the unit test; the real numbers need the owner's labels: Train and read held-out).
 Propagated labels (painted masks carried along a run's points) are not used: in the probe they were neutral on a new
 video at matched training and lowered found at this recipe's epoch count (more frames = more steps).
@@ -50,9 +50,14 @@ import numpy as np
 # for the parts it knows (Head.load maps its outputs by name; the new parts are not proposed until a Train has MIN_LABELS of them from
 # MIN_VIDEOS sources); a head naming a part this list lacks is stale (None).
 PARTS = ["penis", "sheath", "balls", "hips", "head", "hand", "paws", "tail", "torso", "knot", "thighs", "tongue", "stomachbulge", "neckbulge",
-         "shoulder", "forearm", "shin"]
+         "shoulder", "forearm", "shin", "breast", "thigh", "calf", "foot", "taint", "neck", "fingers", "toes", "nipple", "clit", "tentacle"]   # taxonomy v3 (groups.js PARTS): appended; hips / thighs / shin / paws stay for older heads
 PI = {p: i for i, p in enumerate(PARTS)}
-MAXN = {"hand": 4, "paws": 4, "thighs": 4, "shoulder": 4, "forearm": 4, "shin": 4}   # blobs kept per part (paired parts: up to two per character)
+# taxonomy v3 (groups.js INNER / RETIRED): a group's secondary, stored on the owner group under the secondary's id ({w, h, rle}, may
+# reach outside the owner); it trains the class of that id like a stand-alone group of it. SKIP_SECTIONS: ids left out of training.
+INNER = {"penis": "knot", "torso": "stomachbulge", "neck": "neckbulge", "hand": "fingers", "foot": "toes", "breast": "nipple", "head": "tongue"}
+SKIP_SECTIONS = ()
+RETIRED = {"hips": "torso", "thighs": "thigh", "shin": "calf", "paws": "foot"}   # a v3 dataset reads an older project's parts by these
+MAXN = {"hand": 4, "paws": 4, "thighs": 4, "shoulder": 4, "forearm": 4, "shin": 4, "thigh": 4, "calf": 4, "foot": 4, "breast": 4}   # blobs kept per part (paired parts: up to two per character)
 HIDDEN, EPOCHS, LR, WD, DROPOUT, BATCH = 256, 10, 1e-3, 1e-4, 0.2, 4096
 THR = 0.5                       # heat -> blob threshold (fixed before the probe's evaluation)
 CONFIDENT = 0.7                 # a blob whose peak heat is below this is tentative (the UI draws it so)
@@ -153,8 +158,8 @@ def with_ignore(f, ignore):
 
 
 def blank(bgr, ign):
-    """The picture with the ignore region filled by the MEAN colour of the pixels that stay. Mean, not black: a black hole on a bright
-    picture is the strongest edge there is and its neighbours' features would learn it as a "border" cue; the mean is the least
+    """The picture with the ignore region filled by the MEAN color of the pixels that stay. Mean, not black: a black hole on a bright
+    picture is the strongest edge there is and its neighbors' features would learn it as a "border" cue; the mean is the least
     contrast on average (test_seeder_ignore.py measures both). `ign`: (h, w) bool at any size, or None."""
     if ign is None or not np.asarray(ign).any():
         return bgr
@@ -186,7 +191,7 @@ def request_ignore(masks, shape=None):
 
 
 def drop_ignored(groups, ign):
-    """Suggested groups (partlabel.suggest's: {poly 0..1, ...}) without those whose polygon's centre lies in the ignore region `ign`."""
+    """Suggested groups (partlabel.suggest's: {poly 0..1, ...}) without those whose polygon's center lies in the ignore region `ign`."""
     if ign is None:
         return groups
     out = []
@@ -198,8 +203,15 @@ def drop_ignored(groups, ign):
     return out
 
 
+def role(w):
+    """partlabel.role: the Bottom / Top role of an entity (c1 / c2), None for a toy or a tentacle."""
+    from pawtrack.partlabel import role as r
+    return r(w)
+
+
 def split_name(n):
-    m = re.match(r"^(c[12]|x)_([a-z0-9]+?)(?:_([lr]))?\d*$", n or "")
+    from pawtrack.partlabel import WHO_RE
+    m = re.match(rf"^({WHO_RE})_([a-z0-9]+?)(?:_([lr]))?\d*$", n or "")
     return (m.group(1), m.group(2), m.group(3)) if m else (None, re.sub(r"\d+$", "", n or ""), None)
 
 
@@ -234,21 +246,24 @@ def _label_group(g, W, H, skip):
     return {"part": part, "who": who, "mask": mask, **({"auto": True} if g.get("named_by") == "auto" else {})}   # auto: the namer's name, confirmed
 
 
-def _knot_section(g, lg):
-    """paw-k393: a penis group's knot SECTION (g.knot {w, h, rle}, the knot brush since PROTOCOL v4.54) -> [a knot label of the same character]
-    (inside the penis' mask), else []. The penis label keeps its whole mask, knot included: the owner's old separate knot labels lay inside
-    their penis (most 0.8-1.0 of the knot's pixels), so old and new labels teach both classes the same way."""
-    k = g.get("knot")
+def _sections(g, lg):
+    """A group's secondary (INNER: g[<id>] {w, h, rle}; paw-k393 the knot, taxonomy v3 every owner) -> [a label of that id, same
+    character], else []. The owner label keeps its whole mask; the secondary may reach outside it (a tongue), and is the same class as a
+    stand-alone group of its id."""
+    key = INNER.get(lg["part"])
+    k = g.get(key) if key and key not in SKIP_SECTIONS and key in PI else None
     if not (isinstance(k, dict) and k.get("rle") and k.get("w") and k.get("h")):
         return []
-    m = _fit(decode_mask(k) >= 0.5, lg["mask"].shape) & lg["mask"]
-    return [{"part": "knot", "who": lg["who"], "mask": m}] if m.any() else []
+    m = _fit(decode_mask(k) >= 0.5, lg["mask"].shape)
+    return [{"part": key, "who": lg["who"], "mask": m}] if m.any() else []
 
 
-def project_labels(path):
+def project_labels(path, taxonomy=0):
     """A .pawproj -> ([{key, video, t, W, H, groups: [{part, who, mask (h, w) bool at MASK_W}]}], skipped counts).
-    The probe's labels.py: groups of scenes[] and their offers[], deduplicated on (t_ms, name), user-painted only."""
+    The probe's labels.py: groups of scenes[] (pawproj v4) or shots[] (v5, by the file's version as the app reads it: a stale
+    scenes block in a v5 file is never read) and their offers[], deduplicated on (t_ms, name), user-painted only."""
     d = json.load(open(path, encoding="utf-8"))
+    rename = RETIRED if taxonomy >= 3 and (d.get("taxonomy") or 0) < 3 else {}   # v3 dataset, older project: hips + torso both read torso (their union)
     media = d.get("media") or {}
     key = (media.get("hash") or {}).get("value")
     W, H = media.get("width"), media.get("height")
@@ -259,7 +274,7 @@ def project_labels(path):
         rel = media.get("relativePath")
         video = os.path.join(os.path.dirname(path), rel) if rel else video
     raw = []
-    for s in d.get("scenes") or []:
+    for s in d.get("shots" if (d.get("version") or 0) >= 5 else "scenes") or []:
         raw += s.get("groups") or []
         for o in s.get("offers") or []:
             raw += o.get("groups") or []
@@ -279,19 +294,22 @@ def project_labels(path):
         lg = _label_group(g, W, H, skip)
         if lg is None:
             continue
+        lg["part"] = rename.get(lg["part"], lg["part"])
         t = int(round(g["t_ms"]))
         f = frames.setdefault(t, {"key": key, "video": video, "t": t, "W": W, "H": H, "groups": []})
-        f["groups"] += [lg] + _knot_section(g, lg)
+        f["groups"] += [lg] + _sections(g, lg)
     return [with_ignore(frames[t], ignores.get(t)) for t in sorted(frames)], skipped
 
 
 def image_labels(labels_dir):
     """The third label source (PROTOCOL v4.24, paw-714j): the app's still-image labels, <labels_dir>/<key>.json
-    ({image, key, w, h, groups: [the .pawproj group encoding], none?}). Each labelled image is ONE frame of its own source
+    ({image, key, w, h, groups: [the .pawproj group encoding], none?}). Each labeled image is ONE frame of its own source
     (its label key: it counts as its own "video" for the MIN_VIDEOS rule), t 0, its mask targets exactly as a project frame's.
     `none` ("nothing to label here") is a frame with no parts: every patch a negative (Head.fit needs no change for that).
     An image that no longer exists is skipped (counted under "missing"); so is one whose groups are all unusable (unassigned,
-    body / other ...: not known to be free of parts) and a broken file. -> ([frame], {skipped counts, "none": n})."""
+    body / other ...: not known to be free of parts) and a broken file. An `imported` label (the app's Import from v2, not reviewed yet)
+    is never read: old labels train nothing until the owner edits and saves them (counted under "unreviewed").
+    -> ([frame], {skipped counts, "none": n})."""
     frames, skipped = [], {}
     skip = lambda why: skipped.__setitem__(why, skipped.get(why, 0) + 1)
     for fn in sorted(glob.glob(os.path.join(labels_dir, "*.json"))) if labels_dir and os.path.isdir(labels_dir) else []:
@@ -300,6 +318,9 @@ def image_labels(labels_dir):
             key, image, W, H = d["key"], d["image"], int(d["w"]), int(d["h"])
         except (OSError, ValueError, KeyError, TypeError):
             skip("broken")
+            continue
+        if d.get("imported"):
+            skip("unreviewed")
             continue
         if not os.path.isfile(image):
             skip("missing")
@@ -312,7 +333,7 @@ def image_labels(labels_dir):
             seen.add(g.get("name"))
             lg = _label_group({**g, "t_ms": 0}, W, H, skip)
             if lg is not None:
-                groups += [lg] + _knot_section(g, lg)
+                groups += [lg] + _sections(g, lg)
         if d.get("none") and not groups:
             skipped["none"] = skipped.get("none", 0) + 1
         elif not groups:
@@ -334,13 +355,13 @@ def library(folders=(), projects=()):
     return out
 
 
-def gather(folders=(), projects=(), labels=None):
+def gather(folders=(), projects=(), labels=None, taxonomy=0):
     """-> (frames over every library project plus the image labels in `labels`, {project: {frames, groups} | {error},
     "labels": {frames, groups, ...} when a labels folder was given})."""
     frames, per = {}, {}
     for p in library(folders, projects):
         try:
-            fr, sk = project_labels(p)
+            fr, sk = project_labels(p, taxonomy)
         except Exception as e:  # one broken file never stops the rest
             per[p] = {"error": f"{type(e).__name__}: {e}"}
             continue
@@ -395,14 +416,16 @@ def head_features(head, bgr):
 
 
 def read_image(path, width=None):
-    """A still as BGR (any path, EXIF turn applied: what the labelling workspace showed), scaled to `width` when wider."""
+    """A still as BGR (any path, EXIF turn applied: what the labeling workspace showed), scaled to `width` when wider."""
     import cv2
     try:
         bgr = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)
     except OSError as e:
         raise ValueError(f"cannot read {path}: {e}")
-    if bgr is None:
-        raise ValueError(f"cannot decode {path}")
+    if bgr is None:   # a video or an animation under a picture's name (a .webm saved as .jpg): its first frame
+        ok, bgr = cv2.VideoCapture(str(path)).read()
+        if not ok or bgr is None:
+            raise ValueError(f"cannot decode {path}")
     if width and bgr.shape[1] > width:
         bgr = cv2.resize(bgr, (width, round(bgr.shape[0] * width / bgr.shape[1])), interpolation=cv2.INTER_AREA)
     return bgr
@@ -494,7 +517,7 @@ def targets(groups, grid, ign=None):
 
 
 def strong_frame(f):
-    """Every unpainted patch of this frame is a reliable negative: a "nothing here" picture (no parts) or one marked fully labelled."""
+    """Every unpainted patch of this frame is a reliable negative: a "nothing here" picture (no parts) or one marked fully labeled."""
     return bool(f.get("complete")) or not f["groups"]
 
 
@@ -520,7 +543,7 @@ def weights(groups, grid, ign=None, strong=False):
 
 
 def region_feature(f, grid, mask):
-    """Mean patch feature under a bool mask (any size), L2-normalised (float32)."""
+    """Mean patch feature under a bool mask (any size), L2-normalized (float32)."""
     import cv2
     ph, pw = grid
     c = cv2.resize(np.asarray(mask, np.float32), (pw, ph), interpolation=cv2.INTER_AREA).reshape(-1)
@@ -530,11 +553,11 @@ def region_feature(f, grid, mask):
 
 # ------------------------------------------------------------------ the head
 class Head:
-    """The MLP and its input normalisation; `use` = the parts it answers for (else the tag CAM)."""
+    """The MLP and its input normalization; `use` = the parts it answers for (else the tag CAM)."""
 
     def __init__(self, net=None, mu=None, sd=None, present=None, use=None, refs=None, info=None, features=None):
         self.net, self.mu, self.sd = net, mu, sd
-        self.thr = THR   # the blob threshold: THR, or the one the held-out score calibrated on fully labelled pictures (seedscore.calibrate)
+        self.thr = THR   # the blob threshold: THR, or the one the held-out score calibrated on fully labeled pictures (seedscore.calibrate)
         self.features = dict(features or HYDRA)   # the feature source (and input size) it was trained on: used only with those
         self.present = np.zeros(len(PARTS), bool) if present is None else np.asarray(present, bool)
         self.use = np.zeros(len(PARTS), bool) if use is None else np.asarray(use, bool)
@@ -543,13 +566,16 @@ class Head:
     @staticmethod
     def build(d, k=None):
         import torch
-        return torch.nn.Sequential(torch.nn.Linear(d, HIDDEN), torch.nn.ReLU(), torch.nn.Dropout(DROPOUT), torch.nn.Linear(HIDDEN, k or len(PARTS)))
+        return torch.nn.Sequential(torch.nn.Linear(d, HIDDEN), torch.nn.ReLU(), torch.nn.Dropout(DROPOUT), torch.nn.Linear(HIDDEN, len(PARTS) if k is None else k))
 
     @classmethod
     def fit(cls, Xs, Ys, seed=0, Ws=None, balance="mass"):
         """Xs: [(S_i, D) float16] (D: 1152 Hydra, 1280 taggerine), Ys: [(S_i, K)] targets. The probe's Lin(256, epochs=10).
         The features stay float16 in memory (a taggerine library of hundreds of pictures is gigabytes in float32); each batch is
-        normalised as it is drawn."""
+        normalized as it is drawn. A head's classes are the parts with a positive in ITS label set: a part with none is not built, not
+        trained and weighs nothing in the loss or its normalizer (its reliable negatives under painted parts once pulled every other
+        class down, more with each part added to PARTS); the trained layer is then widened to PARTS by name (_widen), so heat() indexes
+        PARTS as always. A set holding every part of a list trains exactly what a head over that list alone trains."""
         import torch
         X = torch.from_numpy(np.concatenate([np.asarray(x, np.float16) for x in Xs]))
         Y = torch.from_numpy(np.concatenate(Ys))
@@ -565,8 +591,12 @@ class Head:
         mu = m.float().numpy()
         sd = ((s2 / n0 - m * m).clamp(min=0).sqrt() + 1e-4).float().numpy()
         mu_t, sd_t = torch.from_numpy(mu), torch.from_numpy(sd)
+        present = ((Y == 1).sum(0) > 0).numpy()
+        built = present if balance == "mass" else np.ones_like(present)   # "patch" (tests only) stays the naive scheme it was: every class built
+        keep = torch.from_numpy(built)
+        Y, Wt = Y[:, keep], Wt[:, keep]
         torch.manual_seed(seed)
-        net = cls.build(X.shape[1])
+        net = cls.build(X.shape[1], int(built.sum()))
         pos = (Y == 1).sum(0).float()
         if balance == "mass":
             # per part: the unknown negatives (unpainted, partial picture) share a mass of at most UNK_FRAC x the positives' COUNT, each at
@@ -581,7 +611,7 @@ class Head:
             pw = torch.ones_like(pos)
         opt = torch.optim.AdamW(net.parameters(), LR, weight_decay=WD)
         n = len(X)
-        steps = max(EPOCHS, int(EPOCHS * n / BATCH))
+        steps = max(EPOCHS, int(EPOCHS * n / BATCH)) if built.any() else 0
         net.train()
         for _ in range(steps):
             b = torch.randint(0, n, (min(BATCH, n),))
@@ -592,7 +622,9 @@ class Head:
             loss.backward()
             opt.step()
         net.eval()
-        return cls(net, mu, sd, (pos > 0).numpy(), info={"steps": steps, "patches": n})
+        net = _widen(net, [p for p, k in zip(PARTS, built) if k])
+        net.eval()
+        return cls(net, mu, sd, present, info={"steps": steps, "patches": n})
 
     def heat(self, f, grid):
         """(S, 1152) features -> (ph, pw, K) heat (0 for parts it never saw)."""
@@ -709,7 +741,7 @@ def area_prior(frames, min_n=5):
 
 def _public(info):
     """head.json minus what only Suggest reads (the seed_train answer stays as PROTOCOL.md describes it)."""
-    return {k: v for k, v in info.items() if k != "area"}
+    return {k: v for k, v in info.items() if k not in ("area", "who")}
 
 
 def who_refs(frames, feats):
@@ -720,8 +752,9 @@ def who_refs(frames, feats):
         if F is None:
             continue
         for g in f["groups"]:
-            if g["who"] in ("c1", "c2"):
-                acc.setdefault(f["key"], {}).setdefault(g["who"], []).append(region_feature(F[0], F[1], g["mask"]))
+            r = role(g["who"])   # any Bottom / Top (Bottom 2 too) teaches its role; toys and tentacles never do
+            if r:
+                acc.setdefault(f["key"], {}).setdefault(r, []).append(region_feature(F[0], F[1], g["mask"]))
     out = {}
     for k, d in acc.items():
         if "c1" in d and "c2" in d:
@@ -798,7 +831,7 @@ def train_namer(seed_dir, frames, src, scope=None):
         return {"error": f"{type(e).__name__}: {e}"}
 
 
-def train(seed_dir, folders=(), projects=(), emit=lambda e: None, force=False, device=None, labels=None, features="auto", dataset=None, namer=None):
+def train(seed_dir, folders=(), projects=(), emit=lambda e: None, force=False, device=None, labels=None, features="auto", dataset=None, namer=None, taxonomy=0):
     """Retrain from the library when its painted groups changed (force: always). -> the head's record (head.json) plus
     `score`: the held-out score of this label set (v4.27: seedscore.py; cached by the fingerprint, so an unchanged set costs
     nothing; {pending: true} while a slow one finishes in the background) and `features`: status() of the feature source.
@@ -808,13 +841,17 @@ def train(seed_dir, folders=(), projects=(), emit=lambda e: None, force=False, d
     result's `namer` is its summary (train_namer)."""
     t0 = time.perf_counter()
     ds = dataset or seed_dir   # PROTOCOL v4.32: the dataset's folder holds head.pt / head.json / score.json; seed_dir keeps the shared feature caches
-    frames, per = gather(folders, projects, labels)
+    frames, per = gather(folders, projects, labels, taxonomy)
     src, note = pick_source(features)
     fp = fingerprint(frames, src)
     old = Head.load(ds)
     if old is not None and not force and old.info.get("fingerprint") == fp:
         if "area" not in old.info and frames:   # paw-4fne: a head trained before the size rule gets it without retraining
             old.info["area"] = area_prior(frames)
+            old.save(ds, old.info)
+        if "who" not in old.info and frames:   # paw-yiim: a head trained before the learned Bottom / Top gets it from the cached features
+            from pawtrack import bodies
+            old.info["who"] = bodies.fit_who(frames, load_all(seed_dir, frames, old.features))
             old.save(ds, old.info)
         nm = train_namer(seed_dir, frames, old.features, namer)   # another dataset's labels may have changed: a few seconds on cached features
         emit({"type": "progress", "done": 0, "total": 1, "stage": "scoring"})
@@ -849,6 +886,8 @@ def train(seed_dir, folders=(), projects=(), emit=lambda e: None, force=False, d
             "groups": sum(len(f["groups"]) for f in have), "missing_frames": len(frames) - len(have), "parts": parts,
             "trained_on": sorted(f"{f['key']}_{f['t']}" for f in have), "steps": head.info["steps"], "patches": head.info["patches"], "train_s": round(time.perf_counter() - t1, 2),
             "s": round(time.perf_counter() - t0, 2), "trained_at": int(time.time() * 1000), "area": area_prior(have)}
+    from pawtrack import bodies
+    info["who"] = bodies.fit_who(have, feats)   # paw-yiim: Suggest's learned Bottom / Top (None: nothing painted c1 / c2)
     info["features"] = {**src, "pack": status(head, features)["pack"], **({"note": note} if note else {})}
     head.save(ds, info)
     nm = train_namer(seed_dir, have, src, namer)
@@ -872,18 +911,111 @@ def smooth_up(hm, size):
     return np.clip(cv2.GaussianBlur(up, (0, 0), sg) if sg > 0.3 else up, 0, 1)
 
 
+SPLIT_DEPTH = 0.85   # v4.68: two heat basins of one blob stay one piece while the saddle between them is >= this x the lower peak (None: no split)
+PAIRED = ("shoulder", "forearm", "hand", "thigh", "calf", "foot", "breast", "thighs", "shin", "paws")   # = partlabel.PAIRED: the only parts split (a split unpaired part founds a false second character)
+EXCLUSIVE = True     # v4.68: a part keeps its heat only where no unrelated part is hotter (before the threshold)
+
+
+def exclusive(heat):
+    """(ph, pw, K) heat -> the same where each part is zeroed wherever an UNRELATED part (seedsam.related: not parent / child) is hotter."""
+    from pawtrack import seedsam
+    out = heat.copy()
+    for a in range(heat.shape[2]):
+        others = [b for b in range(heat.shape[2]) if b != a and not seedsam.related(PARTS[a], PARTS[b])]
+        if others:
+            out[..., a] = np.where(heat[..., a] >= heat[..., others].max(-1), heat[..., a], 0)
+    return out
+
+
+def basins(up, m):
+    """Steepest-ascent basins of the smoothed heat `up` inside bool mask m -> int labels (0 outside), one per local maximum."""
+    h, w = up.shape
+    v = np.where(m, up, -1.0)
+    pad = np.pad(v, 1, constant_values=-2.0)
+    idx = np.arange(h * w).reshape(h, w)
+    best, arg = v.copy(), idx.copy()
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            nb = pad[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+            take = nb > best
+            best = np.where(take, nb, best)
+            arg = np.where(take, np.roll(np.roll(idx, -dy, 0), -dx, 1), arg)
+    ptr = arg.ravel()
+    for _ in range(64):   # pointer jumping: each pixel ends at its basin's peak
+        nxt = ptr[ptr]
+        if np.array_equal(nxt, ptr):
+            break
+        ptr = nxt
+    lab = np.zeros(h * w, int)
+    roots = np.unique(ptr[m.ravel()])
+    lab[m.ravel()] = np.searchsorted(roots, ptr[m.ravel()]) + 1
+    return lab.reshape(h, w)
+
+
+def split_blob(up, m, depth=SPLIT_DEPTH, min_px=1):
+    """A blob -> its pieces at heat saddles (v4.68): its basins merged, highest saddle first, while the saddle (the highest min(up_i, up_j) over
+    touching pixel pairs) is >= depth x the lower peak of the two. Pieces under min_px are dropped (none left: the blob). -> [bool masks]."""
+    lab = basins(up, m)
+    n = lab.max()
+    if n <= 1:
+        return [m]
+    peak = np.array([up[lab == k].max() for k in range(1, n + 1)])
+    sad = np.full((n + 1, n + 1), -1.0)
+    for a, b, ua, ub in ((lab[:, :-1], lab[:, 1:], up[:, :-1], up[:, 1:]), (lab[:-1], lab[1:], up[:-1], up[1:]),
+                         (lab[:-1, :-1], lab[1:, 1:], up[:-1, :-1], up[1:, 1:]), (lab[:-1, 1:], lab[1:, :-1], up[:-1, 1:], up[1:, :-1])):
+        k = (a > 0) & (b > 0) & (a != b)
+        sv = np.minimum(ua[k], ub[k])
+        np.maximum.at(sad, (a[k], b[k]), sv)
+        np.maximum.at(sad, (b[k], a[k]), sv)
+    root = list(range(n + 1))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    top = {k: peak[k - 1] for k in range(1, n + 1)}
+    for sv, i, j in sorted(((sad[i, j], i, j) for i in range(1, n + 1) for j in range(i + 1, n + 1) if sad[i, j] >= 0), reverse=True):
+        ri, rj = find(i), find(j)
+        if ri != rj and sv >= depth * min(top[ri], top[rj]):
+            root[rj] = ri
+            top[ri] = max(top[ri], top[rj])
+    out = {}
+    for k in range(1, n + 1):
+        out.setdefault(find(k), []).append(k)
+    pieces = [np.isin(lab, ks) for ks in out.values()]
+    return [q for q in pieces if q.sum() >= min_px] or [m]
+
+
 def proposals(heat, size, use=None, thr=THR, box=(0.0, 0.0, 1.0, 1.0), margin=0.0):
-    """The head-only shipped path (what Suggest returns before SAM and who): regions, merged where they touch, cleaned (the app's
-    cleanMask + paint margin), slivers and overlaps of unrelated parts removed. The held-out score (seedscore.head_only) measures this."""
+    """The head-only shipped path (what Suggest returns before SAM and who): v4.68 exclusive heat (EXCLUSIVE), blobs of paired parts split at
+    heat saddles (SPLIT_DEPTH; pieces of one blob are not merged back), merged where they touch (no split only), cleaned (the app's
+    cleanMask + paint margin), slivers and overlaps of unrelated parts removed. Train's held-out score (seedscore.product) measures Suggest's
+    whole path from here."""
     from pawtrack import tidy
-    return tidy.tidy_regions(regions(heat, size, use, thr, box), margin)
+    regs = regions(exclusive(heat) if EXCLUSIVE else heat, size, use, thr, box, split=SPLIT_DEPTH)
+    return with_alt(tidy.tidy_regions(regs, margin, merge=SPLIT_DEPTH is None), heat, size, use)
 
 
-def regions(heat, size, use=None, thr=THR, box=(0.0, 0.0, 1.0, 1.0)):
+def with_alt(regs, heat, size, use=None):
+    """Each blob with `alt` {part in use: that part's mean heat under the blob} (the raw heat, not the exclusive one): the candidates
+    anatomy.name_regions names it from after who."""
+    import cv2
+    if not regs:
+        return regs
+    ks = [k for k in range(heat.shape[2]) if use is None or use[k]]
+    up = np.stack([cv2.resize(np.asarray(heat[..., k], np.float32), size, interpolation=cv2.INTER_LINEAR) for k in ks], -1)
+    return [{**r, "alt": {PARTS[k]: round(float(v), 4) for k, v in zip(ks, up[r["mask"]].mean(0))}} if r["mask"].any() else r for r in regs]
+
+
+def regions(heat, size, use=None, thr=THR, box=(0.0, 0.0, 1.0, 1.0), split=None):
     """heat (ph, pw, K) -> [{part, mask (h, w) bool at size, score (peak heat), c (x, y)}]: connected blobs >= thr
     (heat 3x3-blurred half and half, bilinear to size), the best MAXN per part by peak x sqrt(cells); only parts in use,
-    only blobs whose peak lies in box (x0, y0, x1, y1). The probe's probe.regions."""
+    only blobs whose peak lies in box (x0, y0, x1, y1). The probe's probe.regions. v4.68 split (a saddle depth): each blob of a PAIRED part is cut
+    into its pieces at heat saddles first (split_blob), so two touching hands or thighs are two candidates. Unpaired parts are not split: two
+    pieces of one torso would found a second character in bodies.anchors (experiments/seeder-p2/RESULTS.md, phase 2a)."""
     import cv2
+    from pawtrack import seedsam
     w, h = size
     ph, pw, _ = heat.shape
     cell = (w / pw) * (h / ph)
@@ -899,15 +1031,21 @@ def regions(heat, size, use=None, thr=THR, box=(0.0, 0.0, 1.0, 1.0)):
         cand = []
         for j in range(1, n):
             if st[j, 4] < cell:
+                if seedsam.DROPS is not None:
+                    seedsam.dropped({"part": p, "mask": lab == j, "score": up[lab == j].max()}, "tiny")
                 continue
-            m = lab == j
-            i = int(np.argmax(np.where(m, up, -1)))
-            py, px = divmod(i, w)
-            if not (box[0] <= (px + .5) / w <= box[2] and box[1] <= (py + .5) / h <= box[3]):
-                continue
-            pk = float(up[py, px])
-            cand.append((pk * np.sqrt(st[j, 4] / cell), m, pk, ((px + .5) / w, (py + .5) / h)))
-        for _, m, pk, peak in sorted(cand, key=lambda z: -z[0])[:MAXN.get(p, 2)]:
+            for m in (split_blob(up, lab == j, split, min_px=cell) if split is not None and p in PAIRED else [lab == j]):
+                i = int(np.argmax(np.where(m, up, -1)))
+                py, px = divmod(i, w)
+                if not (box[0] <= (px + .5) / w <= box[2] and box[1] <= (py + .5) / h <= box[3]):
+                    seedsam.dropped({"part": p, "mask": m, "score": up[py, px]}, "outside")
+                    continue
+                pk = float(up[py, px])
+                cand.append((pk * np.sqrt(m.sum() / cell), m, pk, ((px + .5) / w, (py + .5) / h)))
+        cand.sort(key=lambda z: -z[0])
+        for _, m, pk, _ in cand[MAXN.get(p, 2):]:
+            seedsam.dropped({"part": p, "mask": m, "score": pk}, "count")
+        for _, m, pk, peak in cand[:MAXN.get(p, 2)]:
             ys, xs = np.nonzero(m)
             # v4.29: `peak` (x, y 0..1) and `heat` (the part's upsampled heat, size) are the prompts seedsam.py gives SAM
             out.append({"part": p, "mask": m, "score": pk, "c": ((xs.mean() + .5) / w, (ys.mean() + .5) / h), "peak": peak, "heat": up})
@@ -922,8 +1060,8 @@ def confident_parts(heat, use):
 
 # ------------------------------------------------------------------ Bottom / Top
 def split_who(masks, parts, cen, f, grid, paired=tuple(MAXN)):
-    """Exhaustive 2-way split of <= 12 parts minimising within-character dispersion of position (true aspect,
-    standardised) + appearance (the region's mean feature, x 0.5), a non-paired part at most once per character (two
+    """Exhaustive 2-way split of <= 12 parts minimizing within-character dispersion of position (true aspect,
+    standardized) + appearance (the region's mean feature, x 0.5), a non-paired part at most once per character (two
     hips = two characters). The probe's who_feat (Bottom/Top grouping 0.84 on painted parts vs 0.68 for position 2-means).
     -> labels (n,) in {0, 1}, or None (fewer than 2 or more than 12 parts)."""
     import itertools

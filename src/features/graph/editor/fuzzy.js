@@ -1,5 +1,5 @@
-// fuzzy.js -- the node search's matcher: ranks catalogue items by title, aliases, group, param labels and help,
-// with recent picks and favourites boosted. Pure (test/graph-editor-fuzzy.test.mjs).
+// fuzzy.js -- the node search's matcher: ranks catalog items by title, aliases, group, param labels and help,
+// with recent picks and favorites boosted. Pure (test/graph-editor-fuzzy.test.mjs).
 //
 // Item = { key, title, group?, aliases?: string[], params?: string[], help?, ... }. Every query token must
 // match some field; the item's score is the sum of each token's best field score times the field weight.
@@ -84,7 +84,7 @@ export function itemScore(query, it, cache) {
 
 /**
  * Rank items for a query. recent: keys most recent first; favs: Set or array of keys. An empty query keeps
- * catalogue order with favourites, then recent picks, first. Returns the items (not copies).
+ * catalog order with favorites, then recent picks, first. Returns the items (not copies).
  */
 export function rank(query, items, { recent = [], favs = [], limit = Infinity } = {}) {
   const fav = new Set(favs), rec = new Map(recent.map((k, i) => [k, i]));

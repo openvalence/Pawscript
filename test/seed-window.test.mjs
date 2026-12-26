@@ -20,10 +20,7 @@ test('a take that fades in is seeded at or after its first clean frame; a fade o
   assert.equal(seedWindow(shots, 0, [], fm, 6000).why, '');
 });
 
-test('a pan-in: the seed moves to the static shot of the take (camera move between), or past the camera estimate\'s move', () => {
-  const shots = [{ start_ms: 0, end_ms: 1500, tags: ['pan'] }, { start_ms: 1500, end_ms: 5000, join: true, split: 'camera' }];
-  const w = seedWindow(shots, 1, [], fm, 5000);
-  assert.deepEqual([w.a, w.why, w.t0], [1500, 'lead-in', 0]);
+test('a pan-in: the seed moves past the camera estimate move (Task 6.3: a take is one shot)', () => {
   const one = [{ start_ms: 0, end_ms: 5000, camera: [{ kind: 'zoom', t0: 0 }, { kind: 'static', t0: 1200 }] }];
   assert.deepEqual([seedWindow(one, 0, [], fm, 5000).a, seedWindow(one, 0, [], fm, 5000).why], [1200, 'lead-in']);
   const allMove = [{ start_ms: 0, end_ms: 5000, tags: ['pan'] }];

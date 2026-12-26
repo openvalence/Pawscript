@@ -16,6 +16,7 @@
     placement = 'bottom-start',
     offset = 2,
     initial = 'auto',
+    search = false,
     label = undefined,
     onselect,
     onclose,
@@ -45,6 +46,7 @@
     {placement}
     {offset}
     {initial}
+    {search}
     {label}
     inside={anchor instanceof Element ? [anchor] : []}
     {onselect}

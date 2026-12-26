@@ -12,14 +12,14 @@ const { browser: b, page } = await connectTestApp();
 const ev = (f, a) => page.evaluate(f, a), wait = (ms) => page.waitForTimeout(ms);
 await ev(async (p) => { app.dialog?.resolve('discard'); await app.project.openVideo(p, { force: true }); }, clip);
 await page.waitForFunction(() => app.doc.media && (app.player.error || (app.player.ready && app.player.vw > 0)), null, { timeout: 60000 });
-await ev(() => { app.setMode('track'); app.doc.scenes = [{ start_ms: 0, end_ms: 4000 }]; app.player.pause(); app.player.seek(1000, { exact: true }); });
+await ev(() => { app.setMode('track'); window.__pawDev.setScenes([{ start_ms: 0, end_ms: 4000 }]); app.player.pause(); app.player.seek(1000, { exact: true }); });
 await wait(1500);
 if (!(await ev(() => !!document.querySelector('[data-testid="groups-tools"]')))) await ev(() => app.commands.run('tracking.groups')); await wait(300); await ev(() => app.settings.set('tracking.groups.corner', 'br')); await wait(500);
 console.log('tool on:', await ev(() => !!document.querySelector('[data-testid="groups-tools"]')));
 const box = await ev(() => { const r = document.querySelector('[data-testid="video-stage"] video').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
 const at = (nx, ny) => [box.x + nx * box.w, box.y + ny * box.h];
 const SQ = { x0: 300 / 1280, x1: 600 / 1280, y0: 200 / 720, y1: 500 / 720 };
-const groups = () => ev(() => app.doc.scenes.flatMap((s) => s.groups || []).map((g) => ({ name: g.name, poly: g.poly })));
+const groups = () => ev(() => app.doc.shots.flatMap((s) => s.groups || []).map((g) => ({ name: g.name, poly: g.poly })));
 // a rough scrubbed blob: a spiral wider than the square on the right, tight on the left
 async function scrub(shotTag) {
   const pts = [], X = (v) => v / 1280, Y = (v) => v / 720;   // a zigzag raster whose painted edge (path + brush ~29 px) lies ~5 px outside the square on every side

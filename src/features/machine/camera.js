@@ -1,4 +1,4 @@
-// camera.js -- the Machine view's turntable camera (pure maths, Blender-like): it orbits a pivot (the opening unless
+// camera.js -- the Machine view's turntable camera (pure math, Blender-like): it orbits a pivot (the opening unless
 // panned) about the world up axis (z) with no roll, elevation clamped short of the poles; the view is framed so the
 // whole stroke (carriage out to deep) fits with the opening in the upper third (a lens shift, so orbiting still pivots
 // on the opening). State {az, el (degrees), zoom (x the auto framing), pan [x, y, z] mm, shift (ndc)}; persisted.
@@ -11,7 +11,7 @@ export const PRESETS = Object.freeze({
   front: { az: 0, el: 4 },      // from the machine, into the opening
   side: { az: 90, el: 4 },
   quarter: { az: 38, el: 28 },
-  // under the body looking up at the belly (the bulge), and from below at three-quarters; centred on the lower
+  // under the body looking up at the belly (the bulge), and from below at three-quarters; centered on the lower
   // abdomen (pan, mm at 175 cm: the panel scales it with the height) and closer in, no lens shift
   below: { az: 0, el: -80, zoom: 1.8, pan: [0, 190, -60], shift: 0 },
   quarterBelow: { az: -40, el: -32, zoom: 1.6, pan: [0, 190, -60], shift: 0 },   // from the receiver's left: the sigmoid's side
@@ -39,7 +39,7 @@ export function viewOf(cam, base, w, h) {
   const pivot = cam.pan, dir = [Math.cos(el) * Math.sin(az), -Math.cos(el) * Math.cos(az), Math.sin(el)];
   const eye = [pivot[0] + dir[0] * dist, pivot[1] + dir[1] * dist, pivot[2] + dir[2] * dist];
   const proj = perspective(FOV, aspect, Math.max(2, dist / 60), dist * 8);
-  proj[9] -= cam.shift || 0;   // lens shift: the pivot sits `shift` ndc above the centre
+  proj[9] -= cam.shift || 0;   // lens shift: the pivot sits `shift` ndc above the center
   const view = lookAt(eye, pivot, [0, 0, 1]);
   const right = norm(cross([0, 0, 1], dir)), up = cross(dir, right);
   return { vp: mul(proj, view), eye, dir, right, up, dist, hh: dist * Math.tan(FOV / 2), aspect };

@@ -42,3 +42,6 @@ region start/end) · `heatmap` · `ruler` · `clock` · `timer` (hourglass) · `
 `more-v` · `grip`/`drag` · `grip-h` · `chevron-down` · `chevron-up` · `chevron-left` · `chevron-right` ·
 `chevrons-up-down` · `arrow-up` · `arrow-down` · `arrow-left` · `arrow-right` · `keyboard` · `command`
 (command palette) · `external` (open outside) · `hash` · `percent`
+
+**Camera and shots** — `cam-move` (a Moving camera, curved arrows) · `cam-turntable` (orbit) · `shot-static` (tripod) ·
+`shot-pov` · `shot-reciprocal` (rides the stroke, waves)

@@ -2,12 +2,11 @@
 // (here and test/fusion-synth.mjs: one per design point; experiments/fusion/RESULTS.md has the old fusion failing them).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fusedChannel, fuseScene, canFuse, padGain, FUSE, ROLE_BODY, TWO_ACTS } from '../src/lib/fusion.js';
+import { fusedChannel, fuseScene, canFuse, padGain, FUSE, ROLE_BODY, TWO_ACTS, fusionGroups } from '../src/lib/fusion.js';
 import { fuseClean } from '../src/lib/rederive.js';
-import { spanClean } from '../src/lib/signal-source.js';
 import { channelOf } from '../src/lib/runs.js';
 import { pointsFromChannel, defaultSignal, channelPatch } from '../src/lib/runs-channel.js';
-import { CASES, tailScene, tailHipsScene, dancingScene, lapDanceScene, tailjobScene, tailPenScene, selfPenScene, facesittingScene, fistingScene, restingArmScene, T as ST, stroke as sStroke } from './fusion-synth.mjs';
+import { CASES, JIT_CASES, CH_CASES, tailScene, tailHipsScene, dancingScene, lapDanceScene, tailjobScene, tailPenScene, swingScene, selfPenScene, facesittingScene, fistingScene, restingArmScene, T as ST, stroke as sStroke } from './fusion-synth.mjs';
 
 const FPS = 30, N = 600, A = 16 / 9;   // 20 s
 const T = Array.from({ length: N }, (_, i) => Math.round((i * 1000) / FPS));
@@ -56,7 +55,7 @@ test('fusion recovers the relative stroke through camera residue, an occluded pa
   assert.ok(f.conf.every((c, i) => !(v[i] === v[i]) || (c >= 0 && c <= 1)));
 });
 
-test('knot / bulge / tongue groups are tracked but off the fused stroke by default (paw-714j); a pin brings one in', () => {
+test('knot / tongue groups are tracked but off the fused stroke by default (paw-714j); a pin brings one in; a bulge zone that does not move with the stroke changes nothing (paw-8i5g)', () => {
   const r = run(), base = fusedChannel(r, { aspect: A });
   for (const part of ['knot', 'tongue', 'stomachbulge']) {
     const nm = 'c1_' + part;
@@ -64,9 +63,10 @@ test('knot / bulge / tongue groups are tracked but off the fused stroke by defau
     r.channels[`sem_${nm}_y`] = channelOf(T.map((ms) => [ms, 0.7 + 0.05 * Math.cos(ms / 130)]));
   }
   const f = fusedChannel(r, { aspect: A }), cs = f.info[0].candidates;
-  const offs = cs.filter((c) => c.parts.some((p) => /_(knot|tongue|stomachbulge)$/.test(p)));
-  assert.ok(offs.length >= 3 && offs.every((c) => c.off && c.share === 0), 'listed (the owner can pin them), weighing nothing: ' + JSON.stringify(offs.map((c) => [c.id, c.off, c.share])));
-  assert.ok(Array.from(f.v).every((x, i) => x === base.v[i] || (x !== x && base.v[i] !== base.v[i])), 'the fused stroke is exactly what it was without them');
+  const offs = cs.filter((c) => c.parts.some((p) => /_(knot|tongue)$/.test(p)));
+  assert.ok(offs.length >= 2 && offs.every((c) => c.off && c.share === 0), 'listed (the owner can pin them), weighing nothing: ' + JSON.stringify(offs.map((c) => [c.id, c.off, c.share])));
+  assert.ok(cs.some((c) => c.parts.some((p) => /_stomachbulge$/.test(p)) && !c.off), 'a bulge zone is a reading of its own (lib/depth-seat.js bulgeDepth)');
+  assert.ok(corr(Array.from(f.v), Array.from(base.v)) > 0.999 && f.info[0].orient === base.info[0].orient && !f.info[0].bulge, 'the fused stroke is what it was without them (the bulge does not move with the stroke: no lead, no orientation)');
   const pin = fusedChannel(r, { aspect: A, derives: [{ fuse: { pin: ['c1_knot'] } }] }).info[0].candidates;
   assert.ok(pin.find((c) => c.id === 'c1_knot~cam').share > 0 && pin.find((c) => c.id === 'c1_knot~cam').pinned, 'pinned: it counts');
 });
@@ -106,17 +106,18 @@ test('nothing to fuse: one group, or too short', () => {
   assert.equal(fuseScene(r, [0, 1, 2], { aspect: A }), null);
 });
 
-test('an Extra part pairs with Bottom parts, never with Top parts (paw-uzzr)', () => {
-  const r = run({ drift: 0 });
-  r.channels.sem_x_penis_x = channelOf(T.map((ms) => [ms, 0.5]));
-  r.channels.sem_x_penis_y = channelOf(T.map((ms) => [ms, 0.6 + 0.4 * 0.04 * stroke(ms)]));
-  const f = fusedChannel(r, { aspect: A }), rel = f.info[0].relations;
-  assert.ok(rel.some((x) => x.id === 'x_penis~cam'), 'a row on its own');
-  const xr = rel.find((x) => x.id === 'x:penis~c1:core');
-  assert.ok(xr && xr.label === 'Extra penis ↔ Bottom hips', 'against the Bottom body: ' + rel.map((x) => x.id).join(' '));
-  assert.ok(!rel.some((x) => x.sideB && [...x.sideA, ...x.sideB].includes('x_penis') && [...x.sideA, ...x.sideB].some((p) => p.startsWith('c2_'))), 'never with Top parts');
-  assert.equal(rel.find((x) => x.id === 'c1:core~c2:core').label, 'Bottom hips ↔ Top hips');
-  assert.ok(corr(Array.from(f.v), truth) > 0.97, 'the stroke is still found: ' + corr(Array.from(f.v), truth));
+test('entities: a Toy penis stands in for the Top penis when the Top has none; other entities have no say yet; an old run x reads as the conversion says', () => {
+  const only = (r, keep) => ({ ...r, channels: Object.fromEntries(Object.entries(r.channels).filter(([k]) => keep.test(k))) });
+  const r = run({ drift: 0 }), y = (ms) => [0.5, 0.6 + 0.4 * 0.04 * stroke(ms)];
+  r.channels.sem_y1_penis_x = channelOf(T.map((ms) => [ms, y(ms)[0]])); r.channels.sem_y1_penis_y = channelOf(T.map((ms) => [ms, y(ms)[1]]));
+  const noTop = only(r, /^sem_(c1|y1)_/), f = fusedChannel(noTop, { aspect: A }), rel = f.info[0].relations;
+  assert.ok(rel.some((x) => x.id === 'c2:penis~c1:core' && x.sideA.includes('y1_penis')), 'the toy penis in the Top penis row: ' + rel.map((x) => x.id).join(' '));
+  assert.ok(!rel.some((x) => x.id === 'y1_penis~cam'), 'no row of its own: no say beyond the stand-in');
+  assert.ok(Math.abs(corr(Array.from(f.v), truth)) > 0.85, 'the stroke is found (its sign is the scene direction): ' + corr(Array.from(f.v), truth));
+  const withTop = fusedChannel({ ...r, channels: { ...r.channels, sem_c2_penis_x: r.channels.sem_y1_penis_x, sem_c2_penis_y: r.channels.sem_y1_penis_y } }, { aspect: A }).info[0].relations;
+  assert.ok(!withTop.some((x) => [...(x.sideA || []), ...(x.sideB || [])].includes('y1_penis')), 'a Top penis painted: the toy has no say');
+  const xr = { ...r, channels: Object.fromEntries(Object.entries(r.channels).map(([k, v]) => [k.replace(/^sem_y1_/, 'sem_x_'), v])) };
+  assert.deepEqual(fusionGroups(xr).filter((g) => g.name.startsWith('x_')).map((g) => g.who), ['y1'], 'an old run x of only shaft parts reads as Toy 1');
 });
 
 // ---- paw-iasp design points ----
@@ -181,13 +182,14 @@ test('paw-210e tailjob / tail penetration / facesitting: the tag\'s row leads wh
   const cases = [
     [tailjobScene(['tailjob']), tailjobScene(null), 'c2:tail~c1:penis|balls|hips', 0.5],
     [tailjobScene(['tailjob'], { solo: true }), tailjobScene(null, { solo: true }), 'c1:tail~c1:penis|balls', 0.9],
-    [tailPenScene(['anal', 'tailpen']), tailPenScene(null), 'c2:tail~c1:hips|thighs', 0.5],
+    [tailPenScene(['anal', 'tailpen']), tailPenScene(null), 'c2:tail~c1:hips|thigh', 0.5],
     [facesittingScene(['facesitting']), facesittingScene(null), 'c2:hips~c1:head', 0.7],
   ];
   for (const [s, s0, id, max0] of cases) {
     const f = fuse(s), f0 = fuse(s0);
     assert.ok(lead(f) === id && r(f) > 0.95, `tagged: ${lead(f)}, r ${r(f).toFixed(3)}`);
-    assert.ok(lead(f0) !== id && r(f0) < max0, `untagged: ${lead(f0)}, r ${r(f0).toFixed(3)}`);
+    // paw-8i5g: untagged, the carrier may find the stroke anyway (its cleanest agreeing row); the tag never makes it worse
+    assert.ok(lead(f0) !== id && (r(f0) < max0 || r(f0) <= r(f) + 0.005), `untagged: ${lead(f0)}, r ${r(f0).toFixed(3)}`);
   }
   // one's own tail in oneself: the nearest extremity already carries it, with or without the tag
   const self = fuse(tailPenScene(['anal', 'tailpen'], { solo: true }));
@@ -200,11 +202,30 @@ test('paw-210e tailjob / tail penetration / facesitting: the tag\'s row leads wh
   assert.ok(r(dir) > 0.95 && Math.abs(dir.info[0].dir.u[0]) > 0.95, 'jit.dir on: still the rock');
 });
 
+// Owner Dec 15: "it seems to track tails a LOT, like it picks up on that a lot". Solo, the extremity nearest the genitals had the
+// highest prior for its place alone, whatever it did, and the body's rows were then judged against it
+test('paw-ahdrv solo: a tail, hand or head swinging beside a stroking body does not take the stroke; in its own act, pinned or alone alive it leads', () => {
+  const r = (s, f) => Math.abs(corr(Array.from(f.v), ST.map((_, i) => s.truth(i)))), lead = (f) => f.info[0].relations[0].id;
+  for (const part of ['tail', 'hand_l', 'head']) for (const o of [{ hz: 0.5, size: 1 }, { hz: 0.5, size: 2 }, { hz: 0.8, size: 1 }, { hz: 0.8, size: 2, across: true }, { hz: 2, size: 0.5, across: true }]) {
+    const s = swingScene(part, o), f = fuse(s);
+    assert.ok(lead(f) === 'c1:core~cam' && r(s, f) > 0.95, `${part} ${JSON.stringify(o)}: ${lead(f)} leads, r ${r(s, f).toFixed(3)}`);
+  }
+  for (const part of ['tail', 'hand_l', 'head']) {
+    const s = swingScene(part, { hz: 0.8, size: 2, body: false }), f = fuse(s);
+    assert.ok(lead(f).startsWith(`c1_${part}~`) && r(s, f) > 0.95, `alone alive: ${lead(f)}, r ${r(s, f).toFixed(3)}`);
+  }
+  // the owner's word for it: the tag of its act, or his pin
+  assert.match(lead(fuse(swingScene('tail', { acts: ['anal', 'tailpen'] }))), /tail/);
+  assert.match(lead(fuse(swingScene('tail', { acts: ['tailjob'] }))), /tail/);
+  const pin = fuse(swingScene('tail'), { fuse: { pin: ['c1_tail~c1:gen|core'] } }).info[0].relations[0];
+  assert.ok(pin.id === 'c1_tail~c1:gen|core' && pin.share === 1, JSON.stringify(pin));
+});
+
 test('self penetration: plain penetration with one character painted follows its sway; the selfpen tag follows its penis against its own opening; a lone Bottom of a pair keeps its body', () => {
   const r = (f) => Math.abs(corr(Array.from(f.v), sTruth)), lead = (f) => f.info[0].relations[0].id;
   const plain = fuse(selfPenScene(['anal', 'penetration'])), tagged = fuse(selfPenScene(['anal', 'penetration', 'selfpen']));
   assert.ok(r(plain) < 0.5, `plain penetration, one character: the body against the frame (${lead(plain)}, r ${r(plain).toFixed(3)})`);
-  assert.ok(lead(tagged) === 'c1:penis~c1:anus|slit|hips|thighs' && r(tagged) > 0.95, `selfpen: ${lead(tagged)}, r ${r(tagged).toFixed(3)}`);
+  assert.ok(lead(tagged) === 'c1:penis~c1:anus|slit|hips|thigh' && r(tagged) > 0.95, `selfpen: ${lead(tagged)}, r ${r(tagged).toFixed(3)}`);
   // painted as two characters (the penis as Top) it already works, with or without the tag
   for (const acts of [['anal', 'penetration'], ['anal', 'penetration', 'selfpen']]) assert.ok(r(fuse(selfPenScene(acts, { penis: 'c2' }))) > 0.95, acts.join('+'));
   // why it is a tag and not a plain-penetration fallback: a lone painted Bottom of a pair swings its own penis against its own hips
@@ -221,7 +242,7 @@ test('the pad nudges: relative <-> absolute, core <-> extremities, smoothly and 
   assert.ok(ext.mix.y > core.mix.y, 'y to extremities raises the extremity rows');
   assert.ok(abs.relations.every((r) => r.pad > 0) && Math.max(...abs.relations.map((r) => r.pad)) <= 4 + 1e-9, 'scaled, never off');
   assert.deepEqual(abs.auto, c.auto, 'the automatic choice is where it was');
-  assert.deepEqual(c.mix, c.auto, 'centre = the automatic choice');
+  assert.deepEqual(c.mix, c.auto, 'center = the automatic choice');
   assert.equal(padGain({ abs: 1, ext: 0.5 }, { x: 0.5, y: 0.3 }), 4 ** 0.5);
 });
 
@@ -243,18 +264,13 @@ test('fuseClean: controls kept, defaults dropped', () => {
 
 test('a new run defaults to fused where two painted parts or more have data', () => {
   const r = run();
-  assert.equal(defaultSignal('static', r, 0, 20000), 'fused');
+  assert.equal(defaultSignal({ type: 'static' }, r, 0, 20000), 'fused');
   const one = { ...r, channels: { sem_c1_hips_x: r.channels.sem_c1_hips_x, sem_c1_hips_y: r.channels.sem_c1_hips_y } };
-  assert.equal(defaultSignal('static', one, 0, 20000), null);
-  assert.equal(defaultSignal('pan', { ...one, channels: { ...one.channels, proj_cam: channelOf([[0, 1], [10, 2]]) } }, 0, 20000), 'proj_cam');
+  assert.equal(defaultSignal({ type: 'static' }, one, 0, 20000), null);
+  assert.equal(defaultSignal({ camera: [{ kind: 'pan', t0: 0, t1: 20000 }] }, { ...one, channels: { ...one.channels, proj_cam: channelOf([[0, 1], [10, 2]]) } }, 0, 20000), 'proj_cam', 'a detected pan');
+  assert.equal(defaultSignal({}, { ...one, channels: { ...one.channels, proj_cam: channelOf([[0, 1], [10, 2]]) } }, 0, 20000, 'move'), 'proj_cam', 'his Camera move\'s range (cameraSpans)');
 });
 
-test('a range override carries its own fusion controls (the pad inside it edits it)', () => {
-  assert.deepEqual(spanClean({ t0: 0, t1: 10, fuse: { pad: { x: -0.5, y: 0.25 } } }), { t0: 0, t1: 10, fuse: { pad: { x: -0.5, y: 0.25 } } });
-  assert.equal(spanClean({ t0: 0, t1: 10, fuse: { pad: { x: 0, y: 0 } } }), null, 'a centred pad alone overrides nothing');
-});
-
-// ---- paw-439e: the scene type limits itself; per-shot acts; extremities earn say ----
 test('a tagged relationship that does not carry the stroke loses its lift by degree, and the explanation says so', () => {
   const s = CASES.find((c) => c.id === 'tag-not-driver').make(), f = fuse(s), inf = f.info[0];
   const hand = inf.relations.find((r) => r.limit != null && r.sideA.includes('c1_hand_r'));
@@ -316,26 +332,17 @@ test('an extremity in step with its body earns say there (up to EXT_CEIL) and st
   assert.ok(!lag.earned, 'a lagging tail earns nothing');
 });
 
-test('a fused range override keeps its own fusion record (the panel and the pad inside it read it); none without one', () => {
-  const s = CASES.find((c) => c.id === 'tag-not-driver').make(), ch = s.run.channels.who_pair_proj;
-  const run = { ...s.run, points0: { at: new Float64Array([0, 19000]), pos: new Float64Array([0, 100]) }, samples: { t: Float64Array.from(ch.t), v: Float64Array.from(ch.v) } };
-  const p = channelPatch(run, 'fused', {}, [], { aspect: s.aspect, derives: [{ acts: ['handjob'] }], spans: [{ t0: 5000, t1: 9000, source: 'fused', fuse: { pad: { x: 1, y: 0 }, actsOff: ['handjob'] } }] });
-  assert.equal(p.fuseSpans.length, 1);
-  assert.deepEqual([p.fuseSpans[0].t0, p.fuseSpans[0].t1, p.fuseSpans[0].info.pad, p.fuseSpans[0].info.scene.off], [5000, 9000, { x: 1, y: 0 }, ['handjob']]);
-  assert.equal(channelPatch(run, 'fused', {}, [], { aspect: s.aspect, derives: [{ acts: ['handjob'] }] }).fuseSpans, null, 'cleared when there is none (the run keeps no stale record)');
-});
-
 test('paw-0yfp fisting / fingering: the giver\'s forearm (fingering: hand) against the receiver leads where an untagged decoy wins; either character gives; one\'s own arm', () => {
   const r = (f) => corr(Array.from(f.v), sTruth), inf = (f) => f.info[0], lead = (f) => inf(f).relations[0].id;
   const share = (f, re) => shareOf(inf(f), (x) => re.test(x.id));
   const F = ['anal', 'fisting'];
   // [tagged, untagged, the rows that may lead, untagged r below]
   const cases = [
-    ['Top gives', fistingScene(F), fistingScene(null), /^c2_(forearm|shoulder)_r~c1:hips\|thighs$/, 0.3],
-    ['Bottom gives', fistingScene(F, { giver: 'c1', receiver: 'c2' }), fistingScene(null, { giver: 'c1', receiver: 'c2' }), /^c1_(forearm|shoulder)_r~c2:hips\|thighs$/, 0.3],
-    ['the other arm idle on the thigh', fistingScene(F, { idle: true }), fistingScene(null, { idle: true }), /^c2_(forearm|shoulder)_r~c1:hips\|thighs$/, 0.3],
-    ['forearm lost half the time', fistingScene(F, { lost: true }), fistingScene(null, { lost: true }), /^c2_(forearm|shoulder)_r~c1:hips\|thighs$/, 0.3],
-    ['fingering', fistingScene(['anal', 'fingering'], { fingering: true }), fistingScene(null, { fingering: true }), /^c2_(hand|forearm|shoulder)_r~c1:hips\|thighs$/, 0.3],
+    ['Top gives', fistingScene(F), fistingScene(null), /^c2_(forearm|shoulder)_r~c1:hips\|thigh$/, 0.3],
+    ['Bottom gives', fistingScene(F, { giver: 'c1', receiver: 'c2' }), fistingScene(null, { giver: 'c1', receiver: 'c2' }), /^c1_(forearm|shoulder)_r~c2:hips\|thigh$/, 0.3],
+    ['the other arm idle on the thigh', fistingScene(F, { idle: true }), fistingScene(null, { idle: true }), /^c2_(forearm|shoulder)_r~c1:hips\|thigh$/, 0.3],
+    ['forearm lost half the time', fistingScene(F, { lost: true }), fistingScene(null, { lost: true }), /^c2_(forearm|shoulder)_r~c1:hips\|thigh$/, 0.3],
+    ['fingering', fistingScene(['anal', 'fingering'], { fingering: true }), fistingScene(null, { fingering: true }), /^c2_(hand|forearm|shoulder)_r~c1:hips\|thigh$/, 0.3],
   ];
   for (const [what, s, s0, re, max0] of cases) {
     const f = fuse(s), f0 = fuse(s0);
@@ -352,7 +359,7 @@ test('paw-0yfp fisting / fingering: the giver\'s forearm (fingering: hand) again
   assert.ok(/^c2_forearm_r~/.test(lead(fp)) && r(fp) > 0.95, `${lead(fp)} ${r(fp)}`);
   // one's own arm in oneself: the self row (S), not cut by the two-character rule; before (T:hand x TWO_ACTS) 0.23
   const self = fuse(fistingScene(F, { giver: 'c1', receiver: 'c1' }));
-  assert.ok(/^c1_(forearm|shoulder)_r~c1:hips\|thighs$/.test(lead(self)) && r(self) > 0.95, `self: ${lead(self)} ${r(self)}`);
+  assert.ok(/^c1_(forearm|shoulder)_r~c1:hips\|thigh$/.test(lead(self)) && r(self) > 0.95, `self: ${lead(self)} ${r(self)}`);
   // the visible forearm as a depth reading: its visible share of the points (sem_*_n) rises as it comes out (+ = out)
   const ch = fistingScene(F).run.channels.sem_c2_forearm_r_n;
   assert.ok(corr(Array.from(ch.v), sTruth) > 0.95, 'visible forearm share vs depth: ' + corr(Array.from(ch.v), sTruth));
@@ -387,4 +394,40 @@ test('paw-0yfp a fusion control at its extreme never takes fusion away: a pinned
     assert.ok(f?.info[0]?.none && corr(Array.from(f.v), Array.from(fuse(s).v)) > 0.999, `${what}: ${JSON.stringify(f?.info[0]?.none)}`);
   }
   assert.ok(allOut.info[0].relations.every((x) => x.excluded), 'every row still listed as out (the owner brings one back there)');
+});
+
+// ---- paw-0vom: the scene's stroke period ----
+test('the scene period is the stroke period, also where extra parts sway or the camera bobs (paw-0vom)', () => {
+  // the truth's own period: twice its span over its mean crossings
+  const periodOf = (v) => { const mu = v.reduce((a, b) => a + b, 0) / v.length; let n = 0; for (let i = 1; i < v.length; i++) if ((v[i - 1] - mu) * (v[i] - mu) < 0) n++; return (2 * (ST[v.length - 1] - ST[0])) / n; };
+  // j-across-sway: the sway across the stroke is larger than the stroke in every row, so the reference stroke is the sway
+  // itself and its period reads long. Not asserted until fusion reads that scene's stroke at all (its turn F1 is 0.41)
+  const SKIP = new Set(['j-across-sway']), off = [];
+  let n = 0;
+  for (const c of [...CASES, ...JIT_CASES, ...CH_CASES]) {
+    if (SKIP.has(c.id)) continue;
+    const s = c.make(), f = fuse(s);
+    if (!f?.info[0]) continue;
+    const P = periodOf(ST.map((_, i) => (s.truth ? s.truth(i) : s.ref[i][1] / 50 - 1))), per = f.info[0].periodMs;
+    n++;
+    if (!(per >= 0.7 * P && per <= 1.4 * P)) off.push(`${c.id} ${per} vs ${Math.round(P)} ms`);
+  }
+  assert.ok(n >= 30, `scenes read: ${n}`);
+  assert.deepEqual(off, [], 'periodMs within 0.7..1.4 of the true stroke period');
+});
+
+// Owner project Dec 18: "Fusion: pad" moved ten times on shot 11 and the output was the same (r 1.00). The trace is one carrier
+// row (paw-8i5g), so the pad only changes it by handing the lead to another row; info.autoCarrier says which row leads at the
+// center, so the pad can say when it sits where the same row still leads.
+test('the pad changes the trace only where another row takes the lead; info.autoCarrier names the one at the center', () => {
+  const s = CASES.find((c) => c.id === 'fellatio-head').make(), d0 = s.derives?.[0] || {};
+  const at = (pad) => fusedChannel(s.run, { aspect: s.aspect, derives: [{ ...d0, fuse: { ...(d0.fuse || {}), pad } }] });
+  const info = (f) => f.info[0], mx = (a, b) => Math.max(...Array.from(a.v, (x, i) => (x === x && b.v[i] === b.v[i] ? Math.abs(x - b.v[i]) : 0)));
+  const c = at(null), same = at({ x: -1, y: -1 }), other = at({ x: 1, y: -1 });
+  assert.equal(info(c).autoCarrier.id, info(c).carrier.id, 'at the center the automatic row leads');
+  assert.equal(info(same).carrier.id, info(same).autoCarrier.id, 'relative / core: the same row still leads');
+  assert.ok(mx(same, c) < 0.05, `and the trace barely moves (${mx(same, c).toFixed(3)})`);
+  assert.notEqual(info(other).carrier.id, info(other).autoCarrier.id, 'absolute / core: another row leads');
+  assert.equal(info(other).autoCarrier.id, info(c).carrier.id);
+  assert.ok(mx(other, c) > 0.1, `and the trace changes (${mx(other, c).toFixed(3)})`);
 });

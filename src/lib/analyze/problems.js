@@ -6,21 +6,15 @@
 // ids are `${kind}@${t0}` (+ `#n` on collision), so a selected problem keeps its id while edits elsewhere
 // happen. The list is sorted by t0, then severity, then kind.
 //
-// fix = { op, opts, sel? }: `op` is an export of src/lib/edit/ (called as op(script, sel, opts), see FIX_OPS for the
-// module of each), `sel` is the selection to pass ({t0, t1}; absent = whole script) and `opts` its options.
+// fix = { op, opts, sel? }: `op` is an export of src/lib/edit/ (called as op(script, sel, opts)),
+// `sel` is the selection to pass ({t0, t1}; absent = whole script) and `opts` its options.
 // The one exception is `normalize` (src/lib/core/script.js, called as normalize(script)).
-// Problems without a mechanical fix (gaps, empty chapters, cut sync) have no `fix`: they need a human.
+// Problems without a mechanical fix (gaps, cut sync) have no `fix`: they need a human.
 import { isValid, normalize, posAt, cleanMicro, MICRO } from '../core/script.js';
 import { fmtTime } from '../funscript.js';
 import { GENERIC, effectiveMaxSpeed, toUnits, limitsMode } from './profiles.js';
 import { strokeShortfalls } from './kinematics.js';
 import { arrays, lb, turns } from './util.js';
-
-/** op name -> where it lives. Mapped from the edit-lib's real exports. */
-export const FIX_OPS = Object.freeze({
-  normalize: 'core/script.js', capSpeed: 'edit/speed.js', thinMinGap: 'edit/density.js', simplify: 'edit/density.js',
-  removeMicroReversals: 'edit/density.js', cleanMicro: 'edit/density.js', limitRange: 'edit/amplitude.js', deletePoints: 'edit/points.js',
-});
 
 /** Thresholds; override any via ctx.thresholds. */
 export const DEFAULTS = Object.freeze({
@@ -32,11 +26,9 @@ export const DEFAULTS = Object.freeze({
   jitterMinRun: 3,        // ... repeated this many times in a row are jitter
   microGapMs: MICRO.gapMs, // micro glitch (core/script.js cleanMicro): a blip / back-step / stall closer than this ...
   microPos: MICRO.posTol,  // ... and smaller than this many units (settings edit.cleanMicroMs / edit.cleanMicroPos)
-  cutJumpUnits: 50,       // position change across a cut/chapter boundary that is worth a look
+  cutJumpUnits: 50,       // position change across a cut that is worth a look
   cutWindowMs: 150,
   syncTolerance: 0.06,    // cut-sync: interval across the cut within 6% of the usual stroke period
-  minChapterMs: 3000,     // chapters shorter than this are not expected to have motion
-  minChapterTurns: 2,
   kinProm: 3,             // kinematic-limit: reversals of at least this many units split strokes
   speedErrorFactor: 1.5,  // speed beyond maxSpeed * factor is an error, otherwise a warning
 });
@@ -57,9 +49,9 @@ function runs(indices) {
 
 /**
  * findProblems(script, profile = GENERIC, ctx = {})
- * ctx: { mediaDurationMs, simulation (a simulateDevice result, for measured planner shortfalls), limits ({v,a,j} units), cuts: [ms | {t}], chapters: [{id,t0,t1,name,expectMotion?}], thresholds: {...} }
- * `script` may be an unnormalised imported list: order/duplicate/invalid problems are reported first and every
- * other check then runs on its normalised form.
+ * ctx: { mediaDurationMs, simulation (a simulateDevice result, for measured planner shortfalls), limits ({v,a,j} units), cuts: [ms | {t}], thresholds: {...} }
+ * `script` may be an unnormalized imported list: order/duplicate/invalid problems are reported first and every
+ * other check then runs on its normalized form.
  */
 export function findProblems(script, profile = GENERIC, ctx = {}) {
   const th = { ...DEFAULTS, ...(ctx.thresholds || {}) };
@@ -76,7 +68,7 @@ export function findProblems(script, profile = GENERIC, ctx = {}) {
   };
   const raw = Array.isArray(script) ? script : [];
 
-  // ---- raw-input hygiene (only fires for files that were not normalised) ----
+  // ---- raw-input hygiene (only fires for files that were not normalized) ----
   if (!isValid(raw)) {
     let prev = null;
     const bad = { order: [], dup: [], invalid: [], range: [], neg: [] };
@@ -93,12 +85,12 @@ export function findProblems(script, profile = GENERIC, ctx = {}) {
         fix: { op: 'normalize', opts: {} } });
     };
     if (bad.invalid.length) {
-      add({ kind: 'invalid-action', severity: 'error', t0: 0, t1: 0, ats: [], message: `${plural(bad.invalid.length, 'action')} without a usable time or position (first at index ${bad.invalid[0]})`, fix: { op: 'normalize', opts: {} } });
+      add({ kind: 'invalid-action', severity: 'error', t0: 0, t1: 0, ats: [], message: `${plural(bad.invalid.length, 'point')} without a usable time or position (first at index ${bad.invalid[0]})`, fix: { op: 'normalize', opts: {} } });
     }
-    group('out-of-order', 'error', bad.order, (n) => `${plural(n, 'action')} out of time order`);
-    group('duplicate-time', 'error', bad.dup, (n) => `${plural(n, 'action')} share a timestamp with the previous one (the later one wins)`);
-    group('negative-time', 'error', bad.neg, (n) => `${plural(n, 'action')} before time 0`);
-    group('invalid-position', 'error', bad.range, (n) => `${plural(n, 'action')} with a position outside 0..100`);
+    group('out-of-order', 'error', bad.order, (n) => `${plural(n, 'point')} out of time order`);
+    group('duplicate-time', 'error', bad.dup, (n) => `${plural(n, 'point')} share a timestamp with the previous one (the later one wins)`);
+    group('negative-time', 'error', bad.neg, (n) => `${plural(n, 'point')} before time 0`);
+    group('invalid-position', 'error', bad.range, (n) => `${plural(n, 'point')} with a position outside 0..100`);
   }
   const s = isValid(raw) ? raw : normalize(raw.filter((a) => a && Number.isFinite(a.at) && Number.isFinite(a.pos)));
   const { at, pos, n } = arrays(s);
@@ -114,7 +106,7 @@ export function findProblems(script, profile = GENERIC, ctx = {}) {
     for (let j = a; j <= b; j++) peak = Math.max(peak, (Math.abs(pos[j] - pos[j - 1]) * 1000) / (at[j] - at[j - 1]));
     const ats = Array.from({ length: b - a + 2 }, (_, k) => at[a - 1 + k]);
     add({ kind: 'speed-limit', severity: peak > prof.maxSpeed * th.speedErrorFactor ? 'error' : 'warn', t0: at[a - 1], t1: at[b], ats,
-      message: `Peak ${Math.round(peak)} units/s exceeds the ${prof.name || 'device'} limit of ${prof.maxSpeed} (${plural(b - a + 1, 'segment')} at ${t(at[a - 1])})`,
+      message: `Peak ${Math.round(peak)} pos/s ${profile?.ceiling ? `is over the ${prof.maxSpeed} pos/s ceiling` : `exceeds the ${prof.name || 'device'} limit of ${prof.maxSpeed} pos/s`} (${plural(b - a + 1, 'segment')} at ${t(at[a - 1])})`,
       fix: { op: 'capSpeed', opts: { maxSpeed: prof.maxSpeed, method: 'pull' }, sel: { t0: at[a - 1], t1: at[b] } } });
   }
 
@@ -134,7 +126,9 @@ export function findProblems(script, profile = GENERIC, ctx = {}) {
   // Fix: no existing edit op expresses accel/jerk limits. Nearest is capSpeed method 'retime' (ripple) with the stroke's average
   // required speed D / requiredTime, which makes the stroke take at least the required time (approximation: the middle is
   // slower than strictly needed). `fix.needs` names the op that would do it exactly: capKinematics(script, sel, {limits, method}).
-  if (ctx.limits || prof.kinematics) {
+  // paw-fdryc: only measured figures raise kinematic findings: a planner's, or a profile marked verified. The named strokers'
+  // v/a/j are estimates; they shape the drawing and the machine preview, never a finding.
+  if ((ctx.limits || prof.kinematics) && (planner || profile?.verified === true)) {
     const lim = ctx.limits || toUnits(prof);
     for (const st of strokeShortfalls(s, lim, { minProm: th.kinProm })) {
       const ratio = st.shortfallMs / st.sub.durationMs;
@@ -235,17 +229,15 @@ export function findProblems(script, profile = GENERIC, ctx = {}) {
     }
   }
 
-  // ---- cut and chapter boundaries ----
+  // ---- cut boundaries ----
   const cuts = (ctx.cuts || []).map((c) => (typeof c === 'number' ? c : c && c.t)).filter(Number.isFinite);
-  const chapters = ctx.chapters || [];
-  const boundaries = [...cuts.map((c) => [c, 'cut']), ...chapters.filter((c) => c.t0 > 0).map((c) => [c.t0, 'chapter'])];
   if (n >= 2) {
-    for (const [c, what] of boundaries) {
+    for (const c of cuts) {
       if (c <= at[0] || c >= at[n - 1]) continue;
       const before = posAt(s, c - th.cutWindowMs), after = posAt(s, c + th.cutWindowMs), jump = Math.abs(after - before);
       if (jump >= th.cutJumpUnits) {
-        add({ kind: `${what}-jump`, severity: 'warn', t0: c, t1: c, ats: [],
-          message: `Position jumps ${Math.round(jump)} units (${Math.round(before)} -> ${Math.round(after)}) across the ${what} at ${t(c)}: check the sync` });
+        add({ kind: 'cut-jump', severity: 'warn', t0: c, t1: c, ats: [],
+          message: `Position jumps ${Math.round(jump)} units (${Math.round(before)} -> ${Math.round(after)}) across the cut at ${t(c)}: check the sync` });
       }
     }
     for (const c of cuts) {
@@ -262,15 +254,6 @@ export function findProblems(script, profile = GENERIC, ctx = {}) {
     }
   }
 
-  // ---- chapters that should have motion but do not ----
-  for (const ch of chapters) {
-    if (ch.expectMotion === false || !(ch.t1 - ch.t0 >= th.minChapterMs)) continue;
-    if (turnsIn(ch.t0, ch.t1) < th.minChapterTurns) {
-      add({ kind: 'empty-chapter', severity: 'warn', t0: ch.t0, t1: ch.t1, ats: [], id: `empty-chapter@${ch.id ?? ch.t0}`,
-        message: `Chapter "${ch.name || ch.id || t(ch.t0)}" (${t(ch.t0)}-${t(ch.t1)}) has no motion` });
-    }
-  }
-
   // ---- ids, dedupe, order ----
   const seen = new Map(), out = [];
   for (const p of found) {
@@ -280,11 +263,4 @@ export function findProblems(script, profile = GENERIC, ctx = {}) {
     out.push({ ...p, id: k === 1 ? base : `${base}#${k}` });
   }
   return out.sort((a, b) => a.t0 - b.t0 || SEV[a.severity] - SEV[b.severity] || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0) || (a.id < b.id ? -1 : 1));
-}
-
-/** Counts for a badge: { error, warn, info, planner }. `planner` = informational planner findings (counted ONLY there, not in info). */
-export function summarize(problems) {
-  const c = { error: 0, warn: 0, info: 0, planner: 0 };
-  for (const p of problems) c[p.planner ? 'planner' : p.severity]++;
-  return c;
 }

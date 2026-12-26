@@ -36,6 +36,31 @@ test('paw-q3ad: a short stage wraps the bar into columns (never a hidden scroll)
   assert.doesNotMatch(r, /overflow:[^;]*auto/, 'no scrolling bar');
   assert.match(rule('\.gside'), /left:\s*calc\(var\(--gdock-w/, 'the cards start after the bar, however wide');
   const ns = readFileSync(new URL('../src/features/onboard/NextStep.svelte', import.meta.url), 'utf8');
-  assert.match(ns, /--ob-h/, 'the hint publishes its height on the stage');
-  assert.match(ns, /:has\(> \.gtools\)\) \.ob \{ top: auto; bottom: 8px; left: calc\(var\(--gdock-w/, 'and goes to the foot, right of the bar, while the tool is open');
+  // Dec 23: the hint left the picture for a row of its own under the top bar, so nothing on the stage has to keep clear of it
+  assert.match(ns, /querySelector\('\[data-hint-row\]'\)\?\.append\(node\)/, 'the hint puts itself in the shell\'s row');
+  assert.match(readFileSync(new URL('../src/app/Shell.svelte', import.meta.url), 'utf8'), /data-hint-row/, 'which the shell has');
+  assert.doesNotMatch(ns, /position:\s*absolute|--ob-h/, 'and is not on the stage');
+});
+
+test('a short stage: nothing beside the bar spills onto the hint; the seed bar gives way last (paw-s7lh: fixed height while another card can shrink)', () => {
+  assert.match(css, /\.gside\.svelte-[\w-]+\s*\{\s*max-height:\s*calc\(100% - 8px - var\(--ob-h[^}]*overflow:\s*hidden auto/, 'the side column stops above the hint and scrolls what still does not fit (the labels button, the armed chip)');
+  const shrink = (sel) => +(css.match(new RegExp('\\.gside\\.svelte-[\\w-]+ > ' + sel + ':where\\(\\.svelte-[\\w-]+\\)\\s*\\{([^}]*)\\}'))?.[1].match(/flex-shrink:\s*(\d+)/)?.[1] ?? NaN);
+  const card = shrink('\\.card'), sbar = shrink('\\.sbar');
+  assert.ok(sbar >= 1, `the seed bar may shrink (flex-shrink ${sbar})`);
+  assert.ok(card >= 100 * sbar, `the other cards (the notes card) give way first (flex-shrink ${card} against the seed bar's ${sbar})`);
+  const r = rule('\\.sbar');
+  assert.match(r, /height:\s*82px/);
+  assert.doesNotMatch(r, /flex:/, 'its flex comes from the side column (.gside > .sbar), never flex: none');
+});
+
+test('the side column scrolls by the wheel (never zooms the picture), with no bar, and keeps room for its children\'s focus rings', () => {
+  assert.match(src, /<div class="gside" onwheel=\{\(e\) => e\.stopPropagation\(\)\}>/, 'the wheel stops at the column, as the picker\'s (the stage zooms on a wheel)');
+  const r = css.match(/\.gside\.svelte-[\w-]+\s*\{\s*max-height[^}]*\}/)?.[0] || '';
+  assert.match(r, /scrollbar-width:\s*none/, 'no bar: the seed bar keeps its width, the column never widens');
+  assert.match(r, /padding:\s*var\(--gpad\)/, 'room inside the clip for a focus ring');
+  assert.match(r, /box-sizing:\s*content-box/, 'the caps are the content\'s: the padding never narrows the seed bar or shortens the column (theme.css sets border-box on *)');
+  assert.match(r, /scroll-padding:\s*var\(--gpad\)/, 'a child focused by keys scrolls in with its ring, not to the clip edge');
+  assert.match(css, /\.gside\.svelte-[\w-]+ > \*\s*\{\s*pointer-events:\s*auto/, 'every child takes the pointer, a Kit component (the labels button, no scope class) too: never > *:where(.svelte-…)');
+  assert.match(css, /\.painting\.svelte-[\w-]+ \.gside[^{]* > \*\s*\{\s*pointer-events:\s*none/, 'and lets it through while painting');
+  assert.match(rule('\\.gside'), /--gpad:\s*calc\(var\(--ring-w\) \+ var\(--ring-offset\)\)[^}]*left:\s*calc\([^;]*- var\(--gpad\)\);\s*top:\s*calc\(4px - var\(--gpad\)\)/, 'its offsets pulled in to match');
 });

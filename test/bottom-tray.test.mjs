@@ -1,5 +1,5 @@
 // paw-idb5: the bottom of the window. The bottom dock is the bottom tray: folded by default and then no height at all
-// (no rail), opened by the status bar's centred button / Ctrl+J; its height and tab are remembered; open, it takes its px
+// (no rail), opened by the status bar's centered button / Ctrl+J; its height and tab are remembered; open, it takes its px
 // from the timeline, never the video (areas.js placeTray). F1's overlay starts with "Here: <tab>" (palette/here.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import { hereFor, HERE } from '../src/features/palette/here.js';
 
 const code = compileModule(readFileSync(new URL('../src/app/layout.svelte.js', import.meta.url), 'utf8'), { filename: 'layout.svelte.js', generate: 'server' }).js.code
   .replace(/from 'svelte\/internal\/server'/, `from '${import.meta.resolve('svelte/internal/server')}'`)
-  .replace(/from '\.\/areas\.js'/, `from '${new URL('../src/app/areas.js', import.meta.url)}'`);
+  .replace(/from '\.\/([\w-]+\.js)'/g, (_, f) => `from '${new URL('../src/app/' + f, import.meta.url)}'`);
 const { Layout, rowsIn } = await import('data:text/javascript,' + encodeURIComponent(code));
 
 const panel = (id, dock, modes) => ({ id, title: id, dock, modes, component() {} });
@@ -71,15 +71,15 @@ test('the tray remembers its height (per tab shown in it) and its last tab, in s
   const again = new Layout({ ...app, settings: app.settings });
   assert.equal(again.trayOpen, true, 'opened by showing a tab: still open');
   assert.equal(bottomOf(again.tree).tab, 'graph');
-  assert.equal(again.sizeOf('bottom', 'graph'), 333);
+  assert.equal(again.cur.bottom.sizes.graph, 333);
   again.toggle('bottom', false);
   assert.equal(new Layout({ ...app, settings: app.settings }).trayOpen, false, 'folded state remembered');
   assert.equal(bottomOf(new Layout({ ...app, settings: app.settings }).tree).tab, 'graph', 'the last tab kept while folded');
 });
 
 test('rowsIn: the rows of the current tab, in order, a row that hides itself left out (Timeline.svelte and the tray\'s Rows tab)', () => {
-  const lanes = [{ id: 'b', order: 20 }, { id: 'a', order: 10 }, { id: 's', order: 5, modes: ['scenes'] }, { id: 'v', order: 30, visible: () => false }, { id: 'o', order: 40, orderIn: { track: 1 } }];
-  assert.deepEqual(rowsIn(lanes, { mode: 'track' }).map((r) => r.id), ['o', 'a', 'b']);
+  const lanes = [{ id: 'b', order: 20 }, { id: 'a', order: 10 }, { id: 's', order: 5, modes: ['scenes'] }, { id: 'v', order: 30, visible: () => false }, { id: 'o', order: 40 }];
+  assert.deepEqual(rowsIn(lanes, { mode: 'track' }).map((r) => r.id), ['a', 'b', 'o']);
   assert.deepEqual(rowsIn(lanes, { mode: 'scenes' }).map((r) => r.id), ['s', 'a', 'b', 'o']);
 });
 
@@ -87,21 +87,21 @@ test('rowsIn: the rows of the current tab, in order, a row that hides itself lef
 const reg = (keys, off = []) => ({ get: (id) => (id in keys ? { id } : null), keysFor: (id) => keys[id] || [], enabled: (id) => !off.includes(id) });
 
 test('F1 Here, Scenes: the old hint line\'s keys in its order, from the commands (a rebinding shows)', () => {
-  const keys = { 'timeline.key.cut': ['K'], 'timeline.key.mergePrev': ['Shift+M'], 'timeline.key.mergeNext': ['M'], 'timeline.key.newScene': ['N'], 'timeline.shot.cutaway': ['Alt+C'],
-    'timeline.key.prevCut': ['['], 'timeline.key.nextCut': [']'], 'timeline.key.prevScene': ['Shift+['], 'timeline.key.nextScene': ['Shift+]'],
+  const keys = { 'timeline.key.cut': ['K'], 'timeline.shot.cutaway': ['Alt+C'],
+    'timeline.key.prevCut': ['['], 'timeline.key.nextCut': [']'],
     'timeline.key.nudgeEarlier': [','], 'timeline.key.nudgeLater': ['.'], 'timeline.zoom.frames': ['Shift+Z'] };
   const h = hereFor({ mode: 'scenes', tabs: { home: false } }, reg({ ...keys, 'timeline.key.cut': ['Ctrl+K'] }));
-  assert.equal(h.title, 'Here: Scenes');
-  assert.deepEqual(h.items.map((i) => i.what), ['cut here', 'merge left / right', 'new scene', 'cutaway', 'cuts', 'scenes', 'move the cut a frame', 'frames']);
+  assert.equal(h.title, 'Here: Shots', 'call 5: the Scenes tab is Shots');
+  assert.deepEqual(h.items.map((i) => i.what), ['cut here', 'cutaway', 'cuts', 'move the cut a frame', 'frames'], 'Task 2.2: no merge left / right keys');
   assert.deepEqual(h.items[0].keys, ['Ctrl+K'], 'the user\'s binding');
-  assert.deepEqual(h.items[1].keys, ['Shift+M', 'M']);
+  assert.deepEqual(h.items[2].keys, ['[', ']']);
 });
 
 test('F1 Here: each tab its own list; what does not apply now is marked off; unknown / unbound commands are left out', () => {
   for (const m of ['track', 'refine', 'review']) assert.ok(HERE[m].length >= 5, m);
-  const h = hereFor({ mode: 'review', tabs: { home: false } }, reg({ 'review.nextProblem': ['F8'], 'review.prevProblem': ['Shift+F8'], 'review.fixProblem': ['Ctrl+F8'] }, ['review.fixProblem']));
+  const h = hereFor({ mode: 'review', tabs: { home: false } }, reg({ 'timeline.add': ['Shift+A'], 'lanes.delete': ['Delete'] }, ['lanes.delete']));
   assert.equal(h.title, 'Here: Review');
-  assert.deepEqual(h.items.map((i) => [i.what, i.off]), [['previous / next problem', false], ['fix this problem', true]]);
+  assert.deepEqual(h.items.map((i) => [i.what, i.off]), [['add an action, modifier or camera type', false], ['delete what is selected', true]]);
 });
 
 test('F1 Here, Track: hold Space: scrub is listed, on only while the Groups tool is open (its brush key applies)', () => {
@@ -125,7 +125,7 @@ test('F1 Here on the home tab: the project page\'s keys (arrows, Enter, type to 
 test('layout v8: a stored layout gives the freed px to the timeline (folded tray: the rail) and a stored Tracker height (strip + Chapters)', async () => {
   const code8 = code;   // the module above
   const { migrateLayout, FREED, LAYOUT_V } = await import('data:text/javascript,' + encodeURIComponent(code8));
-  assert.equal(LAYOUT_V, 8);
+  assert.ok(LAYOUT_V >= 8);
   const tree = (collapsed) => defaultTree({ left: { size: 300 }, right: { size: 330 }, bottom: { size: 300, collapsed }, timeline: { size: 450 } });
   const out = migrateLayout({ track: { tree: tree(true), rows: { tracking: { height: 90 } } }, refine: { tree: tree(false) }, scenes: { tree: tree(true), rows: { 'timeline.chapters': { collapsed: true }, tracking: { height: 50 } } } }, 7);
   assert.equal(out.track.tree.kids[0].size, 450 + FREED.rail, 'folded tray: its rail px go to the timeline');

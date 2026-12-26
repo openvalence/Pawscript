@@ -35,7 +35,7 @@ if (typeof window !== 'undefined') keepConsoleErrors();
 
 // ---- scrubbing ----
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const FILE_EXT = 'mp4|m4v|mkv|mov|webm|avi|wmv|flv|mpe?g|ts|m2ts|gif|png|jpe?g|webp|bmp|funscript|pawproj|pawruns|pawpack|pawhistory|pawgraph|json|jsonl|csv|txt|mp3|m4a|wav|flac|ogg|aac|srt|vtt';
+const FILE_EXT = 'mp4|m4v|mkv|mov|webm|avi|wmv|flv|mpe?g|ts|m2ts|mts|3gp|ogv|gif|png|jpe?g|webp|bmp|funscript|pawproj|pawruns|paw|pawpack|bean|pawhistory|pawgraph|json|jsonl|csv|txt|mp3|m4a|wav|flac|ogg|aac|srt|vtt';
 /** `text` with nothing that could name the user's files or media: URLs, paths, file names, quoted text, and every one of
  *  `names` (the open document's name, its video's, its tags) replaced by placeholders. */
 export function scrub(text, names = []) {
@@ -44,20 +44,24 @@ export function scrub(text, names = []) {
   return s
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S*/gi, '<url>')
     .replace(/(?<!\w)(["'`“‘«])(?:(?!\1)[^\n]){1,200}?["'`”’»](?!\w)/g, '"…"')
+    .replace(/(?:[a-z]:[\\/]+|\\\\)(?:[^\\/:*?"<>|\n]+[\\/]+)+/gi, '/')   // folders with spaces whole: C:\Users\Maria de Souza\
     .replace(/\S*[\\/]\S*/g, '<path>')
     .replace(new RegExp(`[^\\s<>"]+\\.(?:${FILE_EXT})\\b`, 'gi'), '<file>');
 }
 
 /** The names a report must never carry: every open document's file names (with and without extension) and tags, the
- *  parked tabs' names too (not only the shown tab's). */
+ *  parked tabs' names too (not only the shown tab's), and every custom tag he typed (a mark's, his tag list's). */
 export function privateNames(app) {
   const out = [];
   const add = (p) => { if (!p) return; const f = String(p).split(/[\\/]/).pop(); out.push(f, f.replace(/\.[^.]+$/, '')); };
+  const custom = (tag, label) => { if (String(tag).startsWith('custom:')) out.push(tag.slice(7), label); };   // a tag he typed: its slug and label
   for (const a of app?.tabs?.apps?.length ? app.tabs.apps : [app]) {
     const d = a?.doc || {};
     [d.project?.path, d.project?.base, d.media?.path, d.media?.name, a?.project?.name, a?.project?.path].forEach(add);
-    for (const s of d.scenes || []) for (const t of [s?.describe?.tags, s?.tags].flat()) if (typeof t === 'string') out.push(t); else if (t?.name || t?.tag) out.push(t.name || t.tag);
+    for (const s of d.shots || []) for (const t of [s?.describe?.tags, s?.tags].flat()) if (typeof t === 'string') out.push(t); else if (t?.name || t?.tag) out.push(t.name || t.tag);
+    for (const m of d.marks || []) custom(m?.tag, m?.label);
   }
+  for (const c of app?.settings?.get?.('timeline.customTags', []) || []) custom(c?.id, c?.label);   // paw-kneo: his own tags
   for (const p of Object.values(app?.tabs?.parked || {})) { add(p?.key); add(p?.name); }
   return [...new Set(out)];
 }

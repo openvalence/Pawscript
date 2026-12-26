@@ -2,7 +2,7 @@
 // start ...; the CDP_* env it prints), on a generated clip (1280 x 720, 30 fps, every frame a keyframe, 4 s; make it with
 // --make <clip.mp4>): 0-2 s (shot A) an orange box at 300,250 240x200 and a green one at 620,180 120x120 on blue; 2-4 s (shot B)
 // the same picture moved 30 px down and 80 + 40 x |n - 91| px right (frame n), a white band rising 25 x |n - 91| px from the
-// bottom: frame 91 of shot B is the closest to shot A (moved 80, 30), its neighbours less so, the rest not at all. Asserts on what is painted; sets its own brush / tool settings:
+// bottom: frame 91 of shot B is the closest to shot A (moved 80, 30), its neighbors less so, the rest not at all. Asserts on what is painted; sets its own brush / tool settings:
 //  1. on shot B (no groups), the playhead on frame 75, C opens a strip over the video: one tile, shot A's painted frame, its
 //     thumbnail decoded (orange pixels), "→ f 91 (+16)": the two-way search found the frame of shot B that matches; the print
 //     move found the picture's shift;
@@ -39,7 +39,7 @@ try {
   await page.waitForFunction(() => window.__pawDev?.groupsFor, null, { timeout: 30000 });
   // paw-fulb: its own brush / tool settings (other checks leave grow on, a small brush, snap...)
   await ev(() => { for (const [k, v] of Object.entries({ autoFromRepeats: false, brush: 0.04, grow: false, snap: false, circle: false, askAfter: false, corner: 'tl', compact: true })) app.settings.set('tracking.groups.' + k, v); });
-  await ev(() => { app.setMode('track'); app.doc.scenes = [{ start_ms: 0, end_ms: 2000 }, { start_ms: 2000, end_ms: 4000 }]; app.player.pause(); app.player.seek(1000, { exact: true }); });
+  await ev(() => { app.setMode('track'); window.__pawDev.setScenes([{ start_ms: 0, end_ms: 2000 }, { start_ms: 2000, end_ms: 4000 }]); app.player.pause(); app.player.seek(1000, { exact: true }); });
   await wait(1500);
   await ev(() => { const G = __pawDev.groupsFor(app); if (!G.on) app.commands.run('tracking.groups'); }); await wait(600);
   ok(await ev(() => !!document.querySelector('[data-testid="groups-tools"]')), 'Groups tool is on');
@@ -51,7 +51,7 @@ try {
   await ev(() => { const G = __pawDev.groupsFor(app); G.assign(0, { who: 'c1', part: 'hips' }); G.assign(1, { who: 'c1', part: 'tail' }); });
   await wait(300);
   ok(await ev(() => __pawDev.groupsFor(app).groups.map((g) => g.name).join()) === 'c1_hips,c1_tail', 'shot A: hips and tail painted');
-  // the overlay's painted pixels (alpha > 20) inside the picture: count and centre x
+  // the overlay's painted pixels (alpha > 20) inside the picture: count and center x
   const paint = () => ev((bx) => { const cv = document.querySelector('canvas.ov'), r = cv.getBoundingClientRect(), k = cv.width / r.width; const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0, sx = 0;
     for (let i = 3; i < d.length; i += 4) { const p = (i - 3) / 4, x = (p % cv.width) / k + r.x, y = Math.floor(p / cv.width) / k + r.y; if (d[i] > 20 && x >= bx.x && x <= bx.x + bx.w && y >= bx.y && y <= bx.y + bx.h) { n++; sx += x; } } return { n, cx: n ? sx / n : -1 }; }, box);
   const shot = (tag) => page.screenshot({ path: `${out}/${tag}.png`, clip: { x: box.x, y: box.y, width: box.w, height: box.h } });
@@ -85,7 +85,7 @@ try {
   const box2 = await ev(() => { const r = document.querySelector('[data-testid="video-stage"] video').getBoundingClientRect(), q = (s) => !!document.querySelector(s); return { x: r.x, y: r.y, w: r.width, h: r.height, bar: Math.round(document.querySelector('[data-testid="groups-tools"]')?.getBoundingClientRect().width), accept: q('[data-testid="groups-accept"]'), notes: q('[data-testid="groups-notes"]') }; });
   ok(['x', 'y', 'w', 'h'].every((k) => Math.abs(box2[k] - box[k]) < 1), `the picture stays where it was painted while peeking (${[box.x, box.y, box.w].map(Math.round)} / ${[box2.x, box2.y, box2.w].map(Math.round)}; bar ${box2.bar} px, Accept all ${box2.accept}, Notes ${box2.notes})`);
   ok(hov.n > blank.n + 800, `hover draws the groups on that frame (${blank.n} px before, ${hov.n} while hovering)`);
-  // the line-up in frame units, each centre against the picture it was drawn on (the picture may have moved, asserted above)
+  // the line-up in frame units, each center against the picture it was drawn on (the picture may have moved, asserted above)
   const lined = (hov.cx - box2.x) / box2.w - (painted.cx - box.x) / box.w, want = 80 / 1280;
   ok(Math.abs(lined - want) < 0.4 * want, `lined up: ${(lined * 1280).toFixed(1)} px of the frame right of where they were painted (the picture moved ${want * 1280})`);
   await page.mouse.move(...at(0.5, 0.1)); await wait(600);

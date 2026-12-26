@@ -31,7 +31,7 @@ def seeds(names, polys, n=100, gp=24):
     g[:] = rng.integers(0, 255, g.shape)   # textured everywhere
     regions = {nm: partlabel.poly_mask(p, 160, 90) for nm, p in zip(names, polys)}
     ids = {nm: 4 + k for k, nm in enumerate(names)}
-    s, sem, _ = C.box_seeds(WHOLE, {"box_points": n, "box_seed": "grid", "group_points": gp}, g, None, regions, ids=ids)
+    s, sem, _ = C.box_seeds(WHOLE, {"box_points": n, "box_seed": "grid", "group_points": gp}, g, regions, ids=ids)
     return s, sem, ids
 
 

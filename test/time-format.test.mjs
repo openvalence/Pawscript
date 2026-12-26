@@ -23,11 +23,11 @@ test('a length: ms, then seconds, then a clock', () => {
   assert.equal(fmtDuration(NaN), '');
 });
 
-test('the status bar, the Actions panel, the review panels and the Projects page use the module, not their own', () => {
+test('the status bar, the Shots panel, the review panels and the Projects page use the module, not their own', () => {
   const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
   for (const f of ['app/StatusBar.svelte', 'app/home.js', 'features/tracking/ScenesPanel.svelte', 'features/tracking/TrackerPanel.svelte',
-    'features/tracking/DetailChip.svelte', 'features/timeline/SceneQuickBar.svelte', 'features/review/StatsPanel.svelte', 'features/review/ComparePanel.svelte',
-    'features/lanes/render.js', 'lib/runs.js']) {
+    'features/tracking/DetailChip.svelte', 'features/review/StatsPanel.svelte',
+    'features/lanes/render.js']) {
     assert.match(src(f), /lib\/time-format\.js'|'\.\/time-format\.js'/, f);
     assert.doesNotMatch(src(f), /Math\.floor\(\w+ \/ 60(000)?\)\}:\$\{/, `${f}: a hand-rolled m:ss`);
   }

@@ -26,10 +26,10 @@ let clip;              // the last value Copy value took (Paste value's fallback
  * Open a context menu. `at`: a MouseEvent (opens at the pointer, its default menu prevented), a point
  * {x, y}, or an Element (opens beside it). opts: onselect(item, e), onclose(reason), source (the element
  * whose theme it takes; default the event target / element), label (the panel's aria-label), initial ('first': the first row
- * active, as from the keyboard), onactive(item | null) (the row the pointer / keys are on). Nothing to show (no items and
+ * active, as from the keyboard), search (typing searches every submenu), onactive(item | null) (the row the pointer / keys are on, a submenu's too; null when it closes). Nothing to show (no items and
  * no contextExtras entries): nothing opens. -> close()
  */
-export function showContextMenu(at, items, { onselect, onclose, source, label = 'Context menu', initial = 'auto', onactive } = {}) {
+export function showContextMenu(at, items, { onselect, onclose, source, label = 'Context menu', initial = 'auto', onactive, search = false } = {}) {
   // a second click on the button its menu hangs from closes it (the anchor is exempt from the outside-press dismiss)
   if (at instanceof Element && closeCurrent && openEl === at) { closeCurrent(); return () => {}; }
   let anchor = at, on = at instanceof Element ? at : null;
@@ -64,7 +64,7 @@ export function showContextMenu(at, items, { onselect, onclose, source, label = 
     // inside an open (modal) dialog when opened from one: outside it the page is inert
     target: (source instanceof Element && source.closest('dialog[open]')) || document.body,
     props: {
-      items, anchor, open: true, offset: at instanceof Element ? 2 : 0, label, initial, onactive,
+      items, anchor, open: true, offset: at instanceof Element ? 2 : 0, label, initial, onactive, search,
       'data-theme': near('data-theme'), 'data-density': near('data-density'),
       onselect,
       onclose: (reason) => { queueMicrotask(close); onclose?.(reason); },

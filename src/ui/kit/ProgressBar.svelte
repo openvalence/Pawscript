@@ -1,16 +1,55 @@
 <!--
-  ProgressBar: a thin track with a tone fill. value 0..1, or null for an indeterminate sweep (still under
-  reduced motion). `label` and `showValue` add a row above the track.
-  <ProgressBar value={done / total} label="Exporting funscript" showValue />  <ProgressBar value={null} label="Analysing video" />
+  ProgressBar: the live progress bar (paw-rcjp, mockup v8-bar). value 0..1, or null for indeterminate. A canvas of 4 css px
+  cells, on or off (dither-progress.js barCells): the fill grows with the value, its front denser and boiling; reaching 1 pulses
+  once; a drop to a lower value (the next stage) drains the old fill. Indeterminate is a held field with no front. The wave runs
+  only while something is in progress, on screen and in a visible window (25 fps at most); 0 and a finished 1 are still, and
+  reduced motion draws one still frame per value. `label` and `showValue` add a row above the track.
+  <ProgressBar value={done / total} label="Exporting funscript" showValue />  <ProgressBar value={null} label="Analyzing video" />
 -->
 <script>
   import { clamp } from './math.js';
+  import { reducedAt, watchLook, colorAt } from './dither-fx.js';
+  import { barLife, setValue, advance, barPhase, barActive, barCells, paintCells, mixRgb, frameLoop } from './dither-progress.js';
 
   let { value = null, tone = 'accent', label = '', showValue = false, class: cls = '', ...rest } = $props();
 
   const ind = $derived(value == null || !Number.isFinite(value));
   const v = $derived(ind ? 0 : clamp(value, 0, 1));
   const pct = $derived(Math.round(v * 100));
+
+  let cv = $state(), tw = $state(0), th = $state(0);
+  const life = barLife();
+  let inks = null, still = false, seen = false, prev = null, sync = () => {};
+  const now = () => performance.now();
+
+  function draw(t) {
+    const el = cv;
+    if (!el || !inks || !(tw > 0) || !(th > 0)) return;
+    const dpr = window.devicePixelRatio || 1, W = Math.round(tw * dpr), H = Math.round(th * dpr);
+    if (el.width !== W || el.height !== H) { el.width = W; el.height = H; }
+    const g = el.getContext('2d');
+    g.clearRect(0, 0, W, H);
+    prev = barCells(tw, th, dpr, still ? 0 : t, barPhase(life, t), prev);
+    paintCells(g, prev, inks);
+  }
+  const loop = frameLoop((t) => { advance(life, t, still); draw(t); return !still && seen && !document.hidden && barActive(life, t); });
+
+  $effect(() => {
+    const el = cv;
+    if (!el) return;
+    tone;
+    const restyle = () => { const c = colorAt(el, 'var(--c)'); inks = [colorAt(el, 'var(--line-4)'), c, mixRgb(c, colorAt(el, 'var(--tx-hi)'), 0.55)]; still = reducedAt(el); sync(); };
+    sync = () => { const t = now(); advance(life, t, still); if (!still && seen && !document.hidden && barActive(life, t)) loop.kick(); else { loop.stop(); draw(t); } };
+    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; sync(); });
+    const vis = () => sync();
+    io.observe(el);
+    document.addEventListener('visibilitychange', vis);
+    const unwatch = watchLook(restyle);
+    restyle();
+    return () => { loop.stop(); io.disconnect(); document.removeEventListener('visibilitychange', vis); unwatch(); sync = () => {}; };
+  });
+  $effect(() => { setValue(life, ind ? null : v, now()); sync(); });
+  $effect(() => { tw; th; sync(); });
 </script>
 
 <div
@@ -29,7 +68,7 @@
       {#if showValue && !ind}<span class="kit-progress-bar-val k-num">{pct}%</span>{/if}
     </div>
   {/if}
-  <div class="kit-progress-bar-track"><div class="kit-progress-bar-fill" style:width={ind ? null : v * 100 + '%'}></div></div>
+  <div class="kit-progress-bar-track" bind:clientWidth={tw} bind:clientHeight={th}><canvas bind:this={cv} aria-hidden="true"></canvas></div>
 </div>
 
 <style>
@@ -44,9 +83,7 @@
   .kit-progress-bar-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx-mut); }
   .kit-progress-bar-val { flex: none; color: var(--tx-val); }
 
-  .kit-progress-bar-track { position: relative; height: calc(var(--space-1) + var(--bw)); overflow: hidden; background: var(--line-2); border-radius: var(--radius); }
-  .kit-progress-bar-fill { height: 100%; background: var(--c); }
-  /* Indeterminate: a third of the track sweeping across; with motion off the base pose (centred) stays. */
-  .kit-progress-bar-ind .kit-progress-bar-fill { width: 30%; translate: 117% 0; animation: sweep calc(var(--t-slow) * 4) var(--ease-out) infinite; }
-  @keyframes sweep { from { translate: -100% 0; } to { translate: 334% 0; } }
+  /* Fixed height whatever the state: nothing reflows when progress starts or ends. */
+  .kit-progress-bar-track { position: relative; flex: none; height: var(--space-6); box-sizing: border-box; overflow: hidden; background: var(--bg-sunken); border: var(--bw) solid var(--line-2); border-radius: var(--radius); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
 </style>

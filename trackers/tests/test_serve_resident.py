@@ -2,6 +2,8 @@
 import time
 import types
 
+import pytest
+
 from pawtrack import cli, serve
 
 
@@ -66,3 +68,27 @@ def test_describe_ranges_one_load_per_range_results(monkeypatch):
     done = [e for e in ev if e["type"] == "described"]
     assert [e["range"] for e in done] == [0, 1, 2] and "error" in done[1] and done[2]["tags"][0]["tag"] == "x"
     assert len(res["results"]) == 3 and "error" in res["results"][1]
+
+
+def test_describe_child_runs_every_command_routed_to_it():
+    """dispatch() sends describe and tag_image to the describe child: the child must know both."""
+    from pawtrack import serve
+    child = serve.Service(lambda ev: None, role="describe")
+    assert {"describe", "tag_image"} <= set(child.commands)
+
+
+def test_a_track_job_gives_back_the_gpu_fraction_it_lowered(monkeypatch):
+    """paw-8gvq: with a budget (gpu_lock's PAWSCRIPT_GPU_FRACTION) an in-process GPU track runs capped to what the describe
+    child leaves; the jobs after it (segment, suggest_groups in this process) get the whole budget back."""
+    from pawtrack import vram
+    monkeypatch.setenv("PAWSCRIPT_GPU_FRACTION", "0.5")
+    monkeypatch.setattr(vram, "card_gb", lambda: 24.0)
+    monkeypatch.setattr(vram, "run", lambda fn, retry_ok=None: fn())
+    svc = serve.Service(lambda ev: None)
+    seen = []
+    svc.commands = {"track": lambda req, emit: seen.append(serve.os.environ["PAWSCRIPT_GPU_FRACTION"]) or {}}
+    monkeypatch.setattr(svc, "_make_room", lambda need, keep: None)
+    monkeypatch.setattr(svc, "_gb", lambda: [{"kind": "describe", "gb": 3.0}])
+    svc.dispatch({"cmd": "track", "tracker": "tapnext_points"}, lambda ev: None)
+    assert float(seen[0]) == pytest.approx(9 / 24)  # 12 GB budget - the describe child's 3 GB, of a 24 GB card
+    assert serve.os.environ["PAWSCRIPT_GPU_FRACTION"] == "0.5"

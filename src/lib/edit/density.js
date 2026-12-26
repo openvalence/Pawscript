@@ -43,7 +43,7 @@ export function simplify(script, sel, opts) {
   return dropFlagged(script, drop, info);
 }
 
-/** Thin so that kept actions are at least minGapMs apart (gaps to unselected neighbours are not checked).
+/** Thin so that kept actions are at least minGapMs apart (gaps to unselected neighbors are not checked).
  *  keep 'first': the first of each cluster survives; 'extreme': a cluster keeps whichever point reaches furthest from the previous kept one. */
 export function thinMinGap(script, sel, opts) {
   const { minGapMs = 100, keep = 'first' } = O(opts);
@@ -107,7 +107,7 @@ function insertBetween(script, sel, planner) {
   return { script: out, ats };
 }
 
-/** Insert `count` evenly spaced points (on the straight line) between neighbouring selected actions; segments shorter than minSegmentMs are skipped. */
+/** Insert `count` evenly spaced points (on the straight line) between neighboring selected actions; segments shorter than minSegmentMs are skipped. */
 export function addMidpoints(script, sel, opts) {
   const { count = 1, minSegmentMs = 0 } = O(opts);
   return insertBetween(script, sel, (a, b) => {
@@ -118,7 +118,7 @@ export function addMidpoints(script, sel, opts) {
   });
 }
 
-/** Subdivide each segment between neighbouring selected actions into `steps`+1 pieces whose positions follow an easing shape:
+/** Subdivide each segment between neighboring selected actions into `steps`+1 pieces whose positions follow an easing shape:
  *  shape 'linear' | 'sine' | 'easeIn' | 'easeOut' | 'easeInOut' | 'twoSpeed' (first `split` of the time is `ratio` times faster).
  *  stepMs > 0 chooses the number of points from the segment length instead of `steps`. */
 export function subdivide(script, sel, opts) {

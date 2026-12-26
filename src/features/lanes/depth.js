@@ -1,6 +1,6 @@
 // depth.js -- depth handles: two horizontal bars at the selection's max and min pos, drawn across its span (the
 // range when it holds the whole selection: a scene click sets both). Dragging one rescales the selected points
-// (lib/edit remapRange: affine, shape kept). Pure geometry + the target maths; LaneView owns the gesture.
+// (lib/edit remapRange: affine, shape kept). Pure geometry + the target math; LaneView owns the gesture.
 import { posToY } from './geom.js';
 import { msToX } from '../../lib/lane.js';
 
@@ -38,13 +38,13 @@ export function hitDepth(d, view, w, h, x, y, tol = 5) {
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 /**
  * Target {lo, hi} (integers, 0..100, hi > lo) for dragging handle `which` of d = {min, max} to `pos`.
- * mode 'scale': the other end stays; 'move' (Shift): both move, range kept; 'sym' (Alt): about the centre.
+ * mode 'scale': the other end stays; 'move' (Shift): both move, range kept; 'sym' (Alt): about the center.
  */
 export function depthTarget(d, which, pos, mode = 'scale') {
   const p = Math.round(pos), { min, max } = d;
   if (mode === 'move') { const dp = clamp(p - (which === 'top' ? max : min), -min, 100 - max); return { lo: min + dp, hi: max + dp }; }
   if (mode === 'sym') {
-    const s = min + max;   // lo + hi stays s, so the centre stays and both stay integers
+    const s = min + max;   // lo + hi stays s, so the center stays and both stay integers
     if (which === 'top') { const hi = clamp(p, Math.floor(s / 2) + 1, Math.min(100, s)); return { lo: s - hi, hi }; }
     const lo = clamp(p, Math.max(0, s - 100), Math.ceil(s / 2) - 1); return { lo, hi: s - lo };
   }

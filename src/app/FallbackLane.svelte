@@ -1,12 +1,19 @@
+<script module>
+  import { docColor, readTheme } from '../features/lanes/render.js';
+  /** A ghost's canvas color: a series key ('vermilion', the references') or a var(--series-…) token, as the lanes resolve it. */
+  export const ghostColor = (c, T = readTheme()) => docColor(c, T);
+</script>
+
 <script>
+  import { lineWidthsKey } from '../lib/line-widths.js';
   // The shell's stand-in lane until src/features/lanes ships its editor: draws one axis (and the visible ghosts on
   // the active axis) with lib/lane.js drawLane. Click seeks and picks the nearest point, drag pans, wheel zooms,
   // double-click fits. Editing is by keyboard commands (digits, nudges, Del).
   import { drawLane, zoomAt, panBy, xToMs, msToX } from '../lib/lane.js';
   import { nearest } from '../lib/core/script.js';
   import { theme } from '../features/timeline/draw.js';
-  import { paint as tok } from '../features/tracking/colors.js';
   import { scriptOf } from '../lib/script-of.js';   // paw-x7w7: baked + live
+  import { isRef } from '../lib/analyze/refdiff.js';
 
   let { app, axis } = $props();
   let canvas = $state(), w = $state(0), h = $state(0);
@@ -20,7 +27,7 @@
 
   let raf = 0;
   $effect(() => {
-    w; h; app.view; app.player.timeMs; app.doc.axes; app.doc.ghosts; app.doc.selection; app.doc.range; active;
+    w; h; app.view; app.player.timeMs; app.doc.axes; app.doc.ghosts; app.doc.selection; app.doc.range; active; lineWidthsKey();
     if (!raf) raf = requestAnimationFrame(paint);
   });
   function paint() {
@@ -30,8 +37,8 @@
     if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
     const ctx = canvas.getContext('2d');
     ctx.setTransform(d, 0, 0, d, 0, 0);
-    const layers = [];
-    if (active) for (const g of app.doc.ghosts) if (g.visible && g.script?.length) { const a = arrays(g.script); layers.push({ color: tok(g.color), pat: a.at, ppos: a.pos, ref: !!g.pinned, dim: true }); }
+    const layers = [], T = active ? readTheme() : null;
+    if (active) for (const g of app.doc.ghosts) if (g.visible && g.script?.length) { const a = arrays(g.script); layers.push({ color: ghostColor(g.color, T), pat: a.at, ppos: a.pos, ref: isRef(g), dim: true }); }
     const s = scriptOf(app, axis);
     if (s.length) { const a = arrays(s); layers.push({ color: active ? theme().reality : theme().txMut, pat: a.at, ppos: a.pos, ref: true }); }
     const r = app.doc.range;

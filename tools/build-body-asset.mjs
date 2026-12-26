@@ -1,22 +1,22 @@
 // tools/build-body-asset.mjs -- one-off build of an imported character body for the Machine panel (private use).
 //
 //   node tools/build-body-asset.mjs --obj <model.obj> --mtl <model.mtl> --id mybody --name "My body" --height 170
-//        --mask <MAIN two-tone mask.png> --tones <an older full MAIN colour map.png> --emission <MAIN_Emission.png>
+//        --mask <MAIN two-tone mask.png> --tones <an older full MAIN color map.png> --emission <MAIN_Emission.png>
 //        --fins <FINS_BaseColor.png> [--skin MAIN,<more skin materials>] [--drop Mouth] [--out src/features/machine/bodies]
 //
-// The OBJ (posed, triangulated, Y up, metres, never copied) becomes a compact mesh the panel loads fast
-// (src/features/machine/meshbody.js parseBody: 16-bit positions, 8-bit normals, the atlas UVs, a colour and part flag
+// The OBJ (posed, triangulated, Y up, meters, never copied) becomes a compact mesh the panel loads fast
+// (src/features/machine/meshbody.js parseBody: 16-bit positions, 8-bit normals, the atlas UVs, a color and part flag
 // per vertex):
 //  - parts that never show are dropped (--drop: object names; the closed mouth's inside, ~145k of the 227k triangles);
 //    the eyes (24k triangles for two small spheres) are welded by vertex clustering on a 2.5 mm grid; the skin and the
 //    rest keep their own triangles (the hips, rear, belly and thighs at the model's own quality);
-//  - colour: the skin (material MAIN, and any other material --skin names that carries the MAIN maps) samples one texture atlas
-//    (<out>/<id>.tex.webp, 2048 px): the top 3/4 the skin's colour (the two tones mixed by the mask: MTL MAIN Kd for
-//    black, the light tone from the older full colour map where the mask is white; the glowing markings from the
+//  - color: the skin (material MAIN, and any other material --skin names that carries the MAIN maps) samples one texture atlas
+//    (<out>/<id>.tex.webp, 2048 px): the top 3/4 the skin's color (the two tones mixed by the mask: MTL MAIN Kd for
+//    black, the light tone from the older full color map where the mask is white; the glowing markings from the
 //    emission map painted on), the bottom-left quarter the emission (the shader adds it unlit), the bottom-right the
-//    fins' colour map (the Fins material); every other material a flat colour (MTL Kd, sRGB; FLAT below for the ones
+//    fins' color map (the Fins material); every other material a flat color (MTL Kd, sRGB; FLAT below for the ones
 //    without);
-//  - the landmarks (the opening, the entry direction, dorsal; meshbody.js autoLandmarks, on the quantised mesh the
+//  - the landmarks (the opening, the entry direction, dorsal; meshbody.js autoLandmarks, on the quantized mesh the
 //    panel loads, so the numbers match) and the model's standing height (cm, --height: from its limb lengths, see the
 //    json's note) go to <out>/<id>.json; the panel fits everything else (sections, bone, belly) at run time.
 // Image decoding and encoding run in a headless Edge via Playwright (already a dev dependency), one image at a time,
@@ -30,12 +30,12 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
 const OBJ = arg('obj'), MTL = arg('mtl'), ID = arg('id', 'mybody'), NAME = arg('name', 'My body'), HEIGHT = +arg('height', 170), OUT = arg('out', 'src/features/machine/bodies');
 const DROP = (arg('drop', 'Mouth') || '').split(',').filter(Boolean), TEX = 2048;
 if (!OBJ || !MTL) { console.error('usage: --obj <obj> --mtl <mtl> --mask <png> --tones <png> --emission <png> --fins <png> [--id --name --height --out]'); process.exit(2); }
-// materials without a usable Kd (texture-only in the MTL): flat colours (sRGB 0..1)
+// materials without a usable Kd (texture-only in the MTL): flat colors (sRGB 0..1)
 const FLAT = { 'Tiny_Sclera_1.3_(Style_Blackout)': [0.05, 0.05, 0.06], 'Tiny_Iris_1.3_(Style_Blackout)': [0.12, 0.13, 0.16] };
 const SKIN = arg('skin', 'MAIN').split(',').filter(Boolean), TEXTURED = { Fins: 2 };
 const srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 
-// ---- the MTL's colours ----
+// ---- the MTL's colors ----
 const kd = {};
 let cur = null;
 for (const line of readFileSync(MTL, 'utf8').split('\n')) {
@@ -107,7 +107,7 @@ const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const page = await browser.newPage();
 const b64 = (f) => readFileSync(f).toString('base64');
 await page.evaluate(() => { window.img = async (s, w, h) => createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob(), { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }); window.px = (bm) => { const c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d'); g.drawImage(bm, 0, 0); bm.close(); return g.getImageData(0, 0, c.width, c.height); }; });
-// the light tone: the older full map's colour where the mask is white (and no marking)
+// the light tone: the older full map's color where the mask is white (and no marking)
 const light = await page.evaluate(async ({ mask, tones }) => {
   const m = px(await img(mask, 512, 512)).data, t = px(await img(tones, 512, 512)).data;
   let r = 0, g = 0, b = 0, n = 0;
@@ -117,7 +117,7 @@ const light = await page.evaluate(async ({ mask, tones }) => {
 const webp = await page.evaluate(async ({ mask, emission, fins, dark, light, S }) => {
   const c = new OffscreenCanvas(S, S), g = c.getContext('2d'), H = (S * 3) / 4;
   const m = px(await img(mask, S, H)), e = px(await img(emission, S, H)), out = g.createImageData(S, S), d = out.data;
-  // the skin: two tones by the mask, the markings (the emission's colour) over them
+  // the skin: two tones by the mask, the markings (the emission's color) over them
   for (let i = 0; i < S * H; i++) {
     const k = i * 4, a = m.data[k] / 255, er = e.data[k], eg = e.data[k + 1], eb = e.data[k + 2], w = Math.max(er, eg, eb) / 255;
     for (let q = 0; q < 3; q++) { const t = (dark[q] + (light[q] - dark[q]) * a) * 255, em = [er, eg, eb][q]; d[k + q] = Math.round(t + (em - t) * w); }
@@ -140,7 +140,7 @@ const nv = pos.length / 3, nt = idx.length / 3, hex = (c) => '#' + c.map((x) => 
 const info = {
   v: 1, id: ID, name: NAME, units: 'm', up: [0, 1, 0], fwd: [0, 0, 1], height_cm: HEIGHT, note: arg('note', ''),
   landmarks: { opening: r4(lm.opening), entry: r4(lm.entry), dorsal: r4(lm.dorsal), symmetry: +lm.symmetry.toFixed(5) },
-  colours: { skinDark: hex(DARK), skinLight: hex(light), ...Object.fromEntries(Object.entries({ ...kd, ...FLAT }).filter(([k]) => used.has(k) && !SKIN.includes(k) && !(k in TEXTURED)).map(([k, c]) => [k, hex(c)])) },
+  colors: { skinDark: hex(DARK), skinLight: hex(light), ...Object.fromEntries(Object.entries({ ...kd, ...FLAT }).filter(([k]) => used.has(k) && !SKIN.includes(k) && !(k in TEXTURED)).map(([k, c]) => [k, hex(c)])) },
   mesh: { vertices: nv, triangles: nt, sourceTriangles: srcTris, dropped },
 };
 writeFileSync(join(OUT, `${ID}.json`), JSON.stringify(info, null, 1) + '\n');

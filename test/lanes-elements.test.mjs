@@ -1,10 +1,10 @@
-// paw-5zpf: the lane editor's selection modes (src/features/lanes/elements.js) on awkward data: plateaus, equal neighbours,
+// paw-5zpf: the lane editor's selection modes (src/features/lanes/elements.js) on awkward data: plateaus, equal neighbors,
 // single points, holds, a script that starts high; the passage rule (Alt+click loop), the path (Ctrl+click), mode conversion,
 // the active element and its carry through an edit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { elements, strokesOf, hitElement, elementOfSegment, elementOfPoint, convertSelection, removeElements, addElements, combineElements,
-  passages, loopOf, pathOf, activeIdx, carryActive, centreOf, islands, isSelected } from '../src/features/lanes/elements.js';
+  passages, loopOf, pathOf, activeIdx, carryActive, centerOf, islands, isSelected } from '../src/features/lanes/elements.js';
 import { posToY } from '../src/features/lanes/geom.js';
 
 const S = (...pp) => pp.map(([at, pos]) => ({ at, pos }));
@@ -26,7 +26,7 @@ test('strokes: monotone runs; a hold ends a stroke and belongs to none; a flat s
   assert.deepEqual(strokesOf(s), [[0, 2], [3, 4], [5, 6]]);
   assert.deepEqual(elements(S([0, 50], [100, 50], [200, 50]), 'stroke'), [], 'flat');
   assert.deepEqual(elements(S([0, 50]), 'stroke'), [], 'one point');
-  // equal neighbours inside a direction change: 10, 90, 90, 90, 10 -> the up stroke ends at the first 90, the down starts at the last
+  // equal neighbors inside a direction change: 10, 90, 90, 90, 10 -> the up stroke ends at the first 90, the down starts at the last
   assert.deepEqual(strokesOf(S([0, 10], [1, 90], [2, 90], [3, 90], [4, 10])), [[0, 1], [3, 4]]);
 });
 
@@ -73,10 +73,10 @@ test('removing an element keeps the end it shares with another selected element'
   assert.deepEqual([...combineElements(new Set([9]), s, st, [2], 'replace')].sort((a, b) => a - b), [1000, 1500]);
 });
 
-test('centre: mid time on the line', () => {
+test('center: mid time on the line', () => {
   const s = wave(2, 1000);
-  assert.deepEqual(centreOf(s, [0, 1]), { t: 500, pos: 50 });
-  assert.deepEqual(centreOf(s, [0, 2]), { t: 1000, pos: 90 });
+  assert.deepEqual(centerOf(s, [0, 1]), { t: 500, pos: 50 });
+  assert.deepEqual(centerOf(s, [0, 2]), { t: 1000, pos: 90 });
 });
 
 test('passages: a long hold or a slow drift ends one; tempo inside stays', () => {

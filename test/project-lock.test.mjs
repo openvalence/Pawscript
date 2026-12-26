@@ -17,9 +17,9 @@ after(() => server?.close());
 const VIDEO = 'C:/clips/main.mp4', PROJ = 'C:/clips/main.pawproj', LOCK = 'C:/clips/main.pawhistory/lock.json';
 const projectText = () => JSON.stringify({ format: 'pawproj', version: 3, media: { path: VIDEO, name: 'main.mp4', durationMs: 60000, fps: 30 }, axes: { stroke: [[1000, 0], [1500, 100], [2000, 0]] } });
 // each window its own app (its own data folder) over one disk
-const asApp = (be, dir) => { const b = Object.create(be); b.appPaths = async () => ({ data_dir: dir, cache_dir: dir + '/cache' }); return b; };
-const win = async (be, dir = 'D:/one') => {
-  const app = M.createMockApp({ backend: asApp(be, dir), doc: {}, keys: false });
+const asApp = (be, dir, pc) => { const b = Object.create(be); b.appPaths = async () => ({ data_dir: dir, cache_dir: dir + '/cache', ...(pc ? { pc } : {}) }); return b; };
+const win = async (be, dir = 'D:/one', pc = null) => {
+  const app = M.createMockApp({ backend: asApp(be, dir, pc), doc: {}, keys: false });
   const toasts = [];
   app.toast = (m) => toasts.push(m);
   app.project = P.createProject(app);
@@ -72,4 +72,63 @@ test('a lock left by a crashed window (stale) does not stop the next one', async
   assert.equal(a.project.readOnly, '');
   add(a.app, 3000);
   assert.equal(await a.project.flush(), true);
+});
+
+test('an export in the read-only window is no unsaved work: once it takes over, the other window\'s points stay on disk', async () => {
+  for (const dir of ['C:/out', null]) {
+    const be = M.mockBackend();
+    be.files.set(VIDEO, 'v'); be.files.set(PROJ, projectText());
+    const a = await win(be);
+    const b = await win(be, 'D:/two');
+    b.app.choose = async () => 'cancel';
+    assert.match(b.project.readOnly, /another Pawscript window/);
+    assert.equal(await b.project.exportTo({ axes: ['stroke'], dir }), true, `${dir}: ${b.toasts.at(-1)}`);
+    assert.equal(b.app.doc.dirty, false, `${dir}: the export is not unsaved work`);
+    await b.project.flush();
+    assert.equal(b.project.keptIn, '', `${dir}: nothing kept in app data`);
+    add(a.app, 3000); add(a.app, 3500);
+    assert.equal(await a.project.flush(), true);
+    assert.equal(await a.project.close(), true);
+    await b.project.checkLock();
+    await b.project.flush();
+    assert.equal(b.project.readOnly, '');
+    assert.deepEqual(onDisk(be), [1000, 1500, 2000, 3000, 3500], `${dir}: the other window's points stay`);
+    assert.ok(!b.toasts.some((m) => /Could not write/.test(m)), `${dir}: ${b.toasts}`);
+  }
+});
+
+test('two PCs with one Windows user name are told apart; a run that crashed on this PC is taken at once', async () => {
+  const be = M.mockBackend(), dir = 'C:/Users/Ann/AppData/Local/app';
+  be.files.set(VIDEO, 'v'); be.files.set(PROJ, projectText());
+  const lock = (o) => be.files.set(LOCK, JSON.stringify({ id: 'other-run', app: dir, at: Date.now() - 1000, ...o }));
+  lock({ pc: 'pc-1' });
+  const b = await win(be, dir, 'pc-2');
+  assert.match(b.project.readOnly, /another Pawscript window/);
+  assert.equal(JSON.parse(be.files.get(LOCK)).pc, 'pc-1', 'the other PC keeps the lock');
+  lock({});   // written by an older version, which did not say its PC: waited out, then taken
+  await b.project.checkLock();
+  assert.match(b.project.readOnly, /another Pawscript window/);
+  lock({ at: Date.now() - 5 * 60_000 });
+  await b.project.checkLock();
+  assert.equal(b.project.readOnly, '');
+  assert.equal(JSON.parse(be.files.get(LOCK)).pc, 'pc-2');
+  await b.project.close();
+  lock({ pc: 'pc-2' });
+  assert.equal((await win(be, dir, 'pc-2')).project.readOnly, '');
+});
+
+test('the same project open twice in one app by two paths: the second does not write; Save as frees the file it left', async () => {
+  const be = M.mockBackend(), dir = 'D:/one';
+  be.files.set(VIDEO, 'v'); be.files.set(PROJ, projectText());
+  const a = await win(be, dir, 'pc-1'), b = await win(be, dir, 'pc-1');   // two apps without shared tabs: as two paths of one file are
+  assert.equal(a.project.readOnly, '');
+  assert.match(b.project.readOnly, /another tab/);
+  be.saveDialog = async () => 'C:/clips/copy.pawproj';
+  assert.equal(await a.project.saveAs(), true);
+  assert.equal(be.files.has(LOCK), false);
+  assert.ok(be.files.has('C:/clips/copy.pawhistory/lock.json'), 'it holds the new one');
+  await b.project.checkLock();
+  assert.equal(b.project.readOnly, '');
+  be.saveDialog = async () => PROJ;
+  assert.equal(await a.project.saveAs(), false, 'never onto a project another window has open');
 });

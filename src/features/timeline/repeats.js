@@ -29,7 +29,7 @@ export function indexRepeats(r, grid = 0) {
 
 /** paw-llaa: findLoops loops that are one cycle -> one family. A loop whose last pass stops part-way (a cut mid-cycle, the
  *  same footage again in another shot) leaves its later pictures one occurrence short, so findLoops (same count) splits the
- *  cycle in two: each half drew its own colour of ticks on the ruler (the owner's "second purple" between the orange). Two
+ *  cycle in two: each half drew its own color of ticks on the ruler (the owner's "second purple" between the orange). Two
  *  loops are one family when the later one's first picture sits at one offset (+-1 frame) after the earlier one's, inside
  *  its cycle, in >= 80 % of the passes they share. -> Map loop key -> family key (the earliest loop's key). */
 export function loopFamilies(buckets, loops = []) {
@@ -109,7 +109,7 @@ export const REPEAT_Y = 4;
 export const REPEAT_HIT = 9;
 
 const GOLDEN = 137.50776405;   // degrees: consecutive ids land far apart on the hue circle, no id ever repeats a hue
-/** A bucket's colour: hue from the id by the golden angle (stable per id), lightness for the theme's ground. */
+/** A bucket's color: hue from the id by the golden angle (stable per id), lightness for the theme's ground. */
 export function bucketColor(id, light = false) {
   const h = ((id * GOLDEN) % 360).toFixed(1);
   return light ? `hsl(${h} 85% 38%)` : `hsl(${h} 80% 64%)`;

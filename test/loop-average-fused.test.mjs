@@ -26,6 +26,6 @@ test('averaged loop: the fused signal and its timing series repeat exactly in ev
   const f = r.channels.fused, at = (a, fr) => a[f.t.indexOf(T[fr])];
   let dv = 0, dt = 0;
   for (let k = 2; k < NP; k++) for (let p = 0; p < F; p++) { dv = Math.max(dv, Math.abs(at(f.v, P0 + k * F + p) - at(f.v, P0 + F + p))); dt = Math.max(dt, Math.abs(at(f.timing, P0 + k * F + p) - at(f.timing, P0 + F + p))); }
-  // (2e-3: a frame on a pass boundary may take its neighbour pass's phase; before: 1e-2 / 2e-2 here, 0.044 / 0.178 on shot 47)
+  // (2e-3: a frame on a pass boundary may take its neighbor pass's phase; before: 1e-2 / 2e-2 here, 0.044 / 0.178 on shot 47)
   assert.ok(dv < 2e-3 && dt < 2e-3, `fused differs between passes by ${dv.toFixed(4)}, its timing by ${dt.toFixed(4)}`);
 });

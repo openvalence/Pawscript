@@ -19,6 +19,8 @@ test('a result becomes an automatic, approximate loop (drawn on its shot); weak 
   assert.equal(searchLoop(shots[0], { period_ms: 1200, confidence: 0.4, cycles: 4 }, { minConfidence: 0.5 }), null, 'under loop_min_confidence');
   assert.equal(searchLoop(shots[0], { period_ms: 3000, confidence: 0.9, cycles: 1 }), null, 'one pass is no loop');
   assert.equal(searchLoop(shots[0], { kind: null, period_ms: null, confidence: 0 }), null);
+  // the measured ms are rounded per frame: 5 passes of 30 frames fill a 5 s shot
+  assert.deepEqual(searchLoop(shots[0], { kind: 'exact', period_ms: 1000.067, motion_period_frames: 30, motion_period_ms: 1000.067, confidence: 0.9, cycles: 5 }, { frameMs: 1000 / 30 }).auto, { key: 'search:0', t0: 0, t1: 1000, end: 5000, n: 5, approx: true, confidence: 0.9 });
   const w = loopWords(l, { frameMs: 1000 / 30, auto: true, group: -1, shotAt: () => '9' });   // paw-2lp7.5: shots numbered through the video
   assert.equal(w.short, '~36 f × 4', 'paw-llaa: the compact words on the Shots strip; the rest in its tip');
   assert.match(w.long, /^Approximate loop of about 36 frames, 4 passes, found by the loop search \(confidence 0\.93\) in shot 9; it starts at the shot's start\. × removes it/);

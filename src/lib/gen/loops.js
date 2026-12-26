@@ -1,7 +1,7 @@
 // Loop tiling: script one cycle, repeat it across a range with exact (drift-free) timing.
 // Pure, no DOM, no deps. See README.md "Loops" for the published API.
 
-import { clampPos, lowerBound, posAt, replaceRange } from '../core/script.js';
+import { clampPos, lowerBound, posAt } from '../core/script.js';
 import { rngFor, DEFAULTS } from './util.js';
 
 const NO_SEAM = Object.freeze({ speed: 0, spike: false, gapMs: 0, fromPos: null, toPos: null });
@@ -70,7 +70,7 @@ export function tile(cycle, cycleT0, cycleLenMs, rangeT0, rangeT1, opts = {}) {
     for (let j = 0; j < o.length; j++) {
       const { i, r } = o[j];
       let at = start + r;
-      if (j > 0 && tMax) { // first point stays on its anchor; others move < half the room to each neighbour
+      if (j > 0 && tMax) { // first point stays on its anchor; others move < half the room to each neighbor
         const room = Math.min(r - o[j - 1].r, (j + 1 < o.length ? o[j + 1].r : L) - r);
         at += Math.round((2 * jit[i] - 1) * Math.min(tMax, Math.ceil(room / 2) - 1));
       }
@@ -94,7 +94,7 @@ export function tile(cycle, cycleT0, cycleLenMs, rangeT0, rangeT1, opts = {}) {
   }
   if (kLo > kHi) return fail('warn', 'no tile overlaps the range');
 
-  // ---- build: clip builds one neighbour tile each side so edge points interpolate along the tiled motion
+  // ---- build: clip builds one neighbor tile each side so edge points interpolate along the tiled motion
   const tiles = [], full = [];
   let dropped = 0;
   const kA = partial === 'drop' ? kLo : Math.max(kMin, kLo - 1), kB = partial === 'drop' ? kHi : Math.min(kMax, kHi + 1);
@@ -133,21 +133,4 @@ export function tile(cycle, cycleT0, cycleLenMs, rangeT0, rangeT1, opts = {}) {
   if (seam.spike) issues.push({ level: 'warn', msg: `loop seam moves at ${Math.round(seam.speed)} pos/s (cap ${maxSpeed})` });
 
   return { script, tiles, seam, issues };
-}
-
-/**
- * Re-extract the source cycle and replace loop.tiledTo with fresh tiles (call after editing the source).
- * loop = { t0, t1, periodMs?, tiledTo: { t0, t1 } | t1, starts? }; opts as for tile().
- * -> { script, report: { cycle, periodMs, tiledTo, tiles, seam, issues } }. On an error the script is returned unchanged.
- */
-export function retile(script, loop, opts = {}) {
-  const periodMs = loop.periodMs ?? loop.t1 - loop.t0;
-  const tiledTo = typeof loop.tiledTo === 'number' ? { t0: loop.t0, t1: loop.tiledTo } : { t0: loop.t0, t1: loop.t1, ...loop.tiledTo };
-  const cycle = extractCycle(script, loop.t0, periodMs);
-  const res = tile(cycle, loop.t0, periodMs, tiledTo.t0, tiledTo.t1, loop.starts ? { ...opts, starts: loop.starts } : opts);
-  const failed = res.issues.some((x) => x.level === 'error') || !res.tiles.length;
-  return {
-    script: failed ? script.slice() : replaceRange(script, tiledTo.t0, tiledTo.t1, res.script),
-    report: { cycle, periodMs, tiledTo, tiles: res.tiles, seam: res.seam, issues: res.issues },
-  };
 }

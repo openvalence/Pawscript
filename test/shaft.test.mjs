@@ -10,6 +10,7 @@ import { channelOf } from '../src/lib/runs.js';
 import { deriveClean } from '../src/lib/rederive.js';
 import { isShaft, canShaft, toggleShaft, trackGroups } from '../src/features/tracking/groups.js';
 import { gaugeText } from '../src/features/tracking/shaft-overlay.js';
+import { fromScenes } from './timeline-fixtures.mjs';
 
 const FPS = 30, N = 360;   // 12 s, 1 Hz strokes
 const T = Array.from({ length: N }, (_, i) => Math.round((i * 1000) / FPS));
@@ -49,8 +50,8 @@ test('the shaft channels: names, the scene\'s group, depth and the Machine hook'
   const o = shaftOverlay(r, 1500);
   assert.ok(Math.abs(o.base[0] - 0.3) < 1e-6 && o.base[1] === 0.5);
   assert.ok(Math.abs(o.entry[0] - 0.3) < 1e-6);
-  assert.equal(gaugeText({ ...o, in: 0.62 }), 'in 62 %');
-  assert.equal(gaugeText({ ...o, in: 0.62, knot: 1 }), 'in 62 % · knot in');
+  assert.equal(gaugeText({ ...o, in: 0.62 }), 'tracked 38');
+  assert.equal(gaugeText({ ...o, in: 0.62, knot: 1 }), 'tracked 38 · knot in');
 });
 
 test('the owner\'s marks re-map the depth: fully out reads 0 % in, hilted 100 %', () => {
@@ -124,9 +125,14 @@ test('Groups: the depth glyph defaults on for a penis in a penetration scene wit
   assert.equal(off.shaft, false); assert.ok(!isShaft(off, sex));
   assert.ok(!('shaft' in toggleShaft(off, sex)), 'back to the default: no key');
   assert.equal(toggleShaft(pen, bare).shaft, true);
-  const req = trackGroups([{ ...sex, groups: [pen, { ...pen, name: 'c2_hips', who: 'c2', part: 'hips' }] }], 0, 1000);
+  const req = trackGroups(fromScenes([{ ...sex, groups: [pen, { ...pen, name: 'c2_hips', who: 'c2', part: 'hips' }] }]), 0, 1000);
   assert.equal(req[0].shaft, true); assert.ok(!('shaft' in req[1]));
-  assert.ok(!('shaft' in trackGroups([{ ...sex, groups: [off] }], 0, 1000)[0]));
+  assert.ok(!('shaft' in trackGroups(fromScenes([{ ...sex, groups: [off] }]), 0, 1000)[0]));
+  // vNEXT: a licking shot with a tongue painted (a head's tongue section, or a tongue group) measures the shaft by default
+  const lick = { start_ms: 0, end_ms: 1000, tags: ['penis', 'licking'] }, head = { name: 'c2_head', who: 'c2', part: 'head', poly: pen.poly, t_ms: 100 };
+  assert.ok(!isShaft(pen, { ...lick, groups: [pen, head] }), 'no tongue painted: off');
+  assert.ok(isShaft(pen, { ...lick, groups: [pen, { ...head, tongue: { w: 2, h: 2, rle: [4] } }] }));
+  assert.ok(isShaft(pen, { ...lick, groups: [pen, { ...head, name: 'c2_tongue', part: 'tongue' }] }));
 });
 
 test('derive: the shaft marks and range shaft survive a file round trip; junk is dropped', () => {

@@ -1,4 +1,4 @@
-"""Motion-weighted box seeds and pinned semantic groups (points.flow_energy / box_seeds / Reseed / wrap,
+"""Box seeds and pinned semantic groups (points.box_seeds / Reseed / wrap,
 groups.sem_tracks) on synthetic frames with fake runners: no models, no tagger."""
 import cv2
 import numpy as np
@@ -11,7 +11,7 @@ from pawtrack import points as C
 
 WHOLE = {"kind": "box", "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
 P = {"axis": "vertical", "axis_x0": 0.5, "axis_y0": 0.3, "axis_x1": 0.5, "axis_y1": 0.7, "gap_ms": 1000,
-     "primary": "proj", "box_seed": "motion", "box_points": 64, "reseed_every_ms": 1000, "retire_ms": 2000,
+     "primary": "proj", "box_seed": "grid", "box_points": 64, "reseed_every_ms": 1000, "retire_ms": 2000,
      "max_points": 0, "held_input": "off", "seed_frame": "first", "sem_groups": False}
 RNG = np.random.default_rng(0)
 BG = cv2.GaussianBlur(RNG.integers(0, 255, (180, 320, 3), dtype=np.uint8), (3, 3), 0)
@@ -32,55 +32,19 @@ FRAMES = [(ms(k), frame(k)) for k in range(90)]
 ASPECT = 320 / 180
 
 
-def in_blob_cols(s):
-    return (s[:, 0] >= BX[0] / 320) & (s[:, 0] <= BX[1] / 320)
-
-
-def energy(frames=FRAMES):
-    return C.flow_energy([f for _, f in frames], [t for t, _ in frames], ASPECT)
-
-
-def test_motion_seeds_follow_the_motion():
-    e = energy()
-    assert e.shape == (144, 256)
-    g = C.flow_grey(FRAMES[0][1], ASPECT)
-    for n in (64, 256):
-        s, sem, lat = C.box_seeds(WHOLE, {"box_points": n, "box_seed": "motion"}, g, e)
-        grid, _ = C.seed_points(WHOLE, {"box_points": n, "box_seed": "grid"})
-        assert len(s) == n and not sem.any() and lat[0] == 64
-        assert in_blob_cols(s).mean() > 2.5 * in_blob_cols(grid).mean()  # the moving column gets the dense share
-        assert (s[:, 0] > 0.76).sum() == 0  # flat strip: none
-        static = ~in_blob_cols(s) & (s[:, 0] < 0.74)
-        assert static.sum() >= 6  # the floor keeps the static background (camera reference, static group)
-        d = np.linalg.norm((s[:, None] - s[None]) * [320, 180], axis=2) + np.eye(n) * 1e9
-        assert d.min() > 0.5  # no duplicates
-    a = C.box_seeds(WHOLE, {"box_points": 64, "box_seed": "motion"}, g, e)
-    b = C.box_seeds(WHOLE, {"box_points": 64, "box_seed": "motion"}, g, e)
-    assert np.array_equal(a[0], b[0])  # deterministic
-
-
-def test_flow_pass_skips_held_frames_and_removes_the_camera():
-    held = [FRAMES[k - k % 3] for k in range(90)]  # on threes
-    e = energy(held)
-    assert e[:, 64:96].mean() > 3 * e[:, :48].mean()
-    pan = [(t, np.roll(f, k, axis=1)) for k, (t, f) in enumerate(FRAMES)]  # a camera pan is removed
-    assert np.median(energy(pan)[:, :48]) < 1.0
-
-
 def test_pinned_regions_and_order():
-    g = C.flow_grey(FRAMES[0][1], ASPECT)
+    g = C.flow_gray(FRAMES[0][1], ASPECT)
     m = np.zeros((9, 16), bool)
     m[2:5, 2:5] = True  # x 0.125 .. 0.31, y 0.22 .. 0.56
     flat = np.zeros((9, 16), bool)
     flat[:, 13:] = True  # a region on the flat strip still gets its points
-    for lay, e in (("grid", None), ("motion", energy())):
-        s, sem, _ = C.box_seeds(WHOLE, {"box_points": 100, "box_seed": lay}, g, e, {"balls": m, "hips": flat})
-        assert abs(len(s) - 100) <= 2 and (sem == 2).sum() == 16 and (sem == 3).sum() == 16 and (sem == 1).sum() == 0  # v4.46: at least 16 each
-        assert np.all(np.diff(sem) >= 0)  # layout first, pinned last by id
-        b = s[sem == 2]
-        assert (b[:, 0] >= 2 / 16).all() and (b[:, 0] <= 5 / 16).all() and (b[:, 1] >= 2 / 9).all() and (b[:, 1] <= 5 / 9).all()
-        assert (s[sem == 3][:, 0] >= 13 / 16).all()
-    s, sem, _ = C.box_seeds(WHOLE, {"box_points": 20, "box_seed": "grid"}, g, None, {"balls": m, "hips": m, "penis": m})
+    s, sem, _ = C.box_seeds(WHOLE, {"box_points": 100, "box_seed": "grid"}, g, {"balls": m, "hips": flat})
+    assert abs(len(s) - 100) <= 2 and (sem == 2).sum() == 16 and (sem == 3).sum() == 16 and (sem == 1).sum() == 0  # v4.46: at least 16 each
+    assert np.all(np.diff(sem) >= 0)  # layout first, pinned last by id
+    b = s[sem == 2]
+    assert (b[:, 0] >= 2 / 16).all() and (b[:, 0] <= 5 / 16).all() and (b[:, 1] >= 2 / 9).all() and (b[:, 1] <= 5 / 9).all()
+    assert (s[sem == 3][:, 0] >= 13 / 16).all()
+    s, sem, _ = C.box_seeds(WHOLE, {"box_points": 20, "box_seed": "grid"}, g, {"balls": m, "hips": m, "penis": m})
     assert abs(len(s) - 20) <= 2 and (sem > 0).sum() == 15  # v4.46: at most 3/4 of n pinned (an even share when 16 each does not fit)
 
 
@@ -90,14 +54,12 @@ def static_run(fr, seed, reseed=None):
         yield t, seed.copy(), np.ones(len(seed), bool), np.ones(len(seed)), np.ones(len(seed))
 
 
-def test_wrap_motion_layout_and_clicks():
+def test_wrap_layout_and_clicks():
     NOTES.clear()
     out = list(C.wrap(static_run, WHOLE, FRAMES, P, lambda vp, cf: 1.0, None, work_wh=(160, 120)))
     assert len(out) == 90 and len(out[0][2]["pts"]) == 64
     seed = next(n for n in NOTES if n["code"] == "primary")["data"]["seed"]
-    assert seed["layout"] == "motion" and seed["flow_ms"] >= 0 and seed["mode"] == "first"
-    xs = np.array([q[0] for q in out[0][2]["pts"]])
-    assert ((xs >= BX[0] / 320) & (xs <= BX[1] / 320)).mean() > 0.25
+    assert "flow_ms" not in seed and seed["mode"] == "first"  # the grid, streamed: no flow pass
     clicks = {"kind": "points", "points": [[0.6, 0.2], [0.1, 0.9]]}  # clicks: never re-laid, indices kept
     out = list(C.wrap(static_run, clicks, FRAMES, P, lambda vp, cf: 1.0, None, work_wh=(160, 120)))
     assert [q[:2] for q in out[0][2]["pts"]] == [[0.6, 0.2], [0.1, 0.9]]
@@ -204,7 +166,7 @@ def test_sem_regions_from_heat(monkeypatch):
 
 # ---------------------------------------------------------------- outlines (partlabel.shape_regions) and pruning
 def part_frame():
-    """A 320 x 180 frame: textured grey background, a textured red disc (the part) at (100, 90) r 30."""
+    """A 320 x 180 frame: textured gray background, a textured red disc (the part) at (100, 90) r 30."""
     f = np.full((180, 320, 3), 90, np.uint8)
     f[:] = cv2.GaussianBlur(RNG.integers(40, 140, (180, 320), dtype=np.uint8), (3, 3), 0)[..., None]
     yy, xx = np.mgrid[:180, :320]
@@ -240,12 +202,12 @@ def test_grabcut_outline_hugs_the_part(monkeypatch):
     again = partlabel.shape_regions(f, {"balls": blob}, {"balls": {}}, {"balls": h})["balls"]
     assert np.array_equal(m, again)  # deterministic
     # seeds: every pinned point on the part
-    g = C.flow_grey(f, ASPECT)
-    s, sem, _ = C.box_seeds(WHOLE, {"box_points": 100, "box_seed": "grid"}, g, None, out)
+    g = C.flow_gray(f, ASPECT)
+    s, sem, _ = C.box_seeds(WHOLE, {"box_points": 100, "box_seed": "grid"}, g, out)
     b = s[sem == 2] * [320, 180]
     assert (sem == 2).sum() == 16 and all(disc[int(y), int(x)] for x, y in b)
     monkeypatch.setattr(partlabel, "SHAPE", "cam")  # the blob: some land on the background
-    s, sem, _ = C.box_seeds(WHOLE, {"box_points": 100, "box_seed": "grid"}, g, None,
+    s, sem, _ = C.box_seeds(WHOLE, {"box_points": 100, "box_seed": "grid"}, g,
                             partlabel.shape_regions(f, {"balls": blob}, {}, {"balls": h}))
     assert not all(disc[int(y), int(x)] for x, y in s[sem == 2] * [320, 180])
 

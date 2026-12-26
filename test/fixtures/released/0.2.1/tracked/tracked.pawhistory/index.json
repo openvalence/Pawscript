@@ -1,0 +1,113 @@
+{
+ "v": 1,
+ "checkpoints": [
+  {
+   "id": "1797990686478",
+   "at": 1797990686478,
+   "label": "After a track",
+   "auto": true,
+   "kind": "auto",
+   "key": "0871dc6a:70860",
+   "changes": [
+    {
+     "scope": {
+      "kind": "project",
+      "label": "Project"
+     },
+     "lines": [
+      "Shots: 3 cuts added",
+      "Review marks set aside changed",
+      "run #1 tracked (shots 1–4)"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 0,
+      "t0": 0,
+      "t1": 15000,
+      "label": "Shot 1"
+     },
+     "lines": [
+      "+38 points on stroke",
+      "act region added at 0:00.000",
+      "run #1 plays here"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 1,
+      "t0": 15000,
+      "t1": 30000,
+      "label": "Shot 2"
+     },
+     "lines": [
+      "act region added at 0:15.000",
+      "run #1 plays here"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 2,
+      "t0": 30000,
+      "t1": 45000,
+      "label": "Shot 3"
+     },
+     "lines": [
+      "act region added at 0:30.000",
+      "run #1 plays here"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 3,
+      "t0": 45000,
+      "t1": 60000,
+      "label": "Shot 4"
+     },
+     "lines": [
+      "act region added at 0:45.000",
+      "run #1 plays here"
+     ]
+    }
+   ],
+   "sum": {
+    "pts": {
+     "stroke": 38
+    },
+    "runs": [
+     "run1"
+    ],
+    "shots": 4
+   },
+   "runRefs": {
+    "run1": "67cebbca523014403d02c06a081cfbe5"
+   }
+  },
+  {
+   "id": "1797990686480",
+   "at": 1797990686480,
+   "label": "Published v1",
+   "auto": false,
+   "kind": "publish",
+   "version": 1,
+   "key": "aca5b44c:71156",
+   "changes": [],
+   "sum": {
+    "pts": {
+     "stroke": 38
+    },
+    "runs": [
+     "run1"
+    ],
+    "shots": 4
+   },
+   "runRefs": {
+    "run1": "67cebbca523014403d02c06a081cfbe5"
+   }
+  }
+ ]
+}

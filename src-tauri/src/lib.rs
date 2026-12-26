@@ -4,7 +4,8 @@
 //! API in ../API.md.
 
 mod app;
-mod buttplug;
+// the embedded buttplug server: packages/device/buttplug, shared with PawPlayer
+use paw_buttplug as buttplug;
 mod cache;
 mod commands;
 mod cow;
@@ -18,15 +19,20 @@ mod media;
 #[cfg(test)]
 mod media_it;
 mod models;
+mod msix;
 mod pack;
+mod pawplayer;
+mod place;
 mod portable;
 mod repeats;
 mod sidecar;
+mod stash;
+mod stopkey;
 mod store;
 mod transitions;
 mod update;
 
-/// Window size/position/maximised (tauri-plugin-window-state), in the app config dir.
+/// Window size/position/maximized (tauri-plugin-window-state), in the app config dir.
 pub const WINDOW_STATE_FILE: &str = "window-state.json";
 
 use tauri::Manager;
@@ -34,6 +40,9 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   use tauri_plugin_window_state::StateFlags;
+  let context = tauri::generate_context!();
+  #[cfg(windows)]
+  app::name_other_copy(&context.config().identifier, env!("CARGO_PKG_VERSION"));
   let app = tauri::Builder::default()
     // First: a second launch hands its arguments over and exits before anything else starts.
     .plugin(tauri_plugin_single_instance::init(app::second_instance))
@@ -48,22 +57,26 @@ pub fn run() {
     .plugin(tauri_plugin_updater::Builder::new().build())
     .manage(update::Pending::default())
     .manage(buttplug::Buttplug::default())
+    .manage(stopkey::StopKey::default())
     .manage(sidecar::Running::default())
-    .manage(app::Launch(std::sync::Mutex::new(app::initial_paths())))
+    .manage(app::Launch::default())
     .manage(app::CloseGuard::default())
     // paw-855t: the seeder's old flat label layout becomes dataset v1 once, and v2 is the new default (datasets.rs; nothing is deleted)
     .setup(|app| {
+      app::look_for(app.handle(), std::env::args().collect(), std::env::current_dir().unwrap_or_default());
       portable::start(); // the shared build unpacks runtime.zip / code.zip beside the exe once (paw-i7s); a dev build has none
       update::clean_after_update();
-      if let Ok(p) = commands::places(app.handle()) {
-        models::remember_settings(p.settings.clone()); // the sidecar's models folder (setting models.dir, paw-cdot)
-        datasets::run(&p.data_dir.join("seeder"));
+      pawplayer::clean_at_start(app.handle());
+      // not commands::places: it makes the media cache folder, and on a share that is gone the window waited 21 s for it
+      if let (Ok(config), Ok(data)) = (app.path().app_config_dir(), app.path().app_local_data_dir()) {
+        models::remember_settings(config.join("settings.json")); // the sidecar's models folder (setting models.dir, paw-cdot)
+        datasets::run(&data.join("seeder"));
       }
       Ok(())
     })
     .on_window_event(|w, e| match e {
-      // closing the window must not leave a sidecar (and python) running
-      tauri::WindowEvent::Destroyed => w.state::<sidecar::Running>().shutdown(),
+      // closing the window must not leave a sidecar (and python) running: asked here, waited for in RunEvent::Exit
+      tauri::WindowEvent::Destroyed => w.state::<sidecar::Running>().ask_exit(),
       // a document is open: hold the close and let the front end write it (paw-up1r); held once, and for at most
       // app::CLOSE_WAIT, so a hung or dead renderer cannot keep the window open (paw-a82t)
       tauri::WindowEvent::CloseRequested { api, .. } if app::guard_armed(w.app_handle()) && app::hold_close(w) => {
@@ -75,6 +88,7 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
       sidecar::sidecar_run,
       sidecar::sidecar_cancel,
+      sidecar::sidecar_keep,
       portable::portable_status,
       app::launch_paths,
       app::close_guard,
@@ -92,13 +106,14 @@ pub fn run() {
       commands::runs_stage_copy,
       commands::runs_stage_commit,
       commands::runs_stage_drop,
-      commands::list_backups,
       commands::file_stat,
+      commands::write_refusal,
       commands::list_dir,
       commands::list_dir_stream,
       commands::image_thumbnail,
       commands::make_dir,
       commands::remove_file,
+      commands::move_path,
       commands::reveal_path,
       commands::open_path,
       commands::app_paths,
@@ -110,7 +125,6 @@ pub fn run() {
       commands::autosave_write,
       commands::autosave_list,
       commands::autosave_clear,
-      commands::media_tools,
       commands::media_probe,
       commands::media_frame_times,
       commands::waveform_peaks,
@@ -133,18 +147,32 @@ pub fn run() {
       commands::pack_write,
       commands::pack_manifest,
       commands::pack_unpack,
+      commands::pack_verify,
+      pawplayer::pawplayer_open,
       commands::file_fingerprint,
+      commands::file_oshash,
       commands::file_sha256,
       commands::relink_search,
-      buttplug::bp_start,
-      buttplug::bp_shutdown,
-      buttplug::bp_scan,
-      buttplug::bp_devices,
-      buttplug::bp_linear,
-      buttplug::bp_stop_all,
+      commands::stash_key_set,
+      commands::stash_key_clear,
+      commands::stash_key_present,
+      commands::stash_graphql,
+      commands::stash_thumb,
+      commands::stash_funscript,
+      commands::stash_oshash,
+      commands::stash_download,
+      buttplug::commands::bp_start,
+      buttplug::commands::bp_shutdown,
+      buttplug::commands::bp_scan,
+      buttplug::commands::bp_devices,
+      buttplug::commands::bp_linear,
+      buttplug::commands::bp_stop_all,
+      buttplug::commands::bp_beat,
+      stopkey::stop_key,
       models::models_info,
       models::models_scan,
       models::models_manifest,
+      models::models_room,
       models::models_download,
       models::models_import,
       models::models_verify,
@@ -160,11 +188,13 @@ pub fn run() {
       update::update_download,
       update::update_restart,
     ])
-    .build(tauri::generate_context!())
+    .build(context)
     .expect("error while running Pawscript");
   app.run(|_app, _event| {
-    // the graceful path (the job objects cover crashes and kills)
+    // the graceful path (after a crash or a kill the tracker sees its stdin end). The window is gone; the single-instance lock goes
+    // first, so a new start of the app does not hand itself to this process while it waits for the tracker (sidecar::GRACE at most)
     if let tauri::RunEvent::Exit = _event {
+      tauri_plugin_single_instance::destroy(_app);
       _app.state::<sidecar::Running>().shutdown();
     }
     // macOS delivers "Open With" / file-association opens as an event, not argv.

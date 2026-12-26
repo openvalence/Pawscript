@@ -2,7 +2,7 @@
 //! `<app data>/seeder/datasets/<id>/{labels, order, head.pt, head.json, score.json}`; the registry is `<seeder>/datasets.json`
 //! (written by the app's JS, `{active, datasets: [{id, name, projects, archived?}]}`). Thumbnails and feature caches stay shared
 //! in `<seeder>/{thumbs, feats*}` (per picture, not per dataset). This file: the one-time move of the old flat layout into
-//! dataset "v1" and the creation of the new default dataset "v2", run at start-up. Nothing is ever deleted.
+//! dataset "v1" and the creation of the new default dataset "v3" (part taxonomy 3), run at start-up. Nothing is ever deleted.
 use std::fs;
 use std::path::Path;
 
@@ -20,14 +20,14 @@ fn write_registry(seed: &Path, v1: bool) -> Result<(), String> {
   if v1 {
     list.push(serde_json::json!({"id": "v1", "name": "v1", "projects": true, "created": now}));
   }
-  list.push(serde_json::json!({"id": "v2", "name": "v2", "projects": false, "created": now}));
-  let reg = serde_json::json!({"version": 1, "active": "v2", "datasets": list});
+  list.push(serde_json::json!({"id": "v3", "name": "v3", "projects": false, "taxonomy": 3, "created": now}));
+  let reg = serde_json::json!({"version": 1, "active": "v3", "datasets": list});
   let tmp = seed.join("datasets.json.tmp");
   fs::write(&tmp, serde_json::to_vec_pretty(&reg).unwrap()).map_err(|e| io("write the registry", e))?;
   fs::rename(&tmp, seed.join("datasets.json")).map_err(|e| io("write the registry", e))
 }
 
-/// Move the old flat layout into dataset v1 and make v2 the active new one. Idempotent: once `datasets.json` exists nothing is done.
+/// Move the old flat layout into dataset v1 and make v3 the active new one. Idempotent: once `datasets.json` exists nothing is done.
 /// All or nothing: if any item cannot be moved (or its place is taken) the ones already moved go back and the registry is not written
 /// (the app then keeps working on the old layout, says so, and the next start tries again). -> Ok(true) when it moved something.
 pub fn migrate(seed: &Path) -> Result<bool, String> {
@@ -100,7 +100,7 @@ mod tests {
   }
 
   #[test]
-  fn old_layout_becomes_v1_losslessly_and_v2_is_the_new_default() {
+  fn old_layout_becomes_v1_losslessly_and_v3_is_the_new_default() {
     let t = tempfile::tempdir().unwrap();
     let seed = t.path().join("seeder");
     old_layout(&seed);
@@ -115,13 +115,14 @@ mod tests {
       assert!(!seed.join(gone).exists(), "{gone} moved, not copied");
     }
     assert!(seed.join("thumbs/t.jpg").exists() && seed.join("feats/f.npz").exists(), "thumbnails and feature caches stay shared");
-    assert!(seed.join("datasets/v2").is_dir() || !seed.join("datasets/v2").exists());
+    assert!(seed.join("datasets/v3").is_dir() || !seed.join("datasets/v3").exists());
     let reg: serde_json::Value = serde_json::from_slice(&fs::read(seed.join("datasets.json")).unwrap()).unwrap();
-    assert_eq!(reg["active"], "v2");
+    assert_eq!(reg["active"], "v3");
     assert_eq!(reg["datasets"][0]["id"], "v1");
     assert_eq!(reg["datasets"][0]["projects"], true, "v1 keeps learning from projects");
-    assert_eq!(reg["datasets"][1]["id"], "v2");
+    assert_eq!(reg["datasets"][1]["id"], "v3");
     assert_eq!(reg["datasets"][1]["projects"], false);
+    assert_eq!(reg["datasets"][1]["taxonomy"], 3);
   }
 
   #[test]
@@ -141,14 +142,14 @@ mod tests {
   }
 
   #[test]
-  fn fresh_install_gets_only_v2() {
+  fn fresh_install_gets_only_v3() {
     let t = tempfile::tempdir().unwrap();
     let seed = t.path().join("seeder");
     fs::create_dir_all(seed.join("thumbs")).unwrap();
     assert!(!migrate(&seed).unwrap());
     let reg: serde_json::Value = serde_json::from_slice(&fs::read(seed.join("datasets.json")).unwrap()).unwrap();
     assert_eq!(reg["datasets"].as_array().unwrap().len(), 1);
-    assert_eq!(reg["active"], "v2");
+    assert_eq!(reg["active"], "v3");
     assert!(!migrate(&t.path().join("none")).unwrap(), "no seeder folder yet: nothing to do, nothing created");
     assert!(!t.path().join("none").exists());
   }

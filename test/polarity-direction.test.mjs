@@ -1,6 +1,6 @@
 // paw-vtec: a run's direction is applied to its SIGNAL (polarity.js directionOf, runs-channel.js channelPatch), never to
-// its finished points. A run tracked upside down and flipped (F / a strip click / flipRun = run.flips, Assist's span
-// orientation, a stretch over the whole scene) composes exactly like the same run tracked the right way up: holds, mids,
+// its finished points. A run tracked upside down and flipped (F / a strip click = run.flips, a stretch
+// over the whole scene) composes exactly like the same run tracked the right way up: holds, mids,
 // extremes, fusion's HOW, stroke types, a shaft's depth, loop-averaged passes, the Autorange plan.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,6 +9,7 @@ import { channelOf } from '../src/lib/runs.js';
 import { strokes } from '../src/lib/strokes.js';
 import { directionOf, loopFlips, signAt } from '../src/lib/polarity.js';
 import { rangePlan } from '../src/lib/autorange.js';
+import { fromScenes } from './timeline-fixtures.mjs';
 import { indexRepeats } from '../src/features/timeline/repeats.js';
 import { track, howRun, ASPECT } from './how-synth.mjs';
 
@@ -28,7 +29,7 @@ function fusedRun(inv, o = {}) {
 const SMART = [{ smart: true, detail: [{ t0: 0, t1: 1e9, shape: 'hold', sens: 50 }] }];
 const smart = (run, ctx = {}) => channelPatch(run, 'primary', {}, [], { aspect: ASPECT, derives: SMART, ...ctx });
 
-test('Smart stroke + Detail: upside down + a whole-scene flip = the right way up (points, holds, mids); a stretch over the scene and Assist\'s span are the same flip', () => {
+test('Smart stroke + Detail: upside down + a whole-scene flip = the right way up (points, holds, mids); a stretch over the scene is the same flip', () => {
   const good = smart(fusedRun(false)), flipped = smart(fusedRun(true, { flips: [0] }));
   assert.deepEqual(pts(flipped), pts(good));
   assert.deepEqual(whys(flipped), whys(good));
@@ -37,10 +38,9 @@ test('Smart stroke + Detail: upside down + a whole-scene flip = the right way up
   const holds = good.whys.at.filter((a, k) => good.whys.why[k] === 'hold');
   assert.ok(holds.length >= 10 && holds.every((a) => at.get(a) < 50), `holds at ${holds.map((a) => at.get(a))}`);
   assert.ok(good.whys.why.filter((w) => w === 'mid').length >= 10, 'midpoints on the lopsided moves');
-  // a stretch covering the whole run scene IS the scene flip; Assist's orientation over it too
+  // a stretch covering the whole run scene IS the scene flip
   const end = fusedRun(true).range.end;
   assert.deepEqual(pts(smart(fusedRun(true), { flips: [[0, end]] })), pts(good));
-  assert.deepEqual(pts(smart(fusedRun(true, { orient: [{ t0: 0, t1: end, sign: -1 }] }))), pts(good));
   // flipped twice (the scene flip and the stretch): as tracked
   assert.deepEqual(pts(smart(fusedRun(true, { flips: [0] }), { flips: [[0, end]] })), pts(smart(fusedRun(true))));
 });
@@ -67,16 +67,16 @@ test('fusion\'s HOW: the same turns, dwell, impact, ring, shapes and stroke type
 });
 
 test('Autorange reads the same plan from both', () => {
-  const sc = [{ start_ms: 0, end_ms: TR.t[TR.N - 1] + 1, tags: [{ cat: 'act', id: 'anal' }] }];
+  const sc = fromScenes([{ start_ms: 0, end_ms: TR.t[TR.N - 1] + 1, tags: [{ cat: 'act', id: 'anal' }] }]);
   const s = (p) => Array.from(p.points0.at, (at, k) => ({ at, pos: p.points0.pos[k] }));
   assert.deepEqual(rangePlan(sc, s(smart(fusedRun(true, { flips: [0] })))), rangePlan(sc, s(smart(fusedRun(false)))));
 });
 
-// ---- the classic fit and the Detail on turns made elsewhere (the classic fit's, the sidecar's) ----
+// ---- the Detail on a picked channel and on turns made elsewhere (the sidecar's) ----
 const FPS = 30, GRID = (ms) => Array.from({ length: Math.round((ms * FPS) / 1000) }, (_, i) => Math.round((i * 1000) / FPS));
 /** a stroke with a long rest at the deep turn and a fast in / slow out: larger = out */
 const shape = (ms) => { const u = (ms % 1000) / 1000; return u < 0.35 ? 0 : u < 0.8 ? ((u - 0.35) / 0.45) ** 0.5 : 1 - ((u - 0.8) / 0.2) ** 2; };
-test('the classic fit with a Detail, and the sidecar\'s points with a Detail: flipped = the right way up', () => {
+test('a picked channel with a Detail, and the sidecar\'s points with a Detail: flipped = the right way up', () => {
   const T = GRID(10000), D = [{ detail: [{ t0: 0, t1: 1e9, shape: 'hold', sens: 50 }] }];
   const run = (inv, o = {}) => ({ id: 'r', params: {}, notes: [], range: { start: 0, end: 10000 }, scenes: [{ start_ms: 0, end_ms: 10000, sign: 1 }], channel: 'sig',
     channels: { sig: channelOf(T.map((t) => [t, inv ? 1 - shape(t) : shape(t)])) }, points0: { at: new Float64Array(), pos: new Float64Array() }, ...o });
@@ -84,7 +84,7 @@ test('the classic fit with a Detail, and the sidecar\'s points with a Detail: fl
   assert.deepEqual(pts(c(run(true, { flips: [0] }))), pts(c(run(false))));
   assert.deepEqual(whys(c(run(true, { flips: [0] }))), whys(c(run(false))));
   assert.ok(whys(c(run(false))).some((w) => w.endsWith(':hold')), 'the Detail added holds');
-  // the sidecar's own points (the classic fit's turns of the signal as its points, the samples its signal)
+  // the sidecar's own points (the strokes step's turns of the signal as its points, the samples its signal)
   const sidecar = (inv, o) => { const r = run(inv, o), p = channelPatch(run(inv), 'sig', {}, []).points0; return { ...r, channel: 'primary', channels: {}, points0: p, points0Primary: p, samples: { t: Float64Array.from(T), v: Float32Array.from(T, (t) => (inv ? 1 - shape(t) : shape(t))) } }; };
   const sp = (r) => channelPatch(r, 'primary', {}, [], { derives: D });
   assert.deepEqual(pts(sp(sidecar(true, { flips: [0] }))), pts(sp(sidecar(false))));
@@ -153,18 +153,19 @@ test('loop averaging: a stretch in one averaged pass flips the same phase in eve
   one.dir.partial.forEach(([u, v], k) => assert.ok(Math.abs(u - TT(P0 + k * F + 5)) < 1.5 && Math.abs(v - TT(P0 + k * F + 12)) < 1.5, `pass ${k + 1}: ${u}..${v}`));
   assert.deepEqual(one.flipSpans, [[a, b]], 'the owner\'s stretch is what the strip shows');
   assert.equal(one.dir.partial.length, NP);
-  // every pass's points inside the loop are the same, pass after pass
+  // every inner pass's points inside the loop are the same, pass after pass (the end passes also read the strokes outside the
+  // loop: the strokes step's range windows reach over them)
   const inPass = (p, k) => Array.from(p.points0.at).map((x, j) => [x, p.points0.pos[j]]).filter(([x]) => x >= TT(P0 + k * F) + 50 && x < TT(P0 + (k + 1) * F) - 50).map(([x, y]) => [x - k * TT(F), y]);
-  const p0 = inPass(one, 0);
-  for (let k = 1; k < NP; k++) { const q = inPass(one, k); assert.equal(q.length, p0.length, `pass ${k + 1}`); q.forEach(([x, y], j) => assert.ok(Math.abs(x - p0[j][0]) <= 1.5 && y === p0[j][1], `pass ${k + 1} point ${j}: ${x}:${y} vs ${p0[j]}`)); }
+  const p0 = inPass(one, 1);
+  for (let k = 2; k < NP - 1; k++) { const q = inPass(one, k); assert.equal(q.length, p0.length, `pass ${k + 1}`); q.forEach(([x, y], j) => assert.ok(Math.abs(x - p0[j][0]) <= 1.5 && y === p0[j][1], `pass ${k + 1} point ${j}: ${x}:${y} vs ${p0[j]}`)); }
   // not averaged: only where it was drawn
   const raw = channelPatch(lrun(false), 'sig', {}, [], { loopAvg: { ...LA, loops: [{ ...loop, avg: false }] }, flips: [[a, b]] });
   assert.equal(raw.dir.partial.length, 1);
   assert.deepEqual(loopFlips([[a, b]], []), [[a, b]]);
 });
 
-test('directionOf: one map from scene flips, Assist\'s spans and stretches', () => {
-  const sc = [{ start_ms: 0, end_ms: 1000 }, { start_ms: 1000, end_ms: 2000 }], r = (o) => ({ scenes: sc, range: { start: 0, end: 2000 }, flips: [], orient: [], ...o });
+test('directionOf: one map from scene flips and stretches', () => {
+  const sc = [{ start_ms: 0, end_ms: 1000 }, { start_ms: 1000, end_ms: 2000 }], r = (o) => ({ scenes: sc, range: { start: 0, end: 2000 }, flips: [], ...o });
   const d = (o, st) => { const x = directionOf(r(o), st); return [[...x.whole], x.partial]; };
   assert.deepEqual(d({}, []), [[], []]);
   assert.deepEqual(d({ flips: [1] }), [[1], []]);
@@ -172,8 +173,6 @@ test('directionOf: one map from scene flips, Assist\'s spans and stretches', () 
   assert.deepEqual(d({ flips: [1] }, [[1000, 2000]]), [[], []], 'both: as tracked');
   assert.deepEqual(d({ flips: [1] }, [[1200, 1500]]), [[1], [[1200, 1500]]], 'a flipped scene with a stretch: the stretch un-flips against it');
   assert.deepEqual(d({}, [[200, 500]]), [[], [[200, 500]]]);
-  assert.deepEqual(d({ flips: [0], orient: [{ t0: 500, t1: 1500, sign: 1 }] }), [[0], [[500, 1000]]], 'an override over a flip, across the cut');
-  assert.deepEqual(d({ orient: [{ t0: 500, t1: 1500, sign: -1 }] }), [[], [[500, 1000], [1000, 1500]]]);
   assert.deepEqual(d({ flips: [0, 'x', 7] }, [['bad'], [3000, 4000]]), [[0], []], 'junk never crashes');
   assert.equal(signAt({ scenes: [{ start_ms: 0, end_ms: 1000, sign: -1 }], dir: { whole: [0], partial: [[200, 300]] } }, 250), -1);
 });

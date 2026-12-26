@@ -6,7 +6,7 @@
 // (paw-vnlj; COARSE frames, then every frame around the best pairs) and every PAIR (frame of the range, source frame) is
 // compared: each tile is a source at the frame it matches best (bestPairs: one per source take, near-ties go to the frame
 // nearest the playhead); (b) first at the frame on screen.
-// Likeness: a 32 x 32 grey print of each frame (the 16 x 16 print of scenes-continue.js, twice as fine), compared as it is
+// Likeness: a 32 x 32 gray print of each frame (the 16 x 16 print of scenes-continue.js, twice as fine), compared as it is
 // (printDist: what ranks). The move that lines the groups up is ONE scale + shift + turn for the whole set, searched over
 // the pixels the groups cover (alignRegion; alignPrints only when the full prints are missing).
 // Measured: experiments/copy-from/score.mjs, pairs.mjs.
@@ -14,10 +14,10 @@
 // and `lined` ('moved' | 'refound'): never training labels until the owner edits the take. landCopies: where they go in
 // the take (never a part on two frames).
 // Exact repeats (repeat-groups.js findFill) are the special case d = 0, s = 1: they rank first here too.
-import { isSuggested, isUnassigned, isIgnore, isCopy, transformMask, fitPoly, encodeMask, maskOf, knotOf, withKnot, erasedOf, withErased } from './groups.js';
-import { takeRange } from '../timeline/shots.js';
+import { isSuggested, isUnassigned, isIgnore, isCopy, transformMask, fitPoly, encodeMask, maskOf, sectionOf, withSection, erasedOf, withErased } from './groups.js';
 import { sceneIndexAt } from '../timeline/scenes.js';
-import { runSeeds, seedGroups } from './repeat-groups.js';
+import { runSeeds, seedGroups, seedPairs } from './repeat-groups.js';
+import { robustSimilarity, OUT_MIN, OUT_SCALE } from './blobs.js';
 import { printDist } from '../../lib/scenes-continue.js';
 import { frameAt, timeInFrame } from '../../lib/lane.js';
 import { matchFrames, refine, scoreAt, CROP_MATCH, SAME_SCALE } from '../../lib/crop-match.js';
@@ -26,8 +26,8 @@ export const FP = 32;          // print side (px)
 export const THUMB_W = 160;    // thumbnail width (px); the print is taken from it
 export const MAX = 6;          // candidates shown
 
-/** RGBA bytes of an n x n picture -> Float32Array(n * n) of luma 0..1 (scenes-continue.js grey16, any n). */
-export function greyN(rgba, n = FP) {
+/** RGBA bytes of an n x n picture -> Float32Array(n * n) of luma 0..1. */
+export function grayN(rgba, n = FP) {
   const out = new Float32Array(n * n);
   for (let i = 0; i < n * n; i++) out[i] = (0.299 * rgba[4 * i] + 0.587 * rgba[4 * i + 1] + 0.114 * rgba[4 * i + 2]) / 255;
   return out;
@@ -38,7 +38,7 @@ const bil = (a, n, fx, fy) => {
   return (a[y0 * n + x0] * (1 - u) + a[y0 * n + x1] * u) * (1 - v) + (a[y1 * n + x0] * (1 - u) + a[y1 * n + x1] * u) * v;
 };
 /** Mean |dst - src moved by (s, dx, dy)| over the dst pixels the moved src covers (>= half of them, else Infinity).
- *  The move: a frame point p of src lands at (p - 0.5) * s + 0.5 + d (0..1 coords; s about the centre). */
+ *  The move: a frame point p of src lands at (p - 0.5) * s + 0.5 + d (0..1 coords; s about the center). */
 export function printCost(src, dst, s, dx, dy, n = FP) {
   let sum = 0, cnt = 0;
   for (let j = 0; j < n; j++) {
@@ -134,9 +134,9 @@ export const cropDist = (ps, pt, link) => { const [W, T] = link.wideIsSrc ? [ps,
 
 // ---- the candidates ----
 const usable = (g) => !isSuggested(g) && !isUnassigned(g) && !isIgnore(g) && !g.off && g.poly?.length >= 3 && Number.isFinite(g.t_ms);
-const spanOf = (scenes, i) => { const r = takeRange(scenes, i); return r ? [scenes[r[0]].start_ms, scenes[r[1]].end_ms] : null; };
+const spanOf = (scenes, i) => (scenes?.[i] ? [scenes[i].start_ms, scenes[i].end_ms] : null);
 /** The take a frame of the video belongs to (its first shot's index): one tile per take. */
-const takeAt = (scenes, t) => { const r = takeRange(scenes, sceneIndexAt(scenes || [], t)); return r ? 's' + r[0] : 's?'; };
+const takeAt = (scenes, t) => { const i = sceneIndexAt(scenes || [], t); return i >= 0 ? 's' + i : 's?'; };
 /** (a) Painted frames outside the take of shot i: [{kind 'painted', key, src (its take), t, shot, groups}], one per frame (a
  *  group's t_ms inside its own take; groups listed on several shots counted once); a frame whose groups are all copies (an
  *  untouched fill: the same picture as its original) is left out. */
@@ -147,7 +147,7 @@ export function paintedSources(scenes, i) {
     for (const g of s.groups || []) {
       if (!usable(g) || !sp || g.t_ms < sp[0] || g.t_ms >= sp[1] || (own && g.t_ms >= own[0] && g.t_ms < own[1])) continue;
       const t = Math.round(g.t_ms);
-      if (!by.has(t)) by.set(t, { kind: 'painted', key: 'p' + t, src: 's' + takeRange(scenes, j)[0], t, shot: j, groups: [] });
+      if (!by.has(t)) by.set(t, { kind: 'painted', key: 'p' + t, src: 's' + j, t, shot: j, groups: [] });
       const e = by.get(t);
       if (!e.groups.some((x) => x.name === g.name)) e.groups.push(g);
     }
@@ -181,7 +181,7 @@ export function trackedSources(runs, t0, t1, frameMs, { every = RUN_EVERY, max =
     const carry = new Map();   // src -> {groups, at} for the painted frames this run tracked
     for (const p of painted) {
       const at = seedsAt(r, p.t, frameMs), groups = p.groups.filter((g) => at[g.name]);
-      if (groups.length && !carry.has(p.src)) carry.set(p.src, { groups, at });
+      if (groups.length && !carry.has(p.src)) carry.set(p.src, { groups, at, pairs: (t) => seedPairs(r, p.t, t, frameMs) });
     }
     let last = -Infinity;
     for (const t of r.frames.t) {
@@ -197,20 +197,29 @@ export function trackedSources(runs, t0, t1, frameMs, { every = RUN_EVERY, max =
   return Array.from({ length: max }, (_, k) => all[Math.floor((k * all.length) / max)]);
 }
 const mean = (pts) => pts.reduce((s, [x, y]) => [s[0] + x / pts.length, s[1] + y / pts.length], [0, 0]);
+/** paw-4gys: the move of a part's points from the painted frame (transformMask params on mask m0): the robust similarity of
+ *  its points paired by slot (blobs.js, as the blobs view carries a painting: carriedPoly) while enough agree and its scale
+ *  is plausible, else the shift of their means (p0 / p1: the visible points). */
+function carryXf(P, p0, p1, m0) {
+  const f = P?.A.length >= OUT_MIN ? robustSimilarity(P.A, P.B, m0.w / m0.h) : null;
+  if (!f || f.inl < OUT_MIN || f.scale < OUT_SCALE[0] || f.scale > OUT_SCALE[1]) { const [x1, y1] = mean(p1), [x0, y0] = mean(p0); return { dx: (x1 - x0) * m0.w, dy: (y1 - y0) * m0.h }; }
+  const c = mean(P.A), q0 = f.f(c), q1 = f.f([c[0] + 0.01, c[1]]), vx = (q1[0] - q0[0]) / 0.01, vy = ((q1[1] - q0[1]) * m0.h) / (0.01 * m0.w);
+  return { cx: c[0] * m0.w, cy: c[1] * m0.h, dx: (q0[0] - c[0]) * m0.w, dy: (q0[1] - c[1]) * m0.h, s: Math.hypot(vx, vy), rot: Math.atan2(vy, vx) };
+}
 /** The groups a candidate brings, on its own frame: painted as they are; a run's points rebuilt (repeat-groups.js seedGroups),
- *  except the parts a painted frame of the same take carries: its painted shape moved by the shift of the part's points
- *  (copies, `from` = the painted frame). maskFor(g): the masks (default: decoded). */
+ *  except the parts a painted frame of the same take carries: its painted shape moved with the part's points (carryXf:
+ *  scaled and turned with them, not only shifted; copies, `from` = the painted frame). maskFor(g): the masks (default: decoded). */
 export function sourceGroups(c, size, maskFor = (g) => maskOf(g, size)) {
   if (c.kind === 'painted') return c.groups;
   if (!c.carry) return seedGroups(c.seeds, c.t, c.t, size);
-  const out = [], done = new Set();
+  const out = [], done = new Set(), pairs = c.carry.pairs?.(c.t) || {};
   for (const g of c.carry.groups) {
     const p1 = c.seeds[g.name], p0 = c.carry.at[g.name];
     if (!p1 || !p0) continue;
-    const [x1, y1] = mean(p1), [x0, y0] = mean(p0), m0 = maskFor(g), m = transformMask(m0, { dx: (x1 - x0) * m0.w, dy: (y1 - y0) * m0.h }), poly = fitPoly(m).poly;
+    const m0 = maskFor(g), xf = carryXf(pairs[g.name], p0, p1, m0), m = transformMask(m0, xf), poly = fitPoly(m).poly;
     if (!poly) continue;
     done.add(g.name);
-    out.push(moveSections({ ...bare(g), poly, mask: encodeMask(m), t_ms: c.t, source: 'repeat', from: g.from ?? Math.round(g.t_ms) }, g, m0, { dx: (x1 - x0) * m0.w, dy: (y1 - y0) * m0.h }));
+    out.push(moveSections({ ...bare(g), poly, mask: encodeMask(m), t_ms: c.t, source: 'repeat', from: g.from ?? Math.round(g.t_ms) }, g, m0, xf));
   }
   const rest = Object.fromEntries(Object.entries(c.seeds).filter(([n]) => !done.has(n)));
   return [...out, ...seedGroups(rest, c.t, c.t, size)];
@@ -281,9 +290,9 @@ const bare = (g) => { const r = { ...g }; for (const k of STRIP) delete r[k]; re
 /** paw-k5kw: copy c of group g, whose mask (m: its size) moved by t (groups.js transformMask, mask px), with g's knot section and
  *  erase record moved the same way (as G / S do: groups.svelte.js endXf); a section moved off the picture goes. */
 function moveSections(c, g, m, t) {
-  const size = { w: m.w, h: m.h }, k = knotOf(g, size), er = erasedOf(g, size);
+  const size = { w: m.w, h: m.h }, k = sectionOf(g, size), er = erasedOf(g, size);
   let r = c;
-  if (k) r = withKnot(r, transformMask({ ...size, a: k }, t).a, size);
+  if (k) r = withSection(r, transformMask({ ...size, a: k }, t).a, size);
   if (er) { const e2 = Uint8Array.from(transformMask({ ...size, a: Float32Array.from(er) }, t).a, (v) => (v >= 0.5 ? 1 : 0)); r = withErased(r, e2.some((v) => v) ? e2 : null, size); }
   return r;
 }
@@ -292,7 +301,7 @@ function moveSections(c, g, m, t) {
 export const IN_FRAME = 0.15;
 const massOf = (m) => { let s = 0; for (let i = 0; i < m.a.length; i++) s += m.a[i]; return s; };
 /** Groups (with their masks: maskFor(g)) moved by xf onto frame t as copies: masks moved (groups.js transformMask about
- *  the centre: clipped to the frame), polygons refitted, `from` = their own frame, lined 'moved'. Identity (a run's
+ *  the center: clipped to the frame), polygons refitted, `from` = their own frame, lined 'moved'. Identity (a run's
  *  points at this very frame): as they are, points kept. A group moved off the picture, or with under IN_FRAME of its
  *  area left inside it, is left out; `lost` counts them (`of`: how many came in). */
 export function moveGroups(groups, xf, t, maskFor) {
@@ -357,7 +366,7 @@ export function regionNcc(S, T, R, xf) {
 }
 export const JOINT = { reach: 0.08, zoom: 1.15, turn: 0.12, gain: 0.01 };   // shift (frame units), zoom and turn (radians) reach from the start; kept only when the NCC gains this much
 /** The move xf refined so the source pixels under the groups (R) fit the target best: ONE scale + shift + turn for all of
- *  them (coordinate descent, 3 step sizes, bounded by o). S, T: grey prints ({w, h, d}, crop-match.js grey). -> {s, dx,
+ *  them (coordinate descent, 3 step sizes, bounded by o). S, T: gray prints ({w, h, d}, crop-match.js gray). -> {s, dx,
  *  dy, rot, ncc, from (the start's NCC), joint: true} or xf itself when nothing fits better by o.gain (or the region is empty). */
 export function jointFit(S, T, R, xf, o = JOINT) {
   if (!S || !T || !R?.n) return xf;
@@ -433,44 +442,4 @@ export function alignRegion(S, T, R, o = ALIGN) {
   if (!(best.ncc > from + JOINT.gain) && Number.isFinite(from)) return IDENTITY;
   const r4 = (x) => Math.round(x * 1e4) / 1e4;
   return { s: best.s, dx: best.dx, dy: best.dy, rot: best.rot, ncc: r4(best.ncc), from: Number.isFinite(from) ? r4(from) : null, joint: true };
-}
-
-/** The prior list for suggest_groups (v4.13) from moved copies: {name, who?, part?, side?, poly}. */
-export const priorOf = (groups) => groups.map((g) => ({ name: g.name, ...(g.who ? { who: g.who } : {}), ...(g.part ? { part: g.part } : {}), ...(g.side ? { side: g.side } : {}), poly: g.poly }));
-const centre = (m) => { let sx = 0, sy = 0, n = 0; for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { const v = m.a[y * m.w + x]; if (v >= 0.5) { sx += x + 0.5; sy += y + 0.5; n++; } } return n ? { x: sx / n / m.w, y: sy / n / m.h, n } : null; };
-const polyCentre = (p) => p.reduce((s, q) => [s[0] + q[0] / p.length, s[1] + q[1] / p.length], [0, 0]);
-/** Moved copies + suggest_groups' answer (its groups; the re-found ones carry `prior` = the copy's name): each re-found copy
- *  is shifted onto its re-found centre (its painted shape kept: ponytail, SAM's / the seeder's outline is not taken) and
- *  lined 'refound'; a copy not re-found, or re-found implausibly far (more than max(0.08, 1.5 x its radius), true aspect),
- *  keeps the move and is `unconfirmed` (dotted '?': Accept or repaint). Never dropped. size: the masks' size. */
-export function refitGroups(moved, found, size, maskFor) {
-  const by = new Map();
-  for (const x of found || []) if (x.prior && x.poly?.length >= 3 && !by.has(x.prior)) by.set(x.prior, x);
-  const a = size.w / size.h;
-  return moved.map((g) => {
-    const x = by.get(g.name), m = maskFor(g), c = centre(m);
-    if (x && c) {
-      const [px, py] = polyCentre(x.poly), dx = px - c.x, dy = py - c.y, r = Math.sqrt(c.n / Math.PI) / size.h;
-      if (Math.hypot(dx * a, dy) <= Math.max(0.08, 1.5 * r)) {
-        const mm = transformMask(m, { dx: dx * m.w, dy: dy * m.h }), poly = fitPoly(mm).poly;
-        if (poly) { const { unconfirmed: _u, points: _p, ...r2 } = g; return moveSections({ ...r2, poly, mask: encodeMask(mm), lined: 'refound' }, g, m, { dx: dx * m.w, dy: dy * m.h }); }   // eslint-disable-line no-unused-vars
-      }
-    }
-    return { ...g, unconfirmed: true };
-  });
-}
-/** Mean IoU of copies against painted groups by name (each painted group's best name match; missing = 0): the measure
- *  experiments/copy-from uses. */
-export function namedIoU(copies, painted, size) {
-  if (!painted.length) return NaN;
-  let s = 0;
-  for (const p of painted) {
-    const c = copies.find((g) => g.name === p.name);
-    if (!c) continue;
-    const A = maskOf(p, size).a, B = maskOf(c, size).a;
-    let i = 0, u = 0;
-    for (let k = 0; k < A.length; k++) { const x = A[k] >= 0.5, y = B[k] >= 0.5; if (x && y) i++; if (x || y) u++; }
-    s += u ? i / u : 0;
-  }
-  return s / painted.length;
 }

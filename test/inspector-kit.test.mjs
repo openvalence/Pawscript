@@ -8,7 +8,7 @@ import { OPS } from '../src/lib/edit/index.js';
 
 const op = (id) => OPS.find((o) => o.id === id);
 
-test('kitSchema maps every catalogue param to a kit ParamForm type', () => {
+test('kitSchema maps every catalog param to a kit ParamForm type', () => {
   for (const o of OPS) {
     const s = kitSchema(o);
     assert.equal(s.length, (o.params ?? []).length, o.id);
@@ -54,7 +54,7 @@ test('gesture: many steps, one history group; a second gesture is a second group
   const flat = gesture({}); let c; flat.step('x', (o) => (c = o.coalesce)); assert.equal(c, true);
 });
 
-test('kitSchema: a parenthesised aside leaves the label and joins the hint', () => {
+test('kitSchema: a parenthesized aside leaves the label and joins the hint', () => {
   const op = { id: 'x', params: [{ key: 'tol', label: 'Tolerance (simplify)', type: 'number', min: 0, max: 5, step: 0.1, default: 1, help: 'In position units' }, { key: 'n', label: 'Order', type: 'number', min: 1, max: 5, step: 1, default: 2 }] };
   const s = kitSchema(op);
   assert.equal(s[0].label, 'Tolerance'); assert.equal(s[0].hint, 'Simplify. In position units');

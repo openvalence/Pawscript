@@ -1,4 +1,4 @@
-// pivot.js -- paw-5zpf stage 2: the pivot (Blender's transform pivot point) and the maths of S (scale time and level about it)
+// pivot.js -- paw-5zpf stage 2: the pivot (Blender's transform pivot point) and the math of S (scale time and level about it)
 // and R (rotate: time stays, levels tilt about it). Pure (test/lanes-pivot.test.mjs). Every function previews from the script
 // as it was when the transform began (s0), so Esc restores it exactly; a level pushed past 0 / 100 is clamped there and counted
 // (the status line says so) instead of the shape being flattened silently.
@@ -24,8 +24,8 @@ const mid = (s, g) => { let lo = 100, hi = 0; for (const i of g) { lo = Math.min
 /**
  * The pivots of the selected indices idx (sorted) of s: [{idx (the points it moves), t, pos}]. One group, except Individual
  * origins: one per island (a run of consecutive selected points: Blender's connected parts), each about its own middle.
- *   start / end: the first / last selected point (time and level); middle: the bounding box centre; playhead: its time, the
- *   line's level there; active: the active element's centre (active = [i0, i1] or null: else the middle).
+ *   start / end: the first / last selected point (time and level); middle: the bounding box center; playhead: its time, the
+ *   line's level there; active: the active element's center (active = [i0, i1] or null: else the middle).
  */
 export function pivots(s, idx, kind, { playhead = 0, active = null } = {}) {
   if (!idx.length) return [];
@@ -41,7 +41,7 @@ export function pivots(s, idx, kind, { playhead = 0, active = null } = {}) {
 }
 
 /**
- * The time factors that keep every group's order: no selected point crosses or meets an unselected neighbour, none goes before 0
+ * The time factors that keep every group's order: no selected point crosses or meets an unselected neighbor, none goes before 0
  * or past dur, no two selected points merge (a gap g never below 1 ms). -> [lo, hi], always holding 1.
  */
 export function timeFactorLimits(s, groups, dur = Infinity) {

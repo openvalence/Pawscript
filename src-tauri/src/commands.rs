@@ -4,8 +4,8 @@
 
 use crate::cache::{self, Cache, CacheInfo};
 use crate::error::{blocking, Error, Result};
-use crate::ffmpeg::{self, start_job, Tools};
-use crate::files::{self, BackupPlaces, Backup, Entry, SaveResult, Stat, TextFile, Written};
+use crate::ffmpeg::{self, start_job};
+use crate::files::{self, BackupPlaces, Entry, SaveResult, Stat, TextFile, Written};
 use crate::ident::{self, Fingerprint};
 use crate::media::{self, Event, ImageFormat, Probe, Strip};
 use crate::pack;
@@ -28,6 +28,16 @@ pub struct Places {
   pub backups: PathBuf,
   pub written_log: PathBuf,
   pub media_cache: PathBuf,
+  /// Library mode's projects, one folder per video (library_dir)
+  pub library: PathBuf,
+  /// This PC, for a project's lock on a share: the data folder reads the same on two PCs with one user name
+  pub pc: String,
+}
+
+/// A short hash of the computer's name: the name itself never goes into a file beside a video.
+fn pc_id(name: &str) -> String {
+  use sha2::{Digest, Sha256};
+  Sha256::digest(name.to_lowercase()).iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn places(app: &AppHandle) -> Result<Places> {
@@ -36,6 +46,7 @@ pub fn places(app: &AppHandle) -> Result<Places> {
   let config_dir = p.app_config_dir().map_err(err)?;
   let data_dir = p.app_local_data_dir().map_err(err)?;
   let cache_dir = p.app_cache_dir().map_err(err)?;
+  let local_data = p.local_data_dir().map_err(err)?;
   Ok(Places {
     settings: config_dir.join("settings.json"),
     recent: config_dir.join("recent.json"),
@@ -44,6 +55,8 @@ pub fn places(app: &AppHandle) -> Result<Places> {
     backups: data_dir.join("backups"),
     written_log: data_dir.join("written.json"),
     media_cache: media_cache_dir(&config_dir.join("settings.json"), &cache_dir),
+    library: library_dir(&config_dir.join("settings.json"), &local_data),
+    pc: pc_id(&std::env::var(if cfg!(windows) { "COMPUTERNAME" } else { "HOSTNAME" }).unwrap_or_default()),
     config_dir,
     data_dir,
     cache_dir,
@@ -59,6 +72,23 @@ fn media_cache_dir(settings: &std::path::Path, cache_dir: &std::path::Path) -> P
     .and_then(|v| v.get("media.cacheDir")?.as_str().map(|s| PathBuf::from(s.trim())))
     .filter(|d| d.is_absolute() && std::fs::create_dir_all(d).is_ok())
     .unwrap_or_else(|| cache_dir.join("media-cache"))
+}
+
+/// The library folder: PAWSCRIPT_LIBRARY_DIR (test windows), else settings.json `library.dir` when absolute, else
+/// `%LOCALAPPDATA%\Pawscript\Library`: outside the app's identifier folder, which the uninstaller's "delete app data" removes.
+pub fn library_dir(settings: &std::path::Path, local_data: &std::path::Path) -> PathBuf {
+  library_dir_from(std::env::var("PAWSCRIPT_LIBRARY_DIR").ok().as_deref(), settings, local_data)
+}
+
+fn library_dir_from(env: Option<&str>, settings: &std::path::Path, local_data: &std::path::Path) -> PathBuf {
+  if let Some(e) = env.map(str::trim).filter(|e| !e.is_empty()) {
+    return PathBuf::from(e);
+  }
+  let set = std::fs::read(settings).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+  set.as_ref()
+    .and_then(|v| v.get("library.dir")?.as_str().map(|s| PathBuf::from(s.trim())))
+    .filter(|d| d.is_absolute())
+    .unwrap_or_else(|| local_data.join("Pawscript").join("Library"))
 }
 
 fn cache(app: &AppHandle) -> Result<Cache> {
@@ -77,7 +107,7 @@ fn emitter(ch: Channel<Event>) -> impl Fn(Event) + Sync {
 /// else PAWSCRIPT_READ_ONLY_ROOTS, plus the checkout's Reference folder always.
 fn read_only_roots(app: &AppHandle) -> Vec<PathBuf> {
   let set = places(app).ok().and_then(|p| std::fs::read(p.settings).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok());
-  files::read_only_roots_from(set.as_ref(), std::env::var("PAWSCRIPT_READ_ONLY_ROOTS").ok().as_deref(), &crate::sidecar::root())
+  files::read_only_roots_from(set.as_ref(), std::env::var("PAWSCRIPT_READ_ONLY_ROOTS").ok().as_deref(), &crate::place::root())
 }
 
 #[tauri::command]
@@ -216,10 +246,11 @@ pub async fn write_with_backup(app: AppHandle, path: PathBuf, text: String, keep
   blocking(move || files::check_writable(&path, &ro).and_then(|_| files::write_with_backup(&bp, &path, text.as_bytes(), keep.unwrap_or(10).clamp(1, 100), expected_sha256.as_deref()))).await
 }
 
+/// paw-62ia2: why a write to `path` would be refused (files::check_writable against the read-only roots), else null. The
+/// export dialog asks this before it offers "Next to the video", so it and the write never disagree.
 #[tauri::command]
-pub async fn list_backups(app: AppHandle, path: PathBuf) -> Result<Vec<Backup>> {
-  let root = places(&app)?.backups;
-  blocking(move || files::list_backups(&root, &path)).await
+pub async fn write_refusal(app: AppHandle, path: PathBuf) -> Option<String> {
+  files::check_writable(&path, &read_only_roots(&app)).err().map(|e| e.message)
 }
 
 #[tauri::command]
@@ -243,7 +274,7 @@ pub async fn list_dir_stream(dir: PathBuf, exts: Vec<String>, on_event: Channel<
   .await
 }
 
-/// A small JPEG of a still image at `dest` (long side <= max, default 160; kept when it exists): the labelling strip's tile.
+/// A small JPEG of a still image at `dest` (long side <= max, default 160; kept when it exists): the labeling strip's tile.
 #[tauri::command]
 pub async fn image_thumbnail(app: AppHandle, path: PathBuf, dest: PathBuf, max: Option<u32>) -> Result<()> {
   let ro = read_only_roots(&app);
@@ -266,6 +297,14 @@ pub async fn make_dir(app: AppHandle, path: PathBuf) -> Result<()> {
 pub async fn remove_file(app: AppHandle, path: PathBuf) -> Result<()> {
   let ro = read_only_roots(&app);
   blocking(move || files::check_writable(&path, &ro).and_then(|_| files::remove_file(&path))).await
+}
+
+/// Moves a file or folder (files::move_path): `exists` when `to` is there, `changed` when a copy across volumes came out short.
+#[tauri::command]
+pub async fn move_path(app: AppHandle, from: PathBuf, to: PathBuf) -> Result<files::Moved> {
+  let _w = crate::app::Writing::new(&app); // paw-hzz3: a write in flight holds a close
+  let ro = read_only_roots(&app);
+  blocking(move || files::move_path(&from, &to, &ro)).await
 }
 
 #[tauri::command]
@@ -293,8 +332,8 @@ pub async fn open_path(path: PathBuf) -> Result<()> {
 // ---------------------------------------------------------------- app state
 
 #[tauri::command]
-pub fn app_paths(app: AppHandle) -> Result<Places> {
-  places(&app)
+pub async fn app_paths(app: AppHandle) -> Result<Places> {
+  blocking(move || places(&app)).await // it makes the media cache folder, which may be on a share
 }
 
 #[tauri::command]
@@ -347,11 +386,6 @@ pub async fn autosave_clear(app: AppHandle, id: String) -> Result<()> {
 }
 
 // ---------------------------------------------------------------- media
-
-#[tauri::command]
-pub async fn media_tools() -> Result<Tools> {
-  blocking(|| Ok(ffmpeg::tools())).await
-}
 
 #[tauri::command]
 pub async fn media_probe(app: AppHandle, path: PathBuf, job: Option<String>) -> Result<Probe> {
@@ -511,43 +545,58 @@ pub async fn media_cache_remove_of(app: AppHandle, paths: Vec<PathBuf>) -> Resul
 
 /// paw-zkvc: a file to the Recycle Bin (fixed local drive), else moved into <data_dir>/backups/removed. -> "recycle-bin" | the new path.
 #[tauri::command]
-pub async fn remove_recoverably(app: AppHandle, path: PathBuf) -> Result<String> {
+pub async fn remove_recoverably(app: AppHandle, window: tauri::WebviewWindow, path: PathBuf) -> Result<String> {
   let aside = places(&app)?.backups.join("removed");
   let ro = read_only_roots(&app);
-  blocking(move || files::check_writable(&path, &ro).and_then(|_| files::remove_recoverably(&path, &aside))).await
+  #[cfg(windows)]
+  let owner = window.hwnd().map_or(0, |h| h.0 as isize); // Windows' too-large-for-the-Recycle-Bin question sits over this window
+  #[cfg(not(windows))]
+  let owner = { let _ = window; 0 };
+  blocking(move || files::check_writable(&path, &ro).and_then(|_| files::remove_recoverably(&path, &aside, owner))).await
 }
 
 // ---------------------------------------------------------------- pack (paw-2k9s)
 
-/// Writes a .pawpack at `dest` (pack.rs): streamed, cancellable (job_cancel), progress on `on_event`. -> {path, size}
+/// Writes a .paw (or, given a pawpack manifest, a .pawpack 1.x) at `dest` (pack.rs): streamed, cancelable (job_cancel), progress on `on_event`.
+/// `part`: through `<dest>.part` (Publish into the Paw folder). -> {path, size}
 #[tauri::command]
-pub async fn pack_write(app: AppHandle, dest: PathBuf, manifest: Value, entries: Vec<pack::Entry>, job: Option<String>, on_event: Channel<Event>) -> Result<pack::Packed> {
+pub async fn pack_write(app: AppHandle, dest: PathBuf, manifest: Value, entries: Vec<pack::Entry>, part: Option<bool>, job: Option<String>, on_event: Channel<Event>) -> Result<pack::Packed> {
   let _w = crate::app::Writing::new(&app); // paw-hzz3: a write in flight holds a close
   let ro = read_only_roots(&app);
   blocking(move || {
     files::check_writable(&dest, &ro)?;
     let g = start_job(job)?;
-    pack::write(&g.job, &dest, &manifest, &entries, &emitter(on_event))
+    pack::write(&g.job, &dest, &manifest, &entries, &emitter(on_event), part.unwrap_or(false))
   })
   .await
 }
 
-/// A .pawpack's manifest (checked: a Pawscript pack of a format this build reads).
+/// A .paw or .pawpack manifest (checked: a Pawscript pack of a format this build reads).
 #[tauri::command]
 pub async fn pack_manifest(path: PathBuf) -> Result<Value> {
   blocking(move || pack::manifest(&path)).await
 }
 
-/// Unpacks a .pawpack into `dir` (hashes checked, nothing replaced, nothing left on failure). -> the files written,
-/// each noted as the app's own (paw-goia: the first save over one keeps no `.bak`).
+/// Reads the pack's `entry` whole against its stored CRC-32 (pack.rs verify), cancelable, progress on `on_event`.
 #[tauri::command]
-pub async fn pack_unpack(app: AppHandle, path: PathBuf, dir: PathBuf, job: Option<String>, on_event: Channel<Event>) -> Result<Vec<String>> {
+pub async fn pack_verify(path: PathBuf, entry: String, job: Option<String>, on_event: Channel<Event>) -> Result<()> {
+  blocking(move || {
+    let g = start_job(job)?;
+    pack::verify(&g.job, &path, &entry, &emitter(on_event))
+  })
+  .await
+}
+
+/// Unpacks a .paw or .pawpack into `dir` (hashes checked, nothing replaced, nothing left on failure). -> the files written,
+/// each noted as the app's own (paw-goia: the first save over one keeps no `.bak`). `only`: just these entries.
+#[tauri::command]
+pub async fn pack_unpack(app: AppHandle, path: PathBuf, dir: PathBuf, only: Option<Vec<String>>, job: Option<String>, on_event: Channel<Event>) -> Result<Vec<String>> {
   let _w = crate::app::Writing::new(&app); // paw-hzz3: a write in flight holds a close
   let ro = read_only_roots(&app);
   let log = places(&app)?.written_log;
   blocking(move || {
     let g = start_job(job)?;
-    let got = pack::unpack(&g.job, &path, &dir, &emitter(on_event), &|p| files::check_writable(p, &ro))?;
+    let got = pack::unpack(&g.job, &path, &dir, &emitter(on_event), &|p| files::check_writable(p, &ro), only.as_deref())?;
     let _ = files::note_written(&log, &got); // lost: only a .bak at the first save, as before
     Ok(got.iter().map(|(p, _)| files::path_str(p)).collect())
   })
@@ -559,6 +608,16 @@ pub async fn pack_unpack(app: AppHandle, path: PathBuf, dir: PathBuf, job: Optio
 #[tauri::command]
 pub async fn file_fingerprint(path: PathBuf) -> Result<Fingerprint> {
   blocking(move || ident::quick(&path)).await
+}
+
+/// Stash's oshash of a file, or of a stored entry of a pack (`entry`), as 16 hex.
+#[tauri::command]
+pub async fn file_oshash(path: PathBuf, entry: Option<String>) -> Result<String> {
+  blocking(move || match entry {
+    Some(e) => ident::oshash_entry(&path, &e),
+    None => ident::oshash(&path),
+  })
+  .await
 }
 
 #[tauri::command]
@@ -575,9 +634,91 @@ pub async fn relink_search(dir: PathBuf, fingerprint: String, max_depth: Option<
   blocking(move || ident::relink_search(&dir, &fingerprint, max_depth.unwrap_or(3).min(8))).await
 }
 
+// ---------------------------------------------------------------- Stash (library mode, stash.rs): network access
+
+#[tauri::command]
+pub async fn stash_key_set(key: String) -> Result<()> {
+  blocking(move || crate::stash::key_set(&key)).await
+}
+
+#[tauri::command]
+pub async fn stash_key_clear() -> Result<()> {
+  blocking(crate::stash::key_clear).await
+}
+
+#[tauri::command]
+pub async fn stash_key_present() -> Result<bool> {
+  blocking(crate::stash::key_present).await
+}
+
+/// POST `<url>/graphql` with the stored key. -> the response's `data`.
+#[tauri::command]
+pub async fn stash_graphql(url: String, query: String, variables: Option<Value>) -> Result<Value> {
+  crate::stash::graphql(&url, &query, variables.unwrap_or(Value::Null)).await
+}
+
+/// A scene's screenshot in `<cache_dir>\stash-thumbs\<id>-<t>.jpg` (kept when it is there). -> its path
+#[tauri::command]
+pub async fn stash_thumb(app: AppHandle, url: String, scene_id: String, t: String) -> Result<String> {
+  let dir = places(&app)?.cache_dir.join("stash-thumbs");
+  crate::stash::thumb(&url, &scene_id, &t, &dir).await.map(|p| files::path_str(&p))
+}
+
+/// A scene's `<stem>.funscript` as Stash serves it, or null.
+#[tauri::command]
+pub async fn stash_funscript(url: String, scene_id: String) -> Result<Option<String>> {
+  crate::stash::funscript(&url, &scene_id).await
+}
+
+/// The oshash of the file Stash serves for a scene now, read from its two ends.
+#[tauri::command]
+pub async fn stash_oshash(url: String, scene_id: String) -> Result<String> {
+  crate::stash::oshash(&url, &scene_id).await
+}
+
+/// A scene's file into `dest` (stash::download): resumable `.part`, checked against the primary file. -> {path, size}
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn stash_download(app: AppHandle, url: String, scene_id: String, dest: PathBuf, size: u64, basename: String, oshash: String, job: Option<String>, on_event: Channel<Event>) -> Result<crate::stash::Downloaded> {
+  let _w = crate::app::Writing::new(&app); // paw-hzz3: a write in flight holds a close
+  files::check_writable(&dest, &read_only_roots(&app))?;
+  let g = start_job(job)?;
+  crate::stash::download(&url, &scene_id, &dest, &crate::stash::Want { size, basename, oshash }, &g.job, &emitter(on_event)).await
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  /// A project's lock tells two PCs apart by this, whatever the case of the name; the name is not in it.
+  #[test]
+  fn a_pc_has_its_own_id() {
+    assert_eq!(pc_id("DESK-1"), pc_id("desk-1"));
+    assert_ne!(pc_id("DESK-1"), pc_id("DESK-2"));
+    assert_eq!(pc_id("DESK-1").len(), 16);
+  }
+
+  /// The library folder: PAWSCRIPT_LIBRARY_DIR, else an absolute `library.dir`, else `<local data>\Pawscript\Library`.
+  #[test]
+  fn library_dir_rules() {
+    let t = tempfile::tempdir().unwrap();
+    let (set, local) = (t.path().join("settings.json"), t.path().join("Local"));
+    let def = local.join("Pawscript").join("Library");
+    assert_eq!(library_dir_from(None, &set, &local), def); // no settings file
+    let mine = t.path().join("big drive").join("Library");
+    for (v, want) in [
+      (serde_json::json!({"library.dir": format!(" {} ", mine.display())}), mine.clone()),
+      (serde_json::json!({"library.dir": ""}), def.clone()),
+      (serde_json::json!({"library.dir": "relative"}), def.clone()),
+      (serde_json::json!({"library.dir": 3}), def.clone()),
+    ] {
+      std::fs::write(&set, v.to_string()).unwrap();
+      assert_eq!(library_dir_from(None, &set, &local), want, "{v}");
+    }
+    let env = t.path().join("test").join("library");
+    assert_eq!(library_dir_from(Some(&env.display().to_string()), &set, &local), env); // the variable wins over the setting
+    assert_eq!(library_dir_from(Some(""), &set, &local), def); // an empty variable is unset
+  }
 
   /// paw-tprc: the setting moves the media cache only to an absolute folder it can make; anything else keeps the default.
   #[test]

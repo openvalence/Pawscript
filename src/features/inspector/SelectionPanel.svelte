@@ -13,35 +13,45 @@
   import EmptyState from '../../ui/kit/EmptyState.svelte';
   import Kbd from '../../ui/kit/Kbd.svelte';
   import { tooltip } from '../../ui/kit/tooltip.js';
-  import { selectionStats, rangeStats, axisStats, pointInfo, fmtTime, parseTime, msToFrame, frameToMs, batchEdit } from './logic.js';
+  import { selectionStats, rangeStats, axisStats, posRangeText, pointInfo, fmtTime, parseTime, msToFrame, frameToMs, firstPointKeys } from './logic.js';
   import { posAt, nearest } from '../../lib/core/script.js';
-  import { applyBatch, applyPoint, select, selectRange, setPreview, gesture } from './actions.js';
+  import { applyPoint, select, selectRange, gesture } from './actions.js';
   import { scriptOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
+  import { finalOf } from '../../lib/finish.js';
+  import { gridOf, playheadFrameStart } from '../../lib/lane.js';
+  import { helpAt } from '../help/at.js';
 
   let { app } = $props();
   const doc = $derived(app.doc);
   const EMPTY = new Set();
+  const COUNTED = 'Points of the script, before modifiers';   // the ones he can pick; Statistics counts what plays
+  const PLAYS = 'As it plays, modifiers included';
 
   const ax = $derived(doc.activeAxis);
   const script = $derived(scriptOf(app, ax));
+  const plays = $derived(finalOf(app, ax));   // strokes/min and peak speed, as Statistics and the Inspector read them (paw-6bief)
   const selAts = $derived(doc.selection?.axis === ax ? doc.selection.ats : EMPTY);
   const range = $derived(doc.range);
-  const frameMs = $derived(app.player?.frameMs || 1000 / (doc.media?.fps || 30));
-  const limit = $derived(app.settings?.get?.('device.maxSpeed') ?? 0);
+  const grid = $derived(gridOf(app.player) || 1000 / (doc.media?.fps || 30));   // the player's clock: frame numbers as the transport's
   const mode = $derived(selAts.size === 1 ? 'one' : selAts.size > 1 ? 'many' : range ? 'range' : 'none');
 
   const one = $derived(mode === 'one' ? pointInfo(script, [...selAts][0]) : null);
-  const stats = $derived(mode === 'many' ? selectionStats(script, selAts) : mode === 'range' ? rangeStats(script, range.t0, range.t1) : null);
-  const axStats = $derived(mode === 'none' ? axisStats(script) : null);
+  const stats = $derived(mode === 'many' ? selectionStats(script, selAts, plays) : mode === 'range' ? rangeStats(script, range.t0, range.t1, plays) : null);
+  const axStats = $derived(mode === 'none' ? axisStats(script, plays) : null);
   const inRange = $derived(range ? rangeStats(script, range.t0, range.t1).count : 0);
-  const playMs = $derived(Math.round(app.player?.timeMs ?? 0));
+  const playMs = $derived(playheadFrameStart(app.player));
   const axes = $derived(Object.keys(doc.axes));
   // paw-xn04: where the axis's file came from (its metadata.pawscript, else the tool / creator it names)
   const file = $derived(doc.files?.[ax]);
   const origin = $derived(file?.raw && app.project?.originOf ? app.project.originOf(file.raw) : '');
 
-  const speedCls = (v) => (v != null && limit && v > limit ? 'pi-bad' : '');
+  /** F1 on a number: the name beside it (help/topics-inspector.js) */
+  const as = (name) => helpAt(() => ({ hit: 'points.number', name }));
+  const key = (id) => app.commands.keysFor(id)[0];
+  const addKeys = $derived(firstPointKeys((id) => app.commands.keysFor(id)));
+
   const sp = (v) => (v == null ? '–' : v);
+  const has = (v) => (stats?.count ? v : '–');
   const nearestTxt = $derived.by(() => {
     if (!script.length) return '–';
     const i = nearest(script, playMs);
@@ -62,7 +72,7 @@
   let tcText = $state(''), tcBad = $state(false);
   $effect(() => { tcText = one ? fmtTime(one.at) : ''; tcBad = false; });
   function tcSubmit(text) {
-    const v = parseTime(text, { fps: 1000 / frameMs, base: one.at });
+    const v = parseTime(text, { grid, base: one.at });
     if (!Number.isFinite(v)) { tcBad = true; app.toast?.('Not a time: try 1:23.456, 83.4s or f120', 'warn'); return; }
     tcBad = false;
     applyPoint(app, one.at, { at: Math.min(hi, Math.max(lo, v)) });
@@ -75,112 +85,67 @@
   // the app and clears the selection. Fields that revert typed text stop the first Esc themselves.
   let root = $state();
   function escKey(e) { if (e.key === 'Escape' && e.target?.matches?.('input')) { e.stopPropagation(); root?.focus(); } }
-  // the dock runs 200-680 px: below 300 px the batch labels stack over their fields
-  let pw = $state(330);
-  const narrow = $derived(pw < 300);
-  const neighbour = (at) => { if (at != null) { select(app, ax, [at]); app.player?.seek?.(at); } };
+  const neighbor = (at) => { if (at != null) { select(app, ax, [at]); app.player?.seek?.(at); } };
 
-  // ---- batch ----
-  const NEUTRAL = { set: 50, offset: 0, scale: 100, shift: 0, tscale: 100 };
-  let draft = $state({ ...NEUTRAL }), touched = $state('');
-  const rows = [
-    { k: 'set', label: 'Set position', min: 0, max: 100, unit: '%', btn: 'Set' },
-    { k: 'offset', label: 'Offset position', min: -100, max: 100, unit: '', btn: 'Apply' },
-    { k: 'scale', label: 'Scale position', min: 0, max: 300, unit: '%', btn: 'Apply' },
-    { k: 'shift', label: 'Shift time', min: -5000, max: 5000, unit: 'ms', btn: 'Apply' },
-    { k: 'tscale', label: 'Scale time', min: 10, max: 400, unit: '%', btn: 'Apply' },
-  ];
-  const isNeutral = (k) => k !== 'set' && draft[k] === NEUTRAL[k];
-  const effAts = $derived(selAts.size ? selAts : range ? new Set(script.filter((a) => a.at >= range.t0 && a.at <= range.t1).map((a) => a.at)) : EMPTY);
-
-  // Ghost preview of the batch field being edited (throttled; gap adapts to cost).
-  let timer = 0, lastMs = 0;
-  function pv() {
-    timer = 0;
-    if (!touched || (mode !== 'many' && mode !== 'range') || (touched !== 'set' && isNeutral(touched))) { setPreview(app, []); return; }
-    const t = performance.now();
-    const r = batchEdit(script, effAts, touched, draft[touched]);
-    setPreview(app, [{ axis: ax, script: r.script }]);
-    lastMs = performance.now() - t;
-  }
-  $effect(() => { void [draft, touched, mode, script, effAts]; if (!timer) timer = setTimeout(pv, Math.min(300, Math.max(16, lastMs * 2))); });
-  onDestroy(() => { clearTimeout(timer); setPreview(app, []); });
-  $effect(() => { if (mode === 'one' || mode === 'none') touched = ''; });
-
-  const canApply = (k) => !!stats?.count && !isNeutral(k);
-  // Enter (or Ctrl+Enter, as in a tool card) in a batch field applies that row. The field commits its typed
-  // text on the same keydown before it bubbles here.
-  function rowKey(e, k) {
-    if (e.key !== 'Enter' || e.isComposing || e.target.closest?.('button')) return;
-    e.preventDefault(); e.stopPropagation();
-    if (canApply(k)) applyRow(k);
-  }
-  function applyRow(k) {
-    clearTimeout(timer); timer = 0;
-    applyBatch(app, k, draft[k]);
-    draft = { ...draft, [k]: NEUTRAL[k] }; touched = '';
-    setPreview(app, []);
-  }
   const setAxis = (id) => (app.setActiveAxis ? app.setActiveAxis(id) : (doc.activeAxis = id));
 </script>
 
 {#snippet clear()}<IconButton icon="close" size="sm" label="Clear selection" shortcut="Escape" onclick={() => select(app, ax, [])} />{/snippet}
-{#snippet speed(v)}<dd class="k-num {speedCls(v)}">{sp(v)}{#if v != null}{' '}<span class="k-hint">pos/s</span>{/if}</dd>{/snippet}
+{#snippet speed(v, name)}<dd {@attach as(name)}><span class="k-num">{sp(v)}{#if v != null}{' '}<span class="k-hint">pos/s</span>{/if}</span></dd>{/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the focus target for Esc; keys bubble from the fields) -->
-<div class="pi" bind:this={root} bind:clientWidth={pw} tabindex="-1" onkeydown={escKey} role="region" aria-label="Inspector">
+<div class="pi" bind:this={root} tabindex="-1" onkeydown={escKey} role="region" aria-label="Inspector">
   <div class="pi-scroll k-scroll">
     {#if mode === 'one' && one}
-      <Section title="Point · {ax}" count="#{one.i + 1}" actions={clear}>
+      <Section title="Point · {ax}" data-help="interface#points/one-point" count="#{one.i + 1}" actions={clear}>
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions (gesture ends bubble up from the fields) -->
         <div class="grid" onpointerup={edit.end} onkeyup={endKey} onfocusout={edit.end} role="group" aria-label="Point">
           <Field label="Time">
-            {#snippet children(f)}<NumberField id={f.id} full unit="ms" value={one.at} min={lo} max={hi} step={1} onchange={setAt} oncommit={edit.end} data-testid="pt-time" />{/snippet}
+            {#snippet children(f)}<div class="cell" {@attach tooltip('Milliseconds from the start of the video')}><NumberField id={f.id} full unit="ms" value={one.at} min={lo} max={hi} step={1} onchange={setAt} oncommit={edit.end} data-testid="pt-time" /></div>{/snippet}
           </Field>
           <Field label="Timecode">
             {#snippet children(f)}
               <!-- svelte-ignore a11y_no_static_element_interactions -->
-              <div class="cell" onkeydown={tcKey}><TextField id={f.id} full bind:value={tcText} invalid={tcBad} oninput={() => (tcBad = false)} onchange={tcSubmit} class="k-num" data-testid="pt-tc" /></div>
+              <div class="cell" onkeydown={tcKey} {@attach tooltip('Type 1:23.456, 83.4s or f120')}><TextField id={f.id} full bind:value={tcText} invalid={tcBad} oninput={() => (tcBad = false)} onchange={tcSubmit} class="k-num" data-testid="pt-tc" /></div>
             {/snippet}
           </Field>
           <Field label="Frame">
-            {#snippet children(f)}<NumberField id={f.id} full value={msToFrame(one.at, frameMs)} min={msToFrame(lo, frameMs)} max={Number.isFinite(hi) ? msToFrame(hi, frameMs) : Infinity}
-              onchange={(n) => setAt(frameToMs(n, frameMs))} oncommit={edit.end} data-testid="pt-frame" />{/snippet}
+            {#snippet children(f)}<div class="cell" {@attach tooltip('Frame number at the video’s frame rate')}><NumberField id={f.id} full value={msToFrame(one.at, grid)} min={msToFrame(lo, grid)} max={Number.isFinite(hi) ? msToFrame(hi, grid) : Infinity}
+              onchange={(n) => setAt(frameToMs(n, grid))} oncommit={edit.end} data-testid="pt-frame" /></div>{/snippet}
           </Field>
           <Field label="Position">
             <!-- one widget: drag the track, or click the number and type (paw-m3b6) -->
-            {#snippet children(f)}<Slider id={f.id} full label="Position" value={one.pos} min={0} max={100} ticks={[0, 25, 50, 75, 100]} showValue format={(v) => `${v} %`}
+            {#snippet children(f)}<Slider id={f.id} full label="Position" value={one.pos} min={0} max={100} ticks={[0, 25, 50, 75, 100]} showValue format={String}
               onchange={setPos} oncommit={edit.end} data-testid="pt-pos" />{/snippet}
           </Field>
         </div>
         <div class="pi-row pnav">
-          <IconButton icon="skip-back" variant="default" label="Previous point" disabled={one.prevAt == null} onclick={() => neighbour(one.prevAt)} />
-          <IconButton icon="skip-forward" variant="default" label="Next point" disabled={one.nextAt == null} onclick={() => neighbour(one.nextAt)} />
-          <Button class="grow" icon="arrow-right" tip="Move the playhead to this point" onclick={() => app.player?.seek?.(one.at)}>Seek</Button>
+          <IconButton icon="skip-back" variant="default" label="Previous point" disabled={one.prevAt == null} onclick={() => neighbor(one.prevAt)} />
+          <IconButton icon="skip-forward" variant="default" label="Next point" disabled={one.nextAt == null} onclick={() => neighbor(one.nextAt)} />
+          <Button class="grow" icon="arrow-right" tip="Move the playhead to this point" onclick={() => app.player?.seek?.(one.at)}>Go to point</Button>
           <Button class="grow" icon="marker" tip="Move this point to the playhead" disabled={playMs === one.at} onclick={() => applyPoint(app, one.at, { at: playMs })}>To playhead</Button>
         </div>
       </Section>
-      <Section title="Speed">
+      <Section title="Speed" data-help="interface#points/speed-in-from-previous-out-to-next">
         <dl class="pi-stats">
-          <dt>In (from previous)</dt>{@render speed(one.speedIn)}
-          <dt>Out (to next)</dt>{@render speed(one.speedOut)}
+          <dt data-help="interface#points/speed-in-from-previous-out-to-next">In (from previous)</dt>{@render speed(one.speedIn, 'In (from previous)')}
+          <dt data-help="interface#points/speed-in-from-previous-out-to-next">Out (to next)</dt>{@render speed(one.speedOut, 'Out (to next)')}
         </dl>
-        {#if limit}<p class="pi-note">Device limit {limit} pos/s</p>{/if}
       </Section>
     {:else if stats}
-      <Section title="{mode === 'range' ? 'Range' : 'Selection'} · {ax}" count={stats.count} actions={mode === 'many' ? clear : undefined}>
+      <Section title="{mode === 'range' ? 'Range' : 'Selection'} · {ax}" data-help="interface#points/several-points-or-a-range" count={stats.count} countTip={COUNTED} actions={mode === 'many' ? clear : undefined}>
         <dl class="pi-stats">
-          <dt>From</dt><dd class="k-num">{fmtTime(mode === 'range' ? range.t0 : stats.t0)}</dd>
-          <dt>To</dt><dd class="k-num">{fmtTime(mode === 'range' ? range.t1 : stats.t1)}</dd>
-          <dt>Span</dt><dd class="k-num">{fmtTime(mode === 'range' ? range.t1 - range.t0 : stats.span)}</dd>
-          <dt>Strokes/min</dt><dd class="k-num">{stats.spm}</dd>
-          <dt>Position range</dt><dd class="k-num">{stats.posMin}–{stats.posMax}</dd>
-          <dt>Mean position</dt><dd class="k-num">{stats.posMean}</dd>
-          <dt>Peak speed</dt>{@render speed(stats.peakSpeed)}
+          <dt data-help="interface#points/from-to-span-length">From</dt><dd {@attach as('From')}><span class="k-num">{fmtTime(mode === 'range' ? range.t0 : stats.t0)}</span></dd>
+          <dt data-help="interface#points/from-to-span-length">To</dt><dd {@attach as('To')}><span class="k-num">{fmtTime(mode === 'range' ? range.t1 : stats.t1)}</span></dd>
+          <dt data-help="interface#points/from-to-span-length">Span</dt><dd {@attach as('Span')}><span class="k-num">{fmtTime(mode === 'range' ? range.t1 - range.t0 : stats.span)}</span></dd>
+          <dt data-help="interface#points/strokesmin" {@attach tooltip(`${PLAYS}; moves under 10 are not counted`)}>Strokes/min</dt><dd {@attach as('Strokes/min')}><span class="k-num">{has(stats.spm)}</span></dd>
+          <dt data-help="interface#points/position-range-mean-position">Position range</dt><dd {@attach as('Position range')}><span class="k-num">{posRangeText(stats)}</span></dd>
+          <dt data-help="interface#points/position-range-mean-position">Mean position</dt><dd {@attach as('Mean position')}><span class="k-num">{has(stats.posMean)}</span></dd>
+          <dt data-help="interface#points/peak-speed-peak-at" {@attach tooltip(PLAYS)}>Peak speed</dt>{@render speed(stats.count ? stats.peakSpeed : null, 'Peak speed')}
         </dl>
-        <div class="pos-track" aria-hidden="true"><i style="left:{stats.posMin}%; width:{Math.max(1, stats.posMax - stats.posMin)}%"></i><b style="left:{stats.posMean}%"></b></div>
+        <div class="pos-track" aria-hidden="true">{#if stats.count}<i style="left:{stats.posMin}%; width:{Math.max(1, stats.posMax - stats.posMin)}%"></i><b style="left:{stats.posMean}%"></b>{/if}</div>
         {#if mode === 'range'}
-          <div class="pi-row"><Button variant="primary" full icon="select" disabled={!stats.count} onclick={() => selectRange(app)}>Select {stats.count} points</Button></div>
+          <div class="pi-row"><Button variant="primary" full icon="select" disabled={!stats.count} data-help="interface#points/select--points" onclick={() => selectRange(app)}>{stats.count ? `Select ${stats.count} point${stats.count === 1 ? '' : 's'}` : 'No points in the range'}</Button></div>
           <div class="pi-row">
             <Button class="grow" icon="loop-in" onclick={() => app.player?.seek?.(range.t0)}>Go to start</Button>
             <Button class="grow" icon="loop-out" onclick={() => app.player?.seek?.(range.t1)}>Go to end</Button>
@@ -190,52 +155,35 @@
         {/if}
         {#if mode === 'many' && app.commands?.get?.('playback.preview')}
           <div class="pi-row"><Button full icon="device" disabled={!app.commands.enabled('playback.preview')} shortcut={app.commands.keysFor('playback.preview')[0] || ''}
-            tip={app.commands.enabled('playback.preview') ? 'Play these points once on the device' : 'Connect a device first (Device panel)'} data-command="playback.preview" onclick={() => app.commands.run('playback.preview')}>Test on device</Button></div>
+            tip={app.commands.enabled('playback.preview') ? 'Play these points once on the device' : app.commands.whyNot('playback.preview')} data-command="playback.preview" onclick={() => app.commands.run('playback.preview')}>Test on device</Button></div>
         {/if}
       </Section>
-      <Section title="Batch edit">
-        <div class="batch">
-          {#each rows as r (r.k)}
-            <Field inline={!narrow} label={r.label}>
-              {#snippet children(f)}
-                <!-- svelte-ignore a11y_no_static_element_interactions (Enter bubbles up from the field) -->
-                <div class="brow" onkeydown={(e) => rowKey(e, r.k)}>
-                  <NumberField id={f.id} full value={draft[r.k]} min={r.min} max={r.max} unit={r.unit}
-                    onchange={(v) => { draft = { ...draft, [r.k]: v }; touched = r.k; }} data-testid="batch-{r.k}" />
-                  <Button disabled={!canApply(r.k)} onclick={() => applyRow(r.k)} data-testid="apply-{r.k}">{r.btn}</Button>
-                </div>
-              {/snippet}
-            </Field>
-          {/each}
-        </div>
-        <p class="pi-note">Drag a field to scrub; the ghost previews the result. <Kbd keys="Enter" /> in a field applies its row. Each {mode === 'range' ? 'apply acts on the points in range and' : 'apply'} is one undo step.</p>
-      </Section>
     {:else if axStats}
-      <Section title="Axis · {ax}" count={axStats.count}>
+      <Section title="Axis · {ax}" data-help="interface#points/nothing" count={axStats.count} countTip={COUNTED}>
         {#if axStats.count}
           <dl class="pi-stats">
-            <dt>Length</dt><dd class="k-num">{fmtTime(axStats.duration)}</dd>
-            <dt>Strokes/min</dt><dd class="k-num">{axStats.spm}</dd>
-            <dt>Position range</dt><dd class="k-num">{axStats.posMin}–{axStats.posMax}</dd>
-            <dt>Mean position</dt><dd class="k-num">{axStats.posMean}</dd>
-            <dt>Peak speed</dt>{@render speed(axStats.peakSpeed)}
-            <dt>Peak at</dt><dd class="k-num">{fmtTime(axStats.peakAt)}</dd>
-            {#if origin}<dt>File</dt><dd class="origin" data-testid="script-origin" {@attach tooltip(file.path)}>{origin}</dd>{/if}
+            <dt data-help="interface#points/from-to-span-length">Length</dt><dd {@attach as('Length')}><span class="k-num">{fmtTime(axStats.duration)}</span></dd>
+            <dt data-help="interface#points/strokesmin" {@attach tooltip(`${PLAYS}; moves under 10 are not counted`)}>Strokes/min</dt><dd {@attach as('Strokes/min')}><span class="k-num">{axStats.spm}</span></dd>
+            <dt data-help="interface#points/position-range-mean-position">Position range</dt><dd {@attach as('Position range')}><span class="k-num">{posRangeText(axStats)}</span></dd>
+            <dt data-help="interface#points/position-range-mean-position">Mean position</dt><dd {@attach as('Mean position')}><span class="k-num">{axStats.posMean}</span></dd>
+            <dt data-help="interface#points/peak-speed-peak-at" {@attach tooltip(PLAYS)}>Peak speed</dt>{@render speed(axStats.peakSpeed, 'Peak speed')}
+            <dt data-help="interface#points/peak-speed-peak-at">Peak at</dt><dd {@attach as('Peak at')}><span class="k-num">{fmtTime(axStats.peakAt)}</span></dd>
+            {#if origin}<dt data-help="interface#points/file">File</dt><dd class="origin" data-testid="script-origin" {@attach tooltip(file.path)}>{origin}</dd>{/if}
           </dl>
         {:else}
-          <EmptyState icon="stroke" title="No points yet">
-            <p class="pi-note">Press <Kbd keys="0" />–<Kbd keys="9" /> at the playhead to add one.</p>
+          <EmptyState icon="stroke" title="No points yet" data-help="interface#points/no-points-yet">
+            <p class="pi-note">{#if addKeys.length}Press <Kbd keys={addKeys[0]} />{#if addKeys[1]}–<Kbd keys={addKeys[1]} />{/if} at the playhead{:else}Run {app.commands.fill('{lanes.addPoint}')}{/if} to add one.</p>
           </EmptyState>
         {/if}
       </Section>
-      <Section title="Playhead">
+      <Section title="Playhead" data-help="interface#points/playhead">
         <dl class="pi-stats">
-          <dt>Time</dt><dd class="k-num">{fmtTime(playMs)}</dd>
-          <dt>Frame</dt><dd class="k-num">{msToFrame(playMs, frameMs)}</dd>
-          <dt>Position</dt><dd class="k-num">{script.length ? Math.round(posAt(script, playMs)) : '–'}</dd>
-          <dt>Nearest point</dt><dd class="k-num">{nearestTxt}</dd>
+          <dt data-help="interface#points/playhead">Time</dt><dd data-help="interface#points/playhead"><span class="k-num">{fmtTime(playMs)}</span></dd>
+          <dt data-help="interface#points/playhead">Frame</dt><dd data-help="interface#points/playhead"><span class="k-num">{msToFrame(playMs, grid)}</span></dd>
+          <dt data-help="interface#points/playhead">Position</dt><dd data-help="interface#points/playhead"><span class="k-num">{script.length ? Math.round(posAt(script, playMs)) : '–'}</span></dd>
+          <dt data-help="interface#points/nearest-point">Nearest point</dt><dd {@attach as('Nearest point')}><span class="k-num">{nearestTxt}</span></dd>
         </dl>
-        <p class="pi-note">Select points in a lane, or set a range (<Kbd keys="I" /> / <Kbd keys="O" />), to inspect and edit them here.</p>
+        <p class="pi-note" data-help="interface#points">Select points in a lane, or set a range{#if key('range.in') && key('range.out')}{' '}(<Kbd keys={key('range.in')} /> / <Kbd keys={key('range.out')} />){/if}, to inspect and edit them here.</p>
       </Section>
     {/if}
     {#if axes.length > 1}
@@ -263,12 +211,9 @@
     .pnav { flex-wrap: wrap; row-gap: var(--space-4); }
     .pi-row.pnav > :global(.grow) { flex-basis: 40%; }
   }
-  .origin { overflow-wrap: anywhere; }
+  /* a sentence, not a value: its own line under its name, so it never squeezes the names above or leaves the panel */
+  .pi-stats .origin { grid-column: 1 / -1; text-align: left; white-space: normal; overflow-wrap: anywhere; }
   .cell { width: 100%; }
-  .batch { display: flex; flex-direction: column; gap: var(--gap); }
-  /* the button column fits its label at every density; the min-width keeps Set and Apply one width */
-  .brow { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: var(--gap); width: 100%; }
-  .brow > :global(.k-button) { min-width: calc(var(--ctl-h) * 2.2); }
   .pos-track { position: relative; height: var(--space-3); margin-top: var(--space-4); background: var(--bg-sunken); border: var(--bw) solid var(--line-1); border-radius: var(--radius); }
   .pos-track i { position: absolute; top: 0; bottom: 0; background: rgba(var(--reality-rgb), .45); }
   .pos-track b { position: absolute; top: calc(var(--space-1) * -1); bottom: calc(var(--space-1) * -1); width: 2px; margin-left: -1px; background: var(--tx-hi); }

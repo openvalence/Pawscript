@@ -1,8 +1,10 @@
-// keymap.js -- key chords: parse, normalise, match events and sequences, find conflicts. Pure (test/app-keymap.test.mjs).
+// keymap.js -- key chords: parse, normalize, match events and sequences, find conflicts. Pure (test/app-keymap.test.mjs).
 //
 // A chord is 'Ctrl+Alt+Shift+Meta+Key' with modifiers in that order and one canonical key name; a binding is
-// one chord or a space-separated sequence ('G G'). Digits and punctuation are read from the physical key
-// (event.code) so Shift+1 is 'Shift+1', not '!'; '?' is written 'Shift+/' (shown as '?').
+// one chord or a space-separated sequence ('G G'). Letters and punctuation are what the key types on the person's keyboard
+// layout, wherever it sits (Blender); a key that types neither (ö, a dead key) counts by its place on a US keyboard, and one of
+// another script (Cyrillic, Greek, Hebrew) by the Latin letter Windows gives it (its keyCode: Hebrew types ' with W).
+// The number row is always the digits by place, so Shift+1 is 'Shift+1', not '!'; '?' is written 'Shift+/' (shown as '?').
 
 const MODS = ['Ctrl', 'Alt', 'Shift', 'Meta'];
 const ALIAS = {
@@ -56,20 +58,30 @@ export function parseKeys(s) {
   return chords.length && chords.every(Boolean) ? chords.join(' ') : null;
 }
 
-/** A keydown event -> canonical chord, or null for a lone modifier. */
+const PUNCT = /^[,./;'[\]\\\-=`]$/, SHIFTED_PUNCT = /^[?<>:"{}|_+~]$/;   // not !@#...: those are the number row's, by place
+
+/** A keydown event -> canonical chord, or null for a lone modifier and for an AltGr character no key is named after.
+ *  AltGr (on Windows it is Ctrl+Alt) counts as nothing but the character it types: Chromium then reports neither Ctrl nor Alt. */
 export function eventChord(e) {
-  const c = e.code || '';
-  let key;
-  if (/^Key[A-Z]$/.test(c)) key = /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : c[3];
-  else if (/^Digit\d$/.test(c)) key = c[5];
+  const c = e.code || '', k = e.key || '';
+  const altGr = (k.length === 1 || k === 'Dead') && !!e.getModifierState?.('AltGraph');
+  let key, shift = e.shiftKey;
+  if (/^[a-z]$/i.test(k)) key = k.toUpperCase();
+  else if (!altGr && e.keyCode >= 65 && e.keyCode <= 90) key = String.fromCharCode(e.keyCode);
+  else if (/^Digit\d$/.test(c) && !altGr) key = c[5];
   else if (/^Numpad\d$/.test(c)) key = c[6];
+  else if (/^Numpad/.test(c) && CODE[c]) key = CODE[c];
+  else if (PUNCT.test(k)) { key = k; shift &&= CODE[c] === k; }   // '/' typed with Shift (Shift+7 or Shift+: elsewhere) is '/'
+  else if (SHIFTED_PUNCT.test(k)) key = SHIFTED[k];
+  else if (altGr) return null;
+  else if (/^Key[A-Z]$/.test(c)) key = c[3];
   else if (CODE[c]) key = CODE[c];
   else {
     if (!e.key || ['Control', 'Shift', 'Alt', 'Meta', 'OS', 'AltGraph', 'Dead', 'Unidentified', 'Process'].includes(e.key)) return null;
     key = keyName(e.key);
     if (SHIFTED[key]) key = SHIFTED[key];
   }
-  const m = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Meta'].filter(Boolean);
+  const m = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', shift && 'Shift', e.metaKey && 'Meta'].filter(Boolean);
   return [...m, key].join('+');
 }
 

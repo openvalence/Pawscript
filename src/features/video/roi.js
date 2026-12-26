@@ -1,6 +1,6 @@
 // roi.js -- the first overlay clients, ported from the bench's VideoPane: a run's stored ROI and what a tracker saw
 // (translucent mask polygons, boxes, points) from stored run frames (paw-x8we: nothing draws an ROI on the video any
-// more; Track ROI takes a painted part). Same normalised 0..1 coordinates and shapes as the bench and the sidecar:
+// more; Track ROI takes a painted part). Same normalized 0..1 coordinates and shapes as the bench and the sidecar:
 //   roi = {kind:'box', x, y, w, h} | {kind:'points', points: [[x, y], ...]} | null
 //   overlay frame = {masks?: [[[x, y], ...]], boxes?: [[x, y, w, h]], points?: [[x, y]], pts?: [[x, y, v(, group)]]}
 // The tracking feature registers these (see dev/video.js for a working example).
@@ -48,8 +48,8 @@ let xs = new Float32Array(64), ys = new Float32Array(64);
  * (the scene start). Per point: a polyline over the last n frames fading toward its tail, hue = direction of the
  * head-tail displacement, saturation / alpha = its speed (still points nearly invisible), a dot at the head.
  * Occluded points draw nothing; an occluded or missing step ends the trail.
- * groups = [g1, g2, g3, g4, static] colours: points with a group (pts[i][3]) take its colour instead of the
- * direction hue (alpha still = speed; static dimmed, unassigned faint grey). hi = a group (1..4) drawn full,
+ * groups = [g1, g2, g3, g4, static] colors: points with a group (pts[i][3]) take its color instead of the
+ * direction hue (alpha still = speed; static dimmed, unassigned faint gray). hi = a group (1..4) drawn full,
  * the others dimmed (0 = none).
  */
 export function drawTrails(ctx, env, fr, i, n, tMin = -Infinity, groups = null, hi = 0) {
@@ -113,7 +113,7 @@ export function inHull(h, x, y) {
   return true;
 }
 
-/** A labelled dashed box (scene-describe tag boxes): box = [x, y, w, h]. */
+/** A labeled dashed box (scene-describe tag boxes): box = [x, y, w, h]. */
 export function drawTagBox(ctx, env, box, label, color = '#A78BFA') {
   ctx.save(); ctx.lineWidth = 1.5; ctx.strokeStyle = ctx.fillStyle = color; ctx.font = '11px Chakra Petch, sans-serif';
   ctx.setLineDash([3, 3]); ctx.beginPath(); pathRect(ctx, env, box[0], box[1], box[2], box[3]); ctx.stroke();

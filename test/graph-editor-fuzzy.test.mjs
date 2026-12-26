@@ -43,7 +43,7 @@ test('rank orders by title first, then aliases, group, params, help', () => {
   assert.equal(rank('rmr', items)[0].key, 'edit.removeMicroReversals');
 });
 
-test('recent and favourites boost; empty query keeps order with boosts first', () => {
+test('recent and favorites boost; empty query keeps order with boosts first', () => {
   assert.deepEqual(rank('', items, { favs: ['spans.kindRange'], recent: ['sig.smooth'] }).map((i) => i.key).slice(0, 2), ['spans.kindRange', 'sig.smooth']);
   assert.equal(rank('smo', items, { recent: ['sig.smooth'] })[0].key, 'sig.smooth');
   assert.equal(rank('smooth', items, { recent: ['sig.smooth'] })[0].key, 'edit.smooth', 'an exact title still wins');

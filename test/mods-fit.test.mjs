@@ -1,10 +1,10 @@
-// paw-r9nh (owner: "the fit and the timing on them is a lil dodgy and they feel finnicky", "less than dynamic"): the
+// paw-r9nh (the fit and the timing of modifiers): the
 // audit's numbers as assertions (dev/audit-mods.mjs prints them). Generated strokes, edges mid-stroke (not on turns).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isValid, posAt } from '../src/lib/core/script.js';
 import { applyFx, baseTurns, singleThrob, strength, envFlat, fxParams, ENV_PRESETS } from '../src/lib/fx.js';
-import { finalScript } from '../src/lib/finish.js';
+import { finalScript, CEILING } from '../src/lib/finish.js';
 import { frameStartOf } from '../src/lib/lane.js';
 
 function tracked() {   // as fx.test: 0..20 s half-strokes ~500 ms, 20..40 s ~180 ms; bottoms ~5, tops ~90
@@ -37,26 +37,27 @@ test('knotting cycles and Reshape ease in from the trace: no step at a mid-strok
   for (const x of baseTurns(BASE, 5000, 15000)) assert.equal(at.get(x.at), x.kind === 'top' ? 80 : 0);
 });
 
-test('idle / insertion / pull-out start from the trace AT their edge (was its last turn: 29..80 pos off) and an idle on fast strokes holds (was a 10 s ramp)', () => {
-  for (const [kind, params] of [['idle', {}], ['knotting', { mode: 'none', to: 0 }], ['knotting', { mode: 'none', to: 100 }]]) for (const [t0, t1] of [SLOW, FAST]) {
+test('insertion / pull-out start from the trace AT their edge (was its last turn: 29..80 pos off; Task 6.1: no idle effect)', () => {
+  for (const [kind, params] of [['insertion', {}], ['pullout', {}]]) for (const [t0, t1] of [SLOW, FAST]) {
     const out = applyFx(BASE, [{ id: 'e', kind, t0, t1, params }], FREE);
     assert.ok(isValid(out));
     assert.ok(gap(out, t0) <= 1, `${kind} ${t0}: ${gap(out, t0)}`);
     assert.ok(out.some((a) => a.at === t0), `${kind}: its first point is on the edge`);
   }
-  const idle = applyFx(BASE, [{ id: 'i', kind: 'idle', t0: FAST[0], t1: FAST[1] }]).filter((a) => a.at >= FAST[0] && a.at <= FAST[1] - 300);
-  assert.ok(Math.max(...idle.map((a) => a.pos)) - Math.min(...idle.map((a) => a.pos)) <= 1, 'held');
+  assert.equal(applyFx(BASE, [{ id: 'i', kind: 'idle', t0: FAST[0], t1: FAST[1] }]), BASE, 'an old idle effect is no kind: nothing applied');
 });
 
-test('the final plays the modifiers under the machine\'s speed limit (a spurt swung at 435 pos/s under 150: the default cap)', () => {
+// owner Dec 18: the editor's final is held to the realistic ceiling (lib/finish.js CEILING), never a device's or the env's cap
+test('the final plays the modifiers under the realistic ceiling (a spurt swung at 435 pos/s plays in full, a 150 cap in the env or not)', () => {
   const doc = { axes: { stroke: [{ at: 0, pos: 50 }, { at: 40000, pos: 50 }] }, scenes: [], finish: null,
     fx: [{ id: 's', kind: 'spurt', t0: 25000, t1: 25000, params: { amount: 40 } }, { id: 't', kind: 'throbbing', t0: 5000, t1: 9000, params: { amount: 30 } }] };
   const fin = finalScript(doc, 'stroke', { maxSpeed: 150 });
-  assert.ok(speed(fin, 0, 40000) <= 150, String(speed(fin, 0, 40000)));
-  // paw-xu4v: the one limiter keeps the times and gives way in size: the spurt's deepest swing stays on its frame
-  const ring = fin.filter((a) => a.at >= 24900 && a.at <= 25300);
-  assert.equal(Math.min(...ring.map((a) => a.pos)), fin.find((a) => a.at === 25000).pos, 'the deepest swing on its frame');
-  assert.ok(fin.find((a) => a.at === 25000).pos < 50);
+  assert.ok(speed(fin, 0, 40000) <= CEILING.maxSpeed, String(speed(fin, 0, 40000)));
+  assert.deepEqual(fin, finalScript(doc, 'stroke', {}), 'the env\'s cap is not read');
+  // paw-nhxuq: the frame stays on the deep end (the flat trace's 50), the kicks go out of it
+  const ring = fin.filter((a) => a.at >= 24900 && a.at <= 25600);
+  assert.equal(fin.find((a) => a.at === 25000).pos, 50, 'on the deep end on its frame');
+  assert.equal(Math.max(...ring.map((a) => a.pos)), 90, 'kicks, in full: 435 pos/s is under the ceiling');
 });
 
 test('a single throb keeps its dip on the frame under a cap (a big one used to vanish); throb dips and a knot pop land on frames with a grid', () => {
@@ -75,7 +76,7 @@ test('tracked spurts land on the start of their frame, as a hand-placed one', as
   const { resolveTracked } = await import('../src/features/timeline/mods-tracked.js');
   const t = [], v = [];   // as mods-tracked.test's pulses: a balls scale that contracts every 900 ms, sampled every 33 ms (off the 30 fps frames)
   for (let x = 0; x < 10000; x += 33) { const p = x % 900; t.push(x); v.push(1 - 0.2 * Math.exp(-(((p - 60) / 40) ** 2)) + 0.004 * Math.sin(x * 0.37)); }
-  const r = resolveTracked([{ id: 'o', kind: 'orgasm', t0: 2000, t1: 6000, params: {} }], () => ({ channels: { sem_balls_scale: { t, v } } }), [], () => [], (x) => frameStartOf(x, FRAME));
+  const r = resolveTracked([{ id: 'o', kind: 'orgasm', t0: 2000, t1: 6000, params: {} }], () => ({ channels: { sem_balls_scale: { t, v } } }), () => [], (x) => frameStartOf(x, FRAME));
   const sp = r.list.filter((e) => e.kind === 'spurt');
   assert.ok(sp.length >= 3 && sp.every((e) => frameStartOf(e.t0, FRAME) === e.t0 && e.t1 === e.t0), JSON.stringify(sp.map((e) => e.t0)));
 });
@@ -103,9 +104,8 @@ test('strength: one envelope per modifier; flat is the modifier as before, a bui
 });
 
 test('the row: edges land on turns, a big hit size, default spans per kind, keys land on turns, Ctrl+arrows nudge', async () => {
-  const { turnSnaps, defaultSpan, onTurns, FX_EDGE_PX, envModel } = await import('../src/features/timeline/fx-edit.js');
+  const { turnSnaps, defaultSpan, onTurns, FX_EDGE_PX } = await import('../src/features/timeline/fx-edit.js');
   const { snapTime } = await import('../src/features/timeline/intervals.js');
-  const { toggleMod } = await import('../src/features/timeline/mods.js');
   // a drag released 40 ms off a turn (inside the 7 px snap at 100 px/s) lands ON it; before it landed 40 ms off (frames only)
   const turn = baseTurns(BASE, 5000, 6000)[0].at, tol = 70;
   assert.equal(snapTime(turn + 40, turnSnaps(BASE, 0, 40000), tol, FRAME).t, turn);
@@ -122,35 +122,48 @@ test('the row: edges land on turns, a big hit size, default spans per kind, keys
   assert.ok(FT.includes(free.t0) && FT.includes(free.t1), JSON.stringify(free));
   assert.equal(defaultSpan('spurt', 100, {}), null);
   assert.deepEqual(onTurns({ t0: 100, t1: 900 }, [], 400), { t0: 100, t1: 900 }, 'no turns: as it was');
-  // a key at the playhead with no scenes: 4 s from t, the end on a turn, the start never after t
-  const r = toggleMod([], 'orgasm', { t: 5100, id: 'm', turns: baseTurns(BASE, 4000, 11000) });
-  assert.ok(r.mod.t0 <= 5100 && FT.includes(r.mod.t1), JSON.stringify(r.mod));
-  assert.equal(toggleMod(r.list, 'orgasm', { t: 5100, id: 'n', turns: [] }).did, 'remove', 'the key again at t takes it off');
-  // paw-35pp: a knotting 8 s or less is a One knot only where it holds fewer than 3 strokes (else a knot on each);
-  // paw-afoe: the mode is stored when it is made, an edge drag never flips it
+  // paw-x11iy: a new Knotting is knot cycles whatever its span or the strokes under it, and a drag never gives it a mode
   const { makeMod } = await import('../src/features/timeline/mods.js');
   const { dragFx } = await import('../src/features/timeline/fx-edit.js');
   const { knotMode } = await import('../src/lib/fx.js');
-  assert.deepEqual(makeMod('k', 'knotting', 22000, 29800, null, BASE).params, { mode: 'cycles' }, 'over ~10 fast strokes: cycles');
-  assert.deepEqual(makeMod('k', 'knotting', 22000, 29800).params, { mode: 'single' }, 'no stroke known, 8 s or less: one knot');
-  assert.deepEqual(makeMod('k', 'knotting', 3600, 4500, null, BASE).params, { mode: 'single' }, 'one turn inside: one knot');
-  assert.deepEqual(makeMod('k', 'knotting', 3000, 30000).params, {}, 'past 8 s with nothing tracked yet: auto');
-  const one = [makeMod('k', 'knotting', 3600, 4500, null, BASE)];
-  for (const [part, t] of [['t1', 12000], ['t0', 0]]) {
-    const L = dragFx(one, 'k', part, { t, stroke: BASE }), e = L[0];
-    assert.ok(baseTurns(BASE, e.t0, e.t1).length >= 6, 'dragged over many strokes');
-    assert.equal(knotMode(fxParams(e), BASE, e.t0, e.t1), 'single', `${part} drag: still one knot`);
-  }
-  // one stored without a mode (an older project) keeps the mode it had before the drag
-  const old = [{ id: 'o', kind: 'knotting', t0: 3600, t1: 4500, params: {} }], dragged = dragFx(old, 'o', 't1', { t: 12000, stroke: BASE })[0];
-  assert.equal(dragged.params.mode, 'single'); assert.equal(knotMode(fxParams(dragged), BASE, dragged.t0, dragged.t1), 'single');
-  // the strength editor: every handle reads back its value
-  const { snapTo } = await import('../src/ui/kit/curve.js');
-  for (const params of [{}, { envIn: 0.3, envFrom: 0.2, envOut: 0.4, envTo: 0.1, envPeak: 0.8, follow: 0.5 }]) {
-    const m = envModel(fxParams({ kind: 'orgasm', params }));
-    for (const h of m.handles) assert.ok(Math.abs(snapTo(h.toValue(h.x, h.y), h) - h.value) <= (h.step || 1) + 1e-9, `${h.key}: ${h.toValue(h.x, h.y)} vs ${h.value}`);
-  }
+  for (const [t0, t1] of [[22000, 29800], [3600, 4500], [3000, 30000]]) assert.deepEqual(makeMod('k', 'knotting', t0, t1).params, {}, `${t1 - t0} ms: cycles`);
+  const one = [makeMod('k', 'knotting', 3600, 4500)];
+  for (const [part, t] of [['t1', 12000], ['t0', 0]]) assert.equal(knotMode(dragFx(one, 'k', part, { t })[0].params), 'cycles', `${part} drag: still cycles`);
   // the nudge goes through the key map (commands-fx imports vite-only modules: read its source)
   const src = readFileSync(new URL('../src/features/timeline/commands-fx.js', import.meta.url), 'utf8');
   assert.match(src, /id: `timeline\.fx\.nudge\$\{d\}`.*keys: \[`Ctrl\+Arrow\$\{d\}`\]/);
+});
+
+// UI audit 2 batch B: FxEditor's Fit moved into timeline.fx.fit (commands-fx.js fitFx); it dispatches per kind as Fit did
+test('timeline.fx.fit: each kind its own fit, one undo step; nothing to fit: no step', async () => {
+  const { createServer } = await import('vite');
+  const root = (await import('node:url')).fileURLToPath(new URL('..', import.meta.url));
+  const server = await createServer({ root, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
+  try {
+    const MA = await server.ssrLoadModule('/dev/mock-app.js'), CF = await server.ssrLoadModule('/src/features/timeline/commands-fx.js'), ST = await server.ssrLoadModule('/src/features/timeline/state.svelte.js');
+    // a tracker run over 0..40 s: its samples the strokes, its balls contracting every 700 ms
+    const t = [], v = [], bt = [], bv = [];
+    for (const a of BASE) { t.push(a.at); v.push(a.pos); }
+    for (let x = 0; x < 40000; x += 33) { const p = x % 700; bt.push(x); bv.push(1 - 0.2 * Math.exp(-(((p - 60) / 40) ** 2))); }
+    const run = { id: 'g1', samples: { t, v }, channels: { sem_balls_scale: { t: bt, v: bv } } };
+    const fx = [{ id: 'th', kind: 'throbbing', t0: 2000, t1: 12000, params: { beat: 'even' } }, { id: 'sh', kind: 'shape', t0: 3250, t1: 13250 },
+      { id: 'kn', kind: 'knotting', t0: 2000, t1: 12000 }];
+    const app = MA.createMockApp({ doc: { axes: { stroke: [...BASE] }, fx, ghosts: [{ id: 'g1', axis: 'stroke', source: { kind: 'tracker' }, script: [...BASE] }] }, commands: CF.default, keys: false });
+    app.toast = () => {};
+    app.tracking = { runs: [run], run: (id) => (id === 'g1' ? run : null) };
+    ST.bindApp(app);
+    const want = { th: CF.fitThrob(app, 2000, 12000), sh: CF.fitShape(app, 3250, 13250) };
+    assert.ok(want.th?.period > 600 && want.sh, JSON.stringify(want));
+    for (const id of ['th', 'sh']) {
+      const n = app.history.entries.length;
+      app.commands.run('timeline.fx.fit', { id });
+      assert.equal(app.history.entries.length, n + 1, id);
+      const p = app.doc.fx.find((e) => e.id === id).params;
+      for (const [k, x] of Object.entries(want[id])) assert.equal(p[k], x, `${id}.${k}`);
+    }
+    assert.match(app.history.undoLabel, /^Reshape: fit from motion$/);
+    const n = app.history.entries.length;
+    assert.equal(CF.fitFx(app, { id: 'kn' }), false, 'a Knotting (cycles) has no fit');
+    assert.equal(app.history.entries.length, n);
+  } finally { await server.close(); }
 });

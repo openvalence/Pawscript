@@ -44,7 +44,7 @@ test('a loop overshooting one side comes back in to the edge there, and still gr
   assert.ok(r.shrank > 100 && r.grew > 100, `dropped ${r.shrank}, grew ${r.grew}`);
 });
 
-test('a part next to a similar-coloured neighbour, split by a dark line, stops at the line', () => {
+test('a part next to a similar-colored neighbor, split by a dark line, stops at the line', () => {
   const A = [200, 150, 60], A2 = [205, 148, 62], LINE = [20, 25, 30];
   const em = edgeMap(frame([rect(20, 30, 80, 100, A), rect(80, 30, 83, 100, LINE), rect(83, 30, 140, 100, A2)]));
   const r = fillLoop([[24, 35], [74, 35], [74, 95], [24, 95], [24, 35]], W, H, em, { radius: BRUSH });

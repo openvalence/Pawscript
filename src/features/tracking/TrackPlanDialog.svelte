@@ -1,37 +1,54 @@
-<!-- TrackPlanDialog: Track › Track tagged scenes… (modal.js). The plan read from the scene tags (lib/track-plan.js): one
-     row per item (scenes + tags, in–out, action, tracker / ROI / signal, why), "Go there" on a row that needs a box,
+<!-- TrackPlanDialog: Track › Track every action… (modal.js). The plan read from the timeline (lib/track-plan.js): one
+     row per item (scenes + tags, in–out, action, tracker / ROI / signal, why), "Go there" on a row that needs paint,
      a force re-track switch, Run (tracking.svelte.js runPlanned). Kit only. -->
 <script>
   import { Dialog, Button, Switch, Badge } from '../../ui/kit/index.js';
   import { trackingFor } from './tracking.svelte.js';
   import { planSummary } from '../../lib/track-plan.js';
-  import { sceneTags, tagLabel } from '../timeline/acts.js';
+  import { TAG, tagLabel } from '../timeline/acts.js';
+  import { shotActIds, shotView, shotEnding } from '../timeline/read.js';
+  import { shotCamera, shotAngle } from '../timeline/shotlist.js';
+  import { modsOf } from '../timeline/mods.js';
+  import { timelineOf } from '../timeline/state.svelte.js';
+  import { tagIdOf } from '../../lib/fx.js';
   import { fmtSpanTime } from '../../lib/time-format.js';
 
   let { app } = $props();
-  const tr = trackingFor(app);
+  // svelte-ignore state_referenced_locally
+  const tr = trackingFor(app);   // app is fixed for the component's life
   const plan = $derived(tr.planOpen ? tr.plan({ force: tr.planForce }) : []);
-  const live = $derived(tr.planOpen ? tr.liveScenes() : []);
+  const T = $derived(tr.planOpen ? timelineOf(app) : null);   // the plan's timeline (tr.plan: shot indices into T.shots)
   const nTrack = $derived(plan.filter((x) => x.action === 'track').length);
-  const ACTION = { track: ['Track', 'accent'], skip: ['Skip', 'neutral'], 'needs-roi': ['Needs a box', 'warn'], done: ['Done', 'ok'] };
+  const ACTION = { track: ['Track', 'accent'], skip: ['Skip', 'neutral'], 'needs-roi': ['Needs paint', 'warn'], done: ['Done', 'ok'] };
   const t = fmtSpanTime;
-  const tags = (it) => [...new Set(it.sceneIdx.flatMap((i) => sceneTags(live[i])))].map(tagLabel).join(', ');
+  const ORDER = Object.keys(TAG);
+  /** Shot i's tags as the plan shows them (read.js on T): its where / what, view (a carried cutaway is a cutaway), ending,
+   *  camera, angle and the event effects over it. */
+  const shotTags = (i) => {
+    const s = T.shots[i], v = shotView(T, i);
+    return [...shotActIds(T, i), v === 'offscreen' ? 'cutaway' : v, shotEnding(T, i), shotCamera(s), shotAngle(s),
+      ...modsOf(T.fx, null, true).filter((e) => e.t1 > s.start_ms && e.t0 < s.end_ms).map(tagIdOf)];
+  };
+  const tags = (it) => [...new Set(it.sceneIdx.flatMap(shotTags))].filter((t) => TAG[t]).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map(tagLabel).join(', ');
   const trackerName = (it) => it.name || tr.trackers.find((x) => x.id === it.tracker)?.name || it.tracker || '—';
   const roiText = (it) => {
     const k = tr.trackers.find((x) => x.id === it.tracker)?.roi;
-    return k === 'none' ? 'no ROI' : !it.roi ? 'no ROI yet' : it.roi.kind === 'box' ? 'box' : `${it.roi.points.length} points`;
+    return k === 'none' ? '' : !it.roi ? 'nothing painted yet' : it.roi.t_ms != null ? 'painted part' : '';   // no t_ms: the whole-frame grid or Describe's box, which the reason names
   };
   const detail = (it) => [trackerName(it), roiText(it), it.signal && `signal ${it.signal}`, it.segments.length > 1 && `${it.segments.length} runs`].filter(Boolean).join(' · ');
   const block = $derived(!tr.listed ? 'The trackers are not loaded yet.' : tr.locked ? 'A tracker job is running.' : !nTrack ? 'Nothing to track.' : '');
 </script>
 
-<Dialog bind:open={tr.planOpen} title="Track tagged scenes" size="lg">
-  <p class="lead">From the scene tags: off-screen scenes are skipped (the bridge fills them from the scenes around them),
-    internal views track with SAM area, scenes that continue each other are one item. Everything else uses the panel's
-    tracker and ROI. Scenes that already have a run are done.</p>
-  <div class="opts"><Switch bind:checked={tr.planForce} label="Force re-track (done scenes too)" /></div>
+<Dialog bind:open={tr.planOpen} title="Track every action" size="lg">
+  <p class="lead">The plan is read from the timeline, one item per action: the shots under one action are tracked together,
+    and each cut inside it still reseeds. A cutaway is skipped, and where an action covers it the script is bridged from the
+    shots around it. A blank shot holds the level before it, and an ending (intro, outro, after) is generated. An X-ray view
+    tracks with SAM area. Every other shot uses the point tracker and your painted parts. A shot that already has a
+    run is done.</p>
+  <div class="opts"><Switch bind:checked={tr.planForce} label="Force re-track (done shots too)" /></div>
+  <div data-testid="track-plan">
   {#if !plan.length}
-    <p class="line">No video length or scenes to plan over yet.</p>
+    <p class="line">No video length or shots to plan over yet.</p>
   {:else}
     <ul class="rows">
       {#each plan as it (it.label + it.action + it.t0)}
@@ -45,15 +62,16 @@
             {/if}
             {#if it.reason}<div class="note why">{it.reason}</div>{/if}
           </div>
-          {#if it.action === 'needs-roi'}<Button size="sm" onclick={() => tr.goToItem(it)}>Go there</Button>{/if}
+          {#if it.action === 'needs-roi'}<Button size="sm" onclick={() => tr.goToItem(it)} tip="Go to the shot and set the range to it, then paint the part">Go there</Button>{/if}
         </li>
       {/each}
     </ul>
   {/if}
+  </div>
   {#snippet footer({ close })}
     <span class="sum">{planSummary(plan)}</span>
     <Button onclick={() => close('cancel')}>Close</Button>
-    <Button variant="primary" disabled={!!block} tip={block} onclick={() => tr.runPlanned(plan)}>{nTrack ? `Run ${nTrack}` : 'Run'}</Button>
+    <Button variant="primary" data-testid="track-plan-run" disabled={!!block} tip={block} onclick={() => tr.runPlanned(plan)}>{nTrack ? `Run ${nTrack}` : 'Run'}</Button>
   {/snippet}
 </Dialog>
 

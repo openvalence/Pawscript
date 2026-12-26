@@ -3,7 +3,7 @@
 // G.pickedAway says it: the pick while the frame on screen is another one, null on the picked frame.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normScenes } from '../src/features/timeline/shots.js';
+import { normShots } from '../src/features/timeline/shotlist.js';
 
 test('groups pickedAway: Suggest\'s pick away from the frame on screen; gone on its frame', async () => {
   const { fileURLToPath } = await import('node:url');
@@ -12,7 +12,7 @@ test('groups pickedAway: Suggest\'s pick away from the frame on screen; gone on 
   try {
     const M = await server.ssrLoadModule('/dev/mock-app.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js');
     const T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
-    const app = M.createMockApp({ doc: { ...M.sampleDoc(), scenes: normScenes([{ start_ms: 0, end_ms: 10000 }]), ghosts: [] }, keys: false, backend: M.mockBackend() });
+    const app = M.createMockApp({ doc: { ...M.sampleDoc(), shots: normShots([{ start_ms: 0, end_ms: 10000 }]), ghosts: [] }, keys: false, backend: M.mockBackend() });
     app.tracking = T.trackingFor(app); app.mode = 'track';
     const at = (t) => { app.player.seek?.(t); if (app.player.timeMs !== t) app.player.timeMs = t; };
     at(4500);

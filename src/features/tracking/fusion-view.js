@@ -3,7 +3,7 @@
 // weight there now (the fusion's per-window weights, cross-faded as fuseScene does), its points drawn bigger / fainter by
 // weight (drawBlobsView o.weight), its share, and its motion on the stroke axis as an arrow, sign-aligned the way the
 // fusion aligns it: parts that agree point the same way, a part pulling against the stroke points back. The pairs the
-// fusion uses join their two parts (thicker = more say). The fused result: the weighted arrow at the weighted centre,
+// fusion uses join their two parts (thicker = more say). The fused result: the weighted arrow at the weighted center,
 // with a 0..1 gauge of the fused value. paw-0sn8: the axis is the scene's stroke direction fusion read (info.dir: the stroke
 // axis tool's, else the leading relationship's), drawn as a double arrow at the contact (between the two sides of that
 // relationship), and each part's motion ACROSS it as a thin tick beside its along arrow (across motion is not stroke).
@@ -51,9 +51,9 @@ export function partWeights(info, t) {
 }
 
 /**
- * The pinned parts on frame i: [{name, c ([x, y] image space: the run's seed-anchored centre, sem_<name>_x / _y + camera,
- * else the members' anchored centre), hull (its members' hull, [] when the frame's points carry no pinned ids: a run read
- * back from a .pawruns file)}]. F = frameBodies of the frame; names = the run's pinned groups with a centre channel.
+ * The pinned parts on frame i: [{name, c ([x, y] image space: the run's seed-anchored center, sem_<name>_x / _y + camera,
+ * else the members' anchored center), hull (its members' hull, [] when the frame's points carry no pinned ids: a run read
+ * back from a .pawruns file)}]. F = frameBodies of the frame; names = the run's pinned groups with a center channel.
  */
 export function frameParts(fr, i, run, F) {
   const out = [], seen = new Set();
@@ -70,7 +70,7 @@ export function frameParts(fr, i, run, F) {
   return out;
 }
 
-/** The pinned part under (x, y) (px; env {map, unmap}) of parts (frameParts): inside its hull, else its centre within r
+/** The pinned part under (x, y) (px; env {map, unmap}) of parts (frameParts): inside its hull, else its center within r
  *  px (the nearest) -> its name | null. */
 export function partNear(parts, env, x, y, r = 24) {
   const S = parts || [], [nx, ny] = env.unmap(x, y);
@@ -102,7 +102,7 @@ function arrow(ctx, x0, y0, x1, y1, head = 7) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - ux * h - uy * h * 0.55, y1 - uy * h + ux * h * 0.55); ctx.lineTo(x1 - ux * h + uy * h * 0.55, y1 - uy * h - ux * h * 0.55); ctx.closePath(); ctx.fill();
 }
 const UNDER = 'rgba(0, 0, 0, .7)';
-/** Stroke the current path dark and wide, then in colour (legible on fur and bright skin). */
+/** Stroke the current path dark and wide, then in color (legible on fur and bright skin). */
 function duo(ctx, w, col) { ctx.strokeStyle = UNDER; ctx.lineWidth = w + 2.5; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); }
 function text(ctx, s, x, y, col) { ctx.lineWidth = 3; ctx.strokeStyle = UNDER; ctx.strokeText(s, x, y); ctx.fillStyle = col; ctx.fillText(s, x, y); }
 
@@ -167,7 +167,7 @@ export function drawFusion(ctx, env, parts, P, o) {
     ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 3; arrow(ctx, mx, my, d1x, d1y, 9); arrow(ctx, mx, my, d0x, d0y, 9);
     if (label) text(ctx, 'stroke', d1x + 6, d1y, ink);
   }
-  // the fused result at the weighted centre: its arrow (the parts' weighted motion) and the fused value 0..1
+  // the fused result at the weighted center: its arrow (the parts' weighted motion) and the fused value 0..1
   if (sw > 0) {
     const fx = sx / sw, fy = sy / sw, [cx, cy] = env.map(fx, fy), va = sa / sw;
     const [ax0, ay0] = env.map(fx - (u[0] / aspect) * 0.12, fy - u[1] * 0.12), [ax1, ay1] = env.map(fx + (u[0] / aspect) * 0.12, fy + u[1] * 0.12);
@@ -179,7 +179,7 @@ export function drawFusion(ctx, env, parts, P, o) {
       ctx.fillStyle = ink; ctx.strokeStyle = UNDER; ctx.lineWidth = 7.5; arrow(ctx, cx, cy, ex, ey, 11);
       ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 5; arrow(ctx, cx, cy, ex, ey, 10);
     }
-    // gauge: a short scale along the axis beside the centre, the fused value as a dot on it (0 = one end, 1 = the other)
+    // gauge: a short scale along the axis beside the center, the fused value as a dot on it (0 = one end, 1 = the other)
     const fv = sampleAt(ch.fused, t), D = Math.hypot(ax1 - ax0, ay1 - ay0) || 1, px = (ax1 - ax0) / D, py = (ay1 - ay0) / D, off = 26, L = 46;   // px: the axis on screen (zoom, rotation, flips)
     const gx = cx - py * off, gy = cy + px * off, g0x = gx - px * L / 2, g0y = gy - py * L / 2, g1x = gx + px * L / 2, g1y = gy + py * L / 2;
     ctx.beginPath(); ctx.moveTo(g0x, g0y); ctx.lineTo(g1x, g1y); duo(ctx, 3, o.text || ink);

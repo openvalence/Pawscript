@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nextErased, clipErased, withErased, erasedOf, erasedPolys, encodeMask, decodeMask, trackGroups, inPoly } from '../src/features/tracking/groups.js';
+import { fromScenes } from './timeline-fixtures.mjs';
 
 test('nextErased / clipErased / withErased: the record grows with an erase, shrinks under paint, cuts any mask', () => {
   const n = 10, swept = new Float32Array(n), painted = new Float32Array(n);
@@ -25,24 +26,26 @@ async function tool() {
   const { fileURLToPath } = await import('node:url');
   const { createServer } = await import('vite');
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
-  const M = await server.ssrLoadModule('/dev/mock-app.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js');
-  const T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js'), GJ = await server.ssrLoadModule('/src/features/tracking/groups.js');
-  const doc = { ...M.sampleDoc(), scenes: [{ start_ms: 0, end_ms: 30000 }], ghosts: [] };
-  doc.media = { ...(doc.media || {}), path: 'C:\\clip.mp4' };
-  const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() });
-  const tr = app.tracking = T.trackingFor(app); app.mode = 'track';
-  app.player.timeMs = 1000;
-  const G = GS.groupsFor(app);
-  app.toast = () => {};
-  G.toggle(true);
-  const { w, h } = G.size, reqs = [];
-  const disc = (cx, cy, r) => { const a = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < r ? 1 : 0; return { mask: GJ.encodeMask({ w, h, a }), score: 0.9 }; };
-  // SAM on a similar-looking area: the same big disc whatever it is told
-  tr.job = (label, req) => { reqs.push(req); return Promise.resolve({ result: { mask_wh: [w, h], cached: true, ms: {}, masks: [disc(w * 0.45, h * 0.5, 40)] } }); };
-  const settle = () => new Promise((r) => setTimeout(r, 5));
-  const dab = async (nx, ny, erase = false) => { const ok = G.begin(nx, ny, erase); if (ok) { G.end(); await settle(); } return ok; };
-  const at = (nx, ny) => G.maskFor(G.groups[0]).a[Math.floor(ny * h) * w + Math.floor(nx * w)];
-  return { server, app, G, GJ, reqs, w, h, dab, at, settle };
+  try {
+    const M = await server.ssrLoadModule('/dev/mock-app.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js');
+    const T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js'), GJ = await server.ssrLoadModule('/src/features/tracking/groups.js');
+    const doc = { ...M.sampleDoc(), shots: [{ start_ms: 0, end_ms: 30000 }], ghosts: [] };
+    doc.media = { ...(doc.media || {}), path: 'C:\\clip.mp4' };
+    const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() });
+    const tr = app.tracking = T.trackingFor(app); app.mode = 'track';
+    app.player.timeMs = 1000;
+    const G = GS.groupsFor(app);
+    app.toast = () => {};
+    G.toggle(true);
+    const { w, h } = G.size, reqs = [];
+    const disc = (cx, cy, r) => { const a = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < r ? 1 : 0; return { mask: GJ.encodeMask({ w, h, a }), score: 0.9 }; };
+    // SAM on a similar-looking area: the same big disc whatever it is told
+    tr.job = (label, req) => { reqs.push(req); return Promise.resolve({ result: { mask_wh: [w, h], cached: true, ms: {}, masks: [disc(w * 0.45, h * 0.5, 40)] } }); };
+    const settle = () => new Promise((r) => setTimeout(r, 5));
+    const dab = async (nx, ny, erase = false) => { const ok = G.begin(nx, ny, erase); if (ok) { G.end(); await settle(); } return ok; };
+    const at = (nx, ny) => G.maskFor(G.groups[0]).a[Math.floor(ny * h) * w + Math.floor(nx * w)];
+    return { server, app, G, GJ, reqs, w, h, dab, at, settle };
+  } catch (e) { server.close(); throw e; }   // paw-us5qj: a load that throws leaves no server behind; not awaited: with a module that never finishes loading, close() never returns
 }
 
 test('an erased spot stays erased through SAM regrows, refinements, the dial and other strokes; a paint stroke over it brings it back', async () => {
@@ -78,10 +81,10 @@ test('an erased spot stays erased through SAM regrows, refinements, the dial and
     assert.ok(await dab(0.4, 0.55));
     assert.equal(at(0.5, 0.5), 0, 'still erased after a hand stroke and a fresh SAM grow');
     // Track gets it: the spot is inside an erased outline
-    const tg = trackGroups(t.app.doc.scenes, 0, 30000);
+    const tg = trackGroups(t.app.doc.timeline, 0, 30000);
     assert.equal(tg.length, 0, 'unassigned groups are not tracked');
-    const named = t.app.doc.scenes.map((s) => ({ ...s, groups: (s.groups || []).map((g) => ({ ...g, name: 'c1_penis', who: 'c1', part: 'penis' })) }));
-    const sent = trackGroups(named, 0, 30000);
+    const named = t.app.doc.shots.map((s) => ({ ...s, groups: (s.groups || []).map((g) => ({ ...g, name: 'c1_penis', who: 'c1', part: 'penis' })) }));
+    const sent = trackGroups(fromScenes(named), 0, 30000);
     assert.equal(sent.length, 1); assert.ok(sent[0].erased?.some((q) => inPoly(q, 0.5, 0.5)), 'Track is told the spot is erased');
     // a paint stroke of the group over the spot brings it back and lifts the record there
     G.app.settings.set('tracking.groups.grow', false);

@@ -32,10 +32,13 @@ const once = (el, ok, bad = 'error') => new Promise((res, rej) => {
 });
 
 /**
- * url: playable media URL; frameMs: frame length used to quantise requests; strip: a finished thumbnail_strip
- * result (set later with setStrip); sheetUrl(path) -> URL for a sheet (convertFileSrc).
+ * url: playable media URL; frameMs: frame length used to quantize requests (without a clock); frameAt(ms) -> the frame of a
+ * request, seekMs(k) -> where the hidden <video> goes for frame k (the element's own time): the player's clock and start offset
+ * (paw-kxz4: a frame table, a proxy or a late start), else n x frameMs from 0; strip: a finished thumbnail_strip result (set later
+ * with setStrip); sheetUrl(path) -> URL for a sheet (convertFileSrc).
  */
-export function createPreview({ url, frameMs = 1000 / 30, max = 240, strip = null, sheetUrl = (p) => p }) {
+export function createPreview({ url, frameMs = 1000 / 30, frameAt = (ms) => Math.max(0, Math.floor(ms / frameMs)), seekMs = (k) => (k + 0.5) * frameMs, max = 240, strip = null, sheetUrl = (p) => p }) {
+  const at = (ms) => seekMs(frameAt(ms)), keyOf = (t, h) => Math.round(t * 1000) + ':' + h;   // cached by where the <video> goes: one picture, one entry
   const cache = new LRU(max);   // evicted bitmaps are left to GC: a caller may still be drawing one
   const sheets = new Map();
   let el = null, cur = null, want = null, running = false, dead = false;
@@ -61,6 +64,7 @@ export function createPreview({ url, frameMs = 1000 / 30, max = 240, strip = nul
 
   async function grab(w) {
     const v = video();
+    if (v.error) throw v.error;   // a file it cannot decode: it says so once, no event comes for the next request
     if (v.readyState < 1) await once(v, 'loadedmetadata');
     v.currentTime = w.ms / 1000;
     await once(v, 'seeked');
@@ -96,22 +100,22 @@ export function createPreview({ url, frameMs = 1000 / 30, max = 240, strip = nul
         if (hit) return Promise.resolve(hit);
         return fromStrip(tile, h).then((b) => { if (!dead) cache.set(key, b); return b; }, () => null);
       }
-      const k = Math.max(0, Math.floor(ms / frameMs)), key = k + ':' + h;
+      const t = at(ms), key = keyOf(t, h);
       const hit = cache.get(key);
       if (hit) return Promise.resolve(hit);
       return new Promise((res) => {
         if (cur?.key === key) { cur.res.push(res); return; }
         if (want && want.key !== key) { for (const r of want.res) r(null); want = null; }
-        want ??= { key, ms: (k + 0.5) * frameMs, h, res: [] };
+        want ??= { key, ms: t, h, res: [] };
         want.res.push(res);
         pump();
       });
     },
     /** A cached frame near ms (same height), for showing something while the exact one decodes. */
-    peek(ms, h = 90) { return cache.get(Math.max(0, Math.floor(ms / frameMs)) + ':' + h) || null; },
+    peek(ms, h = 90) { return cache.get(keyOf(at(ms), h)) || null; },
     dispose() {
       dead = true; cache.clear();
-      if (want) for (const r of want.res) r(null);
+      for (const w of [want, cur]) if (w) for (const r of w.res) r(null);   // cur: its 'seeked' never comes
       want = null;
       if (el) { el.removeAttribute('src'); el.load(); el = null; }
       sheets.clear();

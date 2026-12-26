@@ -4,7 +4,8 @@
 // the events over the stroke lane when machine.laneEvents is on (machineEventsGhost, through lanes/deps.js); the
 // Knotting effect reads the verdict for its span and fits its timing (timeline/deps.js machineKnots).
 import { rooted } from '../../lib/rooted.svelte.js';
-import { eventMarks, knotVerdict, verdictText, fitKnotTiming } from './knotfit.js';
+import { eventMarks, knotVerdict, verdictText, fitKnotSteps } from './knotfit.js';
+import { inSlices } from '../../lib/graph/mask.js';
 import { knotOf } from './toys.js';
 
 class MachineKnots {
@@ -30,10 +31,12 @@ export function machineEventsGhost(app) {
   return g;
 }
 
-/** What the timeline's Knotting effects get: the verdict on a span, its text, and the fit (null until the panel published). */
+const frame = () => new Promise((r) => setTimeout(r, 0));
+/** What the timeline's Knotting effects get: the verdict on a span, its text, and the fit (null until the panel published;
+ *  else a promise of fitKnotTiming's answer, run in ~8 ms slices so playback and input go on; alive() false: undefined). */
 export const machineKnots = {
   ready: (app) => !!of(app).setup,
   verdict: (app, t0, t1) => { const s = of(app); return knotVerdict(s.events, t0, t1, !!(s.setup && knotOf(s.setup.toy))); },
   text: verdictText,
-  fit: (app, scriptFor, t0, t1, p) => { const st = of(app).setup; return st ? fitKnotTiming(st, scriptFor, t0, t1, p) : null; },
+  fit: (app, scriptFor, t0, t1, p, alive) => { const st = of(app).setup; return st ? inSlices(fitKnotSteps(st, scriptFor, t0, t1, p), { pause: frame, alive }) : null; },
 };

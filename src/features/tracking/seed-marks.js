@@ -58,7 +58,7 @@ export function seedFrom(frames, t) {
 }
 
 export const SEED_TIP = 'Groups painted on this frame';
-export const twinTip = (t) => `Same picture as the seed frame (${fmtMs(t)})`;
+export const twinTip = (t) => `Same picture as the painted frame (${fmtMs(t)})`;
 
 /** Seed times + the repeats index -> marks for drawLane's o.marks: {t, label, color, alpha?, tip, seed (the frame
  *  itself, else a twin)}. label 'seed', 'seed ×N' on the frame itself when its picture occurs N > 1 times; the twins

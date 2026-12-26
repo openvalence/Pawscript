@@ -10,13 +10,13 @@ const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
 const D = Math.PI / 180;
 const mid = (s) => SLEEVE.y0 + SLEEVE.len / 2 + s * RANGE.stroke.mm;
 
-test('centre: no rotation, no sideways move; stroke runs up the shaft, 0 = deepest', () => {
+test('center: no rotation, no sideways move; stroke runs up the shaft, 0 = deepest', () => {
   const P = pose(C);
   assert.deepEqual(P.r, { twist: 0, roll: 0, pitch: 0 });
   near(P.p[0], 0); near(P.p[2], 0); near(P.p[1], mid(0.5));
   assert.deepEqual(place(P, [1, 2, 3]), [1, 2 + mid(0.5), 3]);
-  assert.deepEqual(pose({}), P);                              // missing = centre
-  assert.deepEqual(pose({ ...C, sway: NaN }), P);             // NaN = centre
+  assert.deepEqual(pose({}), P);                              // missing = center
+  assert.deepEqual(pose({ ...C, sway: NaN }), P);             // NaN = center
   near(pose({ stroke: 0 }).p[1], mid(0)); near(pose({ stroke: 100 }).p[1], mid(1));
   near(openingOf(pose({ stroke: 0 }))[1], SLEEVE.y0);         // the opening sits low on the shaft at the deep end
 });
@@ -46,7 +46,7 @@ test('exaggeration scales the five secondary axes, clamps at the ends, never the
   near(pose({ ...C, roll: 45 }, 3).r.roll, -0.3 * RANGE.roll.deg * D);
   near(pose({ ...C, stroke: 70 }, 6).p[1], mid(0.7));
 });
-test('solo: every other axis (the stroke too) held at centre', () => {
+test('solo: every other axis (the stroke too) held at center', () => {
   const v = { stroke: 10, surge: 80, sway: 20, twist: 70, roll: 30, pitch: 90 };
   assert.deepEqual(masked(v, 'roll'), { stroke: 50, surge: 50, sway: 50, twist: 50, roll: 30, pitch: 50 });
   assert.deepEqual(masked(v, 'stroke'), { stroke: 10, surge: 50, sway: 50, twist: 50, roll: 50, pitch: 50 });
@@ -132,10 +132,10 @@ test('data in this shot, and the measurement quality at t', () => {
   assert.ok(qualityAt(segs, 3500).frame && qualityAt(segs, 3500).guessed);
   assert.equal(qualityAt(undefined, 1), null);
 });
-test('gauges: bars for translations (stroke from the deep end, the others about a centre mark), arcs for rotations', () => {
-  assert.deepEqual(gauge('stroke', 25), { kind: 'bar', has: true, v: 25, f: 0.25, centre: false });
-  assert.deepEqual(gauge('sway', 75), { kind: 'bar', has: true, v: 75, f: 0.75, centre: true });
-  assert.deepEqual(gauge('surge', 140), { kind: 'bar', has: true, v: 100, f: 1, centre: true });
+test('gauges: bars for translations (stroke from the deep end, the others about a center mark), arcs for rotations', () => {
+  assert.deepEqual(gauge('stroke', 25), { kind: 'bar', has: true, v: 25, f: 0.25, center: false });
+  assert.deepEqual(gauge('sway', 75), { kind: 'bar', has: true, v: 75, f: 0.75, center: true });
+  assert.deepEqual(gauge('surge', 140), { kind: 'bar', has: true, v: 100, f: 1, center: true });
   near(gauge('roll', 100).a, ARC); near(gauge('twist', 0).a, -ARC); near(gauge('pitch', 50).a, 0);
   assert.equal(gauge('pitch', NaN).has, false); near(gauge('pitch', NaN).a, 0);
   assert.equal(gauge('stroke', undefined).has, false);
@@ -153,7 +153,7 @@ test('the box: default bottom-left, kept inside the stage, moved / resized and s
   const m = boxMove(d, 5000, -5000, W, H);
   assert.deepEqual([m.fx, m.fy, m.w], [1, 0, BOX.w]);
   const b = boxOf(m, W, H);
-  assert.deepEqual([b.x, b.y], [W - BOX.w - BOX.gap, BOX.gap]);
+  assert.deepEqual([b.x, b.y], [W - BOX.w - BOX.gap, BOX.gapT]);
   near(boxOf(boxStore(300, 100, 260, W, H), W, H).x, 300, 0.1);
   // resize from the top-right grip: the bottom-left corner stays; limits hold
   const r = boxOf(boxResize(d, 60, 0, W, H), W, H);
@@ -164,4 +164,8 @@ test('the box: default bottom-left, kept inside the stage, moved / resized and s
   const s = boxOf({ w: 500 }, 400, 300);
   assert.ok((s.w <= 400 && s.h <= 300 - BOX.gap - BOX.gapB) || s.w === BOX.min, JSON.stringify(s));
   assert.ok(s.x >= BOX.gap && s.y >= BOX.gap, JSON.stringify(s));
+  // the top of the stage is the readouts' (Hud.svelte .corner: 8 px down, a chip at most 24 px): a low stage shrinks the box under it
+  assert.ok(BOX.gapT >= 8 + 24 + 2);
+  for (const H2 of [330, 360, 400, 700]) assert.ok(boxOf(null, 900, H2).y >= BOX.gapT && boxOf({ fy: 0 }, 900, H2).y >= BOX.gapT, `${H2}`);
+  assert.equal(boxOf(null, 900, 200).y >= BOX.gap, true);   // too low even at the smallest: still inside at the top
 });

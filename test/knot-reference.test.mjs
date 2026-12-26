@@ -44,7 +44,7 @@ test('cycles on the same base still draw the reference cycle on every stroke', (
   for (let k = 1; k < s.length; k++) if (s[k - 1].pos === REF.press && s[k].pos === 0) assert.ok(s[k].at - s[k - 1].at <= Math.ceil(FRAME) + 1, 'the pop in one frame');
 });
 
-test('single under a device cap: the pop gives way in size, never in time, and stays under the cap', () => {
+test('single under a device cap: the pop takes the time the cap needs and stays under it', () => {
   const t0 = base[4].at, t1 = base[6].at;
   for (const [cap, gap] of [[360, 60], [200, 100]]) {
     const out = applyFx(base, [{ id: 'k', kind: 'knotting', t0, t1, params: { mode: 'single' } }], { maxSpeed: cap, minGapMs: gap, grid: FRAME });

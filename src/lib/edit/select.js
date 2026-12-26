@@ -5,12 +5,11 @@ import { speeds } from '../core/script.js';
 
 const done = (script, idx) => ({ script, ats: idx.map((i) => script[i].at) });
 
-/** All actions with t0 <= at <= t1 (also used for "select all in chapter"). */
+/** All actions with t0 <= at <= t1. */
 export function selectRange(script, sel, opts) {
   const { t0, t1 } = O(opts);
   return done(script, [...selMask(script, { t0, t1 }).entries()].filter(([, v]) => v).map(([i]) => i));
 }
-export const selectChapter = selectRange;
 
 export const selectAll = (script) => done(script, script.map((_, i) => i));
 

@@ -1,6 +1,7 @@
 <!--
   Chip: a compact tag or filter. Clickable when `selected` is given (toggles it, aria-pressed) or `onclick` is;
-  a static tag otherwise. `color` (a series key) draws a swatch dot; `removable` adds a × that calls onremove.
+  a static tag otherwise. `color` (a series key) draws a swatch dot; `removable` adds a × that calls onremove, named
+  `removeLabel` (default: Remove <label>) and shown as its tooltip.
   Keyboard: Enter/Space toggle; Delete/Backspace remove (the × itself is not a tab stop on a clickable chip).
   <Chip color="sky" bind:selected={showStroke}>Stroke</Chip>
   <Chip removable label="beat" onremove={() => drop('beat')}>beat</Chip>
@@ -8,6 +9,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { seriesVar } from './tokens.js';
+  import { tooltip, cutText } from './tooltip.js';
 
   let {
     selected = $bindable(),
@@ -16,6 +18,7 @@
     removable = false,
     disabled = false,
     label = '',
+    removeLabel = '',
     onclick,
     onchange,
     onremove,
@@ -25,6 +28,7 @@
   } = $props();
 
   const clickable = $derived(selected !== undefined || !!onclick);
+  const removeText = $derived(removeLabel || (label ? `Remove ${label}` : 'Remove'));
 
   function click(e) {
     if (selected !== undefined) { selected = !selected; onchange?.(selected, e); }
@@ -48,6 +52,7 @@
   class:kit-chip-removable={removable}
   class:kit-chip-disabled={disabled}
   {...rest}
+  {@attach tooltip({ text: cutText('.k-chip-label'), quiet: true })}
 >
   {#if clickable}
     <button
@@ -66,9 +71,10 @@
       type="button"
       class="kit-chip-x"
       tabindex={clickable ? -1 : 0}
-      aria-label={label ? `Remove ${label}` : 'Remove'}
+      aria-label={removeText}
       {disabled}
       onclick={(e) => onremove?.(e)}
+      {@attach tooltip(removeText)}
     ><Icon name="close" size={12} /></button>
   {/if}
 </span>
@@ -105,8 +111,8 @@
 
   .kit-chip-clickable:hover:not(.kit-chip-disabled) { border-color: var(--line-4); }
   .kit-chip-clickable:has(.kit-chip-main:active):not(.kit-chip-disabled) { border-color: var(--highlight); color: var(--highlight); }
-  .kit-chip-selected { border-color: var(--reality); color: var(--accent-ink); background-color: rgba(var(--reality-rgb), .12); }
-  .kit-chip-selected.kit-chip-clickable:hover:not(.kit-chip-disabled) { border-color: var(--reality); background-color: rgba(var(--reality-rgb), .18); }
+  .kit-chip-selected { border-color: var(--reality); color: var(--accent-ink); background-color: var(--sel-bg); }
+  .kit-chip-selected.kit-chip-clickable:hover:not(.kit-chip-disabled) { border-color: var(--reality); background-color: var(--sel-bg-hover); }
 
   .k-chip:has(.kit-chip-main:focus-visible) { outline: var(--ring-w) solid var(--focus); outline-offset: var(--ring-offset); }
   .kit-chip-main:focus-visible { outline: none; }

@@ -20,10 +20,10 @@ export function jitter(script, sel, opts) {
   });
 }
 
-export const HUMANISE_PRESETS = { subtle: { timeMs: 8, amp: 1 }, natural: { timeMs: 20, amp: 3 }, loose: { timeMs: 40, amp: 6 } };
+export const HUMANIZE_PRESETS = { subtle: { timeMs: 8, amp: 1 }, natural: { timeMs: 20, amp: 3 }, loose: { timeMs: 40, amp: 6 } };
 
 /** Preset jitter: preset 'subtle' | 'natural' | 'loose', amount scales both, always gaussian + order-preserving. */
-export function humanise(script, sel, opts) {
-  const { preset = 'natural', amount = 1, seed = 1, keepEnds = true } = O(opts), p = HUMANISE_PRESETS[preset] || HUMANISE_PRESETS.natural;
+export function humanize(script, sel, opts) {
+  const { preset = 'natural', amount = 1, seed = 1, keepEnds = true } = O(opts), p = HUMANIZE_PRESETS[preset] || HUMANIZE_PRESETS.natural;
   return jitter(script, sel, { timeMs: p.timeMs * amount, amp: p.amp * amount, seed, distribution: 'gaussian', collide: 'clamp', keepEnds });
 }

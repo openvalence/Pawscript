@@ -9,6 +9,8 @@
 // burst() coalesces high-frequency events (scrub, zoom, slider drags) into one with n + ms. Setting usage.log = false
 // stops both sinks.
 
+import { usName } from '../lib/us-spelling.js';
+
 export const USAGE_CAP = 5000;
 const LOG = 'usage.log', COUNTS = 'usage.counts', FILE_MS = 5000, BEAT_MS = 60000, MEM_CAP = 20000, RECENT = 30;
 const read = (s, k) => { try { return JSON.parse(s?.getItem(k) || 'null'); } catch { return null; } };
@@ -28,8 +30,9 @@ export class Usage {
   constructor(storage = typeof localStorage !== 'undefined' ? localStorage : null, cap = USAGE_CAP, { enabled = () => true, sink = null } = {}) {
     this.storage = storage; this.cap = cap; this.timer = 0;
     const log = read(storage, LOG), counts = read(storage, COUNTS);
-    this.log = Array.isArray(log) ? log.slice(-cap) : [];
-    this.counts = isObj(counts) ? counts : {};
+    this.log = (Array.isArray(log) ? log.slice(-cap) : []).map((e) => (isObj(e) && typeof e.kind === 'string' ? { ...e, kind: usName(e.kind) } : e));
+    this.counts = {};   // kinds an older build counted under British names join their American ones
+    for (const [k, n] of Object.entries(isObj(counts) ? counts : {})) this.counts[usName(k)] = (this.counts[usName(k)] || 0) + n;
     this.enabled = enabled; this.sink = sink;
     this.sid = Math.random().toString(36).slice(2, 8);
     this.lines = []; this.fileTimer = 0; this.bursts = new Map(); this.lastInput = 0; this.stops = [];
@@ -52,10 +55,11 @@ export class Usage {
         if (this.storage && !this.timer) this.timer = setTimeout(() => this.flush(), 1000);   // one write per burst
       }
       const data = isObj(detail) ? detail : detail != null && detail !== '' ? { d: detail } : {};
-      this.lines.push(JSON.stringify({ t: new Date(t).toISOString(), s: this.sid, k: kind, ...data }));
-      this.recent.push({ t, k: kind, ...data });
+      if ('t' in data || 's' in data || 'k' in data) console.warn(`[usage] ${kind}: t, s and k are the record's own, the caller's are dropped (rename them)`);
+      this.lines.push(JSON.stringify({ ...data, t: new Date(t).toISOString(), s: this.sid, k: kind }));
+      this.recent.push({ ...data, t, k: kind });
       if (this.recent.length > RECENT) this.recent.shift();
-      if (this.tap) { try { this.tap({ t, s: this.sid, k: kind, ...data }); } catch (e) { console.warn('[usage] tap:', e); } }
+      if (this.tap) { try { this.tap({ ...data, t, s: this.sid, k: kind }); } catch (e) { console.warn('[usage] tap:', e); } }
       if (this.lines.length > MEM_CAP) this.lines.splice(0, this.lines.length - MEM_CAP);
       if (this.sink && !this.fileTimer) this.fileTimer = setTimeout(() => this.flushFile(), FILE_MS);
     } catch (e) { console.warn('[usage]', e); }   // never into the app
@@ -153,7 +157,7 @@ function dialogName(el) {
   const by = el.getAttribute('aria-labelledby'), h = (by && el.ownerDocument.getElementById(by)) || el.querySelector('h1, h2, h3, [class*=title]');
   return clip(label(el) || h?.textContent?.trim() || String(el.className || 'dialog'), 60);
 }
-/** Where keyboard focus is: a timeline lane ('lane:plan'), else the nearest labelled region (dialog, dock, lane, group). */
+/** Where keyboard focus is: a timeline lane ('lane:loops'), else the nearest labeled region (dialog, dock, lane, group). */
 export function focusOf(el) {
   if (!el?.closest || el === el.ownerDocument?.body) return '';
   const lane = el.closest('[data-tl-lane]');
@@ -223,6 +227,6 @@ export const usageCommands = [
     app.toast(top.map(([k, n]) => `${n}\t${k}`).join('\n') + `\n${copied ? 'Full report copied (tab-separated).' : 'Could not copy the full report.'}`, 'info', { timeout: 15000 });
   } },
   { id: 'usage.clear', title: 'Clear usage log', menu: 'Help', group: 'usage', run: async (app) => {
-    if (await app.confirm({ title: 'Clear the usage log?', message: `${app.usage.log.length} entries and every count are removed.`, ok: 'Clear', danger: true })) app.usage.clear();
+    if (await app.confirm({ title: 'Clear the usage log?', message: `${app.usage.log.length} entries and every count are removed from the app. The daily usage files stay in the data folder.`, ok: 'Clear', danger: true })) app.usage.clear();
   } },
 ];

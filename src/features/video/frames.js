@@ -1,4 +1,4 @@
-// frames.js -- pure frame/time maths for the player: frame index <-> media time for constant frame rate (exact
+// frames.js -- pure frame/time math for the player: frame index <-> media time for constant frame rate (exact
 // rational fps such as 30000/1001, computed per index so nothing drifts) and variable frame rate (a sorted table
 // of presentation times), where to seek to land on a frame, timecode formatting/parsing, loop boundaries and the
 // interpolated playback clock.
@@ -10,7 +10,7 @@ export const TOL_MS = 0.6;
 
 const STANDARD = [[24000, 1001], [30000, 1001], [60000, 1001], [120000, 1001], [48000, 1001]];
 
-/** fps (number, or 'num/den' string) -> {num, den}. Recognises the NTSC rationals; else an integer or /1000 ratio. */
+/** fps (number, or 'num/den' string) -> {num, den}. Recognizes the NTSC rationals; else an integer or /1000 ratio. */
 export function rational(fps) {
   if (typeof fps === 'string' && fps.includes('/')) {
     const [n, d] = fps.split('/').map(Number);
@@ -41,10 +41,11 @@ function upperBound(a, x) {
 }
 
 /**
- * A frame clock. cfr: {fps, durationMs?, t0?} (t0 = first frame's pts, normally 0); table: {times: sorted pts ms,
- * durationMs?}. `exact` says frame indices are trustworthy (CFR with a known rate, or a full table).
+ * A frame clock. cfr: {fps, durationMs?, t0?, count?} (t0 = first frame's pts, normally 0; count = the video's frames when known,
+ * else from the duration, which an audio tail can outlast the video by); table: {times: sorted pts ms, durationMs?}. `exact`
+ * says frame indices are trustworthy (CFR with a known rate, or a full table).
  */
-export function makeClock({ fps, times, durationMs = NaN, t0 = 0 } = {}) {
+export function makeClock({ fps, times, durationMs = NaN, t0 = 0, count: frames = 0 } = {}) {
   if (times && times.length) {
     const ts = Float64Array.from(times);
     const last = ts.length - 1;
@@ -62,7 +63,7 @@ export function makeClock({ fps, times, durationMs = NaN, t0 = 0 } = {}) {
   const r = rational(fps) || { num: 30, den: 1 };
   const exact = !!rational(fps);
   const k1000 = (1000 * r.den) / r.num;          // ms per frame, as one rational
-  const count = durationMs > 0 ? Math.max(1, Math.round(((durationMs - t0) * r.num) / (1000 * r.den))) : Infinity;
+  const count = frames > 0 ? Math.round(frames) : durationMs > 0 ? Math.max(1, Math.round(((durationMs - t0) * r.num) / (1000 * r.den))) : Infinity;
   const timeOf = (k) => t0 + (k * 1000 * r.den) / r.num;   // per index: no accumulated drift
   return {
     kind: 'cfr', exact, count, durationMs, t0, num: r.num, den: r.den, frameMs: k1000, minFrameMs: k1000,

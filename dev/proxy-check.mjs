@@ -1,7 +1,7 @@
 // dev/proxy-check.mjs -- paw-nydn: a proxy of any video, in YOUR test instance (node dev/test-app.mjs start ...; the CDP_* env it
 // prints). Real clicks on the transport's proxy button and menu, real ffmpeg; what is PAINTED is read back: the clip's frames carry
 // their own index as 10 bars across the middle (bit i = bar i, white = 1), read from a screenshot of the <video>.
-//   make     (fresh instance) on a playable 1080p clip: the control is there ("Original"); 720p started and cancelled mid-way (the
+//   make     (fresh instance) on a playable 1080p clip: the control is there ("Original"); 720p started and canceled mid-way (the
 //            status bar task, a frame step while it runs) leaves the original playing; on frame 137 make 480p: the player switches
 //            to it on the same frame number, same time, same painted index (and one step on); back to the original; to the proxy
 //            again without a new transcode (paw-mh1a: the scrub cache follows the file playing: the proxy's is built from it,
@@ -163,7 +163,7 @@ if (phase === 'cache') {
   await page.waitForFunction(() => !app.player.proxyJob, null, { timeout: 30000 });
   await wait(500);
   s = await state();
-  ok(s.h === 0 && s.path === clip && !s.err && s.made.length === 0 && !s.tasks.length, `cancelled mid-way: the original still plays (frame ${s.frame}, painted ${await painted()}), no card, no proxy kept, no task (h ${s.h}, path ${s.path === clip ? 'the clip' : s.path}, made ${s.made.length}, err ${s.err || '-'}, tasks "${s.tasks.join(', ')}")`);
+  ok(s.h === 0 && s.path === clip && !s.err && s.made.length === 0 && !s.tasks.some((t) => /proxy/i.test(t)), `canceled mid-way: the original still plays (frame ${s.frame}, painted ${await painted()}), no card, no proxy kept, no proxy task (the original's scrub cache may still be building: h ${s.h}, path ${s.path === clip ? 'the clip' : s.path}, made ${s.made.length}, err ${s.err || '-'}, tasks "${s.tasks.join(', ')}")`);
 
   // make 480p on frame 137: the same frame, time and picture before and after
   await goFrame(137);
@@ -228,7 +228,7 @@ if (phase === 'cache') {
   ok(s.h === 480 && !s.tasks.length, `reopened: the 480p proxy plays again, remembered (${s.vw}x${s.vh}, painted ${await painted()} on frame ${s.frame})`);
   const log = await ev(() => app.usage.log.filter((e) => e.kind === 'video:proxy').map((e) => e.detail));
   console.log('usage:\n  ' + log.join('\n  '));
-  ok(log.filter((d) => /"act":"made"/.test(d)).length === 1 && log.some((d) => /"act":"cancelled"/.test(d)) && !log.some((d) => /[A-Z]:[\\/]/.test(d)), 'one "made" line (no second transcode), the cancel logged, no paths');
+  ok(log.filter((d) => /"act":"made"/.test(d)).length === 1 && log.some((d) => /"act":"canceled"/.test(d)) && !log.some((d) => /[A-Z]:[\\/]/.test(d)), 'one "made" line (no second transcode), the cancel logged, no paths');
 } else {
   await open(clip);
   await page.waitForFunction(() => app.player.proxyH === 480 && app.player.ready, null, { timeout: 30000 }).catch(() => {});

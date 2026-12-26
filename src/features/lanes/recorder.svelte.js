@@ -5,7 +5,7 @@
 import { replaceRange } from '../../lib/core/script.js';
 import { lanes } from './state.svelte.js';
 import { yToPos } from './geom.js';
-import { gridOf } from '../../lib/lane.js';
+import { gridOf, playheadFrameStart } from '../../lib/lane.js';
 import { recordingToScript } from './cmdlogic.js';
 import { pushSample } from './record.js';
 import { scriptOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
@@ -14,7 +14,7 @@ const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame 
 const caf = typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : clearTimeout;
 const running = new WeakMap();   // app -> { dispose, frame, lastHover }
 
-const now = (app) => app.player.timeMs - lanes(app).latency;
+const now = (app) => app.player.playheadMs - lanes(app).latency;   // the running time itself: without a video it moves between frames, and a frame's start would put each sample up to a frame early
 
 /** Start recording on the focused lane. mode 'live' | 'tap'. Returns false if refused. */
 export function startRecording(app, mode = 'live') {
@@ -23,7 +23,7 @@ export function startRecording(app, mode = 'live') {
   if (!L.editable(axis)) { app.toast(axis + ' is not editable (locked or another lane is solo)', 'quiet'); return false; }
   const r = { dispose: null, frame: 0, lastHover: L.hover };
   running.set(app, r);
-  L.rec = { mode, axis, t0: Math.round(app.player.timeMs), samples: [], keyPos: null };
+  L.rec = { mode, axis, t0: playheadFrameStart(app.player), samples: [], keyPos: null };
   if (!app.player.playing) app.player.play();
 
   // stop (and commit) when playback pauses or ends
@@ -49,7 +49,8 @@ export function startRecording(app, mode = 'live') {
     };
     r.frame = raf(tick);
   }
-  app.toast(mode === 'tap' ? `Tap recording on ${axis}: number keys, Up = 100, Down = 0, R or pause finishes, Esc discards` : `Recording ${axis}: mouse over the lane or number keys, R or pause finishes, Esc discards`, 'quiet', { timeout: 3000 });
+  const loops = app.player.loop ? '. Loop playback is on: each pass records over the one before' : '';
+  app.toast((mode === 'tap' ? `Tap recording on ${axis}: number keys, Up = 100, Down = 0, {lanes.recordTap} or pause finishes, {lanes.recordCancel} discards` : `Recording ${axis}: mouse over the lane or number keys, {lanes.record} or pause finishes, {lanes.recordCancel} discards`) + loops, 'quiet', { timeout: loops ? 5000 : 3000 });
   return true;
 }
 
@@ -71,7 +72,7 @@ export function stopRecording(app, { commit = true } = {}) {
   if (!rec) return;
   L.rec = null;
   if (!commit) { app.toast('Recording discarded', 'quiet'); return; }
-  const pts = recordingToScript(rec, { eps: +app.settings.get('lanes.recEps', 4) || 4, frameMs: L.snap.frames ? gridOf(app.player) : 0 });
+  const pts = recordingToScript(rec, { eps: +(app.settings.get('lanes.recEps', 4) ?? 4), frameMs: L.snap.frames ? gridOf(app.player) : 0 });
   if (!pts.length) { app.toast('Nothing recorded', 'quiet'); return; }
   if (!L.editable(rec.axis)) { app.toast(rec.axis + ' is locked, recording discarded', 'warn'); return; }
   const s = scriptOf(app, rec.axis);

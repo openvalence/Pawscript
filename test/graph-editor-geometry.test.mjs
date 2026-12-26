@@ -27,11 +27,11 @@ test('zoomAt keeps the world point under the cursor fixed and clamps k', () => {
   assert.ok(Math.abs(wheelFactor(3, 1) - wheelFactor(48)) < 1e-12);
 });
 
-test('fitView centres content that fits and starts at top-left when it does not', () => {
+test('fitView centers content that fits and starts at top-left when it does not', () => {
   const b = { x0: 100, y0: 100, x1: 300, y1: 200 };
   const v = fitView(b, 800, 600, { pad: 40, kMax: 1 });
   assert.equal(v.k, 1);
-  near(v.x + 200 * v.k / 2 + 100 * v.k, 400);   // centre of content at centre of view
+  near(v.x + 200 * v.k / 2 + 100 * v.k, 400);   // center of content at center of view
   near(v.y + 150 * v.k, 300);
   const huge = { x0: 0, y0: 0, x1: 100000, y1: 100 };
   const h = fitView(huge, 800, 600, { pad: 40, kMin: 0.2 });

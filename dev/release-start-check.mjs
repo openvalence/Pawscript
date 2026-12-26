@@ -5,7 +5,7 @@
 // `tauri build --no-bundle` with a test identifier (app.pawscript.test-rel-<hex>: its own app data, never anyone's; the
 // window off-screen), then the release exe on the hidden desktop (dev/hidden-desktop.cs, as dev/test-app.mjs) with a
 // WebView2 debugging port and the fake sidecar. Passes when its page shows text over CDP and the exe still runs 5 s later.
-// Ends the exe and removes the test identifier's app data. CARGO_TARGET_DIR is honoured (the dev/remote runner gives each run its own).
+// Ends the exe and removes the test identifier's app data. CARGO_TARGET_DIR is honored (the dev/remote runner gives each run its own).
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { writeFileSync, existsSync, rmSync } from 'node:fs';

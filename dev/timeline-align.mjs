@@ -9,7 +9,7 @@ const cdp = await page.context().newCDPSession(page);
 const ev = (f, a) => page.evaluate(f, a);
 let worst = 0, n = 0;
 await ev(() => { app.setMode('scenes'); const s = document.createElement('style'); s.id = 'align-nohead'; document.head.append(s); });
-const cut = await ev(() => { const L = app.doc.scenes; const i = L.findIndex((s, k) => k > 3 && s.join !== true); app.player.pause(); app.player.seek(L[i].start_ms); return L[i].start_ms; });
+const cut = await ev(() => { const L = app.doc.shots; const i = L.findIndex((s, k) => k > 3); app.player.pause(); app.player.seek(L[i].start_ms); return L[i].start_ms; });
 for (const dpr of [1.5, 2]) {
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: dpr, mobile: false });
   await page.waitForTimeout(800);

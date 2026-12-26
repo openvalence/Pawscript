@@ -27,6 +27,19 @@ test('passMatch: the exact passes match, the pass one frame late does not, and i
   assert.equal(passMatch(F0, F, 80, () => null).known, false);
 });
 
+// measured on generated clips (128 x 72 prints): a small motion (24 fps, 36 frames, 10 px) and a slow one (30 fps, 90 frames), both exact
+// repeats that the app marked by itself: the encoder's noise is over half of one frame's change there, and Ctrl+L refused them
+test('passMatch: a slow or small motion still matches its own repeats through the encoder noise; one frame late does not', () => {
+  for (const [P, noise, step, half] of [[36, 0.21, 0.34, 2.7], [90, 0.52, 0.79, 6.8]]) {
+    const gap = (a, b) => { const x = Math.abs(a - b) % P; return Math.min(x, P - x); };
+    const slow = (slip) => (a, b) => { if (a === b) return 0; const at = (f) => (f >= slip ? f - 1 : f), g = gap(at(a), at(b)); return Math.max(noise * (g ? 1.15 : 1), Math.min(half, step * g)); };
+    assert.equal(passMatch(0, P, 5 * P, slow(Infinity)).end, 5 * P);
+    const m = passMatch(0, P, 5 * P, slow(3 * P));
+    assert.deepEqual([m.end, m.shift], [3 * P, 1], 'the slip is still found');
+    assert.equal(passMatch(0, P, 5 * P, (a, b) => (Math.max(a, b) >= 2 * P && Math.abs(a - b) > 1 ? half : slow(Infinity)(a, b))).end, 2 * P, 'other pictures still end it');
+  }
+});
+
 test('fxStop: the first modifier boundary or spurt marker after the cycle', () => {
   assert.equal(fxStop([{ kind: 'spurt', t0: 3500, t1: 3500 }, { kind: 'knotting', t0: 500, t1: 7000 }], 1800), 3500);
   assert.equal(fxStop([{ kind: 'knotting', t0: 500, t1: 7000 }], 1800), 7000);
@@ -50,7 +63,7 @@ test('app: Tile loop stops at the 5th pass, offers the shifted continuation, sto
     const M = await server.ssrLoadModule('/dev/mock-app.js');
     const A = await server.ssrLoadModule('/src/features/timeline/loop-actions.js');
     const S = (f0, f1) => ({ start_ms: f0 * 100, end_ms: f1 * 100 });
-    const doc = { ...M.sampleDoc({ minutes: 1 }), media: { path: 'v.mp4', durationMs: 20000, fps: 10 }, scenes: [S(0, 100), S(100, 200)], fx: [], ghosts: [],
+    const doc = { ...M.sampleDoc({ minutes: 1 }), media: { path: 'v.mp4', durationMs: 20000, fps: 10 }, shots: [S(0, 100), S(100, 200)], fx: [], ghosts: [],
       axes: { stroke: [{ at: 1000, pos: 10 }, { at: 1400, pos: 90 }] }, activeAxis: 'stroke', loops: [{ id: 'l', t0: 1000, t1: 1800 }] };
     const app = M.createMockApp({ doc, keys: false });
     app.player.frameMs = 100;
@@ -62,13 +75,13 @@ test('app: Tile loop stops at the 5th pass, offers the shifted continuation, sto
     await A.continueShifted(app, 'l');
     assert.equal(loop().tiledTo, 9000, 'continued over the shifted passes, not past them');
     assert.deepEqual(loop().shifted, { at: 5000, ms: 100 });
-    // a re-tile (the cycle edited) keeps that extent; with a neighbouring loop deleted it does not run to the shot's end
+    // a re-tile (the cycle edited) keeps that extent; with a neighboring loop deleted it does not run to the shot's end
     A.removeTiles(app, 'l');
     app.doc.loops = [...app.doc.loops, { id: 'n', t0: 9400, t1: 9800 }];
     await A.tileLoop(app, 'l');
     A.deleteLoop(app, 'n');
     await A.retileLoop(app, 'l');
-    assert.equal(loop().tiledTo, 5000, 'after deleting the neighbour: still only the matching passes');
+    assert.equal(loop().tiledTo, 5000, 'after deleting the neighbor: still only the matching passes');
     // a spurt marker inside stops the tiles there
     A.removeTiles(app, 'l');
     app.doc.fx = [{ id: 's', kind: 'spurt', t0: 3500, t1: 3500, params: {} }];
@@ -80,5 +93,36 @@ test('app: Tile loop stops at the 5th pass, offers the shifted continuation, sto
     assert.equal(loop().tiledHand, true);
     await A.retileLoop(app, 'l');
     assert.equal(loop().tiledTo, 9600, 'a hand-dragged end is kept on a re-tile');
+    // its cycle made a frame shorter: no pass matches it. Re-tile all leaves those tiles (as Re-tile on the loop does), never takes them out
+    A.removeTiles(app, 'l');
+    await A.tileLoop(app, 'l');
+    A.nudgeLoop(app, 'l', 't1', -1);
+    const before = app.doc.axes.stroke, said = [];
+    app.toast = (m) => { said.push(m); };
+    await A.retileStale(app);
+    assert.deepEqual([app.doc.axes.stroke, loop().tiledTo], [before, 3500]);
+    assert.match(said.at(-1), /^Not tiled/);
+  } finally { await server.close(); }
+});
+
+test('the point his next shot starts on, at the tiles\' end, is not the tiles\': re-tiling and removing keep it; their own end point goes', async () => {
+  const { createServer } = await import('vite'), { fileURLToPath } = await import('node:url');
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
+  try {
+    const M = await server.ssrLoadModule('/dev/mock-app.js'), A = await server.ssrLoadModule('/src/features/timeline/loop-actions.js');
+    const cycle = [{ at: 0, pos: 10 }, { at: 500, pos: 90 }], next = [{ at: 4000, pos: 77 }, { at: 4500, pos: 20 }];
+    const app = M.createMockApp({ doc: { ...M.sampleDoc(), axes: { stroke: [...cycle, ...next] }, activeAxis: 'stroke', loops: [{ id: 'a', t0: 0, t1: 1000 }] }, keys: false });
+    const s = () => app.doc.axes.stroke, at = (t) => s().find((p) => p.at === t)?.pos;
+    A.setTiledEnd(app, 'a', 4000);
+    assert.equal(at(4000), 77, 'tiled up to it');
+    A.setOptions(app, 'a', { join: 'keep' });
+    assert.equal(at(4000), 77, 're-tiled');
+    A.removeTiles(app, 'a');
+    assert.deepEqual(s(), [...cycle, ...next], 'removed');
+    A.setTiledEnd(app, 'a', 3000);
+    assert.equal(at(3000), 10, 'the tiles close on a point of their own');
+    A.removeTiles(app, 'a');
+    assert.deepEqual(s(), [...cycle, ...next]);
+    assert.deepEqual(app.doc.loops, [{ id: 'a', t0: 0, t1: 1000, join: 'keep', axis: 'stroke' }]);
   } finally { await server.close(); }
 });

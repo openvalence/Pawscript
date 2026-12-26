@@ -3,7 +3,7 @@ import test from 'node:test';
 import { brushRect, brushHit, brushDrag, brushWheel, centerOn, diffWindow, HeatBins } from '../src/features/timeline/overview.js';
 import { replaceRange, normalize } from '../src/lib/core/script.js';
 
-test('brush maths', () => {
+test('brush math', () => {
   const v = { start: 10000, span: 20000 }, D = 100000, W = 1000;
   assert.deepEqual(brushRect(v, D, W), { x0: 100, x1: 300 });
   const tiny = brushRect({ start: 50000, span: 200 }, D, W);
@@ -27,15 +27,15 @@ test('brush maths', () => {
 
 // reference: straightforward full computation
 function fullBins(script, dur, binMs) {
-  const n = Math.ceil(dur / binMs), mean = new Float64Array(n), peak = new Float64Array(n);
+  const n = Math.ceil(dur / binMs), mean = new Float64Array(n);
   for (let j = 1; j < script.length; j++) {
     const a = script[j - 1], b = script[j], v = (Math.abs(b.pos - a.pos) * 1000) / (b.at - a.at);
     for (let k = 0; k < n; k++) {
       const ov = Math.min(b.at, (k + 1) * binMs) - Math.max(a.at, k * binMs);
-      if (ov > 0) { mean[k] += (v * ov) / binMs; peak[k] = Math.max(peak[k], v); }
+      if (ov > 0) mean[k] += (v * ov) / binMs;
     }
   }
-  return { mean, peak };
+  return { mean };
 }
 function rng(seed) { return () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); }
 const randScript = (r, n, dur) => normalize(Array.from({ length: n }, () => ({ at: Math.floor(r() * dur), pos: Math.floor(r() * 101) })));
@@ -56,7 +56,6 @@ test('heat bins: incremental updates equal a full rebuild', () => {
       const ref = fullBins(s, H.dur, H.binMs);
       for (let k = 0; k < H.n; k++) {
         assert.ok(Math.abs(H.mean[k] - ref.mean[k]) < 1e-2 * (1 + ref.mean[k]), `seed ${seed} edit ${e} bin ${k}: ${H.mean[k]} vs ${ref.mean[k]}`);
-        assert.ok(Math.abs(H.peak[k] - ref.peak[k]) < 1e-2 * (1 + ref.peak[k]), `seed ${seed} edit ${e} bin ${k} peak`);
       }
     }
   }
@@ -76,12 +75,12 @@ test('heat bins at 100 000 actions: one-point edit is cheap and touches few bins
   const inc = performance.now() - t;
   assert.ok(ch[1] - ch[0] <= 2, `rebuilt ${ch}`);
   const cols = H.columns(1500);
-  assert.equal(cols.mean.length, 1500);
-  assert.ok(Math.abs(cols.mean[10] - 800) < 1, `mean ${cols.mean[10]}`);   // 80 pos per 100 ms = 800 pos/s
+  assert.equal(cols.length, 1500);
+  assert.ok(Math.abs(cols[10] - 800) < 1, `mean ${cols[10]}`);   // 80 pos per 100 ms = 800 pos/s
   console.log(`heat bins 100k: full ${full.toFixed(2)} ms, one-point edit ${inc.toFixed(2)} ms`);
 });
 
-import { pressKind, bands, heatImage, markerColumns } from '../src/features/timeline/overview.js';
+import { pressKind, bands, heatImage, markerColumns, problemUnder } from '../src/features/timeline/overview.js';
 
 test('press kind: outside or a full-width brush draws a new view', () => {
   const W = 1000;
@@ -92,13 +91,13 @@ test('press kind: outside or a full-width brush draws a new view', () => {
   assert.equal(pressKind(998, { x0: 0, x1: 1000 }, W), 'right');
 });
 
-test('bands tile the strip from 32 to 80 px', () => {
+test('bands tile the strip from 32 to 80 px (the heat band starts at 0)', () => {
   for (let h = 32; h <= 80; h++) {
     const b = bands(h);
     assert.ok(b.heat.h >= 18, `heat ${h}`);
-    assert.equal(b.chap.y + b.chap.h + 1, b.heat.y);
-    assert.equal(b.heat.y + b.heat.h + 1, b.plan.y);
-    assert.equal(b.plan.y + b.plan.h + 1, b.marks.y);
+    assert.equal(b.heat.y, 0, `heat starts at the top ${h}`);
+    assert.equal('chap' in b, false);
+    assert.equal(b.heat.y + b.heat.h + 1, b.marks.y);
     assert.equal(b.marks.y + b.marks.h, h);
   }
 });
@@ -131,15 +130,24 @@ test('columns over a shorter duration than the bins', () => {
   const s = [{ at: 0, pos: 0 }, { at: 1000, pos: 100 }, { at: 3000, pos: 100 }];
   const H = new HeatBins(300);
   H.update(s, 3000);
-  const c = H.columns(2, undefined, undefined, 2000);
-  assert.ok(Math.abs(c.mean[0] - 100) < 1 && c.mean[1] < 1, `${c.mean}`);
+  const c = H.columns(2, undefined, 2000);
+  assert.ok(Math.abs(c[0] - 100) < 1 && c[1] < 1, `${c}`);
 });
 
-test('heat image headroom: past the limit is taller, same top colour', () => {
+test('heat image headroom: past the limit is taller, same top color', () => {
   const lut = Array.from({ length: 256 }, (_, i) => [i, 0, 0]), bg = [0, 0, 0];
   const img = heatImage(Float32Array.from([400, 800]), 2, 10, lut, 400, bg, undefined, 0.14, 2);
   const px = (c, y) => Array.from(img.slice((y * 2 + c) * 4, (y * 2 + c) * 4 + 4));
   assert.deepEqual(px(0, 5), [255, 0, 0, 255]);
   assert.notDeepEqual(px(0, 4), [255, 0, 0, 255]);
   assert.deepEqual(px(1, 0), [255, 0, 0, 255]);
+});
+
+test('the problem under the pointer is the one its tick is colored for: the worst, then the nearest', () => {
+  const p = (id, t0, t1, severity, axis = 'stroke') => ({ id, axis, t0, t1, severity });
+  const items = [p('hold', 100, 400, 'info'), p('fast', 420, 430, 'error'), p('jump', 440, 440, 'warn'), p('late', 445, 446, 'error'), p('roll', 420, 420, 'error', 'roll')];
+  assert.equal(problemUnder(items, 'stroke', 425, 30)?.id, 'fast', 'not the blue one that starts first');
+  assert.equal(problemUnder(items, 'stroke', 444, 30)?.id, 'late');
+  assert.equal(problemUnder(items, 'stroke', 200, 30)?.id, 'hold');
+  assert.equal(problemUnder(items, 'stroke', 600, 30), null);
 });

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { capKinematics, limitsFor, OPS } from '../src/lib/edit/index.js';
 import { strokeShortfalls } from '../src/lib/analyze/index.js';
 import { isValid } from '../src/lib/core/script.js';
-import { createCatalogue } from '../src/lib/graph/nodes/index.js';
 
 const alt = (n, periodMs) => Array.from({ length: n }, (_, i) => ({ at: i * periodMs, pos: i % 2 ? 100 : 0 }));
 const all = (s) => ({ ats: s.map((a) => a.at) });
@@ -52,12 +51,11 @@ test('a hold stays a hold; unselected actions are untouched; no mutation', () =>
   assert.deepEqual(capKinematics(s, { ats: [] }, {}).script, s);
 });
 
-test('registered in OPS (group speed) and as a graph node edit.capKinematics', () => {
+test('registered in OPS (group speed)', () => {
   const o = OPS.find((x) => x.id === 'capKinematics');
   assert.equal(o.group, 'speed');
   assert.ok(o.params.find((p) => p.key === 'profile').choices.includes('nucleus-capstan'));
   const fast = alt(20, 100);
   const r = o.apply(fast, all(fast), { method: 'retime' });
   assert.equal(strokeShortfalls(r.script, limits).length, 0);
-  assert.ok(createCatalogue().has('edit.capKinematics'));
 });

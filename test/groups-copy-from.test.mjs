@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FP, alignPrints, likeness, IDENTITY, paintedSources, runsHere, trackedSources, bestPairs, coarseFrames, aroundFrames, shotFrames, landCopies, moveGroups, refitGroups, priorOf, namedIoU, sourceGroups } from '../src/features/tracking/copy-from.js';
-import { maskSize, maskOf, newMask, stroke, encodeMask, fitPoly, acceptGroup, isCopy } from '../src/features/tracking/groups.js';
+import { FP, alignPrints, likeness, IDENTITY, paintedSources, runsHere, trackedSources, bestPairs, coarseFrames, aroundFrames, shotFrames, landCopies, moveGroups, sourceGroups } from '../src/features/tracking/copy-from.js';
+import { maskSize, maskOf, newMask, stroke, encodeMask, fitPoly, isCopy } from '../src/features/tracking/groups.js';
 import { budget } from './perf.mjs';
 
-// a synthetic picture (0..1 coords): a grey ramp, a bright disc and a dark one; `xf` moves it like a cut to a closer camera
+// a synthetic picture (0..1 coords): a gray ramp, a bright disc and a dark one; `xf` moves it like a cut to a closer camera
 const pic = (x, y) => 0.3 + 0.2 * x + (Math.hypot(x - 0.4, y - 0.5) < 0.12 ? 0.5 : 0) - (Math.hypot(x - 0.66, y - 0.38) < 0.08 ? 0.25 : 0);
 function print(xf = IDENTITY, n = FP) {
   const a = new Float32Array(n * n);
@@ -14,6 +14,18 @@ function print(xf = IDENTITY, n = FP) {
     a[j * n + i] = s / 16;
   }
   return a;
+}
+
+/** Mean IoU of copies against painted groups by name (missing = 0). */
+function namedIoU(copies, painted, size) {
+  return painted.reduce((s, p) => {
+    const c = copies.find((g) => g.name === p.name);
+    if (!c) return s;
+    const A = maskOf(p, size).a, B = maskOf(c, size).a;
+    let i = 0, u = 0;
+    for (let k = 0; k < A.length; k++) { const x = A[k] >= 0.5, y = B[k] >= 0.5; if (x && y) i++; if (x || y) u++; }
+    return s + (u ? i / u : 0);
+  }, 0) / painted.length;
 }
 
 test('alignPrints finds the move between two prints of one picture (zoom + pan), and likeness keeps a still picture still', () => {
@@ -120,6 +132,18 @@ test('a run inside a painted take carries the painted shapes along with its poin
   assert.ok(!trackedSources([RUN], 3000, 4000, 40, { scenes: sc, painted, every: 1 }).some((x) => x.t === 2200 && x.carry), 'shot 2 has no painting: rebuilt from points');
 });
 
+test('paw-4gys: the carried painting grows / turns with its points (was shifted only: a closer part came out too small)', () => {
+  const sc = shots();
+  sc[1].groups = [grp('c1_hips', 1200, 0.4, 0.5)];
+  // the part's points 1.5x farther apart at 1240, centered 0.02 right: the camera came closer
+  const big = (cx, cy, k) => pts(0.4, 0.5).map(([x, y, ...r]) => [cx + (x - 0.4) * k, cy + (y - 0.5) * k, ...r]);
+  const run = { ...RUN, frames: { t: [1200, 1240], v: [0, 0], ov: [{ pts: pts(0.4, 0.5) }, { pts: big(0.42, 0.5, 1.5) }] } };
+  const [c] = trackedSources([run], 3000, 4000, 40, { scenes: sc, painted: paintedSources(sc, 3), every: 1 }).filter((x) => x.t === 1240);
+  const [g] = sourceGroups(c, SIZE);
+  const iou = namedIoU([g], [grp('c1_hips', 1240, 0.42, 0.5, 0.12)], SIZE);
+  assert.ok(iou > 0.85, `the painted disc 1.5x larger with the points: IoU ${iou.toFixed(2)}`);
+});
+
 test('lining up: masks move with the print move; a run here keeps its points; groups off the picture are counted, not kept', () => {
   const g = grp('c1_hips', 1300, 0.4, 0.5), mf = (x) => maskOf(x, SIZE);
   const xf = { s: 1.1, dx: 0.1, dy: 0.05 };
@@ -131,19 +155,4 @@ test('lining up: masks move with the print move; a run here keeps its points; gr
   assert.deepEqual(same.points, [[0.4, 0.5]]); assert.equal(same.lined, undefined);
   const out = moveGroups([grp('c1_tail', 1300, 0.05, 0.5, 0.03)], { s: 1, dx: -0.2, dy: 0 }, 200, mf);
   assert.equal(out.length, 0); assert.equal(out.lost, 1);
-  assert.deepEqual(priorOf([m]).map((p) => [p.name, p.who, p.part, p.poly.length > 2]), [['c1_hips', 'c1', 'hips', true]]);
-});
-
-test('re-found: each copy moves onto its re-found centre, shape kept; not found or found too far = kept, dotted, never dropped', () => {
-  const mf = (x) => maskOf(x, SIZE);
-  const moved = [grp('c1_hips', 200, 0.4, 0.5, 0.08, { source: 'repeat', from: 1300, lined: 'moved' }), grp('c1_head', 200, 0.3, 0.2, 0.06, { source: 'repeat', from: 1300, lined: 'moved' }), grp('c2_hips', 200, 0.7, 0.5, 0.06, { source: 'repeat', from: 1300, lined: 'moved' })];
-  const sq = (x, y, r) => [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]];
-  const found = [{ name: 'c1_hips', prior: 'c1_hips', unconfirmed: true, poly: sq(0.45, 0.52, 0.05) }, { name: 'c1_head', prior: 'c1_head', unconfirmed: true, poly: sq(0.9, 0.9, 0.04) }, { name: 'c1_tail', poly: sq(0.1, 0.8, 0.04) }];
-  const out = refitGroups(moved, found, SIZE, mf);
-  assert.equal(out.length, 3);
-  assert.equal(out[0].lined, 'refound'); assert.ok(!out[0].unconfirmed);
-  assert.ok(namedIoU([out[0]], [grp('c1_hips', 200, 0.45, 0.52)], SIZE) > 0.8, 'moved onto the re-found centre, its painted disc kept');
-  assert.ok(out[1].unconfirmed && out[1].lined === 'moved', 'the head was "found" across the picture: kept where the move put it, dotted');
-  assert.ok(out[2].unconfirmed, 'c2_hips not re-found: kept, dotted');
-  assert.equal(acceptGroup(out[1]).source, 'user'); assert.ok(!acceptGroup(out[1]).unconfirmed);   // Accept (or an edit) makes it the owner's
 });

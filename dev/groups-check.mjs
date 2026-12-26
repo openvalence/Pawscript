@@ -27,13 +27,13 @@ const groups = () => ev(() => window.H.groups.groups.map((g) => ({ name: g.name,
 const names = async () => (await groups()).map((g) => g.name);
 // scene 1 [0, 10010.01); scene 2: a shot [10010.01, 20020.02) and, after a HARD cut (joined, no camera split), a shot
 // [20020.02, 40040.04) (two takes); scene 3 the rest. Float cut times like a real cut list.
-await ev(() => { const H = window.H; H.app.doc.scenes = [{ start_ms: 0, end_ms: 10010.01 }, { start_ms: 10010.01, end_ms: 20020.02 }, { start_ms: 20020.02, end_ms: 40040.04, join: true }, { start_ms: 40040.04, end_ms: 60027 }]; H.tr.selectTracker('fake.pinned'); H.app.player.seek(20020.02); });
+await ev(() => { const H = window.H; window.__pawDev.setScenes([{ start_ms: 0, end_ms: 10010.01 }, { start_ms: 10010.01, end_ms: 20020.02 }, { start_ms: 20020.02, end_ms: 40040.04, join: true }, { start_ms: 40040.04, end_ms: 60027 }]); H.tr.selectTracker('fake.pinned'); H.app.player.seek(20020.02); });
 await wait(400);
 const t0 = await time();
 const gWin = await ev(() => window.H.app.commands.winner('G'));
 await p.keyboard.press('g'); await wait(300);
 ok(!(await ev(() => window.H.groups.on)), `G with the tool closed does not open it (G is move, always: it goes to ${gWin || 'nothing'})`);
-await p.keyboard.press('Escape'); await wait(200);   // whatever G started (a grab of selected points) is cancelled
+await p.keyboard.press('Escape'); await wait(200);   // whatever G started (a grab of selected points) is canceled
 await p.keyboard.press('Tab');
 await wait(300);
 ok(await ev(() => window.H.groups.on) && Math.abs((await time()) - t0) < 0.5, `Tab opens the tool where the playhead is (time ${t0.toFixed(2)} -> ${(await time()).toFixed(2)}: not moved)`);
@@ -83,18 +83,20 @@ ok(await p.locator('[data-testid="groups-picker"]').isVisible(), 'Assign all ope
 await p.mouse.move(...at(0.05, 0.95)); await wait();
 await p.screenshot({ path: png('picker') });
 await p.keyboard.type('pe'); await p.keyboard.press('Enter'); await wait();
-await p.keyboard.press('2'); await p.keyboard.type('hi'); await p.keyboard.press('Enter'); await wait();
+await p.keyboard.press('2'); await p.keyboard.type('hi'); await p.keyboard.press('Enter'); await wait();   // ec92b33 (paw-dirn): the retired hips finds torso
 await p.keyboard.type('lh'); await p.keyboard.press('Enter'); await wait();
 gs = await groups();
-ok(gs.map((g) => g.name).join() === 'c1_penis,c2_hips,c2_hand_l' && gs[2].side === 'l' && !(await p.locator('[data-testid="groups-picker"]').count()), 'pe Enter, 2 hi Enter, lh Enter: Bottom penis, Top hips, Top L hand; the pass ends: ' + gs.map((g) => g.name).join(', '));
+ok(gs.map((g) => g.name).join() === 'c1_penis,c2_torso,c2_hand_l' && gs[2].side === 'l' && !(await p.locator('[data-testid="groups-picker"]').count()), 'pe Enter, 2 hi Enter, lh Enter: Bottom penis, Top torso, Top L hand; the pass ends: ' + gs.map((g) => g.name).join(', '));
 ok(await ev(() => window.H.app.history.undoLabel?.startsWith('Groups: assign')), 'each assignment one undo step');
 await p.screenshot({ path: png('assigned') });
 // drag a part label onto a group: the Bottom tail onto Top L hand. 6543984 (paw-i5qx): no palette; the label comes off the
-// assign picker's figure (opened on Bottom penis, left of the target so it does not cover it; its own group left alone)
+// assign picker's figure (opened on Bottom penis; its own group left alone). The picker opens next to the pointer, 575 px wide
+// (231911d): put in the stage's top-left corner for this drag so it does not cover the target, its own place cleared after
+await ev(() => window.H.app.settings.set('tracking.groups.pickerAt', [0, 0]));
 await p.mouse.click(...at(0.45, 0.5), { button: 'right' }); await wait();
 await p.getByRole('button', { name: 'Bottom', exact: true }).click(); await wait();
 // a point of a figure region no other region covers (hit boxes overlap: the tail's the forearm's)
-const partPt = (part, side = '') => ev(([part, side]) => { const r = document.querySelector(`[data-testid="body-figure"] [data-drop-part="${part}"]${side ? `[data-drop-side="${side}"]` : ''} rect.hit`).getBoundingClientRect();
+const partPt = (part, side = '') => ev(([part, side]) => { const r = document.querySelector(`[data-testid="body-figure"] [data-drop-part="${part}"]${side ? `[data-drop-side="${side}"]` : ''} :is(rect.hit, path.sh)`).getBoundingClientRect();
   for (let fy = 0.1; fy < 1; fy += 0.1) for (let fx = 0.1; fx < 1; fx += 0.1) { const x = r.x + fx * r.width, y = r.y + fy * r.height, e = document.elementFromPoint(x, y)?.closest('[data-drop-part]'); if (e?.dataset.dropPart === part && (e.dataset.dropSide || '') === side) return [x, y]; }
   return null; }, [part, side]);
 const [tx, ty] = await partPt('tail'), tb = { x: tx - 1, y: ty - 1, width: 2, height: 2 };
@@ -104,17 +106,18 @@ await p.mouse.move(...at(0.835, 0.72), { steps: 8 }); await wait();
 ok(await ev(() => !!document.querySelector('.gghost')) , 'dragging a label: a ghost follows the pointer');
 await p.screenshot({ path: png('drag') });
 await p.mouse.up(); await wait();
-ok((await names()).join() === 'c1_penis,c2_hips,c1_tail', 'dropped on Top L hand: it is Bottom tail now (one step) ' + (await names()).join(', '));
+ok((await names()).join() === 'c1_penis,c2_torso,c1_tail', 'dropped on Top L hand: it is Bottom tail now (one step) ' + (await names()).join(', '));
 if (await p.locator('[data-testid="groups-picker"]').count()) { await p.keyboard.press('Escape'); await wait(); }
+await ev(() => window.H.app.settings.set('tracking.groups.pickerAt', null));
 // drag a group's row in the list onto another group on the video: they trade (paw-c1m1: the labels are drawn inside the parts,
 // no handles; the list row is the way to trade)
 await p.click('[data-testid="groups-list-open"]'); await wait(300);
 const rb = await p.locator('button.pick', { hasText: 'penis' }).first().boundingBox();
 await p.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2); await p.mouse.down(); await p.mouse.move(rb.x + rb.width / 2 + 20, rb.y + rb.height / 2, { steps: 4 }); await p.mouse.move(...at(0.645, 0.46), { steps: 8 }); await wait(); await p.mouse.up(); await wait();
-ok((await names()).join() === 'c2_hips,c1_penis,c1_tail', 'Bottom penis\'s list row dropped on Top hips: they trade ' + (await names()).join(', '));
+ok((await names()).join() === 'c2_torso,c1_penis,c1_tail', 'Bottom penis\'s list row dropped on Top torso: they trade ' + (await names()).join(', '));
 if (await p.locator('button.pick').count()) { await p.click('[data-testid="groups-list-open"]'); await wait(300); }   // (the list closed again)
 await ev(() => window.H.app.undo());
-ok((await names()).join() === 'c1_penis,c2_hips,c1_tail', 'undo trades back');
+ok((await names()).join() === 'c1_penis,c2_torso,c1_tail', 'undo trades back');
 // 6543984 (paw-i5qx): no palette to arm a part; balls painted first and assigned in the picker (arming is tested below, on its
 // list row)
 await blob(0.55, 0.8);
@@ -160,10 +163,9 @@ ok(await p.locator('[data-testid="groups-picker"]').isVisible(), 'right click on
 await p.keyboard.press('Escape'); await wait();
 ok(!(await p.locator('[data-testid="groups-picker"]').count()) && await ev(() => window.H.groups.on), 'Esc closes the picker (the tool stays)');
 // the picker is a rig picker (paw-h8c): the character's body, click a part; genitals in a chip row under it
-const figAt = async (vx, vy) => { const r = await p.locator('[data-testid="body-figure"] svg').boundingBox(); return [r.x + vx * r.width / 236, r.y + vy * r.height / 120]; };
 await p.mouse.click(...at(0.645, 0.46), { button: 'right' }); await wait();
-ok(await p.locator('[data-testid="body-figure"] g.rg.cur[data-drop-part="hips"]').count() === 1 && await p.locator('[data-testid="body-figure"] button.chip[data-drop-part="penis"]').count() === 1,
-  'the picker shows the body: the group\'s own part (hips) marked, penis a chip under the figure');
+ok(await p.locator('[data-testid="body-figure"] g.rg.cur[data-drop-part="torso"]').count() === 1 && await p.locator('[data-testid="body-figure"] g.rg[data-drop-part="penis"]').count() === 1,
+  'the picker shows the body: the group\'s own part (torso) marked, penis in the genital inset');
 const t9 = await time();
 // the Groups tool's Space never plays (it scrubs; the owner's one exception to Space = play / pause): in the picker's filter it types
 await ev(() => { window.__typed = ''; document.querySelector('[data-testid="groups-picker"] input').addEventListener('input', (e) => { window.__typed += e.data ?? '?'; }); });
@@ -175,10 +177,10 @@ await ev((t) => window.H.app.player.seek(t), t9); await wait(300);
 if (!(await p.locator('[data-testid="groups-picker"]').count())) { await p.mouse.click(...at(0.645, 0.46), { button: 'right' }); await wait(); }
 ok(await p.locator('[data-testid="body-figure"] button.chip.has').count() === 0 && await p.locator('[data-testid="body-figure"] g.rg.has').count() === 0, 'Top has nothing else in this shot: nothing filled');
 await p.getByRole('button', { name: 'Bottom', exact: true }).click(); await wait();
-ok(await p.locator('[data-testid="body-figure"] button.chip.has[data-drop-part="penis"]').count() === 1 && await p.locator('[data-testid="body-figure"] g.rg.has[data-drop-part="tail"]').count() === 1, 'Bottom: its penis and tail are filled (assigned in this shot)');
+ok(await p.locator('[data-testid="body-figure"] g.rg.has[data-drop-part="penis"]').count() === 1 && await p.locator('[data-testid="body-figure"] g.rg.has[data-drop-part="tail"]').count() === 1, 'Bottom: its penis and tail are filled (assigned in this shot)');
 await p.getByRole('button', { name: 'Top', exact: true }).click(); await wait();
-await p.mouse.click(...await figAt(118, 20)); await wait();
-ok((await names()).includes('c2_head') && !(await names()).includes('c2_hips') && !(await p.locator('[data-testid="groups-picker"]').count()), 'a click on the figure\'s head: Top head, the picker closes ' + (await names()).join(', '));
+await p.mouse.click(...await partPt('head')); await wait();
+ok((await names()).includes('c2_head') && !(await names()).includes('c2_torso') && !(await p.locator('[data-testid="groups-picker"]').count()), 'a click on the figure\'s head: Top head, the picker closes ' + (await names()).join(', '));
 await ev(() => window.H.app.undo());
 // it moves by its title and stays there
 await p.mouse.click(...at(0.645, 0.46), { button: 'right' }); await wait();
@@ -190,32 +192,34 @@ await p.mouse.click(...at(0.3, 0.75), { button: 'right' }); await p.mouse.click(
 const pk2 = await p.locator('[data-testid="groups-picker"]').boundingBox();
 ok(Math.abs(pk1.x - (pk0.x - 68)) < 3 && Math.abs(pk1.y - (pk0.y - 86)) < 3 && Math.abs(pk2.x - pk1.x) < 2 && Math.abs(pk2.y - pk1.y) < 2 && await ev(() => Array.isArray(window.H.app.settings.get('tracking.groups.pickerAt'))),
   `dragging its title moves the picker; reopened it comes back there (${pk0.x | 0},${pk0.y | 0} -> ${pk1.x | 0},${pk1.y | 0} -> ${pk2.x | 0},${pk2.y | 0})`);
-// a part dragged off the figure onto a group on the video assigns that group
-const cen = await ev(() => { const g = window.H.groups.groups.find((x) => x.name === 'c1_penis'); return [g.poly.reduce((s, q) => s + q[0], 0) / g.poly.length, g.poly.reduce((s, q) => s + q[1], 0) / g.poly.length]; });
+// a part dragged off the figure onto a group on the video assigns that group. The picker is 575 px wide (231911d): parked in the
+// stage's top-right corner, the target is the split-off balls patch near the video's left edge, clear of it
+await ev(() => window.H.app.settings.set('tracking.groups.pickerAt', [1, 0])); await wait();
+const cen = await ev(() => { const g = window.H.groups.groups.find((x) => x.name === 'c1_balls2'); return [g.poly.reduce((s, q) => s + q[0], 0) / g.poly.length, g.poly.reduce((s, q) => s + q[1], 0) / g.poly.length]; });
 const rh = await partPt('hand', 'r');   // (the figure's own geometry, figure.js: no fixed coordinates)
 await p.mouse.move(...rh); await p.mouse.down(); await p.mouse.move(rh[0] - 20, rh[1] + 10, { steps: 3 }); await p.mouse.move(...at(...cen), { steps: 8 }); await wait();
 ok(await ev(() => !!document.querySelector('.gghost')), 'dragging a part off the figure: the ghost follows');
 await p.mouse.up(); await wait();
-ok((await names()).includes('c2_hand_r') && !(await names()).includes('c1_penis') && (await names()).includes('c2_hips'), 'dropped on Bottom penis: it is Top R hand now (the picker\'s own group untouched) ' + (await names()).join(', '));
+ok((await names()).includes('c2_hand_r') && !(await names()).includes('c1_balls2') && (await names()).includes('c2_torso'), 'dropped on the second Bottom balls: it is Top R hand now (the picker\'s own group untouched) ' + (await names()).join(', '));
 await ev(() => window.H.app.undo());
 await p.locator('[data-testid="groups-picker"] .what').dblclick(); await wait();
 ok(await ev(() => window.H.app.settings.get('tracking.groups.pickerAt', null) === null), 'double-clicking its title: back next to the pointer');
 await p.keyboard.press('Escape'); await wait();
 // off the groups' frame: notice, go there / move them here; nothing seeks by itself
 await ev(() => window.H.app.player.seek(25000)); await wait(300);
-// paw-o74b / 6543984: elsewhere in the take painting seeds groups on this frame; the notes card (opened by itself) says so and
-// where the groups are (Go there / Move here)
-const card = p.locator('[data-testid="groups-notes-card"]');
-ok(await card.locator('[data-testid="groups-add-here"], [data-testid="groups-frame"]').first().isVisible() && (await card.getByRole('button', { name: 'Go there' }).count()) > 0 && Math.abs((await time()) - 25000) < 40,
-  'elsewhere in the take: the notes card says where painting goes and offers Go there / Move here (no jump): ' + (await card.innerText().catch(() => '')).replace(/\s+/g, ' '));
+// paw-o74b / paw-s7lh (44fa0c1): elsewhere in the take the seed bar lists the take's seed frames (a chip: click goes there), offers
+// Paint here, and Move (the nearest seed frame's groups moved here); nothing seeks by itself
+const bar = p.locator('[data-testid="groups-seeds"]');
+ok(await bar.locator('[data-testid="groups-goto-seed"]').first().isVisible() && await bar.locator('[data-testid="groups-add-here"]').isVisible() && await bar.locator('[data-testid="groups-seed-move"]').isVisible() && Math.abs((await time()) - 25000) < 40,
+  'elsewhere in the take: the seed bar lists the seed frame and offers Paint here / Move (no jump): ' + (await bar.innerText().catch(() => '')).replace(/\s+/g, ' '));
 await p.mouse.move(...at(0.5, 0.5)); await wait();
 await p.screenshot({ path: png('offframe') });
-await card.getByRole('button', { name: 'Move here' }).first().click(); await wait();
+await bar.locator('[data-testid="groups-seed-move"]').click(); await wait();
 gs = await groups();
 ok(gs.every((g) => Math.abs(g.t - 25000) < 40) && await ev(() => window.H.groups.onFrame), 'Move them here: the take\'s groups on this frame (one step)');
 await ev(() => window.H.app.undo()); await wait();
-await card.getByRole('button', { name: 'Go there' }).first().click(); await wait(300);
-ok(Math.abs((await time()) - 20020) < 40, 'Go there: the playhead to the groups\' frame (the only seek, on a click)');
+await bar.locator('[data-testid="groups-goto-seed"]').first().click(); await wait(300);
+ok(Math.abs((await time()) - 20020) < 40, 'its chip: the playhead to the groups\' frame (the only seek, on a click)');
 // Suggest: on the frame on screen
 await p.keyboard.press('1');
 await p.getByRole('button', { name: 'Suggest' }).click(); await wait(400);

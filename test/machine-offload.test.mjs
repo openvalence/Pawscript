@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILTIN_TOYS } from '../src/features/machine/toys.js';
 import { MachineSim, params, timeToReady, copyState, simulateKnots } from '../src/features/machine/physics.js';
-import { toyCentreline, bulgeStations, bulgeAt, bulgeSample, bodyWall } from '../src/features/machine/centreline.js';
+import { toyCenterline, bulgeStations, bulgeAt, bulgeSample, bodyWall } from '../src/features/machine/centerline.js';
 import { rearMesh, boneLine } from '../src/features/machine/body.js';
 import { bulgePeak, createOffload } from '../src/features/machine/offload.js';
 
@@ -37,7 +37,7 @@ test('worker: the bulge peak from a cloned mesh and pose is the main thread\'s (
   const L = knotted.length_mm, m = rearMesh({ scale: 1 }), ix = bulgeSample(m, 1), bl = boneLine(1), wl = bodyWall(1, 0.25);
   let id = 100, sentMesh = false, any = 0;
   for (const d of [140, 170, 200]) {
-    const tc = toyCentreline({ path, d, dc: d, xb: 0, L }), wallSt = bulgeStations(tc, knotted, wl, 1), wall = [wl, 1.3 * 30 + wl, 60, 0.5 * (L * tc.scale) / 39];
+    const tc = toyCenterline({ path, d, dc: d, xb: 0, L }), wallSt = bulgeStations(tc, knotted, wl, 1), wall = [wl, 1.3 * 30 + wl, 60, 0.5 * (L * tc.scale) / 39];
     const o = { from: wall[2], cap: wall[1], h: wall[3] };
     let old = 0;   // the panel's loop before paw-h83k (the whole tc)
     for (const i of ix) old = Math.max(old, bulgeAt([m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]], tc, wallSt, 0.3, wall[0], { ...o, bone: bl, nor: m.nor ? [m.nor[i * 3], m.nor[i * 3 + 1], m.nor[i * 3 + 2]] : null }));

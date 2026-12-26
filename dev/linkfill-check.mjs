@@ -33,11 +33,12 @@ const until = async (pred, n = 40) => { for (let k = 0; k < n; k++) { if (await 
 const FM = 1000 / 30, ms = (f) => Math.round(f * FM), SH = [[0, 150], [150, 300], [300, 420]];
 // (every tab's app: `app` is the shown tab's, and a clip opened beside a document gets a tab of its own since f19f112)
 const hook = (reset = true) => ev((reset) => { if (reset || !window.__toasts) window.__toasts = []; for (const a of new Set([...(window.appTabs?.apps || []), app])) if (!a.__toastHooked) { const o = a.toast.bind(a); a.toast = (m, ...x) => { window.__toasts.push(String(m)); return o(m, ...x); }; a.__toastHooked = true; } }, reset);
-const fill = () => ev(() => { const tr = window.__pawDev.trackingFor(app), r = tr.runs.find((x) => x.derived); return r ? { id: r.id, from: r.derived.from, live: tr.isLiveFill(r), name: r.name, what: r.derived.what, color: r.color, pts: Array.from(r.points.pos), at: Array.from(r.points.at), ghost: !!tr.ghost(r.id), link: tr.sceneLink(2)?.runId || '' } : null; });
-const flag = () => ev(() => app.doc.scenes[2]?.linkfill ?? null);
+// bf8de18e: a run's color is a theme token (var(--series-*)): resolved to its hex for the pixel probes
+const fill = () => ev(() => { const tr = window.__pawDev.trackingFor(app), r = tr.runs.find((x) => x.derived); return r ? { id: r.id, from: r.derived.from, live: tr.isLiveFill(r), name: r.name, what: r.derived.what, color: r.color.replace(/^var\((--[\w-]+)\)$/, (_, k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim()), pts: Array.from(r.points.pos), at: Array.from(r.points.at), ghost: !!tr.ghost(r.id), link: tr.sceneLink(2)?.runId || '' } : null; });
+const flag = () => ev(() => app.doc.shots[2]?.linkfill ?? null);
 const paint = () => ev(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-/** Pixels of the Tracker lane canvas over [t0, t1) near colour c (sum of |dRGB| <= tol). */
+/** Pixels of the Tracker lane canvas over [t0, t1) near color c (sum of |dRGB| <= tol). */
 async function trackerPixels(t0, t1, c, tol = 90) {
   await paint();
   return ev(({ t0, t1, c, tol }) => {
@@ -51,7 +52,7 @@ async function trackerPixels(t0, t1, c, tol = 90) {
 }
 /** A hash of the Tracker lane's pixels over [t0, t1) (a repaint changed what is there). */
 const trackerHash = (t0, t1) => paint().then(() => ev(({ t0, t1 }) => { const cv = document.querySelector('canvas[aria-label="Tracker signals"]'), v = app.view, w = cv.width; const x0 = Math.max(0, Math.round(((t0 - v.start) / v.span) * w)), x1 = Math.min(w, Math.round(((t1 - v.start) / v.span) * w)); const img = cv.getContext('2d').getImageData(x0, 0, x1 - x0, cv.height).data; let h = 0; for (let i = 0; i < img.length; i += 7) h = (h * 31 + img[i]) | 0; return h; }, { t0, t1 }));
-/** Pixels near colour c in the stroke lane's row over [t0, t1) (a screenshot: what is on screen). */
+/** Pixels near color c in the stroke lane's row over [t0, t1) (a screenshot: what is on screen). */
 async function strokePixels(t0, t1, c) {
   await paint();
   const r = await ev(({ t0, t1 }) => { const row = document.querySelector('.gutter[data-axis=stroke]')?.closest('.lrow'), g = row?.querySelector('.gutter')?.getBoundingClientRect(), b = row?.getBoundingClientRect(); if (!b) return null; const L = g ? g.right : b.left, W = b.right - L, v = app.view; const x0 = L + ((t0 - v.start) / v.span) * W, x1 = L + ((t1 - v.start) / v.span) * W; return { x: Math.max(L, x0), y: b.top + 2, w: Math.max(2, Math.min(b.right, x1) - Math.max(L, x0)), h: b.height - 4 }; }, { t0, t1 });
@@ -60,7 +61,7 @@ async function strokePixels(t0, t1, c) {
   return ev(async ({ png, c, tol }) => {
     const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob()), cv = new OffscreenCanvas(bmp.width, bmp.height), x = cv.getContext('2d'); x.drawImage(bmp, 0, 0);
     const d = x.getImageData(0, 0, bmp.width, bmp.height).data; let n = 0;
-    // the ghost's hue (thin anti-aliased dashes), not its exact colour
+    // the ghost's hue (thin anti-aliased dashes), not its exact color
     const hsv = (r, g, b) => { const M = Math.max(r, g, b), m = Math.min(r, g, b), q = M - m || 1; const h = M === r ? ((g - b) / q) % 6 : M === g ? (b - r) / q + 2 : (r - g) / q + 4; return [(h * 60 + 360) % 360, M ? (M - m) / M : 0, M]; };
     const hc = hsv(...c)[0];
     for (let i = 0; i < d.length; i += 4) { const [h, sat, v] = hsv(d[i], d[i + 1], d[i + 2]), dh = Math.min(Math.abs(h - hc), 360 - Math.abs(h - hc)); if (dh < 20 && sat > 0.35 && v > 90) n++; }
@@ -79,7 +80,7 @@ try {
     await hook(false);   // the clip's own tab (another app when a document was open already)
     ok(await settle(() => (app.doc.loops || []).filter((l) => l.auto).length >= 2, 120), 'the repeats marked the loop in shots 1 and 3');
     await ev(({ SH, FM }) => {
-      app.transact('Shots (check)', () => { app.doc.scenes = SH.map(([a, b], i) => ({ start_ms: Math.round(a * FM), end_ms: Math.round(b * FM), ...(i ? { join: false } : {}) })); });
+      app.transact('Shots (check)', () => { window.__pawDev.setScenes(SH.map(([a, b], i) => ({ start_ms: Math.round(a * FM), end_ms: Math.round(b * FM), ...(i ? { join: false } : {}) }))); });
       app.setMode('track'); app.player.pause(); app.setView({ start: 0, span: Math.round(420 * FM) });
     }, { SH, FM });
     await wait(500);
@@ -90,7 +91,7 @@ try {
       await tr.list?.().catch?.(() => {});
       for (let k = 0; k < 40 && !tr.trackers.length; k++) await new Promise((r) => setTimeout(r, 250));
       tr.selectTracker('fake.box'); tr.roi = { kind: 'box', x: 0.3, y: 0.3, w: 0.3, h: 0.3, t_ms: 100 };
-      const s = app.doc.scenes[0], r = await tr.trackRange({ tracker: 'fake.box', range: { t0: s.start_ms, t1: s.end_ms }, roi: tr.roi, params: tr.params, scenes: 'document' });
+      const s = app.doc.shots[0], r = await tr.trackRange({ tracker: 'fake.box', range: { t0: s.start_ms, t1: s.end_ms }, roi: tr.roi, params: tr.params, scenes: 'document' });
       return r?.run?.id || r?.error || 'none';
     });
     ok(/^run\d+$/.test(tracked), `shot 1 tracked (${tracked})`);
@@ -171,7 +172,7 @@ try {
   } else {
     await hook();
     ev((f) => app.project.openProject(f, { force: true }), proj).catch(() => {});
-    ok(await settle(() => app.doc.project?.path && app.doc.scenes.length === 3 && app.player.ready), `opened ${proj}`);
+    ok(await settle(() => app.doc.project?.path && app.doc.shots.length === 3 && app.player.ready), `opened ${proj}`);
     await hook(false);   // its tab's app, before its runs file is read and its fills come back
     await ev(() => { app.setMode('track'); app.player.pause(); app.setView({ start: 0, span: Math.round(420 * (1000 / 30)) }); });
     ok(await until(async () => !!(await fill())?.ghost, 120), 'after a restart: the derived run is there');

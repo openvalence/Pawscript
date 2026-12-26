@@ -18,6 +18,9 @@
  * Any native title= is turned into one of these tips on its first hover (adoptTitle below); dev and test builds strip
  * every title= the moment it appears and warn (guardTitles), and test/no-native-title.test.mjs keeps them out of src.
  *
+ * It covers no other control while another side of its trigger is free (position.js placeClear); the side is picked once per
+ * tip, so a tip that follows its trigger or its value never jumps to another one.
+ *
  * Hide rules on top of the events, because over a remote-desktop stream (Sunshine) the cursor jumps and :hover
  * sticks: any pointermove/pointerover whose target is not inside the trigger, or whose position is off its box;
  * the pointer leaving the window (pointerout with no relatedTarget, mouseleave of the document); pointercancel,
@@ -27,7 +30,7 @@
  * And it must not stay *painted*: theme.css hides [popover]:not(:popover-open) with !important, because .k-tip's
  * display:flex outranks the UA rule and a hidden tip used to stay drawn at its last place.
  */
-import { place } from './position.js';
+import { place, placeClear } from './position.js';
 import { formatShortcut } from './keys.js';
 
 const WARM_MS = 400;
@@ -50,6 +53,8 @@ export function keepTip({ connected, visible, via, hovered, focused, expanded = 
 }
 
 let tipEl = null, current = null, timer = 0, watch = 0, lastHide = 0, pressed = false, wired = false;
+const tipped = new WeakSet();   // nodes with a tip of their own (quiet ones not counted)
+const tips = new WeakMap();     // node -> its tip's options, quiet ones too (tipOf)
 let pending = null;   // the trigger whose hover delay `timer` is counting (paw-6nf7)
 let px = NaN, py = NaN;   // last pointer position (document-wide pointermove)
 
@@ -78,8 +83,8 @@ const stateOf = (c) => ({
   hovered: c.node.matches(':hover'),
   focused: c.node === document.activeElement || c.node.contains(document.activeElement),
   expanded: isExpanded(c.node),
-  // paw-kxwz: only a natively disabled control (no pointerleave, sticky :hover); an aria-disabled one (a greyed menu row) keeps
-  // its tip, which then says why it is greyed
+  // paw-kxwz: only a natively disabled control (no pointerleave, sticky :hover); an aria-disabled one (a grayed menu row) keeps
+  // its tip, which then says why it is grayed
   disabled: c.node.matches(':disabled'),
   inside: Number.isNaN(px) || inRect(c.node.getBoundingClientRect(), px, py),
   idle: c.via === 'hover' ? performance.now() - c.armed : 0,
@@ -90,10 +95,14 @@ const isExpanded = (node) => node.getAttribute('aria-expanded') === 'true';
 function show(node, o, via) {
   clearTimeout(timer); pending = null;
   if (!node.isConnected || !visible(node) || isExpanded(node) || node.matches(':disabled') || (via === 'hover' && pressed)) return;
+  const text = textOf(o, node);
+  if (!text) return;
+  const help = document.querySelector?.('[data-help-card]');   // the help card (features/help) says it at length, and stands where the tip would
+  if (help && !help.contains(node)) return;
   const t = el();
   t.replaceChildren();
   const span = document.createElement('span');
-  span.textContent = o.text;
+  span.textContent = text;
   t.append(span);
   if (o.shortcut) {
     const k = document.createElement('kbd');
@@ -111,17 +120,35 @@ function show(node, o, via) {
   watch = setInterval(() => { if (!current || !keepTip(stateOf(current))) hide(); else reposition(); }, WATCH_MS);
 }
 
+const CONTROL = 'button, input, textarea, select, a[href], [role="button"], [role="slider"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]';
+/** covers(rect) for placeClear: the area of rect on controls other than node, what holds it and what it holds. A control that is hidden or
+ *  under something else does not count: a hit test where rect would cover it. The controls' boxes are read once per tip. */
+function onControls(node) {
+  const all = [...(document.querySelectorAll?.(CONTROL) ?? [])].filter((c) => !c.contains(node) && !node.contains(c)).map((c) => [c, c.getBoundingClientRect()]);
+  return (q) => {
+    let sum = 0;
+    for (const [c, r] of all) {
+      const x0 = Math.max(q.x, r.left), x1 = Math.min(q.x + q.width, r.right), y0 = Math.max(q.y, r.top), y1 = Math.min(q.y + q.height, r.bottom);
+      if (x1 > x0 && y1 > y0 && c.contains(document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2))) sum += (x1 - x0) * (y1 - y0);
+    }
+    return sum;
+  };
+}
+
 function reposition() {
   const { node, o } = current, t = tipEl;
+  if (typeof o.text === 'function' && t.firstChild.textContent !== textOf(o, node)) { t.firstChild.textContent = textOf(o, node); current.at = ''; }   // the value moved under a shown tip
   const a = node.getBoundingClientRect(), key = `${a.left},${a.top},${a.width},${a.height}`;
   if (key === current.at) return;
   current.at = key;
   const r = t.getBoundingClientRect();
-  const p = place({
+  const o1 = {
     anchor: { x: a.left, y: a.top, width: a.width, height: a.height }, float: { width: r.width, height: r.height },
     viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
-    placement: o.placement || 'bottom', offset: 6, padding: 4,
-  });
+    placement: current.side || o.placement || 'bottom', offset: 6, padding: 4,
+  };
+  const p = current.side ? place(o1) : placeClear({ ...o1, covers: onControls(node) });
+  current.side = p.placement;
   t.style.left = p.x + 'px';
   t.style.top = p.y + 'px';
 }
@@ -137,6 +164,9 @@ function hide(node) {
   if (tipEl?.matches(':popover-open')) { tipEl.hidePopover(); lastHide = performance.now(); }
   current = null;
 }
+
+/** Hide whatever tip is shown (something else says it now). */
+export const hideTip = () => hide();
 
 /** Document-wide reasons to hide, installed once on first use (importing the kit has no side effects). */
 function wire() {
@@ -210,7 +240,28 @@ function adopt(n) {
   adopted.set(n, tooltip(text)(n) || null);   // its pointerenter for this very move is still to come
 }
 
-/** Attachment factory: tooltip(text, shortcut?) or tooltip({ text, shortcut, placement, delay }). */
+const textOf = (o, node) => (typeof o.text === 'function' ? o.text(node) : o.text);
+/** What node's tip says: { text, shortcut }, or null (the help, for a control it knows nothing else of). */
+export function tipOf(node) {
+  const o = tips.get(node), text = o && textOf(o, node);
+  return text ? { text: String(text), shortcut: o.shortcut } : null;
+}
+/** A tip for a control without one: its label in full, only while `sel` inside it is cut with an ellipsis. */
+export const cutText = (sel) => (node) => {
+  const n = node.querySelector(sel);
+  return n && n.scrollWidth > n.clientWidth ? n.textContent.trim() : '';
+};
+// a quiet tip gives way: the host put its own tip around the control, or the label is already printed beside it
+function outspoken(node) {
+  if (node.closest('.k-field, .kit-pf-row')) return true;
+  for (let n = node.parentElement; n; n = n.parentElement) if (tipped.has(n)) return true;
+  return false;
+}
+
+/**
+ * Attachment factory: tooltip(text, shortcut?) or tooltip({ text, shortcut, placement, delay, quiet }). `text` may be a function,
+ * given the node, read when the tip shows and while it does (a value). `quiet`: only when nothing else names the control (outspoken()).
+ */
 export function tooltip(content, shortcut) {
   const o = typeof content === 'object' && content ? { ...content } : { text: content, shortcut };
   return (node) => {
@@ -218,7 +269,10 @@ export function tooltip(content, shortcut) {
     wire();
     const delay = o.delay ?? 500;
     if (o.shortcut) node.setAttribute('aria-keyshortcuts', o.shortcut);
+    if (!o.quiet) tipped.add(node);
+    tips.set(node, o);
     const enter = (e) => {
+      if ((o.quiet && outspoken(node)) || !textOf(o, node)) return;   // nothing to say: a tip around it keeps its turn
       if (!mayShowTip({ pointerType: e.pointerType, buttons: e.buttons, pressed })) return;
       clearTimeout(timer);
       const warm = performance.now() - lastHide < WARM_MS || (current && current.node !== node);
@@ -237,6 +291,8 @@ export function tooltip(content, shortcut) {
     node.addEventListener('blur', leave);
     return () => {
       hide(node);
+      tipped.delete(node);
+      if (tips.get(node) === o) tips.delete(node);
       node.removeEventListener('pointerenter', enter);
       node.removeEventListener('pointerleave', leave);
       node.removeEventListener('focus', focus);

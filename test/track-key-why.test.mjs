@@ -16,7 +16,7 @@ before(async () => {
 after(() => server?.close());
 
 test('T with no point tracker says why and what to do instead', () => {
-  const app = M.createMockApp({ doc: { ...M.sampleDoc(), scenes: [{ start_ms: 0, end_ms: 20000 }], ghosts: [] }, keys: false }), tr = T.trackingFor(app);
+  const app = M.createMockApp({ doc: { ...M.sampleDoc(), shots: [{ start_ms: 0, end_ms: 20000 }], ghosts: [] }, keys: false }), tr = T.trackingFor(app);
   app.loadBlocks({});
   tr.openVideo(app.doc.media?.path || null);
   app.mode = 'track';
@@ -27,5 +27,5 @@ test('T with no point tracker says why and what to do instead', () => {
   assert.equal(tr.canGrid, false);
   assert.ok(cmd.when(app), 'T is taken (not a dead key)');
   cmd.run(app);
-  assert.match(toasts.at(-1) || '', /needs a point tracker .*Optical flow \(box\).*Ctrl\+T/);
+  assert.match(toasts.at(-1) || '', /needs a point tracker .*Flow track .*Track part \(\{track\.run\}\)/);
 });

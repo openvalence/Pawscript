@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dockChannels, hiddenSlots, slotKey, lostShares, channelStats, axisUnit, SLOTS } from '../src/features/tracking/dock.js';
 import { fuseWeightsAt, partWeights, partNear, weightById, frameParts } from '../src/features/tracking/fusion-view.js';
-import { semNames, drawBlobsView, blobOpts } from '../src/features/tracking/blobs.js';
+import { semNames, drawBlobsView, blobOpts, frameBodies } from '../src/features/tracking/blobs.js';
 import { series } from '../src/lib/runs.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} vs ${b}`);
@@ -56,7 +56,7 @@ test('facts: the moving part moves and follows the stroke, the still one does no
   assert.ok(pen.agree > 0.95, String(pen.agree));
   near(pen.lost, 0.25, 0.01);   // one of two members hidden on half the frames
   near(hips.lost, 0);
-  assert.ok(Number.isNaN(g3.moves), 'no centre channel: no motion figure');
+  assert.ok(Number.isNaN(g3.moves), 'no center channel: no motion figure');
   assert.equal(channelStats(run, fr, ch[0], 0, 2000, { aspect: 1, ref: run.samples }), pen, 'cached');
 });
 
@@ -90,10 +90,10 @@ const info = {
   ],
 };
 
-test('fusion weights at t: windows cross-faded, normalised', () => {
+test('fusion weights at t: windows cross-faded, normalized', () => {
   const w0 = fuseWeightsAt(info, 100);   // only the first window
   near(w0.c1_penis, 0.25); near(w0['c1_penis~c2_hips'], 0.75);
-  const w = fuseWeightsAt(info, 1500);   // both: tri 0.5 (first) and 1 (second, centre)
+  const w = fuseWeightsAt(info, 1500);   // both: tri 0.5 (first) and 1 (second, center)
   near(w.c1_tail, 1 / 1.5, 1e-3); near(w.c1_penis + w['c1_penis~c2_hips'] + w.c1_tail, 1);
   assert.deepEqual(fuseWeightsAt(info, 9000), {});
   assert.deepEqual(fuseWeightsAt(null, 0), {});
@@ -110,7 +110,7 @@ test('part weights: a pair splits its say, its second part counts against it', (
   assert.equal(weightById({}, sn, buf), null);
 });
 
-test('part under the pointer: inside its hull, else the nearest centre within r px', () => {
+test('part under the pointer: inside its hull, else the nearest center within r px', () => {
   const env = { map: (x, y) => [x * 1000, y * 1000], unmap: (x, y) => [x / 1000, y / 1000] };
   const F = { S: [null, { name: 'c1_penis', c: [0.2, 0.2], hull: [[0.1, 0.1], [0.3, 0.1], [0.3, 0.3], [0.1, 0.3]] }, { name: 'c2_hips', c: [0.5, 0.5], hull: [] }] };
   assert.equal(partNear(F.S, env, 150, 250), 'c1_penis');
@@ -120,7 +120,7 @@ test('part under the pointer: inside its hull, else the nearest centre within r 
   assert.equal(partNear(null, env, 0, 0), null);
 });
 
-test('a run read back from a .pawruns file (pts without pinned ids): parts from their centre channels', () => {
+test('a run read back from a .pawruns file (pts without pinned ids): parts from their center channels', () => {
   const { run, fr } = fixture();
   const bare = { t: fr.t, ov: fr.ov.map((o) => ({ pts: o.pts.map((p) => p.slice(0, 4)) })) };
   const ch = dockChannels(run, bare);
@@ -136,7 +136,7 @@ test('a run read back from a .pawruns file (pts without pinned ids): parts from 
 test('drawBlobsView: hidden slots draw no points; fusion weights size the pinned points', () => {
   const { run, fr } = fixture(), arcs = [];
   const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'arc' ? (...a) => arcs.push(a) : k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
-  const opts = { ...blobOpts((k, d) => d), heat: false, seeded: false, bodies: false, camera: false, axis: false, trails: false, labels: 'off' };
+  const opts = { ...blobOpts((k, d) => d), heat: false, seeded: false, camera: false, axis: false, trails: false, labels: 'off' };
   const o = { colors: ['a', 'b', 'c', 'd', 'e'], ink: { text: 'w', axis: 'o', pair: 'p', grid: 'g' }, opts, run, aspect: 1 };
   const env = { map: (x, y) => [x * 100, y * 100] }, at = (x) => arcs.filter((a) => Math.abs(a[0] - x) < 1e-6);
   drawBlobsView(ctx, env, fr, 0, o);
@@ -149,4 +149,12 @@ test('drawBlobsView: hidden slots draw no points; fusion weights size the pinned
   const w = new Float64Array(33); w[4] = 1; w[5] = 0;
   drawBlobsView(ctx, env, fr, 0, { ...o, weight: w });
   assert.ok(at(40)[0][2] > at(60)[0][2], `${at(40)[0][2]} > ${at(60)[0][2]}: the part with the say is bigger`);
+});
+
+test('while a Track works (no run yet) the parts have the names the job was sent; one nothing names says so in words', () => {
+  const { run, fr } = fixture(), names = ['penis', 'balls', 'hips', 'c1_penis', 'c2_hips'];
+  const labels = (r, f) => dockChannels(r, f).map((c) => c.label), lit = (f) => frameBodies(f, 0).S.filter(Boolean).map((s) => s.name);
+  assert.deepEqual(labels(null, { ...fr, names }), labels(run, fr), 'as after the run');
+  assert.deepEqual(lit({ ...fr, names }), ['c1_penis', 'c2_hips'], 'on the video too');
+  assert.deepEqual(labels(null, fr), ['Unnamed part 4', 'Unnamed part 5', 'g3', 'Still']);
 });

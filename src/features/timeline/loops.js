@@ -100,22 +100,25 @@ export function roomOf(loops, loop, dur) {
 }
 
 /**
- * Where "Tile across range" ends: the range end when the range ends after the cycle, else the end of the scene
- * containing the loop, else null (ask). Capped at the next loop. -> {end, why: 'range'|'scene'} | null.
+ * Where "Tile across range" ends: the range end when the range ends after the cycle, else the end of the shot
+ * containing the loop, else null (ask). Capped at the next loop. -> {end, why: 'range'|'shot'} | null.
  */
 export function tileTarget(loop, { range, scenes = [], loops = [], dur = Infinity }) {
   const { hi } = roomOf(loops, loop, dur), c = (end, why) => (Math.min(end, hi) > loop.t1 ? { end: Math.min(end, hi), why } : null);
   if (range && range.t1 > loop.t1) return c(Math.round(range.t1), 'range');
   const sc = scenes.find((s) => s.start_ms <= loop.t0 && loop.t0 < s.end_ms && s.end_ms > loop.t1);
-  return sc ? c(sc.end_ms, 'scene') : null;
+  return sc ? c(sc.end_ms, 'shot') : null;
 }
 
 // ---- paw-j3to: tiling ends where the loop ends (an owner clip, shot 65: 29 tiles ran 7.8 s past the repeated
-// pictures, through the orgasm). Measured there (whole-frame grey difference to the cycle's frame at the same phase, 0..255):
-// exact passes 0.0-0.1, a neighbouring frame 2.0, the passes after the slip 2.1-2.7 at the same phase, 0.2-0.9 one frame later.
+// pictures, through the orgasm). Measured there (whole-frame gray difference to the cycle's frame at the same phase, 0..255):
+// exact passes 0.0-0.1, a neighboring frame 2.0, the passes after the slip 2.1-2.7 at the same phase, 0.2-0.9 one frame later.
 /** ratio: a pass matches while its mean distance to the cycle at its phase is <= ratio x its mean frame-to-frame change;
+ *  or (a slow or small motion, where the encoder's noise is over half of one frame's change: exact repeats at 0.21 against 0.34 and
+ *  0.52 against 0.79) while it is <= near x the cycle's distance to itself half a cycle on (2.7 and 6.8 there) and no
+ *  neighboring frame is as close;
  *  shiftMax: the phase shifts (frames, either way) looked at when a pass fails. */
-export const TILE_MATCH = Object.freeze({ ratio: 0.5, shiftMax: 3 });
+export const TILE_MATCH = Object.freeze({ ratio: 0.5, near: 0.1, shiftMax: 3 });
 /**
  * How far a loop's passes still show its cycle. d(a, b) = the picture distance of frames a and b (frame numbers; null =
  * unknown); the cycle = frames f0 .. f0 + F - 1; frames up to f0 + maxFrames are looked at (a last part pass counts by its
@@ -126,15 +129,22 @@ export const TILE_MATCH = Object.freeze({ ratio: 0.5, shiftMax: 3 });
 export function passMatch(f0, F, maxFrames, d, o = TILE_MATCH, { k0 = 1, s0 = 0 } = {}) {
   const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
   const at = (x, s) => f0 + ((((x - f0 - s) % F) + F) % F);   // the cycle's frame for frame x at shift s
-  const passAt = (k, s) => {
+  let half = null;
+  const farOf = () => (half ??= mean(Array.from({ length: F }, (_, j) => d(f0 + j, f0 + ((j + (F >> 1)) % F)) ?? 0)));
+  const measure = (k, s) => {
     const dd = [], cc = [];
     for (let j = 0; j < F && k * F + j < maxFrames; j++) {
       const x = f0 + k * F + j, a = d(x, at(x, s)), c = d(x, x - 1);
       if (a == null || c == null) return null;
       dd.push(a); cc.push(c);
     }
-    const dist = mean(dd);
-    return { ok: dd.length > 0 && dist <= o.ratio * mean(cc) + 1e-9, dist, n: dd.length };
+    return { dist: mean(dd), chg: mean(cc), n: dd.length };
+  };
+  const passAt = (k, s) => {
+    const p = measure(k, s);
+    if (!p) return null;
+    const ok = p.dist <= o.ratio * p.chg + 1e-9 || (F > 2 && p.dist <= o.near * farOf() && [s - 1, s + 1].every((q) => (measure(k, q)?.dist ?? Infinity) > p.dist));
+    return { ok: p.n > 0 && ok, dist: p.dist, n: p.n };
   };
   let end = k0 * F;
   for (let k = k0; k * F < maxFrames; k++) {
@@ -174,11 +184,6 @@ export function nudgeEdge(loop, edge, dir, frameMs, { lo = 0, hi = Infinity } = 
     : Math.min(hi, Math.max(t, frameTime(near(loop.t0) + 1, g)));
   return t === loop[edge] ? null : { ...loop, [edge]: t };
 }
-/** Both edges on the frame grid (at least one frame long). */
-export function snapToFrames(loop, frameMs) {
-  const t0 = toFrame(loop.t0, frameMs);
-  return { ...loop, t0, t1: Math.max(toFrame(loop.t1, frameMs), toFrame(t0 + (frameLen(frameMs) || 1), frameMs)) };
-}
 
 /**
  * Tile the loop's source cycle from cycleEnd to `end` on `script`. gen = {tile, extractCycle} (src/lib/gen/loops.js).
@@ -186,11 +191,11 @@ export function snapToFrames(loop, frameMs) {
  * loop.tiledTo] are cleared first. join 'meet': the cycle's last point (within joinTolMs of its end) takes the
  * first point's pos, in the source too, so every join closes. vary: {seed, amp, timeMs} (off when both 0).
  * -> {script, P, end, tiles, seam (gen's report), warn (seamWarning), issues, key (srcKey of the result)} or
- *    {error, issues} (script untouched).
+ *    {error, issues} (script untouched). own: the point on `end` is the tiles' (loop.endPos, withoutTiles).
  */
 export function buildTiles(script, loop, end, gen, { frameMs = 0, join = 'keep', vary = null, joinTolMs = 50, maxSpeed } = {}) {
   const P = periodOf(loop, frameMs), c1 = cycleEnd(loop, P), issues = [];
-  let s = isTiled(loop) ? removeRange(script, c1, loop.tiledTo) : script;
+  let s = withoutTiles(script, loop, P);
   let cycle = gen.extractCycle(s, loop.t0, c1 - loop.t0).filter((a) => a.at < c1);
   if (cycle.length < 2) return { error: 'Script the cycle first: it needs at least two points', issues };
   if (cycle[0].at !== s[lowerBound(s, loop.t0)]?.at) s = upsert(s, [cycle[0]]);   // the interpolated start point, so tile 0 == every tile
@@ -217,12 +222,18 @@ export function buildTiles(script, loop, end, gen, { frameMs = 0, join = 'keep',
   if (r2) r.tiles.push(...r2.tiles);
   const pts = all.filter((a) => a.at < end), tail = all.find((a) => a.at === end);
   s = removeRange(s, c1, end - 1);
-  s = upsert(s, s[lowerBound(s, end)]?.at === end || !tail ? pts : [...pts, tail]);
-  return { script: s, P, end, tiles: r.tiles, seam: r.seam, warn: seamWarning(cycle, P), issues: [...issues, ...r.issues], key: srcKey(s, loop, P) };
+  const own = !!tail && s[lowerBound(s, end)]?.at !== end;
+  s = upsert(s, own ? [...pts, tail] : pts);
+  return { script: s, P, end, own, tiles: r.tiles.filter((x) => x.start < end), seam: r.seam, warn: seamWarning(cycle, P), issues: [...issues, ...r.issues], key: srcKey(s, loop, P) };
 }
 
-/** The script without the loop's tiles (cycleEnd .. tiledTo). */
-export const withoutTiles = (script, loop, P) => (isTiled(loop) ? removeRange(script, cycleEnd(loop, P), loop.tiledTo) : script);
+/** The script without the loop's tiles (cycleEnd .. tiledTo). The point on tiledTo is the tiles' only while it is the one they closed on
+ *  (loop.endPos; null: they closed on his, often the next shot's first): any other stays. No endPos (an older project): it goes. */
+export const withoutTiles = (script, loop, P) => {
+  if (!isTiled(loop)) return script;
+  const c1 = cycleEnd(loop, P), end = loop.tiledTo;
+  return script.filter((a) => a.at < c1 || a.at > end || (a.at === end && loop.endPos !== undefined && a.pos !== loop.endPos));
+};
 
 /** Short readout: "72 f · 2400.0 ms" (frames prefixed with ~ when the length is not a whole number of frames). */
 export function loopLabel(loop, frameMs) {

@@ -6,10 +6,11 @@
 //! Signed: the plugin checks the download against the public key in tauri.conf.json (plugins.updater.pubkey) before
 //! anything is written, and requireSignedVersion refuses a signature not bound to the announced version (no downgrade by
 //! an edited latest.json). A build whose key is still the placeholder says "updates are not configured in this build"
-//! and fetches nothing. The key is pawscript-updater-auto.key, without a password, so build-nas.ps1 -Release signs and
-//! publish-release.ps1 publishes with no step by the owner (docs/BUILDING.md, "Updates").
+//! and fetches nothing. build-nas.ps1 -Release signs and
+//! publish-release.ps1 publishes (docs/BUILDING.md, "Updates").
 //!
-//! Two kinds of build:
+//! Three kinds of build:
+//! - The installed app (MSIX, paw-mwqm2): not this updater at all; Windows installs the new package (msix.rs).
 //! - The shared (portable) build: a folder with Pawscript.exe, code.zip, python\ ... (no installer). Its release entry
 //!   is `windows-x86_64-portable`: a small zip of Pawscript.exe + code.zip. Applied in place: the zip is listed first
 //!   (only those two names, nothing else is accepted), unpacked into `.setup\update\`, the running exe renamed to
@@ -40,9 +41,34 @@ pub const PORTABLE_TARGET: &str = "windows-x86_64-portable";
 pub const UPDATE_FILES: [&str; 2] = ["Pawscript.exe", "code.zip"];
 const OLD_EXE: &str = "Pawscript.old.exe";
 
+/// How this copy takes an update.
+#[derive(Debug, PartialEq)]
+enum Way {
+  /// the installed app: Windows' PackageManager (msix.rs)
+  Package,
+  /// the shared build in this folder: its files are swapped
+  Portable(PathBuf),
+  /// an installer build: the plugin runs the installer
+  Installer,
+}
+
+fn way() -> Way {
+  way_of(crate::place::packaged(), crate::place::app_dir())
+}
+
+/// The package holds a code.zip beside the exe too, so it is asked first.
+fn way_of(packaged: bool, app: PathBuf) -> Way {
+  match app.join("code.zip").is_file() {
+    _ if packaged => Way::Package,
+    true => Way::Portable(app),
+    false => Way::Installer,
+  }
+}
+
 /// What a check found, and what has been fetched since.
 #[derive(Default)]
 pub struct Pending {
+  package: Mutex<Option<crate::msix::Offer>>,
   update: Mutex<Option<tauri_plugin_updater::Update>>,
   /// an installer build's verified installer, run on restart
   installer: Mutex<Option<Vec<u8>>>,
@@ -57,11 +83,8 @@ pub struct Found {
   pub notes: Option<String>,
   pub date: Option<String>,
   pub portable: bool,
-}
-
-/// The shared build's folder: the exe's, when code.zip lies beside it.
-pub fn portable_dir() -> Option<PathBuf> {
-  std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).filter(|d| d.join("code.zip").is_file())
+  /// the installed app: Windows puts the update in and restarts it
+  pub packaged: bool,
 }
 
 /// The public key in tauri.conf.json is a real one (not the placeholder, not empty).
@@ -75,14 +98,23 @@ fn configured(app: &AppHandle) -> bool {
 
 fn plugin_error(e: tauri_plugin_updater::Error) -> Error {
   match e {
-    tauri_plugin_updater::Error::Reqwest(r) if r.is_connect() || r.is_timeout() => Error::new("offline", format!("No connection to GitHub: check the network, then try again ({r})")),
+    tauri_plugin_updater::Error::Reqwest(_) => Error::new("offline", "No connection to GitHub: check the network, then try again"),
     e => Error::new("update", e.to_string()),
   }
 }
 
 #[tauri::command]
 pub async fn update_check(app: AppHandle, pending: tauri::State<'_, Pending>) -> Result<Found> {
-  let mut found = Found { configured: configured(&app), current: app.package_info().version.to_string(), version: None, notes: None, date: None, portable: portable_dir().is_some() };
+  let way = way();
+  let mut found = Found { configured: configured(&app), current: app.package_info().version.to_string(), version: None, notes: None, date: None, portable: matches!(way, Way::Portable(_)), packaged: way == Way::Package };
+  if found.packaged {
+    let (have, offer) = crate::msix::check().await?;
+    found.configured = true;
+    found.current = crate::msix::words(have);
+    found.version = offer.as_ref().map(|o| crate::msix::words(o.version));
+    *pending.package.lock().unwrap_or_else(|e| e.into_inner()) = offer;
+    return Ok(found);
+  }
   if !found.configured {
     return Ok(found);
   }
@@ -113,6 +145,14 @@ pub async fn update_download(pending: tauri::State<'_, Pending>, on_event: Chann
   if cfg!(debug_assertions) {
     return Err(Error::new("refused", "A development build is not updated: build it again from the source"));
   }
+  let way = way();
+  if way == Way::Package {
+    let offer = pending.package.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| Error::invalid("Check for updates first"))?;
+    return crate::msix::stage(offer, move |percent| {
+      let _ = on_event.send(Got { done: percent.into(), total: Some(100) });
+    })
+    .await;
+  }
   let up = pending.update.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| Error::invalid("Check for updates first"))?;
   let mut done = 0u64;
   let bytes = up
@@ -125,12 +165,12 @@ pub async fn update_download(pending: tauri::State<'_, Pending>, on_event: Chann
     )
     .await
     .map_err(plugin_error)?;
-  match portable_dir() {
-    Some(dir) => {
+  match way {
+    Way::Portable(dir) => {
       let exe = std::env::current_exe().map_err(|e| Error::new("internal", e.to_string()))?;
       crate::error::blocking(move || apply_portable(&dir, &exe, &bytes)).await
     }
-    None => {
+    _ => {
       *pending.installer.lock().unwrap_or_else(|e| e.into_inner()) = Some(bytes);
       Ok(())
     }
@@ -146,21 +186,14 @@ pub fn apply_portable(dir: &Path, exe: &Path, zip: &[u8]) -> Result<()> {
   fs::create_dir_all(&stage).at(&stage)?;
   let file = stage.join("update.zip");
   fs::write(&file, zip).at(&file)?;
-  let tar = |args: &[&std::ffi::OsStr]| -> Result<String> {
-    let mut c = std::process::Command::new(tar_exe());
-    #[cfg(windows)]
-    {
-      use std::os::windows::process::CommandExt;
-      c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    let out = c.args(args).output().map_err(|e| Error::new("io", format!("tar.exe: {e}")))?;
+  let tar = |args: [&str; 2]| -> Result<String> {
+    let out = crate::portable::tar(&stage).args(args).output().map_err(|e| Error::new("io", format!("tar.exe: {e}")))?;
     if !out.status.success() {
       return Err(Error::new("update", format!("the update could not be read: {}", String::from_utf8_lossy(&out.stderr).trim())));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
   };
-  let os = std::ffi::OsStr::new;
-  let listing = tar(&[os("-tf"), file.as_os_str()])?;
+  let listing = tar(["-tf", "update.zip"])?;
   let names: Vec<&str> = listing.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
   if let Some(bad) = names.iter().find(|n| !UPDATE_FILES.contains(n)) {
     return Err(Error::new("update", format!("the update holds {bad:?}, which an update may not: nothing was changed")));
@@ -168,7 +201,7 @@ pub fn apply_portable(dir: &Path, exe: &Path, zip: &[u8]) -> Result<()> {
   if !names.contains(&"Pawscript.exe") {
     return Err(Error::new("update", "the update holds no Pawscript.exe: nothing was changed"));
   }
-  tar(&[os("-xf"), file.as_os_str(), os("-C"), stage.as_os_str()])?;
+  tar(["-xf", "update.zip"])?;
 
   // the swap: the running exe aside, the new one in its place; back again on any failure
   let old = setup.join(OLD_EXE);
@@ -189,26 +222,26 @@ pub fn apply_portable(dir: &Path, exe: &Path, zip: &[u8]) -> Result<()> {
   Ok(())
 }
 
-/// Windows' own tar.exe (bsdtar: reads and writes zips), as portable.rs uses it.
-fn tar_exe() -> PathBuf {
-  std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("System32").join("tar.exe")).filter(|p| p.is_file()).unwrap_or_else(|| "tar".into())
-}
-
 /// At start: the exe an earlier update set aside (it ran then; nothing runs it now).
 pub fn clean_after_update() {
-  if let Some(dir) = portable_dir() {
+  if let Way::Portable(dir) = way() {
     let _ = fs::remove_file(dir.join(".setup").join(OLD_EXE));
   }
 }
 
-/// Restarts into the new version (an installer build: runs the verified installer, which closes the app). The front end
-/// has asked and written every project; a shell write still in flight refuses.
+/// Restarts into the new version (an installer build: runs the verified installer, which closes the app; the installed app:
+/// Windows closes and restarts it). The front end has asked and written every project; a shell write still in flight refuses.
 #[tauri::command]
-pub fn update_restart(app: AppHandle, pending: tauri::State<'_, Pending>, guard: tauri::State<'_, crate::app::CloseGuard>) -> Result<()> {
+pub async fn update_restart(app: AppHandle, pending: tauri::State<'_, Pending>, guard: tauri::State<'_, crate::app::CloseGuard>) -> Result<()> {
   if guard.4.load(std::sync::atomic::Ordering::SeqCst) > 0 {
     return Err(Error::new("busy", "A project is still being written: try again in a moment"));
   }
-  guard.0.store(false, std::sync::atomic::Ordering::SeqCst); // the close guard would hold the restart's close
+  let _open = guard.disarm(); // until the app is gone, or this returns: then a close writes the projects again
+  let package = pending.package.lock().unwrap_or_else(|e| e.into_inner()).clone();
+  if let Some(offer) = package {
+    app.state::<crate::sidecar::Running>().shutdown();
+    crate::msix::switch(offer).await?;
+  }
   let installer = pending.installer.lock().unwrap_or_else(|e| e.into_inner()).take();
   if let Some(bytes) = installer {
     let up = pending.update.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| Error::invalid("Check for updates first"))?;
@@ -216,12 +249,25 @@ pub fn update_restart(app: AppHandle, pending: tauri::State<'_, Pending>, guard:
     up.install(bytes).map_err(plugin_error)?;
   }
   app.state::<crate::sidecar::Running>().shutdown();
-  app.restart()
+  // on the main thread, where a restart is immediate (elsewhere it asks the event loop, which a window may hold)
+  let a = app.clone();
+  app.run_on_main_thread(move || a.restart()).map_err(|e| Error::new("internal", e.to_string()))?;
+  std::future::pending().await
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn each_kind_of_copy_updates_its_own_way() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().to_path_buf();
+    assert_eq!(way_of(false, dir.clone()), Way::Installer);
+    fs::write(dir.join("code.zip"), b"x").unwrap();
+    assert_eq!(way_of(false, dir.clone()), Way::Portable(dir.clone()));
+    assert_eq!(way_of(true, dir), Way::Package); // the package ships code.zip too: never the portable updater
+  }
 
   #[test]
   fn the_placeholder_key_is_not_a_key() {
@@ -240,7 +286,7 @@ mod tests {
     }
     let out = dir.join("u.zip");
     let names: Vec<&str> = files.iter().map(|(n, _)| *n).collect();
-    let ok = std::process::Command::new(tar_exe()).arg("--format").arg("zip").arg("-cf").arg(&out).arg("-C").arg(&src).args(&names).status().unwrap().success();
+    let ok = crate::portable::tar(&src).arg("--format").arg("zip").arg("-cf").arg("../u.zip").args(&names).status().unwrap().success();
     assert!(ok, "tar could not make the zip");
     fs::remove_dir_all(&src).unwrap();
     fs::read(out).unwrap()
@@ -248,7 +294,7 @@ mod tests {
 
   fn folder() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let t = tempfile::tempdir().unwrap();
-    let dir = t.path().join("Pawscript");
+    let dir = t.path().join("Юзер 山田 🐾 é's").join("Pawscript"); // no code page holds this name (a Windows user's folder)
     fs::create_dir_all(dir.join(".setup")).unwrap();
     let exe = dir.join("Pawscript.exe");
     fs::write(&exe, b"old exe").unwrap();

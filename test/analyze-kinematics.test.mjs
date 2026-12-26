@@ -1,7 +1,47 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { minMoveTime, minMoveTimeInfo, maxReach, maxStrokesPerMin, reachTime, strokeShortfalls, simulateDevice, simulateDeviceAsync, trackingError, sweepStroke, plannerShape,
-  toUnits, effectiveMaxSpeed, withStroke, makeProfile, getProfile, BUILTIN_PROFILES, findProblems, summarize, loadKinetic, kineticLoaded, kineticVersion } from '../src/lib/analyze/index.js';
+import { budget, cpuNow, cpuMs } from './perf.mjs';
+import { minMoveTime, minMoveTimeInfo, maxReach, reachTime, strokeShortfalls, simulateDevice, plannerShape, toUnits, effectiveMaxSpeed, withStroke, getProfile, BUILTIN_PROFILES, findProblems, loadKinetic, kineticLoaded } from '../src/lib/analyze/index.js';
+import { arrays, turns } from '../src/lib/analyze/util.js';
+
+/**
+ * Following error of a simulation against the commanded script, over the simulated range.
+ * -> { max, rms (pos units), lagAtExtremesMs: {n, mean, max, p90}, extremeShortfall: {mean, max} (pos units the device falls short of
+ *      the commanded peak/valley) }. Extremes are the script's turning points (prominence >= minProm) inside the range; the device's
+ *      extreme is searched within +-min(300 ms, half the neighboring stroke).
+ */
+function trackingError(script, sim, { minProm = 10 } = {}) {
+  const { at, pos, n } = arrays(script);
+  const m = sim.t.length;
+  let max = 0, sq = 0, j = 0;
+  for (let i = 0; i < m; i++) {
+    const t = sim.t[i];
+    while (j < n && at[j] < t) j++;
+    const c = !n ? 50 : j === 0 ? pos[0] : j === n ? pos[n - 1] : pos[j - 1] + ((pos[j] - pos[j - 1]) * (t - at[j - 1])) / (at[j] - at[j - 1]);
+    const err = Math.abs(sim.pos[i] - c);
+    if (err > max) max = err;
+    sq += err * err;
+  }
+  const tp = turns(at, pos, minProm), lags = [], miss = [];
+  const t0 = sim.t[0], dt = sim.dtMs;
+  for (let q = 0; q < tp.idx.length; q++) {
+    const i = tp.idx[q], T = at[i];
+    const prev = q ? T - at[tp.idx[q - 1]] : Infinity, next = q + 1 < tp.idx.length ? at[tp.idx[q + 1]] - T : Infinity;
+    const w = Math.min(300, prev / 2, next / 2);
+    if (!Number.isFinite(w) || T - w < t0 || T + w > sim.t[m - 1]) continue;
+    const a = Math.round((T - w - t0) / dt), b = Math.round((T + w - t0) / dt);
+    let bi = a;
+    for (let s = a; s <= b; s++) if (tp.kind[q] === 1 ? sim.pos[s] > sim.pos[bi] : sim.pos[s] < sim.pos[bi]) bi = s;
+    lags.push(sim.t[bi] - T);
+    miss.push(Math.abs(pos[i] - sim.pos[bi]));
+  }
+  const sorted = Float64Array.from(lags).sort(), mean = (x) => (x.length ? x.reduce((s, v) => s + v, 0) / x.length : null);
+  return {
+    max, rms: m ? Math.sqrt(sq / m) : 0,
+    lagAtExtremesMs: { n: lags.length, mean: mean(lags), max: lags.reduce((m, v) => Math.max(m, v), -Infinity) === -Infinity ? null : lags.reduce((m, v) => Math.max(m, v), -Infinity), p90: sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(0.9 * sorted.length))] : null },
+    extremeShortfall: { mean: mean(miss), max: miss.length ? miss.reduce((m, v) => Math.max(m, v), 0) : null },
+  };
+}
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} vs ${b}`);
 const CAP = { v: 1200, a: 100000, j: 20000000 };            // Nucleus Capstan in mm
@@ -39,10 +79,10 @@ test('minMoveTime: closed forms for the three regimes and the Capstan check valu
 });
 
 test('Capstan table: max speed, stroke times, sustainable strokes per minute', () => {
-  const rows = [];
+  const rows = [], spm = (d, u) => 30 / minMoveTime(d, u);   // full strokes a minute the limits allow
   for (const L of [100, 150, 200, 300]) {
     const u = toUnits({ kinematics: { strokeMm: L, vMax: 1200, aMax: 1e5, jMax: 2e7 } });
-    rows.push([L, u.v, ...[100, 50, 20, 5].map((d) => minMoveTime(d, u) * 1000), maxStrokesPerMin(100, u), maxStrokesPerMin(50, u)]);
+    rows.push([L, u.v, ...[100, 50, 20, 5].map((d) => minMoveTime(d, u) * 1000), spm(100, u), spm(50, u)]);
   }
   console.log('  [capstan] stroke mm | max u/s | T100 T50 T20 T5 ms | spm full, half');
   for (const r of rows) console.log('  [capstan] ' + r.map((v) => (typeof v === 'number' ? +v.toFixed(1) : v)).join(' | '));
@@ -64,21 +104,20 @@ test('reachTime: free end velocity is never slower than rest-to-rest', () => {
 test('profiles: kinematics fields and helpers', () => {
   const P = getProfile('nucleus-capstan');
   assert.equal(P.verified, true); assert.equal(P.limits, 'planner');
-  assert.deepEqual({ ...P.kinematics }, { strokeMm: 200, vMax: 1200, aMax: 100000, jMax: 20000000, strokeRange: P.kinematics.strokeRange });
+  assert.deepEqual({ ...P.kinematics }, { strokeMm: 100, vMax: 1200, aMax: 100000, jMax: 20000000, strokeRange: P.kinematics.strokeRange });
   assert.deepEqual([...P.kinematics.strokeRange], [100, 300]); assert.equal(P.kinematics.needsInput, undefined);
-  assert.deepEqual(toUnits(P), { v: 600, a: 50000, j: 10000000, strokeMm: 200 });
-  assert.equal(effectiveMaxSpeed(P), 600); assert.equal(P.maxSpeed, 600);
+  assert.deepEqual(toUnits(P), { v: 1200, a: 100000, j: 20000000, strokeMm: 100 });
+  assert.equal(effectiveMaxSpeed(P), 1200); assert.equal(P.maxSpeed, 1200);
   assert.equal(effectiveMaxSpeed(withStroke(P, 100)), 1200); near(toUnits(withStroke(P, 300)).a, 100000 / 3, 1e-6);
   assert.equal(effectiveMaxSpeed(getProfile('handy')), 360); assert.equal(effectiveMaxSpeed(null), 250);
   assert.equal(effectiveMaxSpeed({ kinematics: P.kinematics, maxSpeed: 111 }), 111, 'explicit maxSpeed wins');
-  const mine = makeProfile({ id: 'm', kinematics: { strokeMm: 150, vMax: 900, aMax: 5e4, jMax: 1e7 } });
-  assert.equal(mine.maxSpeed, 600); assert.equal(mine.maxSpeedDerived, true);
-  assert.equal(makeProfile({ id: 'm2', maxSpeed: 123, kinematics: { strokeMm: 150, vMax: 900, aMax: 5e4, jMax: 1e7 } }).maxSpeed, 123);
-  assert.throws(() => makeProfile({ id: 'x', kinematics: { strokeMm: 0, vMax: 1, aMax: 1, jMax: 1 } }), /strokeMm/);
-  assert.throws(() => makeProfile({ id: 'x', limits: 'soft' }), /limits/);
+  assert.equal(effectiveMaxSpeed({ kinematics: { strokeMm: 150, vMax: 900, aMax: 5e4, jMax: 1e7 } }), 600);
   assert.throws(() => toUnits({}), /no kinematics/);
-  assert.equal(makeProfile({ id: 'plain', maxSpeed: 200 }).kinematics, undefined);
-  assert.ok(BUILTIN_PROFILES.filter((p) => p.id !== 'nucleus-capstan').every((p) => p.verified === false && !p.kinematics && p.limits === undefined));
+  assert.ok(BUILTIN_PROFILES.filter((p) => p.id !== 'nucleus-capstan').every((p) => p.verified === false && p.limits === undefined && p.interpolation === 'pchip'));
+  // paw-fdryc: motion models for the common strokers (unverified figures, sources in profiles.js); the Launch is gone
+  // their limits stay the old figures (exports and the problem finder unchanged); the kinematics only draw
+  for (const [id, v, gap] of [['handy', 360, 60], ['keon', 300, 80], ['osr2', 330, 60]]) { const p = getProfile(id); assert.ok(p.kinematics && !p.maxSpeedDerived, id); assert.deepEqual([effectiveMaxSpeed(p), p.minIntervalMs], [v, gap], id); }
+  assert.equal(getProfile('launch').id, 'generic', 'a saved Launch choice falls back to the generic profile');
 });
 
 test('strokeShortfalls: predicted shortfall of a too-fast stroke', () => {
@@ -106,12 +145,14 @@ test('planner profile: informational findings, no fix, counted apart; hard profi
   assert.ok(pl.length > 0 && pl.every((p) => p.severity === 'info' && p.planner === true && p.fix === undefined));
   assert.ok(pl.some((p) => p.kind === 'planner-reshaped' && p.optionalFix && /will reshape/.test(p.message) && /shortfall/.test(p.message)));
   assert.ok(pl.some((p) => p.kind === 'speed-limit' && /^The planner will reshape this/.test(p.message)));
-  const sm = summarize(pl);
-  assert.deepEqual([sm.error, sm.warn, sm.info], [0, 0, 0]); assert.equal(sm.planner, pl.length);
   assert.equal(new Set(pl.map((p) => p.id)).size, pl.length);
-  const hard = findProblems(s, makeProfile({ id: 'h', kinematics: P.kinematics }), {});
+  const made = (o) => { const p = { ...getProfile('generic'), verified: false, kinematics: P.kinematics, ...o }; return { ...p, maxSpeed: effectiveMaxSpeed({ ...p, maxSpeed: null }), maxSpeedDerived: true }; };
+  const hard = findProblems(s, made({ id: 'h', verified: true }), {});
+  // estimated figures (verified: false, the named strokers) never raise kinematic findings (paw-fdryc)
+  assert.ok(!findProblems(s, made({ id: 'e' }), {}).some((p) => p.kind === 'kinematic-limit'));
+  assert.ok(!findProblems(s, getProfile('handy'), {}).some((p) => p.kind === 'kinematic-limit'));
   assert.ok(hard.some((p) => p.kind === 'kinematic-limit' && p.fix && p.fix.op === 'capSpeed' && p.fix.needs === 'capKinematics'));
-  assert.ok(summarize(hard).error > 0 && summarize(hard).planner === 0);
+  assert.ok(hard.some((p) => p.severity === 'error') && !hard.some((p) => p.planner));
   assert.equal(hard.find((p) => p.kind === 'kinematic-limit').limiting, 'v');
   // a measured simulation replaces the analytic estimate in the message
   const sim = simulateDevice(s, toUnits(P), { engine: 'scurve', dtMs: 2 });
@@ -165,26 +206,14 @@ test('plannerShape: time kept, amplitude trimmed forward, hold inherits, last kn
   assert.ok(smooth.at.length > slow.length && smooth.pos.every((p) => p >= 0 && p <= 100));
 });
 
-test('sweepStroke: reshaping only grows with the window', () => {
-  const P = getProfile('nucleus-capstan');
-  const s = tri(40, 140);
-  const rows = sweepStroke(s, P, [100, 150, 200, 250, 300], { tracking: false });
-  assert.deepEqual(rows.map((r) => r.strokeMm), [100, 150, 200, 250, 300]);
-  for (let i = 1; i < rows.length; i++) assert.ok(rows[i].share >= rows[i - 1].share && rows[i].worstShortfallMs >= rows[i - 1].worstShortfallMs);
-  assert.equal(rows[0].reshaped, 0); assert.ok(rows[4].reshaped > 0); assert.equal(rows[0].rms, null);
-  const t = sweepStroke(s, P, [100, 300], { engine: 'scurve', dtMs: 2 });
-  assert.ok(t[1].rms > t[0].rms && t[0].engine === 'scurve');
-});
-
 test('engine selection: auto falls back to scurve until the planner is loaded', async () => {
   const lim = { v: 600, a: 50000, j: 1e7 };
   const s = tri(10, 500);
   if (!kineticLoaded()) { assert.equal(simulateDevice(s, lim).engine, 'scurve'); assert.throws(() => simulateDevice(s, lim, { engine: 'kinetic' }), /not loaded/); }
   const v = await loadKinetic();
-  assert.match(v, / kinetic2 /); assert.equal(kineticVersion(), v); assert.equal(await loadKinetic(), v, 'shared instance');
+  assert.match(v, / kinetic2 /); assert.equal(await loadKinetic(), v, 'shared instance');
   assert.equal(simulateDevice(s, lim).engine, 'kinetic');
   assert.equal(simulateDevice(s, lim, { engine: 'scurve' }).engine, 'scurve');
-  assert.equal((await simulateDeviceAsync(s, lim, { engine: 'scurve' })).engine, 'scurve');
 });
 
 test('kinetic engine: the machine planner on the reference scripts (values measured from the vendored wasm)', () => {
@@ -225,11 +254,11 @@ test('kinetic engine: the machine planner on the reference scripts (values measu
 
 test('timings: 10 minutes', () => {
   const s = tri(2400, 250), lim = toUnits(getProfile('nucleus-capstan'));
-  const time = (label, f) => { const t = performance.now(); const v = f(); console.log(`  [timing] ${label}: ${(performance.now() - t).toFixed(0)} ms`); return [performance.now() - t, v]; };
+  const time = (label, f) => { const t = cpuNow(); const v = f(), ms = cpuMs(t); console.log(`  [timing] ${label}: ${ms.toFixed(0)} ms CPU`); return [ms, v]; };   // paw-sh6u: CPU time, a budget
   const [k] = time('kinetic engine, 10 min at 1 ms', () => simulateDevice(s, lim, { engine: 'kinetic' }));
   const [c] = time('scurve engine, 10 min at 1 ms', () => simulateDevice(s, lim, { engine: 'scurve' }));
   const [p] = time('findProblems with kinematics, 10 min', () => findProblems(s, getProfile('nucleus-capstan'), {}));
-  assert.ok(k < 3000 && c < 3000 && p < 3000);
+  budget(k < 3000 && c < 3000 && p < 3000, `${k.toFixed(0)} / ${c.toFixed(0)} / ${p.toFixed(0)} ms`);
 });
 
 test('strokeShortfalls / planner notes describe the limiting part, and sub-unit reshapes are not reported', () => {

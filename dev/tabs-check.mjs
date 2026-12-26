@@ -7,7 +7,7 @@
 //   both ways; a (fake) track started, home shown: the ring on the document tab moves, a toast shows, the run lands; the
 //   open document's card says "open" and only switches; narrow 1000 px: nothing in the bar overlaps (both tabs);
 //   the close cross asks, "Keep unsaved" leaves a "not saved yet" card and only the home tab.
-//   SHOT_DIR=<dir> node dev/tabs-check.mjs <clip.mp4>
+//   SHOT_DIR=<dir> node dev/tabs-check.mjs <clip.mp4>      (its name must contain "tabs": the home page is filtered by that word)
 import { connectTestApp } from './cdp-connect.mjs';
 
 const clip = process.argv[2];
@@ -116,7 +116,7 @@ try {
   await ev(() => app.setMode('track'));
   await page.waitForFunction(() => window.__pawDev.trackingFor(app).trackers.some((t) => t.id === 'fake.none'), null, { timeout: 30000 });
   const runs0 = await ev(() => window.__pawDev.trackingFor(app).runs.length);
-  await ev(() => { window.__trackDone = window.__pawDev.trackingFor(app).trackRange({ tracker: 'fake.none', range: { t0: 0, t1: app.durationMs }, scenes: 'one' }).then((r) => (window.__trackRes = r)); });
+  await ev(() => { window.__trackRes = null; window.__trackDone = window.__pawDev.trackingFor(app).trackRange({ tracker: 'fake.none', range: { t0: 0, t1: app.durationMs }, scenes: 'one' }).then((r) => (window.__trackRes = r)); });
   await page.waitForFunction(() => window.__pawDev.trackingFor(app).busy, null, { timeout: 15000 });
   await page.locator('[data-testid="tab-home"]').click(); await settle();
   const ring = page.locator('[data-testid="tab-ring"]');

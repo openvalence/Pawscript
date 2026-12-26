@@ -1,5 +1,5 @@
 <script module>
-  // Which loop's options are open (null = closed). Set by the lane (double-click) and the loops.open command (Enter).
+  // Which loop's options are open (null = closed). Set by the lane (double-click, its right-click menu's Options).
   export const loopPop = $state({ id: null });
 </script>
 
@@ -10,14 +10,10 @@
   import Checkbox from '../../ui/kit/Checkbox.svelte';
   import Switch from '../../ui/kit/Switch.svelte';
   import NumberField from '../../ui/kit/NumberField.svelte';
-  import Kbd from '../../ui/kit/Kbd.svelte';
   import { fmtMs } from '../../lib/video.js';
-  import { tl, scenesOf, durOf } from './state.svelte.js';
+  import { tl, listOf, durOf } from './state.svelte.js';
   import * as L from './loops.js';
   import * as A from './loop-actions.js';
-  import { trackingOf } from './deps.js';
-  import { repeatsOf } from './repeats.svelte.js';
-  import { loopStates } from '../../lib/loop-average.js';
 
   let { app, anchor } = $props();
 
@@ -31,20 +27,11 @@
   const stale = $derived(!!loop && L.needsRetile(script, loop, P));
   const warn = $derived(loop ? L.seamWarning(L.cycleOf(script, loop, P), P) : null);
   const points = $derived(loop ? L.cycleOf(script, loop, P).length : 0);
-  const sug = $derived(loop ? A.detectedFor(app, loop) : null);
-  const sugP = $derived(sug ? L.sugPeriod(sug, fm) : 0);
-  const sugDiff = $derived(!!sug && Math.abs(sugP - P) > 0.5);
-  const target = $derived(loop ? L.tileTarget(loop, { range: app.doc.range, scenes: scenesOf(app), loops: app.doc.loops, dur: durOf(app) }) : null);
+  const target = $derived(loop ? L.tileTarget(loop, { range: app.doc.range, scenes: listOf(app, 'shots'), loops: app.doc.loops, dur: durOf(app) }) : null);
   const vary = $derived(loop?.variation ?? null);
   const looping = $derived(!!loop && A.isLooping(app, loop));
   // paw-ef73.5: averaging the passes on the tracker run over the loop (the selected one if it covers it)
-  const avg = $derived.by(() => {
-    const tr = trackingOf(app), runs = (tr?.runs || []).filter((r) => !r.ref && r.range), sel = tr?.selected;
-    if (!loop || !runs.length) return null;
-    const ix = repeatsOf(app);
-    for (const r of sel && runs.includes(sel) ? [sel, ...runs] : runs) { const s = loopStates(r, [loop], ix, fm)[0]; if (s) return s; }
-    return null;
-  });
+  const avg = $derived(A.avgState(app, loop));
 
   // variation fields: edited locally, committed as one option change
   let amp = $state(8), timeMs = $state(0), seed = $state(1);
@@ -54,8 +41,6 @@
 
   const close = () => { loopPop.id = null; };
   const key = (id) => app.commands.keysFor?.(id)?.[0] ?? '';
-  // 'Alt+ArrowLeft' + 'Alt+ArrowRight' -> 'Alt' (one cap group + arrows), else '' (show both chords)
-  const pair = (a, b) => { const m = /^(.+)\+ArrowLeft$/.exec(a); return m && b === m[1] + '+ArrowRight' ? m[1] : ''; };
   const act = (fn) => () => { fn(app, loop.id); };
 </script>
 
@@ -66,52 +51,33 @@
       <span class="ttl">Loop</span>
       <span class="num big">{info.frames}<i>f</i></span>
       <span class="num">{P.toFixed(1)}<i>ms</i></span>
-      {#if !info.exact}<span class="grow"></span><Button size="sm" variant="ghost" icon="warning" class="lp-warn" onclick={act(A.snapLoop)}
-        tip="The cycle is not a whole number of frames, tiles would drift">Snap the loop to frames</Button>{/if}
     </div>
 
     <div class="grid">
       <span class="lbl">in</span>
-      <Button size="sm" onclick={() => A.nudgeLoop(app, loop.id, 't0', -1)} shortcut={key('loops.inMinus')} aria-label="Loop in one frame earlier">−1f</Button>
+      <Button size="sm" onclick={() => A.nudgeLoop(app, loop.id, 't0', -1)} aria-label="Loop in one frame earlier">−1f</Button>
       <span class="num t">{fmtMs(loop.t0)}</span>
-      <Button size="sm" onclick={() => A.nudgeLoop(app, loop.id, 't0', 1)} shortcut={key('loops.inPlus')} aria-label="Loop in one frame later">+1f</Button>
+      <Button size="sm" onclick={() => A.nudgeLoop(app, loop.id, 't0', 1)} aria-label="Loop in one frame later">+1f</Button>
       <span class="lbl">out</span>
-      <Button size="sm" onclick={() => A.nudgeLoop(app, loop.id, 't1', -1)} shortcut={key('loops.outMinus')} aria-label="Loop out one frame earlier">−1f</Button>
+      <Button size="sm" onclick={() => A.nudgeLoop(app, loop.id, 't1', -1)} aria-label="Loop out one frame earlier">−1f</Button>
       <span class="num t">{fmtMs(loop.t1)}</span>
-      <Button size="sm" onclick={() => A.nudgeLoop(app, loop.id, 't1', 1)} shortcut={key('loops.outPlus')} aria-label="Loop out one frame later">+1f</Button>
+      <Button size="sm" onclick={() => A.nudgeLoop(app, loop.id, 't1', 1)} aria-label="Loop out one frame later">+1f</Button>
     </div>
-    {#if key('loops.outPlus')}
-      <div class="hint">±1 frame
-        {#each [['out', 'loops.outMinus', 'loops.outPlus'], ['in', 'loops.inMinus', 'loops.inPlus']] as [what, minus, plus] (what)}
-          {@const mod = pair(key(minus), key(plus))}
-          {#if key(plus)}<span class="gap">{what}</span>{#if mod}<Kbd keys={mod} /><span>+ ← →</span>{:else}<Kbd keys={key(minus)} /><Kbd keys={key(plus)} />{/if}{/if}
-        {/each}
-      </div>
-    {/if}
-
-    {#if sug}
-      <div class="row">
-        <span class="muted">detected {sug.frames ? sug.frames + ' f' : ''} {sugP.toFixed(1)} ms · {sug.kind ?? 'motion'} {Math.round((sug.confidence ?? 0) * 100)}%</span>
-        <Button size="sm" variant="ghost" disabled={!sugDiff} onclick={act(A.useDetected)}>{sugDiff ? 'Use' : 'in use'}</Button>
-      </div>
-    {/if}
-
     <div class="sep"></div>
     <div class="row">
       {#if tiled}
-        <span class="muted">tiled <b class="num">×{reps}</b> to <b class="num">{fmtMs(loop.tiledTo)}</b>{#if loop.axis} · {loop.axis}{/if}</span>
+        <span class="muted">tiled <b class="num">×{reps}</b> to <b class="num">{fmtMs(loop.tiledTo)}</b>{#if loop.axis}{' · '}{loop.axis}{/if}</span>
       {:else}
         <span class="muted">{points < 2 ? 'script the cycle, then tile it' : 'not tiled'}</span>
       {/if}
     </div>
-    {#if stale}<div class="note warn">The cycle changed since it was tiled.</div>{/if}
-    {#if warn}<div class="note warn">Seam jumps {warn.dpos} in {Math.round(warn.dt)} ms ({Math.round(warn.speed)} pos/s, cycle peak {Math.round(warn.peak)}).</div>{/if}
+    {#if stale}<div class="note warn" data-help="timeline#loop-options/tile-re-tile">The cycle changed since it was tiled.</div>{/if}
+    {#if warn}<div class="note warn" data-help="timeline#loop-options/close-the-join-last-point-meets-the-first">Seam jumps {warn.dpos} in {Math.round(warn.dt)} ms ({Math.round(warn.speed)} pos/s, cycle peak {Math.round(warn.peak)}).</div>{/if}
     <div class="btns">
-      <Button size="sm" variant={tiled ? 'default' : 'primary'} disabled={points < 2} onclick={act(A.tileLoop)} shortcut={key('loops.tile')}
-        tip={target ? `Tile to the ${target.why} end (${fmtMs(target.end)})` : 'Tile: asks how far'}>Tile {target ? `to ${target.why}` : '…'}</Button>
+      <Button size="sm" variant={tiled ? 'default' : 'primary'} disabled={points < 2} onclick={act(A.tileLoop)} data-help="timeline#loop-options/tile-re-tile" shortcut={key('loops.tile')}
+        tip={target ? `Tile to the ${target.why} end (${fmtMs(target.end)})` : 'Tile the loop to a length you pick'}>Tile {target ? `to ${target.why}` : '…'}</Button>
       {#if tiled}
         <Button size="sm" variant={stale ? 'primary' : 'default'} shortcut={key('loops.retile')} onclick={act(A.retileLoop)}>Re-tile</Button>
-        <Button size="sm" variant="ghost" onclick={act(A.removeTiles)}>Remove tiles</Button>
       {/if}
     </div>
 
@@ -141,7 +107,7 @@
     <div class="btns">
       <Button size="sm" variant="ghost" icon="loop" pressed={looping} shortcut={key('loop.playToggle')} onclick={act(A.togglePlayback)}>Loop playback</Button>
       <span class="grow"></span>
-      <Button size="sm" variant="danger" icon="delete" shortcut={key('loops.delete')} onclick={() => { const id = loop.id; close(); A.deleteLoop(app, id); }}>Delete</Button>
+      <Button size="sm" variant="danger" icon="delete" shortcut={key('lanes.delete')} onclick={() => { const id = loop.id; close(); A.deleteLoop(app, id); }}>Delete</Button>
     </div>
   </div>
   {/if}
@@ -157,8 +123,6 @@
   .big { font-size: var(--fs-5); }
   .grid { display: grid; grid-template-columns: 28px 48px 1fr 48px; gap: 4px 6px; align-items: center; }
   .grid :global(.k-button) { width: 100%; }
-  .hint { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; font-size: var(--fs-1); color: var(--tx-mut); }
-  .hint .gap { margin-left: 8px; }
   .grid .t { text-align: center; }
   .lbl { color: var(--tx-mut); font-size: var(--fs-1); }
   .row { display: flex; align-items: center; gap: 8px; justify-content: space-between; min-height: var(--ctl-h-sm); }

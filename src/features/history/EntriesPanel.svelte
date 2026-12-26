@@ -31,9 +31,9 @@
 
 <div class="eh" data-testid="history-entries">
   <div class="bar">
-    <span class="state k-num" data-testid="history-published">{pub?.text || ''}</span>
-    <Button size="sm" data-command="file.save" onclick={() => app.commands.run('file.save')} shortcut={keys('file.save')} disabled={!P?.hasDoc}>Commit…</Button>
-    <Button size="sm" variant="primary" icon="upload" data-command="file.publish" onclick={() => app.commands.run('file.publish')} shortcut={keys('file.publish')} disabled={!app.commands.enabled('file.publish')}>Publish</Button>
+    <span class="state" data-testid="history-published">{pub?.text || ''}</span>
+    <Button size="sm" data-command="file.save" onclick={() => app.commands.run('file.save')} shortcut={keys('file.save')} tip={app.commands.get('file.save')?.tip} disabled={!P?.hasDoc}>Commit…</Button>
+    <Button size="sm" variant="primary" icon="upload" data-command="file.publish" onclick={() => app.commands.run('file.publish')} shortcut={keys('file.publish')} tip={app.commands.get('file.publish')?.tip} disabled={!app.commands.enabled('file.publish')}>Publish</Button>
   </div>
   {#if list.length}
     <div class="bar"><Select size="sm" {options} bind:value={filter} label="Show" full /></div>
@@ -50,22 +50,22 @@
           {#if editing === c.id}
             <TextField size="sm" bind:value={draft} bind:inputEl={noteEl} placeholder="Note" full onenter={() => save(c)} onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); editing = ''; } }} onblur={() => save(c)} data-testid="history-note" />
           {:else}
-            <button type="button" class="name" onclick={() => edit(c)} {@attach tooltip('Click to write a note')}>{c.note || c.label}{#if c.note && c.label !== 'Commit'}<span class="k-hint"> · {c.label}</span>{/if}</button>
+            <button type="button" class="name" onclick={() => edit(c)} {@attach tooltip('Click to edit the note')}>{c.note || c.label}{#if c.note && c.label !== 'Commit'}<span class="k-hint">{' · '}{c.label}</span>{/if}</button>
           {/if}
           {#if c.changes?.length || c.sum}<p class="sum k-hint">{c.changes?.length ? changesText(c.changes) : 'No change'}{c.sum ? ` · ${summaryText(c.sum)}` : ''}</p>{/if}
           {#if n}<p class="sum warn" {@attach tooltip('Going back restores their points, not their frames')}>{n} of its runs {n === 1 ? 'is' : 'are'} no longer in the project</p>{/if}
           <div class="acts">
-            <IconButton icon="undo" size="sm" label="Go back to this" tip="Go back to this, the present is kept as a checkpoint" onclick={() => go(c)} data-testid="history-restore" />
-            {#if c.scope}<IconButton icon="target" size="sm" label="Go back in {scopeLabel(c.scope)} only" tip="Go back to this in {scopeLabel(c.scope)} only: nothing outside it changes" onclick={() => go(c, true)} data-testid="history-restore-section" />{/if}
+            <IconButton icon="undo" size="sm" label="Go back to this" tip="Restore this state; now is kept as a checkpoint" onclick={() => go(c)} data-testid="history-restore" />
+            {#if c.scope}<IconButton icon="target" size="sm" label="Go back in {scopeLabel(c.scope)} only" tip="Restore only {scopeLabel(c.scope)}; the rest stays as it is" onclick={() => go(c, true)} data-testid="history-restore-section" />{/if}
             <IconButton icon="ghost" size="sm" label="Compare" tip={P.comparing === c.id ? 'Hide the comparison' : 'Show its script as a ghost over the current one'} aria-pressed={P.comparing === c.id} onclick={() => P.compareCheckpoint(c.id)} data-testid="history-compare" />
-            <IconButton icon="pen" size="sm" label="Note" tip="Rename / annotate" onclick={() => edit(c)} />
-            <IconButton icon="trash" size="sm" label="Delete" tip={k === 'publish' ? `Delete this entry, v${c.version} stays published` : 'Delete this entry'} onclick={() => P.deleteCheckpoint(c.id)} data-testid="history-delete" />
+            <IconButton icon="pen" size="sm" label="Edit note" tip="Change this entry’s note" onclick={() => edit(c)} />
+            <IconButton icon="trash" size="sm" label="Delete" tip={k === 'publish' ? `Remove this entry; v${c.version} stays published` : k === 'auto' ? 'Remove this restore point; your script is unchanged' : 'Remove this commit; your script is unchanged'} onclick={() => P.deleteCheckpoint(c.id)} data-testid="history-delete" />
           </div>
         </li>
       {/each}
     </ol>
   {:else}
-    <EmptyState icon="history" title="No history yet" description="Commit (Ctrl+S) names a point to come back to; checkpoints are also taken after a track, before a run is discarded and on close." />
+    <EmptyState icon="history" title="No checkpoints yet" description={`Commit${keys('file.save') ? ` (${keys('file.save')})` : ''} names one. One is also taken after a track, before a run is discarded and on close.`} />
   {/if}
 </div>
 

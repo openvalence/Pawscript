@@ -1,8 +1,8 @@
 //! Repeated frames (paw-6dno): pictures that occur more than once in a video, exactly (to codec noise), with no
 //! transform. Animation reuses drawings (loops), so one picture can come back many times.
 //!
-//! One ffmpeg pass decodes every frame to 160 px grey (`WIDTH` x a height rounded to whole `TILE`s). Per frame:
-//!  - near-uniform (grey std < `MIN_STD`: black, white, a flat colour) frames are skipped and end the current run;
+//! One ffmpeg pass decodes every frame to 160 px gray (`WIDTH` x a height rounded to whole `TILE`s). Per frame:
+//!  - near-uniform (gray std < `MIN_STD`: black, white, a flat color) frames are skipped and end the current run;
 //!  - a frame equal to the first frame of the current run (held frames: animation on twos) extends the run, so a run of
 //!    held frames is ONE occurrence;
 //!  - otherwise it starts a new occurrence, matched against every earlier distinct picture (a "rep"): candidates by
@@ -27,7 +27,7 @@ use std::path::Path;
 
 pub const WIDTH: usize = 160;
 pub const TILE: usize = 5;
-/// Worst 5 px tile's mean |difference| (grey levels at 160 px) two frames may have and still be one picture: the one
+/// Worst 5 px tile's mean |difference| (gray levels at 160 px) two frames may have and still be one picture: the one
 /// tunable. Calibrated on 22 of the owner's videos (2026-11-11) against the native-resolution frames (worst 32 px tile) of every
 /// bucket's first two occurrences (1773 pairs found with 10 px tiles <= 3, which let through 3 with a small local
 /// difference, 1-3 px at 160 px, native > 20): 5 px tiles <= 4 keep 1620, none with a native difference > 15 (5 at
@@ -35,7 +35,7 @@ pub const TILE: usize = 5;
 /// paw-x85h's rule: precision 0.98 / recall 0.88 against a 640 px check) 72, mostly real repeats of low-bitrate 2D loops
 /// (codec noise along the line art). Held frames next to each other measure < 0.5; a different stroke phase 6 and up.
 pub const EXACT: f32 = 4.0;
-/// Grey standard deviation below which a frame is near-uniform and never matched.
+/// Gray standard deviation below which a frame is near-uniform and never matched.
 pub const MIN_STD: f32 = 6.0;
 /// Decoder threads (the pass runs beside playback and tracking).
 const THREADS: &str = "4";
@@ -130,7 +130,7 @@ impl<S: Read + Write + Seek> Detector<S> {
     std::array::from_fn(|k| if c[k] > 0.0 { (q[k] / c[k] / EXACT).floor() as i32 } else { 0 })
   }
 
-  /// Feeds the next frame (WIDTH x h grey bytes).
+  /// Feeds the next frame (WIDTH x h gray bytes).
   pub fn push(&mut self, f: &[u8]) -> io::Result<()> {
     let i = self.n;
     self.n += 1;
@@ -214,17 +214,18 @@ pub fn args_for(path: &Path, h: usize) -> Vec<OsString> {
 /// The whole video's repeated frames, cached per file (`repeats.json`).
 pub fn repeats(cache: &Cache, job: &Job, path: &Path, emit: &(dyn Fn(Event) + Sync)) -> Result<Repeats> {
   use crate::transitions as tr;
+  let p = media::probe(cache, job, path)?;
+  let lead = p.lead_key(); // paw-hujp: its times come from the frame table
   let key = Cache::key(
     path,
     "repeats",
-    &format!("v3 w={WIDTH} tile={TILE} exact={EXACT} std={MIN_STD} tr=1 frac={} black={}/{}", tr::FRAC, tr::BLACK_M, tr::BLACK_S),
+    &format!("v3 w={WIDTH} tile={TILE} exact={EXACT} std={MIN_STD} tr=2 frac={} black={}/{}{lead}", tr::FRAC, tr::BLACK_M, tr::BLACK_S),
   )?;
   if let Some(dir) = cache.get(&key) {
     if let Some(r) = fs::read(dir.join("repeats.json")).ok().and_then(|b| serde_json::from_slice::<Repeats>(&b).ok()) {
       return Ok(r);
     }
   }
-  let p = media::probe(cache, job, path)?;
   let Some(v) = &p.video else {
     return Err(Error::new("no_video", format!("{}: no video stream", path.display())));
   };
@@ -329,9 +330,9 @@ mod tests {
   #[test]
   fn uniform_frames_are_skipped_and_end_a_run() {
     let black = vec![3u8; WIDTH * H];
-    let grey = vec![128u8; WIDTH * H];
+    let gray = vec![128u8; WIDTH * H];
     // black frames repeat but never count; A black A: two occurrences of A (black splits the run)
-    let r = run(&[black.clone(), frame(10, 1), black.clone(), frame(10, 2), grey.clone(), grey, black]);
+    let r = run(&[black.clone(), frame(10, 1), black.clone(), frame(10, 2), gray.clone(), gray, black]);
     assert_eq!(r.buckets.len(), 1);
     assert_eq!(r.buckets[0].iter().map(|o| (o.f0, o.f1)).collect::<Vec<_>>(), vec![(1, 1), (3, 3)]);
   }

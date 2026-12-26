@@ -3,11 +3,11 @@
 // c1_torso painted (no Top); the fake sidecar's c1_hips sways and turns:
 //  1. after Track the run has axes ghosts: sway and roll measured (a lone body seen from behind: the in-plane turn is roll),
 //     named "(hips vs frame)";
-//  2. the Shot popover: the axes line paints a "vs frame" chip (its kit tooltip names the reference), the sway / roll meters
+//  2. the Inspector's shot page: the axes line paints a "vs frame" chip (its kit tooltip names the reference), the sway / roll meters
 //     filled (measured, bar width > 0);
 //  3. "Show lanes": the sway ghost is painted on its lane (pixels differ with it hidden) and plays live there (paw-x7w7);
 //     Bake the script writes every axis, one undo step takes them all back, redo puts them back;
-//  4. the six-axis view follows the run's sway ghost (the readout moves off centre between two times).
+//  4. the six-axis view follows the run's sway ghost (the readout moves off center between two times).
 // Every page exception and console error fails it.
 //   node dev/axes-solo-check.mjs <clip.mp4> <out dir>
 import { existsSync, rmSync, mkdirSync } from 'node:fs';
@@ -38,25 +38,25 @@ try {
   for (let k = 0; k < 8; k++) { await wait(500); await answer(); }
   await p.catch(() => {});
   await page.waitForFunction(() => app.doc.media && app.player.ready, null, { timeout: 60000 });
-  await ev((g) => { app.setMode('track'); app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 8000, tags: ['rear', 'dancing'], groups: g }]; }); },
+  await ev((g) => { app.setMode('track'); app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 8000, tags: ['rear', 'dancing'], groups: g }]); }); },
     [grp('c1', 'hips', [0.4, 0.5, 0.15, 0.15]), grp('c1', 'torso', [0.42, 0.2, 0.11, 0.2])]);
   await ev(async () => { const tr = window.__pawDev.trackingFor(app); await tr.list(); tr.selectTracker('fake.groups'); app.doc.range = { t0: 0, t1: 8000 }; app.player.seek(3000); await tr.track(); });
   await page.waitForFunction(() => !window.__pawDev.trackingFor(app).busy, null, { timeout: 90000 });
   const gs = await axesGhosts(), lab = Object.fromEntries(gs.map((g) => [g.axis, g.label]));
   ok(lab.sway === 'measured' && lab.roll === 'measured' && lab.twist !== 'measured', `after Track, one character: ${JSON.stringify(lab)}`);
   ok(gs.length && gs.every((g) => g.name.endsWith('(hips vs frame)')), `ghost names: ${gs.map((g) => g.name).join(' | ')}`);
-  // the Shot popover: the axes line with its "vs frame" chip
-  if (!(await page.locator('.pop').count())) { await page.locator('[data-chip="shot"]').first().click(); await wait(500); }
-  const chip = await ev(() => { const e = document.querySelector('.pop [data-testid="axes-vs-frame"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { text: e.textContent.trim(), w: r.width, h: r.height, title: e.getAttribute('title') }; });
+  // the Inspector's shot page: the axes line with its "vs frame" chip
+  await ev(() => { app.showPanel('timeline.inspector'); window.__pawDev.tl.scene = 0; window.__pawDev.tl.shots = [0]; }); await wait(500);   // Task 6.2: the Inspector's shot page (the Shot popover went)
+  const chip = await ev(() => { const e = document.querySelector('.insp [data-testid="axes-vs-frame"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { text: e.textContent.trim(), w: r.width, h: r.height, title: e.getAttribute('title') }; });
   ok(chip && chip.text === 'vs frame' && chip.w > 10 && chip.h > 6 && !chip.title, `the "vs frame" chip is painted (${JSON.stringify(chip)}), no native title`);
-  await page.locator('.pop [data-testid="axes-vs-frame"]').hover(); await page.waitForFunction(() => document.querySelector('.k-tip')?.matches(':popover-open'), null, { timeout: 8000 }).catch(() => {});   // the tip shows 500 ms after the hover, later while the page computes
+  await page.locator('.insp [data-testid="axes-vs-frame"]').hover(); await page.waitForFunction(() => document.querySelector('.k-tip')?.matches(':popover-open'), null, { timeout: 8000 }).catch(() => {});   // the tip shows 500 ms after the hover, later while the page computes
   const tip = await ev(() => [...document.querySelectorAll('[role=tooltip], .tooltip, .kit-tooltip')].map((e) => e.textContent).join(' | '));
   ok(/vs frame/.test(tip) && /torso/.test(tip), `its tooltip: ${tip.slice(0, 200)}`);
-  const meters = await ev(() => ['sway', 'roll', 'twist'].map((a) => { const b = document.querySelector(`.pop [data-axis="${a}"]`), i = b?.querySelector('.bar i'); return { a, label: b?.dataset.label, w: i ? i.getBoundingClientRect().width : 0 }; }));
+  const meters = await ev(() => ['sway', 'roll', 'twist'].map((a) => { const b = document.querySelector(`.insp [data-axis="${a}"]`), i = b?.querySelector('.bar i'); return { a, label: b?.dataset.label, w: i ? i.getBoundingClientRect().width : 0 }; }));
   ok(meters[0].label === 'measured' && meters[0].w > 2 && meters[1].label === 'measured' && meters[1].w > 2, `meters painted: ${JSON.stringify(meters)}`);
   await page.screenshot({ path: join(out, 'axes-solo-line.png') });
   // lanes: the ghost is painted on the sway lane
-  await clickText('.pop', 'Show lanes');
+  await clickText('.insp', 'Show lanes');
   ok(await ev(() => ['sway', 'roll'].every((a) => a in app.doc.axes)), `lanes: ${await ev(() => Object.keys(app.doc.axes).join(', '))}`);
   await page.keyboard.press('Escape'); await wait(300);
   await ev(() => { app.doc.range = null; app.player.seek(4000); }); await wait(500);
@@ -72,7 +72,7 @@ try {
   await page.screenshot({ path: join(out, 'axes-solo-lanes.png') });
   // live on the lanes; Bake the script: every axis, one undo step
   ok(await ev(() => (app.liveOf?.('sway')?.script.length || 0) > 4 && (app.doc.axes.sway || []).length === 0), 'sway plays live (nothing baked)');
-  await ev(() => app.commands.run('tracking.bakeAll')); await wait(300);
+  await ev(() => window.__pawDev.trackingFor(app).bake({ all: true })); await wait(300);
   const acc = await ev(() => Object.fromEntries(['surge', 'sway', 'twist', 'roll', 'pitch'].filter((a) => a in app.doc.axes).map((a) => [a, app.doc.axes[a].length])));
   ok(acc.sway > 4 && acc.roll > 4, `baked: ${JSON.stringify(acc)}`);
   await ev(() => app.undo());

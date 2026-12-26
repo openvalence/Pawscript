@@ -47,7 +47,7 @@ def test_region_features_are_pure_and_shaped():
     assert ring.any() and not (ring & m).any(), "the ring is outside the blob"
     bgr = np.zeros((18, 32, 3), np.uint8)
     bgr[m] = (200, 10, 10)
-    h = autoname.colour_hist(bgr, m)
+    h = autoname.color_hist(bgr, m)
     assert h.shape == (64,) and abs((h ** 2).sum() - 1) < 1e-5 and (h > 0).sum() == 1
     G = autoname.geometry([m, m.copy()], 16 / 9)
     assert G.shape == (2, 12) and np.isfinite(G).all()
@@ -123,7 +123,7 @@ def test_who_proposals_follow_the_named_blobs_via_the_appearance_split():
     nm = autoname.fit(fr, feats, seeder.PARTS, "x")
     f, g = synth3(5)
     ms = [x["mask"] for x in g]
-    # colours: blob 0 + 1 one character (red), blob 2 the other (blue)
+    # colors: blob 0 + 1 one character (red), blob 2 the other (blue)
     red, blue = np.sqrt(np.eye(64)[40]).astype(np.float32), np.sqrt(np.eye(64)[3]).astype(np.float32)
     out = nm.propose(f, GRID, ms, 16 / 9, [red, red, blue], named={0: "penis"}, whos={0: "c1"})
     assert out[0]["who"] == "c1" and out[0]["who_by"] == "given"
@@ -166,7 +166,7 @@ def _setup(tmp_path, monkeypatch, n=10):
         os.makedirs(os.path.join(seed_dir, "feats"), exist_ok=True)
         for fr in frames:
             fn = seeder.feat_file(seed_dir, fr["key"], fr["t"], seeder.HYDRA, fr.get("ign", ""))
-            if not os.path.exists(fn):
+            if not os.path.exists(fn) and set(fr["key"][1:]) <= set("0123456789abcdef"):   # any other key has no features: the no-GPU case
                 np.savez(fn, f=synth3(int(fr["key"][1:], 16))[0], grid=np.array(GRID))
         return len(frames)
     monkeypatch.setattr(seeder, "ensure_features", fake_features)
@@ -198,7 +198,7 @@ def test_name_groups_command_end_to_end(tmp_path, monkeypatch):
     assert all(b["who"] in ("c1", "c2") for b in r["blobs"][1:]), "propagation names the rest by the split"
     # a picture with no cached features and no GPU: unknown, not an error
     r = cli.cmd_name_groups({**req("inew", ms[:1]), "image": images[keys[1]]}, lambda e: None)
-    assert r["blobs"][0]["part"] == [] and "no cached features" in r["note"]
+    assert r["blobs"][0]["part"] == [] and r["note"], "unknown with a reason, never an error"
     # whichever dataset is active (one with no head of its own): the shared namer names
     other = str(tmp_path / "seeder" / "datasets" / "v3")
     os.makedirs(other)
@@ -214,12 +214,12 @@ def test_name_groups_command_end_to_end(tmp_path, monkeypatch):
 
 
 def test_the_namer_learns_from_every_dataset_and_is_scored_held_out_by_source(tmp_path, monkeypatch):
-    """v4.38: the namer trains on the union of the datasets' named groups (a picture labelled in two datasets counts in both, on ONE side of
+    """v4.38: the namer trains on the union of the datasets' named groups (a picture labeled in two datasets counts in both, on ONE side of
     every split), the seeder head stays per dataset; the summary counts the auto-named labels it learned from."""
     keys, images, seed, la = _setup(tmp_path, monkeypatch, n=8)
     lb = tmp_path / "labels_b"
     lb.mkdir()
-    for k in ["i%014x" % (100 + j) for j in range(6)] + [keys[0]]:   # 6 new pictures + one also labelled in a
+    for k in ["i%014x" % (100 + j) for j in range(6)] + [keys[0]]:   # 6 new pictures + one also labeled in a
         img = images.get(k) or make_image(tmp_path / ("%s.png" % k))
         label(lb, k, img, [{"name": "%s_%s" % (x["who"], x["part"]), "who": x["who"], "part": x["part"], "poly": [[0, 0], [1, 0], [1, 1]],
                             "mask": rle(x["mask"]), "t_ms": 0, "source": "user", **({"named_by": "auto"} if x["part"] == "hips" else {})} for x in synth3(int(k[1:], 16))[1]])

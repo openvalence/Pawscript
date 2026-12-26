@@ -28,7 +28,7 @@ try {
   await ev(() => {
     app.project.stopAutosave?.(); app.player.pause();
     const D = app.durationMs, c = [0, Math.round(D / 3), Math.round((2 * D) / 3), D];
-    app.transact('shots', () => { app.doc.scenes = [0, 1, 2].map((k) => ({ start_ms: c[k], end_ms: c[k + 1], tags: ['anal', 'penetration'] })); });
+    app.transact('shots', () => { window.__pawDev.setScenes([0, 1, 2].map((k) => ({ start_ms: c[k], end_ms: c[k + 1], tags: ['anal', 'penetration'] }))); });
     app.setView?.({ start: 0, span: D }); app.setMode('track');
   });
   await wait(1200);

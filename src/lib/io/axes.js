@@ -26,13 +26,14 @@ export function axisPath(videoPath, axis, { alt = false } = {}) {
   return base + (alt ? '.' + ALT_TAG : '') + (name === 'stroke' ? '' : '.' + name) + '.funscript';
 }
 
-/** { axisName: path } for several axes. */
-export const axisPaths = (videoPath, axes, opts) => Object.fromEntries(axes.map((a) => [axisName(a), axisPath(videoPath, a, opts)]));
-
-/** Inverse of axisPath: 'a/b/video.roll.funscript' -> { base: 'a/b/video', axis: 'roll', alt: false }; null if not a funscript. */
-export function parseAxisFile(path) {
-  const ax = axisOf(fileOf(path));
+/** Inverse of axisPath: 'a/b/video.roll.funscript' -> { base: 'a/b/video', axis: 'roll', alt: false }; null if not a funscript.
+ *  video: the video it lies beside, when known (any path with its stem). Its own name may end in an axis word: 'Solo.Twist.funscript' is
+ *  the stroke of 'Solo.Twist.mp4', and the twist of 'Solo.mp4'. */
+export function parseAxisFile(path, video = null) {
+  let ax = axisOf(fileOf(path));
   if (!ax) return null;
+  const whole = stemOf(fileOf(path)), own = video ? stemOf(fileOf(video)).toLowerCase() : null;
+  if (own !== null && [own, `${own}.${ALT_TAG}`].includes(whole.toLowerCase())) ax = { base: whole, axis: 'L0' };
   let base = ax.base, alt = false;
   const tag = '.' + ALT_TAG;
   if (base.toLowerCase().endsWith(tag)) { base = base.slice(0, -tag.length); alt = true; }
@@ -51,7 +52,7 @@ export function discoverAxes(videoPath, listing) {
   const found = {}, alternates = {}, other = [];
   const entries = [];
   for (const p of listing) {
-    const ax = parseAxisFile(p);
+    const ax = parseAxisFile(p, videoPath);
     if (!ax) continue;
     const sameDir = !dirOf(p) || !dir || dirOf(p).toLowerCase() === dir;
     if (sameDir && fileOf(ax.base).toLowerCase() === stem) entries.push({ axis: ax.axis, path: p, alt: ax.alt }); else other.push(p);
@@ -62,14 +63,4 @@ export function discoverAxes(videoPath, listing) {
     if (found[e.axis]) (alternates[e.axis] ||= []).push(entry); else found[e.axis] = entry;
   }
   return { found, alternates, other };
-}
-
-/** Per-axis export targets, same policy as runs.js exportTarget: never replace an existing file unless overwrite. */
-export function exportTargets(videoPath, axes, existingPaths = [], overwrite = false) {
-  const have = new Set(existingPaths.map((p) => norm(p).toLowerCase()));
-  return Object.fromEntries(axes.map((a) => {
-    const orig = axisPath(videoPath, a), exists = have.has(norm(orig).toLowerCase());
-    const alt = exists && !overwrite, script = alt ? axisPath(videoPath, a, { alt: true }) : orig;
-    return [axisName(a), { script, bak: script + '.bak', orig, alt }];
-  }));
 }

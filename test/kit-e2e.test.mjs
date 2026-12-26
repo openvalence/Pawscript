@@ -1,32 +1,24 @@
 // Kit interaction checks in a real browser (Playwright + Edge) against the gallery's E2E fixtures
-// (src/ui/kit/_gallery/E2E.svelte, dev/kit.html#e2e/full). Starts its own Vite dev server on a free port.
-// Skipped unless KIT_E2E=1 so `npm run check` stays fast:  KIT_E2E=1 node --test test/kit-e2e.test.mjs
+// (src/ui/kit/_gallery/E2E.svelte, dev/kit.html#e2e/full).
+// Skipped unless E2E=1 so `npm run check` stays fast:  E2E=1 node --test test/kit-e2e.test.mjs
 import { describe, test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { SKIP, serve } from './e2e.mjs';
 
-const ON = process.env.KIT_E2E === '1';
-const root = fileURLToPath(new URL('..', import.meta.url));
-
-describe('kit e2e', { skip: !ON && 'set KIT_E2E=1 to run the browser checks' }, () => {
-  let server, browser, page, base;
+describe('kit e2e', { skip: SKIP }, () => {
+  let web, page;
 
   before(async () => {
-    const { createServer } = await import('vite');
-    server = await createServer({ root, logLevel: 'error', server: { port: 0, strictPort: false, hmr: false, ws: false } });
-    await server.listen();
-    base = server.resolvedUrls.local[0];
-    const { chromium } = await import('playwright');
-    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    web = await serve('dev/kit.html');
   });
-  after(async () => { await browser?.close(); await server?.close(); });
+  after(() => web?.close());
 
   beforeEach(async () => {
     await page?.context().close();
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const ctx = await web.browser.newContext({ viewport: { width: 1280, height: 900 } });
     page = await ctx.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    await page.goto(`${base}dev/kit.html?motion=reduce#e2e/full`);
+    await page.goto(`${web.base}dev/kit.html?motion=reduce#e2e/full`);
     await page.waitForSelector('[data-testid=log]');
     await page.waitForFunction(() => !document.querySelector('.e2e .k-hint')); // every fixture landed
   });
@@ -136,15 +128,52 @@ describe('kit e2e', { skip: !ON && 'set KIT_E2E=1 to run the browser checks' }, 
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'More tabs');
   });
 
-  test('Slider: arrows, Shift ×10, Home/End', async () => {
+  test('Tabs: no tab is ever cut at an edge; the wheel moves by whole tabs; the order never changes', async () => {
+    const strip = () => page.evaluate(() => { const l = document.querySelector('[data-testid=tabs-ov] [role=tablist]'), b = l.getBoundingClientRect();
+      const t = [...l.children].map((c) => ({ n: c.textContent.trim(), r: c.getBoundingClientRect(), on: getComputedStyle(c).visibility === 'visible' })), s = t.filter((x) => x.on);
+      return { shown: s.map((x) => x.n), cut: s.filter((x) => x.r.left < b.left - 1 || x.r.right > b.right + 1).map((x) => x.n), all: t.map((x) => x.n), gap: Math.round(s[0].r.left - b.left) }; });
+    const all = ['Alpha', 'Beta3', 'Off', 'Gamma', 'Delta', 'Omega'];
+    const names = async (want) => { const s = await strip(); assert.deepEqual(s.cut, [], 'nothing cut'); assert.equal(s.gap, 0, 'starts at the edge'); assert.deepEqual(s.all.map((n) => n.replace(/\s+/g, '')), all, 'order kept');
+      assert.ok(s.shown.includes(want), `${want} is in ${s.shown}`); return s.shown; };
+    const first = await names('Alpha');
+    await page.click(`${id('tabs-ov')} [role=tab]:has-text("Alpha")`);
+    for (const want of ['Beta 3', 'Gamma', 'Delta', 'Omega']) { await page.keyboard.press('ArrowRight'); await names(want); assert.equal(await active(), want, 'the arrow keys focus a tab that was hidden'); }
+    await page.hover(`${id('tabs-ov')} [role=tablist]`);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(100);
+    assert.deepEqual(await names('Alpha'), first, 'the wheel goes back to the start');
+    // narrower than the active tab: that tab alone, its name shortened with an ellipsis, never cut
+    await page.evaluate(() => { document.querySelector('[data-testid=tabs-ov]').style.width = '66px'; }); await page.waitForTimeout(200);
+    const tiny = await strip(), l = await page.evaluate(() => { const e = document.querySelector('[data-testid=tabs-ov] [aria-selected=true] .kit-tab-label'); return { short: e.scrollWidth > e.clientWidth, dots: getComputedStyle(e).textOverflow }; });
+    assert.deepEqual([tiny.shown.length, tiny.cut], [1, []]); assert.deepEqual(l, { short: true, dots: 'ellipsis' });
+    await page.evaluate(() => { document.querySelector('[data-testid=tabs-ov]').style.width = ''; });
+  });
+
+  test('Tabs: icons that stand alone keep their places whichever is picked; the picked one is named after the last', async () => {
+    const look = () => page.evaluate(() => { const b = document.querySelector('[data-testid=tabs-ic]');
+      return { xs: [...b.querySelectorAll('[role=tab]')].map((t) => Math.round(t.getBoundingClientRect().x)), name: b.querySelector('.kit-tab-name')?.textContent, on: b.querySelector('[aria-selected=true]').getAttribute('aria-label') }; });
+    const first = await look();
+    assert.equal(first.name, 'Points');
+    for (const n of ['Undo history', 'Settings', 'Machine']) {
+      await page.locator(id('tabs-ic')).getByRole('tab', { name: n }).click(); await page.waitForTimeout(60);
+      assert.deepEqual(await look(), { xs: first.xs, name: n, on: n });
+    }
+  });
+
+  test('Slider: arrows, Shift fine (x0.1), PageUp / PageDown x10, Ctrl round values, Home/End', async () => {
     await page.focus(`${id('slider-block')} [role=slider]`);
     await page.keyboard.press('ArrowRight');
     assert.equal(await text('slider-value'), '51');
     await page.keyboard.press('Shift+ArrowRight');
-    assert.equal(await text('slider-value'), '61');
+    assert.equal(await text('slider-value'), '51.1');   // paw-wfd2.2: Shift is the fine step on every numeric control, as in Blender
     await page.keyboard.press('Shift+ArrowLeft');
+    await page.keyboard.press('PageUp');
+    assert.equal(await text('slider-value'), '61');
+    await page.keyboard.press('PageDown');
     await page.keyboard.press('ArrowLeft');
     assert.equal(await text('slider-value'), '50');
+    await page.keyboard.press('Control+ArrowRight');
+    assert.equal(await text('slider-value'), '60');
     await page.keyboard.press('End');
     assert.equal(await text('slider-value'), '100');
     await page.keyboard.press('Home');
@@ -205,6 +234,57 @@ describe('kit e2e', { skip: !ON && 'set KIT_E2E=1 to run the browser checks' }, 
     assert.equal(await visibleMenus(), 0);
   });
 
+  test('Menu: a diagonal move into a submenu keeps it open; resting on or moving down to another row switches', async () => {
+    await page.clock.install();   // paw-pr0gu: the menu's grace timers count the page's time, which only runFor moves below
+    await page.click(id('menu-btn'));
+    await page.waitForSelector('[role=menu]:visible');
+    const row = async (t) => page.locator(`[role=menu] .k-item:has(> .k-item-label:text-is("${t}"))`).boundingBox();
+    const recent = await row('Recent');
+    const start = { x: recent.x + 20, y: recent.y + recent.height / 2 };
+    await page.mouse.move(start.x, start.y, { steps: 3 });
+    assert.equal(await visibleMenus(), 2, 'opens on hover');
+    await page.clock.pauseAt(Date.now() + 60_000);   // from here a slow machine puts no time between two moves
+    const beta = await row('beta.funscript'), dis = await row('Disabled');
+    const end = { x: beta.x + 30, y: beta.y + beta.height - 3 };
+    const at = (i) => ({ x: start.x + (end.x - start.x) * i / 20, y: start.y + (end.y - start.y) * i / 20 });
+    const diagonal = async (to) => { for (let i = 1; i <= to; i++) { await page.mouse.move(at(i).x, at(i).y); await page.clock.runFor(30); } };   // 600 ms in all: slower than the old 300 ms grace
+    const crossing = [...Array(20).keys()].find((i) => at(i).y > dis.y + 2 && at(i).x < dis.x + dis.width);
+    assert.ok(crossing, 'the diagonal crosses another row on its way');
+    await diagonal(20);
+    assert.equal(await visibleMenus(), 2, 'still open at the end of a slow diagonal');
+    assert.equal(await active(), 'beta.funscript');
+    await page.mouse.move(start.x, start.y, { steps: 4 });
+    await diagonal(crossing);
+    assert.equal(await visibleMenus(), 2, 'on the crossed row, on its way');
+    await page.clock.runFor(400);
+    assert.equal(await visibleMenus(), 1, 'resting there takes that row');
+    await page.mouse.move(start.x, start.y, { steps: 4 });
+    assert.equal(await visibleMenus(), 2);
+    const save = await row('Save');
+    for (let i = 1; i <= 6; i++) await page.mouse.move(start.x, start.y + (save.y + save.height / 2 - start.y) * i / 6);
+    assert.equal(await visibleMenus(), 1, 'straight down to another row closes it at once');
+    assert.equal(await active(), 'Save');
+  });
+
+  test('Menu: only the gutters its rows use; labels share one left edge', async () => {
+    const lefts = () => page.evaluate(() => { const m = [...document.querySelectorAll('[role=menu]')].at(-1), l = m.getBoundingClientRect().left; return [...new Set([...m.querySelectorAll(':scope > .k-item > .k-item-label')].map((e) => Math.round(e.getBoundingClientRect().left - l)))]; });
+    // the build puts theme.css after the components, the dev server before them: a tie in specificity shows only in the app
+    await page.evaluate(() => { const s = [...document.querySelectorAll('style')].filter((x) => x.textContent.includes('.k-menu-sep')); if (!s.length) throw new Error('no theme.css'); document.head.append(...s); });
+    await page.click(id('menu-btn'));
+    await page.waitForSelector('[role=menu]:visible');
+    const cut = await page.evaluate(() => [...document.querySelectorAll('[role=menu] .k-item-label')].filter((l) => l.scrollWidth > l.clientWidth).map((l) => l.textContent.trim()));
+    assert.deepEqual(cut, [], 'no label is cut');
+    const plain = await lefts();
+    assert.equal(plain.length, 1);
+    assert.ok(plain[0] <= 12, `no icon or check in this menu: its words start at its edge (${plain[0]} px)`);
+    await page.keyboard.press('Escape');
+    await page.click(id('gap-menu-btn'));
+    await page.waitForSelector('[role=menu]:visible');
+    const icons = await lefts();
+    assert.equal(icons.length, 1);
+    assert.ok(icons[0] >= 24 && icons[0] <= 34, `one gutter for the icons, none for checks (${icons[0]} px)`);
+  });
+
   test('NumberField: drag to scrub changes the value, one commit', async () => {
     const box = await page.locator(`${id('number-block')} input`).boundingBox();
     const y = box.y + box.height / 2, x = box.x + box.width / 2;
@@ -217,31 +297,6 @@ describe('kit e2e', { skip: !ON && 'set KIT_E2E=1 to run the browser checks' }, 
     assert.ok(v > 10, `value grew from 10, got ${v}`);
     assert.ok(Number(await text('num-changes')) >= 1, 'onchange live');
     assert.equal(await text('num-commits'), '1', 'exactly one commit per gesture');
-  });
-
-  test('SplitPane: drag resizes and respects min / minOther', async () => {
-    const sep = page.locator(`${id('split')} [role=separator]`);
-    const b = await sep.boundingBox();
-    const x = b.x + b.width / 2, y = b.y + b.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 60, y, { steps: 5 });
-    await page.mouse.up();
-    assert.equal(Number(await text('split-size')), 260);
-    const w = async () => (await page.locator(id('split-first')).boundingBox()).width;
-    await page.mouse.move(x + 60, y);
-    await page.mouse.down();
-    await page.mouse.move(x - 400, y, { steps: 8 });
-    await page.mouse.up();
-    assert.ok(Math.abs((await w()) - 100) <= 1, `held at min 100, got ${await w()}`);
-    const b2 = await sep.boundingBox();
-    await page.mouse.move(b2.x + b2.width / 2, y);
-    await page.mouse.down();
-    await page.mouse.move(b2.x + 800, y, { steps: 8 });
-    await page.mouse.up();
-    const total = (await page.locator(id('split')).boundingBox()).width;
-    const second = total - (await w()) - b2.width;
-    assert.ok(second >= 150 - 2, `other pane kept its 150 minimum, got ${second}`);
   });
 
   test('VirtualList: 100 000 rows keep the DOM small', async () => {
@@ -274,6 +329,41 @@ describe('kit e2e', { skip: !ON && 'set KIT_E2E=1 to run the browser checks' }, 
     await page.mouse.move(b.x + b.width / 2, b.y + b.height + 80, { steps: 1 });   // a jump: pointerleave is the only event
     await page.waitForTimeout(250);
     assert.equal(await tipOpen(), false, 'tip hidden after a jump away');
+  });
+  test('NumberField: Enter and Escape give the keyboard back; in a popover or dialog it stays', async () => {
+    const f = page.locator(`${id('number-block')} input`), on = () => f.evaluate((el) => document.activeElement === el);
+    await f.click(); await page.keyboard.type('12'); await page.keyboard.press('Enter');
+    assert.deepEqual([await text('num-value'), await on()], ['12', false], 'Enter writes it and lets go');
+    await f.click(); await page.keyboard.type('99'); await page.keyboard.press('Escape');
+    assert.deepEqual([await text('num-value'), await f.inputValue(), await on()], ['12', '12', false], 'Escape puts it back and lets go');
+    const box = f.locator('xpath=ancestor::section');
+    await box.evaluate((el) => el.setAttribute('role', 'dialog'));
+    await f.click(); await page.keyboard.type('13'); await page.keyboard.press('Enter');
+    assert.deepEqual([await text('num-value'), await on()], ['13', true]);
+    await box.evaluate((el) => { el.removeAttribute('role'); el.dataset.gid = 'n'; el.tabIndex = 0; });
+    await f.click(); await page.keyboard.press('Enter');
+    assert.equal(await box.evaluate((el) => document.activeElement === el), true, 'on a node card the card gets the keyboard');
+    await box.evaluate((el) => { el.blur(); delete el.dataset.gid; el.removeAttribute('tabindex'); });
+  });
+
+  test('Tooltip: a slider and a number field without a tip of their own name their value', async () => {
+    const tip = () => page.evaluate(() => document.querySelector('.k-tip:popover-open')?.textContent);
+    for (const [sel, want] of [[`${id('slider-block')} .k-slider`, /^Fixture slider: \d/], ['.k-number-field:has([aria-label="Fixture number"])', /^Fixture number: \d+\n0 to 1000$/]]) {
+      await page.hover(sel);
+      await page.waitForFunction(() => !!document.querySelector('.k-tip:popover-open'), null, { timeout: 2000 });
+      assert.match(await tip(), want);
+      await page.mouse.move(2, 2); await page.waitForTimeout(500);
+    }
+  });
+  test('Tooltip: a label cut with an ellipsis shows in full; one that fits leaves the tip around it alone', async () => {
+    const tip = () => page.evaluate(() => document.querySelector('.k-tip:popover-open')?.textContent);
+    await hoverTip('tip-cut');
+    await page.waitForTimeout(200);
+    assert.equal(await tip(), 'A label too long for its box');
+    await page.mouse.move(2, 2); await page.waitForTimeout(500);
+    await hoverTip('tip-uncut');
+    assert.equal(await tip(), 'Host tip');
+    await page.mouse.move(2, 2); await page.waitForTimeout(500);
   });
   test('Tooltip: a trigger that removes itself on click takes its tip with it', async () => {
     await hoverTip('tip-self');
@@ -386,6 +476,11 @@ describe('kit e2e', { skip: !ON && 'set KIT_E2E=1 to run the browser checks' }, 
     const row = await page.locator(id('grow-row')).boundingBox();
     assert.ok(Math.abs(f.x + f.width - (row.x + row.width)) <= 1, 'row filled to its end');
     assert.ok(g.width > f.width * 2, `grow ${g.width} vs fixed ${f.width}`);
+  });
+
+  test('SegmentedControl: too narrow, only the longest label is cut', async () => {
+    const cut = await page.locator(id('seg-narrow')).evaluate((e) => [...e.querySelectorAll('.kit-segmented-control-label')].map((l) => { const r = document.createRange(); r.selectNodeContents(l); return r.getBoundingClientRect().width - l.getBoundingClientRect().width > 0.05; }));
+    assert.deepEqual(cut, [false, false, true]);
   });
 
   test('Menu items take a custom {path} glyph; no tooltip on a button whose menu is open', async () => {

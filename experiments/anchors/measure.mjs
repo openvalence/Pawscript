@@ -14,7 +14,7 @@ import { runOf, stroke, wander, T, N, ASPECT } from '../../test/fusion-synth.mjs
 const lagged = (f, n) => (i) => f(Math.max(0, i - n));
 const at = (x, y) => () => [x, y];
 const add = (...fs) => (i) => fs.reduce((s, f) => { const q = f(i); return [s[0] + q[0], s[1] + q[1]]; }, [0, 0]);
-const vert = (amp, f) => (i) => [0, -amp * f(i)];   // y down: up (out) = + stroke
+const vert = (amp, f) => (i) => [0, -amp * f(i)];   // y down: up (out) = + stroke; the Top hips sit below, so up is apart (fusion orients a two-character mix by the bodies: farther apart = out)
 const drift = wander(91, 4000), noise = wander(92, 60);
 export const CUT = Math.round(0.4 * N);   // where the automatic solve corrects itself
 const early = (i) => i < CUT, late = (i) => i >= CUT;
@@ -23,7 +23,7 @@ export const CASES = {
   // the bodies are seen only from 40 % on; before that only the tail is, lagging the stroke by 4 frames, and fusion backs it
   lagStart: () => runOf({
     c1_hips: { at: add(at(0.4, 0.55), vert(0.03, stroke)), gap: early },
-    c2_hips: { at: add(at(0.5, 0.45), (i) => [0, 0.004 * drift[i]]) },
+    c2_hips: { at: add(at(0.5, 0.65), (i) => [0, 0.004 * drift[i]]) },
     c1_tail: { at: add(at(0.3, 0.4), vert(0.03, lagged(stroke, 4))) },
     c2_head: { at: add(at(0.6, 0.3), vert(-0.015, stroke)), gap: early },
     c1_hand_r: { at: add(at(0.35, 0.7), (i) => [0.01 * noise[i], 0.01 * noise[(i + 7) % N]]) },
@@ -32,7 +32,7 @@ export const CASES = {
   // Bottom head bobs with the true stroke all along
   flipStart: () => runOf({
     c1_hips: { at: add(at(0.4, 0.55), vert(0.03, (i) => (early(i) ? -1 : 1) * stroke(i))) },
-    c2_hips: { at: add(at(0.5, 0.45), (i) => [0, 0.004 * drift[i]]) },
+    c2_hips: { at: add(at(0.5, 0.65), (i) => [0, 0.004 * drift[i]]) },
     c1_head: { at: add(at(0.45, 0.35), vert(0.02, stroke)) },
     c1_tail: { at: add(at(0.3, 0.4), (i) => [0.02 * drift[(i + 200) % N], 0.015 * drift[i]]) },
     c1_hand_r: { at: add(at(0.35, 0.7), (i) => [0.01 * noise[i], 0.01 * noise[(i + 7) % N]]) },
@@ -40,7 +40,7 @@ export const CASES = {
   // paw-wg2d's case: the bodies lag 3 frames all along, the head in antiphase, drift, a noise hand; the true part is the penis
   lag3: () => runOf({
     c1_hips: { at: add(at(0.4, 0.55), vert(0.03, lagged(stroke, 3))) },
-    c2_hips: { at: add(at(0.5, 0.45), (i) => [0, 0.02 * drift[i]]) },
+    c2_hips: { at: add(at(0.5, 0.65), (i) => [0, 0.02 * drift[i]]) },
     c2_penis: { at: add(at(0.45, 0.5), vert(0.025, stroke)) },
     c2_head: { at: add(at(0.6, 0.3), vert(-0.02, stroke)) },
     c1_tail: { at: add(at(0.3, 0.4), (i) => [0.03 * drift[(i + 200) % N], 0.02 * drift[i]]) },
@@ -61,9 +61,11 @@ export function score(v, a = 0, b = N) {
   for (const [i, k] of tTurns) { if (i < a || i >= b) continue; let best = Infinity; for (const [j, kk] of vt) if (kk === k && Math.abs(j - i) < Math.abs(best)) best = j - i; d.push(Math.min(10, Math.abs(best))); }
   return { pos: +(e / n).toFixed(1), frames: +(d.reduce((x, y) => x + y, 0) / (d.length || 1)).toFixed(2) };
 }
-/** k in-anchors (true minima = fully in) and k out-anchors (maxima) spread over samples [a, b); wrong: the first one that many frames late. */
+/** k in-anchors (true minima = fully in) and k out-anchors (maxima) over samples [a, b): the deepest / highest true turns there (a mark
+ *  is a sample of true depth, paw-8i5g: a shallow stroke's bottom is not fully in), in time order; wrong: the first one that many frames late. */
 export function anchorsFor(k, wrong = 0, a = 0, b = N) {
-  const ins = tTurns.filter(([i, kk]) => kk < 0 && i >= a && i < b), outs = tTurns.filter(([i, kk]) => kk > 0 && i >= a && i < b), pick = (L) => Array.from({ length: k }, (_, j) => L[Math.floor(((j + 0.5) * L.length) / k)]);
+  const ins = tTurns.filter(([i, kk]) => kk < 0 && i >= a && i < b), outs = tTurns.filter(([i, kk]) => kk > 0 && i >= a && i < b);
+  const pick = (L) => [...L].sort((x, y) => Math.abs(truth[y[0]]) - Math.abs(truth[x[0]])).slice(0, k).sort((x, y) => x[0] - y[0]);
   const out = [...pick(ins).map(([i]) => ({ i, pos: 0 })), ...pick(outs).map(([i]) => ({ i, pos: 100 }))];
   if (wrong) out[0].i += wrong;
   return out.map((x) => ({ ms: T[Math.min(N - 1, x.i)], pos: x.pos }));

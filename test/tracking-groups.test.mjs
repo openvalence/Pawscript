@@ -1,12 +1,13 @@
 // The Groups tool's pure side (src/features/tracking/groups.js): brush, live polygon fit, mask storage, the request.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { maskSize, newMask, dab, stroke, rasterPoly, fitPoly, encodeMask, decodeMask, maskOf, freeName, isPinned, setGroups, trackGroups, seedFrameOf, POLY_MAX, THRESHOLD } from '../src/features/tracking/groups.js';
+import { maskSize, newMask, dab, stroke, rasterPoly, fitPoly, encodeMask, decodeMask, maskOf, freeName, isPinned, setGroups, trackGroups, POLY_MAX, THRESHOLD } from '../src/features/tracking/groups.js';
 import { trackRequest, suggestGroupsRequest } from '../src/lib/protocol.js';
 import { groupOfChannel, pickerChannels, labelOf, whoLabel, chipVariants, camChannel, primaryHow } from '../src/lib/runs-channel.js';
 import { groupName, splitName, partLabel, swapWho, PARTS, SOFT, splitMask, transformMask, groupsAt, maskAt, isUnassigned, freeUnassigned, assignGroup, swapAssign, unassignedIn } from '../src/features/tracking/groups.js';
 import { groupColor, semColor } from '../src/features/tracking/colors.js';
-import { semNames, semOf, frameBodies, primaryTarget, anchoredPath, CENTRE_KEYS } from '../src/features/tracking/blobs.js';
+import { semNames, semOf, frameBodies, primaryTarget, anchoredPath, CENTER_KEYS } from '../src/features/tracking/blobs.js';
+import { fromScenes } from './timeline-fixtures.mjs';
 
 const size = maskSize(16 / 9);
 const area = (m) => m.a.reduce((s, v) => s + (v >= THRESHOLD), 0);
@@ -71,14 +72,11 @@ test('names, scene storage, and the track request (on, painted inside its scene 
     { name: 'tail', poly: sq, pinned: true, t_ms: 1500, off: true }, { name: 'body', poly: sq, pinned: false, t_ms: 1500 },
     { name: 'paws', poly: sq, pinned: true, t_ms: 500 }]);
   assert.equal(list[0], scenes[0]);
-  assert.deepEqual(trackGroups(list, 0, 3000), [{ name: 'hips', poly: sq, pinned: true, t_ms: 1500 }, { name: 'body', poly: sq, pinned: false, t_ms: 1500 }]);
-  assert.deepEqual(trackGroups(list, 0, 1000), []);
-  assert.equal(seedFrameOf(list[1]), 1500.4);
-  assert.equal(seedFrameOf(scenes[1], { t_ms: 2000 }), 2000);
-  assert.equal(seedFrameOf(scenes[1], { t_ms: 200 }), 1000);
+  assert.deepEqual(trackGroups({ shots: list }, 0, 3000), [{ name: 'hips', poly: sq, pinned: true, t_ms: 1500 }, { name: 'body', poly: sq, pinned: false, t_ms: 1500 }]);   // the shots as they are (fromScenes would move paws onto the shot its frame is in)
+  assert.deepEqual(trackGroups({ shots: list }, 0, 1000), []);
   list = setGroups(list, 1, []);
   assert.ok(!('groups' in list[1]));
-  const r = trackRequest({ video: 'v', tracker: 'x', start_ms: 0, end_ms: 1, roi: null, params: {}, groups: trackGroups(setGroups(scenes, 0, [{ name: 'tail', poly: sq, t_ms: 10 }]), 0, 1000) });
+  const r = trackRequest({ video: 'v', tracker: 'x', start_ms: 0, end_ms: 1, roi: null, params: {}, groups: trackGroups(fromScenes(setGroups(scenes, 0, [{ name: 'tail', poly: sq, t_ms: 10 }])), 0, 1000) });
   assert.deepEqual(r.groups, [{ name: 'tail', poly: sq, pinned: true, t_ms: 10 }]);
   assert.ok(!('groups' in trackRequest({ video: 'v', tracker: 'x', start_ms: 0, end_ms: 1, roi: null, params: {}, groups: [] })));
   assert.deepEqual(suggestGroupsRequest({ video: 'v', t_ms: 12.6, params: { sem_shape: 'sam' } }), { cmd: 'suggest_groups', video: 'v', t_ms: 13, params: { sem_shape: 'sam' } });
@@ -100,28 +98,28 @@ test('characters: names, labels, swap, the track request', () => {
   assert.deepEqual(splitName('c2_hand_l2'), { who: 'c2', part: 'hand', side: 'l' });
   assert.deepEqual(splitName('c1_sheath'), { who: 'c1', part: 'sheath', side: null });
   assert.deepEqual(splitName('tail2'), { who: null, part: 'tail', side: null });
-  assert.deepEqual([partLabel('c1_penis'), partLabel('c2_paws_r'), partLabel('c1_tail2'), partLabel('hips')], ['Bottom penis', 'Top R paws', 'Bottom tail 2', 'hips']);
+  assert.deepEqual([partLabel('c1_penis'), partLabel('c2_paws_r'), partLabel('c1_tail2'), partLabel('hips')], ['Bottom penis', 'Top R foot', 'Bottom tail.02', 'hips']);
   assert.ok(PARTS.includes('sheath') && PARTS.includes('slit'));
   assert.ok(!isPinned('c1_body') && isPinned('c1_balls'));
   const sq = [[0.1, 0.1], [0.4, 0.1], [0.4, 0.4]];
   const gs = [{ name: 'c1_penis', who: 'c1', part: 'penis', poly: sq, t_ms: 5 }, { name: 'c2_hand_r', who: 'c2', part: 'hand', side: 'r', poly: sq, t_ms: 5 }, { name: 'hips', poly: sq, t_ms: 5 }];
   assert.deepEqual(swapWho(gs).map((g) => [g.name, g.who]), [['c2_penis', 'c2'], ['c1_hand_r', 'c1'], ['hips', undefined]]);
-  assert.deepEqual(trackGroups(setGroups([{ start_ms: 0, end_ms: 10 }], 0, gs), 0, 10), [
+  assert.deepEqual(trackGroups(fromScenes(setGroups([{ start_ms: 0, end_ms: 10 }], 0, gs)), 0, 10), [
     { name: 'c1_penis', poly: sq, pinned: true, t_ms: 5, who: 'c1', part: 'penis' },
     { name: 'c2_hand_r', poly: sq, pinned: true, t_ms: 5, who: 'c2', part: 'hand', side: 'r' },
     { name: 'hips', poly: sq, pinned: true, t_ms: 5 }]);
 });
 
-test('characters: colour families (Bottom and Top apart, parts within a family apart)', () => {
-  // paw-cnfg: the colours are generated (colors.js partHex, test/part-colors.test.mjs), no longer series tokens: Bottom blue, Top orange
+test('characters: color families (Bottom and Top apart, parts within a family apart)', () => {
+  // paw-cnfg: the colors are generated (colors.js partHex, test/part-colors.test.mjs), no longer series tokens: Bottom blue, Top orange
   const hueOf = (c) => { const n = parseInt(c.slice(1), 16), [r, g, b] = [16, 8, 0].map((s) => (n >> s) & 255); return r > b && g > b ? 'warm' : b > r ? 'cool' : 'other'; };
   assert.equal(hueOf(groupColor('c1_penis')), 'cool'); assert.equal(hueOf(groupColor('c2_penis')), 'warm');
   assert.equal(hueOf(groupColor('c1_hips')), 'cool'); assert.equal(hueOf(groupColor('c2_hips')), 'warm');
   const c1 = PARTS.map((p) => groupColor('c1_' + p)), c2 = PARTS.map((p) => groupColor('c2_' + p));
   assert.equal(new Set(c1).size, PARTS.length, 'every Bottom part its own shade');
-  assert.ok(c1.every((c) => !c2.includes(c)), 'no colour shared between the characters');
+  assert.ok(c1.every((c) => !c2.includes(c)), 'no color shared between the characters');
   assert.equal(semColor('c2_balls'), groupColor('c2_balls'));
-  assert.equal(groupColor('tail'), 'var(--series-green)', 'plain v4.11 names keep their colours');
+  assert.equal(groupColor('tail'), 'var(--series-green)', 'plain v4.11 names keep their colors');
 });
 
 test('characters: channels in the picker, labels, variants', () => {
@@ -147,12 +145,12 @@ test('characters: the Parts layer names pinned groups of any id from the run (pa
   const fr = { t: [0], ov: [{ pts }] };
   const F = frameBodies(fr, 0, { run });
   assert.equal(F.S[3].name, 'c1_penis'); assert.equal(F.S[4].name, 'c2_hips'); assert.equal(F.S[3].n, 3);
-  assert.ok(Math.abs(F.S[4].c[0] - 0.75) < 1e-9, 'its anchored centre (pts, no channel)');
+  assert.ok(Math.abs(F.S[4].c[0] - 0.75) < 1e-9, 'its anchored center (pts, no channel)');
   assert.deepEqual(primaryTarget('sem_c2_hips_proj', run), { kind: 'sem', s: 5 });
   assert.deepEqual(primaryTarget('sem_c2_hips_proj'), { kind: 'cloud' }, 'unknown without the run');
-  // with the run's channel the centre is the sidecar's (camera-removed + cam)
+  // with the run's channel the center is the sidecar's (camera-removed + cam)
   const r2 = { ...run, channels: { sem_c2_hips_x: { t: [0], v: [0.5] }, sem_c2_hips_y: { t: [0], v: [0.4] }, cam_x: { t: [0], v: [0.1] }, cam_y: { t: [0], v: [0] } } };
-  const P = anchoredPath(fr, r2, CENTRE_KEYS.indexOf('sem#5'));
+  const P = anchoredPath(fr, r2, CENTER_KEYS.indexOf('sem#5'));
   assert.ok(Math.abs(P.x[0] - 0.6) < 1e-9 && Math.abs(P.y[0] - 0.4) < 1e-9);
 });
 
@@ -200,7 +198,7 @@ test('outline: sub-pixel edge (no staircase), islands reported, split into patch
   const moved = transformMask(parts[1], { dx: -100 });
   assert.ok(fitPoly(moved).poly.every(([x]) => x * m.w > 135 && x * m.w < 165));
   const big = transformMask(parts[0], { s: 2, cx: 100, cy: 90 });
-  assert.ok(Math.abs(halfH(fitPoly(big).poly) * m.h - 60.6) < 1.5, 'scaled x2 about its centre');
+  assert.ok(Math.abs(halfH(fitPoly(big).poly) * m.h - 60.6) < 1.5, 'scaled x2 about its center');
   assert.ok(maskAt(parts[0], 100 / m.w, 90 / m.h) === 1 && maskAt(parts[0], 0, 0) === 0);
   const sq = (x0, y0, w) => [[x0, y0], [x0 + w, y0], [x0 + w, y0 + w], [x0, y0 + w]];
   assert.deepEqual(groupsAt([{ poly: sq(0.1, 0.1, 0.5) }, { poly: sq(0.2, 0.2, 0.1) }, { poly: sq(0.7, 0.7, 0.1) }], 0.25, 0.25), [1, 0], 'smallest first (the one on top)');
@@ -214,7 +212,7 @@ test('unassigned groups: names, labels, never tracked, counted for the warning',
   assert.match(groupColor('unassigned_1'), /var\(--tx\)/, 'neutral until assigned');
   const sq = [[0.1, 0.1], [0.4, 0.1], [0.4, 0.4]];
   const scenes = setGroups([{ start_ms: 0, end_ms: 1000 }], 0, [{ name: 'unassigned_1', poly: sq, t_ms: 5 }, { name: 'c1_penis', who: 'c1', part: 'penis', poly: sq, t_ms: 5 }, { name: 'unassigned_2', poly: sq, t_ms: 5, off: true }]);
-  assert.deepEqual(trackGroups(scenes, 0, 1000).map((g) => g.name), ['c1_penis']);
+  assert.deepEqual(trackGroups(fromScenes(scenes), 0, 1000).map((g) => g.name), ['c1_penis']);
   assert.equal(unassignedIn(scenes, 0, 1000), 1, 'hidden ones are not counted');
   assert.equal(unassignedIn(scenes, 10, 1000), 0);
 });
@@ -234,4 +232,14 @@ test('assign / reassign / swap: names, characters, sides, repeats; nothing else 
   assert.equal(sw[0].mask, m, 'masks / outlines stay with their group');
   const un = swapAssign([{ name: 'unassigned_1' }, { name: 'c2_hips', who: 'c2', part: 'hips' }], 0, 1);
   assert.deepEqual(un.map((g) => [g.name, g.who]), [['c2_hips', 'c2'], ['unassigned_1', undefined]], 'onto an unassigned group: the label moves');
+});
+
+test('paw-4kdj: a part whose first pixel sits exactly on THRESHOLD still gets its outline (at the frame edge too)', () => {
+  for (const x0 of [10, 0]) {
+    const m = newMask(size);
+    for (let y = 10; y <= 13; y++) for (let x = x0; x <= x0 + 3; x++) m.a[y * size.w + x] = 1;
+    m.a[9 * size.w + x0] = THRESHOLD;   // the blob's first pixel: the iso-line runs through its center
+    const { poly } = fitPoly(m);
+    assert.ok(poly?.length >= 3, `x0 ${x0}: an outline`);
+  }
 });

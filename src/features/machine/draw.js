@@ -1,13 +1,13 @@
 // draw.js -- the Machine panel's canvas: a top-down view of the rail, the carriage with the toy at real scale (its
 // side-profile picture when it has one, else its outline), the hole at the top in the character's body silhouette,
-// lips coloured by strain, a depth ruler, a mm scale bar and the strain trace. Depth runs UP the panel.
+// lips colored by strain, a depth ruler, a mm scale bar and the strain trace. Depth runs UP the panel.
 import { hexToRgb } from '../../ui/kit/color.js';
 import { radiusAt, maxRadius } from './toys.js';
 import { depthOf } from './physics.js';
 
 export const TRACE_H = 44;   // px of the strain trace strip at the bottom
 
-/** Theme colours for the canvas, read through get(name) (kit cssVar). */
+/** Theme colors for the canvas, read through get(name) (kit cssVar). */
 export function readColors(get) {
   const c = {};
   for (const k of ['bg', 'bg-sunken', 'bg-raised', 'bg-card', 'line-1', 'line-2', 'line-3', 'line-4', 'tx', 'tx-mut', 'tx-faint', 'accent', 'ok', 'warn', 'bad', 'series-violet', 'series-sky', 'font', 'mono'])
@@ -17,7 +17,7 @@ export function readColors(get) {
 
 const rgb = (s) => { try { return hexToRgb(s); } catch { const m = String(s).match(/\d+(\.\d+)?/g); return m ? m.slice(0, 3).map(Number) : [128, 128, 128]; } };
 const mix = (a, b, f) => { const x = rgb(a), y = rgb(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * f)).join(',')})`; };
-/** Strain -> colour: ok up to 0.5, ok->warn to 1, warn->bad to 1.5. */
+/** Strain -> color: ok up to 0.5, ok->warn to 1, warn->bad to 1.5. */
 export function strainColor(C, s) {
   if (!(s > 0.5)) return C.ok;
   if (s < 1) return mix(C.ok, C.warn, (s - 0.5) / 0.5);
@@ -48,7 +48,7 @@ function bodyParts(d) {
   return parts.get(d);
 }
 
-/** Outline edges [left, right] (mm, about the centreline) at s mm from the tip. */
+/** Outline edges [left, right] (mm, about the centerline) at s mm from the tip. */
 function edgesAt(toy, s) {
   const o = toy.outline;
   if (!o) { const r = radiusAt(toy, s); return [-r, r]; }
@@ -66,7 +66,7 @@ function toyPath(toy, G, d) {
   return p;
 }
 
-/** Draw the toy: the picture box spans tip -> base (pic.top / bottom), centreline at pic.cx. */
+/** Draw the toy: the picture box spans tip -> base (pic.top / bottom), centerline at pic.cx. */
 function drawToy(g, toy, img, G, d, C) {
   const L = toy.length_mm;
   if (img && toy.pic && img.complete && img.naturalWidth) {
@@ -139,7 +139,7 @@ export function drawFrame(g, G, f, C) {
     g.restore();
   }
 
-  // the hole: lips at the aperture, around the toy's centreline at the ring, dragged along with the motion
+  // the hole: lips at the aperture, around the toy's centerline at the ring, dragged along with the motion
   const e = s.r > 0 ? edgesAt(toy, Math.min(d, L)) : [-1, 1], mid = (e[0] + e[1]) / 2;
   const a = Math.max(s.a, s.r), lipR = Math.max(3, 5 * k), yl = G.yRing - (f.lipShift || 0) * k;
   g.fillStyle = sc; g.strokeStyle = C['line-4'];
@@ -176,7 +176,7 @@ export function drawFrame(g, G, f, C) {
   drawTrace(g, G, f.trace, C);
 }
 
-/** Strain over the trace window, coloured per bucket; the dashed line is strain 1 (full). */
+/** Strain over the trace window, colored per bucket; the dashed line is strain 1 (full). */
 function drawTrace(g, G, tr, C) {
   const y0 = G.h - TRACE_H, h = TRACE_H - 14, top = y0 + 10;
   g.fillStyle = C.bg; g.fillRect(0, y0, G.w, TRACE_H);
@@ -196,6 +196,7 @@ function drawTrace(g, G, tr, C) {
   }
 }
 
+const KNOT_KINDS = new Set(['in', 'pop', 'fail', 'popfail']);
 /** The 3D view's strip under the scene: the strain trace (top, last 10 s) and the knot events over the visible
  *  timeline range (bottom): a hollow dot where a rigid toy would have knotted / popped (the carriage), a filled dot
  *  where the silicone toy really did, joined; a cross for a failed knot (and a dashed line to when it gave up). */
@@ -215,10 +216,11 @@ export function drawStrip(g, w, h, tr, events, view, t, C) {
   // events over the visible range
   const y = th + (h - th) / 2 + 4, x = (ms) => ((ms - view.start) / view.span) * w;
   g.strokeStyle = C['line-1']; g.beginPath(); g.moveTo(0, th + 0.5); g.lineTo(w, th + 0.5); g.stroke();
-  g.fillStyle = C['tx-faint']; g.fillText('knots in view: o rigid  * real  x failed   bends: \u25B2 passed  \u25B3 stalled   bar: hilted', 6, th + 2);
+  const key = ['knots in view: o rigid  * real  x failed   bends: \u25B2 passed  \u25B3 stalled   bar: hilted', 'o rigid  * real  x failed  \u25B2 passed  \u25B3 stalled  bar hilted'];   // the short one in a narrow dock
+  g.fillStyle = C['tx-faint']; g.fillText(key.find((s) => (g.measureText(s)?.width ?? 0) <= w - 12) ?? key[1], 6, th + 2);
   for (const e of events || []) {
     const x0 = x(e.tRigid), x1 = x(e.t);
-    if (e.kind === 'limit') {   // the machine at its force limit: a calm grey bar along the bottom (normal operation)
+    if (e.kind === 'limit') {   // the machine at its force limit: a calm gray bar along the bottom (normal operation)
       if (x1 < -10 || x0 > w + 10) continue;
       g.fillStyle = C['tx-faint']; g.fillRect(x0, h - 2, Math.max(1, x1 - x0), 2);
       continue;
@@ -238,7 +240,8 @@ export function drawStrip(g, w, h, tr, events, view, t, C) {
       if (e.kind === 'bend') g.fill(); else g.stroke();
       continue;
     }
-    if (x1 < -10 || x0 > w + 10) continue;
+    // (knots only from here: a prostate spell is no knot event, its numbers are in the readouts)
+    if (!KNOT_KINDS.has(e.kind) || x1 < -10 || x0 > w + 10) continue;
     const col = e.kind === 'in' ? C.accent : e.kind === 'pop' ? C.warn : C.bad, yy = e.kind === 'pop' || e.kind === 'popfail' ? y + 5 : y - 3;
     g.strokeStyle = col; g.lineWidth = 1.2;
     if (e.kind === 'fail' || e.kind === 'popfail') g.setLineDash([2, 2]);

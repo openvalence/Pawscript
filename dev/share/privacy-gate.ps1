@@ -49,7 +49,7 @@ function Find-PrivacyHits($Markers, [string]$Root, [string]$Label = '', [string[
   , $hits
 }
 
-# Capitalised words that never appear in lower case anywhere in the files (so: not code, not ordinary words) and at
+# Capitalized words that never appear in lower case anywhere in the files (so: not code, not ordinary words) and at
 # most twice: the shape of a name nobody listed (a clip title, an artist, a character). Words in $Reviewed (one per
 # line, accepted by a human with export-source.ps1 -Accept) are left out. Returns "word<TAB>first file:line".
 # ponytail: a frequency heuristic, not a dictionary; it over-reports and the reviewed list absorbs that once.

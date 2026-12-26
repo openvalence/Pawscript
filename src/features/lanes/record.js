@@ -2,14 +2,16 @@
 import { simplify } from '../../lib/edit/density.js';
 
 /**
- * Append a sample {t, pos} in place. When t jumps back by more than `back` ms (loop playback wrapped, or a seek), the
- * samples from t - back on are dropped first (no seam spike against the old pass): the latest pass wins, like a
- * punch-in, instead of every pass merging by time.
+ * Put a sample {t, pos} in, in place. When t jumps back by more than `back` ms (loop playback wrapped, or a seek), the
+ * new pass replaces the old one as far as it gets, like a punch-in: the old samples from t - back to t + back go (no seam spike
+ * beside the new pass), the ones further on stay until the new pass reaches them. samples.last: the index of the last one put in.
  */
 export function pushSample(samples, s, back = 50) {
-  const last = samples[samples.length - 1];
-  if (last && s.t < last.t - back) { let n = samples.length; while (n && samples[n - 1].t > s.t - back) n--; samples.length = n; }
-  samples.push(s);
+  let k = (samples.last ?? samples.length - 1) + 1, n;
+  if (k && s.t < samples[k - 1].t - back) k = samples.findIndex((x) => x.t > s.t - back);
+  for (n = k; n < samples.length && samples[n].t <= s.t + back;) n++;
+  samples.splice(k, n - k, s);
+  samples.last = k;
   return samples;
 }
 

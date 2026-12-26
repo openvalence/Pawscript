@@ -47,6 +47,20 @@ def test_image_labels_loader(tmp_path):
     assert seeder.image_labels(str(tmp_path / "no-such"))[0] == [] and seeder.image_labels(None)[0] == []
 
 
+def test_an_imported_label_trains_nothing_until_saved_again(tmp_path):
+    labels = tmp_path / "labels"
+    labels.mkdir()
+    a, b = (make_image(tmp_path / f"{n}.png") for n in "ab")
+    label(labels, "iaaaaaaaaaaaaaa", a, [grp("c1_penis", (.1, .2, .3, .5))])
+    (labels / "ibbbbbbbbbbbbbb.json").write_text(json.dumps({"image": b, "key": "ibbbbbbbbbbbbbb", "w": 320, "h": 180, "imported": True,
+                                                             "groups": [grp("c1_penis", (.1, .2, .3, .5))]}), encoding="utf-8")
+    fr, sk = seeder.image_labels(str(labels))
+    assert [f["key"] for f in fr] == ["iaaaaaaaaaaaaaa"] and sk["unreviewed"] == 1
+    assert [f["key"] for f in seeder.gather((), (), str(labels))[0]] == ["iaaaaaaaaaaaaaa"], "nor through Train, the namer or the lab"
+    label(labels, "ibbbbbbbbbbbbbb", b, [grp("c1_penis", (.1, .2, .3, .5))])   # edited and saved: the mark is gone
+    assert len(seeder.image_labels(str(labels))[0]) == 2
+
+
 def test_the_fingerprint_follows_the_image_labels_and_the_part_list(tmp_path):
     labels = tmp_path / "labels"
     labels.mkdir()

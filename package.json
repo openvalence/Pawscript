@@ -1,6 +1,6 @@
 {
   "name": "pawscript",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "license": "GPL-3.0-or-later",
   "type": "module",
@@ -13,15 +13,15 @@
     "tauri": "tauri"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^4.0.4",
-    "@tauri-apps/cli": "^2.11.4",
-    "playwright": "^1.65.0",
-    "svelte": "^5.56.8",
-    "vite": "^5.4.0"
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tauri-apps/cli": "^2.13.0",
+    "playwright": "^1.65.2",
+    "svelte": "^5.60.2",
+    "vite": "^8.4.2"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.11.1",
-    "@tauri-apps/plugin-dialog": "^2.0.0",
-    "mp4box": "^2.5.0"
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "mp4box": "^2.6.0"
   }
 }

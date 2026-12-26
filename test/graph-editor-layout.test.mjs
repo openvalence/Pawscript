@@ -5,7 +5,7 @@ import { align, distribute, autoLayout, freeSpot } from '../src/features/graph/e
 const R = (id, x, y, w = 100, h = 60) => ({ id, x, y, w, h });
 const apply = (rects, moves) => rects.map((r) => ({ ...r, ...(moves.find((m) => m.id === r.id) || {}) }));
 
-test('align left/right/top/bottom/centres, only moved nodes returned', () => {
+test('align left/right/top/bottom/centers, only moved nodes returned', () => {
   const rs = [R('a', 0, 0), R('b', 40, 100, 200), R('c', 20, 200)];
   assert.deepEqual(align(rs, 'left').map((m) => m.id).sort(), ['b', 'c']);
   assert.ok(apply(rs, align(rs, 'left')).every((r) => r.x === 0));

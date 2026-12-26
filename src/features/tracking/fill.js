@@ -1,11 +1,11 @@
 // fill.js -- "circle to fill" for the Groups brush (paw-714j; pure, classical, local: no model). The owner draws a rough loop
 // around most of a part (a thin lasso line, not necessarily closed); the part becomes ONE smooth blob:
 //   1. the loop's interior, smoothed (snap.js signed distance + blur);
-//   2. what "inside" looks like (Lab colour statistics well inside the loop) and what "outside" looks like (a ring beyond it)
+//   2. what "inside" looks like (Lab color statistics well inside the loop) and what "outside" looks like (a ring beyond it)
 //      are learned from the cached frame (snap.js edgeMap, at mask resolution); the region grows over pixels that look like
 //      inside, are connected to the loop's core, are not stopped by an edge, and lie within TRAVEL x the loop's own radius
 //      of it; pixels of the loop that look like the outside (the loop overshot) are dropped; holes are filled; one component;
-//   3. the contour is regularised (snapDisplacement) and pulled a little inside the part's edge (insetOutline: the snap's
+//   3. the contour is regularized (snapDisplacement) and pulled a little inside the part's edge (insetOutline: the snap's
 //      margin, with its thin-shape guard); never into another group.
 // Without a decodable frame, or when inside and outside look the same (a flat frame), the result is the loop's own
 // smoothed, inset interior: it never floods. test/groups-fill.test.mjs.
@@ -18,8 +18,8 @@ export const TRAVEL = 0.5;          // the farthest the region grows past the lo
 export const HOLE_FRAC = 0.1;       // holes up to this share of the region are filled
 export const INSIDE_SIGMA = 2.6;    // a pixel looks like inside within this many (floored) standard deviations of the inside mean
 export const SEP_MIN = 2.2;         // inside and outside means closer than this (pooled sigmas): they look the same, no growing
-export const EDGE_BLOCK_MIN = 28;   // colour gradient that stops the growth at least (and 3 x the typical inside gradient)
-export const REACH_FRAC = 0.1;      // contour regularisation reach, x the radius
+export const EDGE_BLOCK_MIN = 28;   // color gradient that stops the growth at least (and 3 x the typical inside gradient)
+export const REACH_FRAC = 0.1;      // contour regularization reach, x the radius
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -40,7 +40,7 @@ export function loopFrom(pts, { closeFrac = CLOSE_FRAC, minArea = MIN_AREA, minL
   return pts.map((p) => [p[0], p[1]]);
 }
 
-/** Even-odd raster of a polygon (mask px) -> Float32Array w x h of 0 / 1 (pixel centres). */
+/** Even-odd raster of a polygon (mask px) -> Float32Array w x h of 0 / 1 (pixel centers). */
 export function rasterLoop(poly, w, h) {
   const a = new Float32Array(w * h), n = poly.length;
   for (let y = 0; y < h; y++) {
@@ -98,7 +98,7 @@ export function fillLoop(poly, w, h, em, { others = [], radius = 8, travel = TRA
       else if (s0[i] > reachPx && s0[i] < reachPx + Math.max(4, 0.4 * R) && !blocked(i)) ring.push(i);   // beyond the farthest growth: the part cannot reach it
     }
     const sin = stats(P, core.length >= 8 ? core : region.reduce((a, v, i) => (v ? (a.push(i), a) : a), []));
-    // what outside looks like: the ring's pixels that do NOT look like inside (a ring that is all inside-coloured says nothing)
+    // what outside looks like: the ring's pixels that do NOT look like inside (a ring that is all inside-colored says nothing)
     const rout = ring.filter((i) => dist(P, i, sin) > INSIDE_SIGMA);
     const sout = rout.length >= 8 && rout.length >= 0.15 * ring.length ? stats(P, rout) : null;
     const sep = sout ? Math.sqrt([0, 1, 2].reduce((acc, k) => acc + ((sin.m[k] - sout.m[k]) / Math.sqrt((sin.s[k] ** 2 + sout.s[k] ** 2) / 2)) ** 2, 0) / 3) : 0;
@@ -127,7 +127,7 @@ export function fillLoop(poly, w, h, em, { others = [], radius = 8, travel = TRA
       }
     } else mode = 'flat';   // inside and outside look the same (or no outside to compare): the loop's own interior
   }
-  // one smooth blob: signed distance of the region, regularised and pulled inside the edge, never into another group
+  // one smooth blob: signed distance of the region, regularized and pulled inside the edge, never into another group
   const f = new Float32Array(n);
   for (let i = 0; i < n; i++) f[i] = region[i] ? 1 : 0;
   let s1 = boxBlur(signedDistance(f, w, h), w, h, Math.max(1, Math.round(0.05 * R)), 2);

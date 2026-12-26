@@ -1,5 +1,5 @@
 // paw-jyde.11: the solo reading of lib/six-axis.js (one character's hips against the frame, in its own body frame). A synthetic
-// lone dancer (hips cloud + torso centre + painted L / R thighs) moving with a known motion, seen from a view; the reading must
+// lone dancer (hips cloud + torso center + painted L / R thighs) moving with a known motion, seen from a view; the reading must
 // put each motion on the axis the header's solo table names, with the documented sign; and the two-character reading must be
 // exactly what it was before (test/fixtures/six-axis-pair-head.json, made by the code at 1c18a5b).
 import { test } from 'node:test';
@@ -10,7 +10,7 @@ import { dirs, rot } from './six-axis-synth.mjs';
 import { digest } from './six-axis-pair-snapshot.mjs';
 
 const FPS = 30, N = FPS * 8;
-// body frame [x forward, y left, z up] (metres-ish, frame heights): the hips cloud, its torso 0.25 above, thighs at y = +-0.06
+// body frame [x forward, y left, z up] (meters-ish, frame heights): the hips cloud, its torso 0.25 above, thighs at y = +-0.06
 const HIPS = dirs(20, 0.7).map(([a, b, c]) => [0.06 * a, 0.09 * b, 0.07 * c]);
 // camera views: picture x right, y down, of body points [x, y, z]
 const VIEW = {
@@ -26,9 +26,9 @@ const TILT = Math.PI / 6;
 const W = (sec, per, ph = 0) => Math.sin((2 * Math.PI * sec) / per + ph);
 
 /**
- * A one-character run: hips (group id 4), and as asked a torso / head centre and painted thighs, seen from `view`. motion(sec) ->
+ * A one-character run: hips (group id 4), and as asked a torso / head center and painted thighs, seen from `view`. motion(sec) ->
  * {x, y, z (translations), rx, ry, rz (rotations about forward / left / up, radians)}. cam(sec) -> [dx, dy]: a camera pan
- * (picture units) added to everything seen; camPath: the run stores cam_x / cam_y and the centres camera-removed (as the sidecar).
+ * (picture units) added to everything seen; camPath: the run stores cam_x / cam_y and the centers camera-removed (as the sidecar).
  */
 function soloRun(view, motion, { torso = true, head = false, sides = true, thigh = [0.06, -0.05], cam = null, camPath = false } = {}) {
   const t = [], ov = [], ch = {}, put = (k, x, y) => { (ch[k + '_x'] ||= []).push(x); (ch[k + '_y'] ||= []).push(y); };
@@ -38,7 +38,7 @@ function soloRun(view, motion, { torso = true, head = false, sides = true, thigh
     const img = (p) => { const [x, y] = VIEW[view](pose(p)); return [0.5 + x + K[0], 0.5 + y + K[1]]; };
     const pts = HIPS.map((p) => [...img(p), 1, 1, 0, 4]);
     const cen = [mean(pts.map((q) => q[0])), mean(pts.map((q) => q[1]))];
-    const store = (k, [x, y]) => put(k, camPath ? x - K[0] : x, camPath ? y - K[1] : y);   // stored centres: background frame
+    const store = (k, [x, y]) => put(k, camPath ? x - K[0] : x, camPath ? y - K[1] : y);   // stored centers: background frame
     store('sem_c1_hips', cen);
     if (torso) store('sem_c1_torso', img([0, 0, 0.25]));
     if (head) store('sem_c1_head', img([0, 0, 0.45]));
@@ -155,7 +155,7 @@ test('paw-jyde.13: hips + painted left / right parts: up across the left -> righ
   assert.ok(Math.abs(rf) > 0.95, `fside vs sway ${rf}`);
 });
 
-test('paw-jyde.13: hips only, no tag: the picture vertical, labelled a guess; torso / head still win', () => {
+test('paw-jyde.13: hips only, no tag: the picture vertical, labeled a guess; torso / head still win', () => {
   const v = read(soloRun('rear', DANCE, { torso: false, sides: false }), 'rear');
   assert.equal(v.m.vsFrame.ref, 'vertical'); assert.equal(v.m.vsFrame.refGuess, true);
   note('vertical-guess sway', r(v.d.axes.sway, times.map(sway)));
@@ -202,7 +202,7 @@ test('camera: a pan in the picture is removed via the stored camera path; withou
   assert.ok(SIX.CAM_W < 1);
 });
 
-test('two characters with hips: the pair reading, unchanged to the bit (the fixtures at 1c18a5b); one painted character: solo, labelled', () => {
+test('two characters with hips: the pair reading, unchanged to the bit (the fixtures at 1c18a5b); one painted character: solo, labeled', () => {
   const head = JSON.parse(readFileSync(new URL('./fixtures/six-axis-pair-head.json', import.meta.url), 'utf8'));
   const now = JSON.parse(JSON.stringify(digest()));
   assert.deepEqual(Object.keys(now).sort(), Object.keys(head).sort());

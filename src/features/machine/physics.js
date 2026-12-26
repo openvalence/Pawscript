@@ -26,7 +26,7 @@
 // The anal canal is a short sleeve of `canalN` stations over its ~35 mm (scaled by height), each with its own
 // aperture a[j], wrapped around the toy's profile wherever the toy is: a knot is gripped behind its widest point, a
 // flare is held, a taper wedges it open progressively, and the most loaded station moves along the toy as it passes.
-// Stations are coupled to their neighbours (one stretched station holds the next partly open). Openings up to a
+// Stations are coupled to their neighbors (one stretched station holds the next partly open). Openings up to a
 // station's comfortable radius are free; past it the station yields at (|F| - hold) / viscosity, so a knot takes time
 // and a too-brief push fails. Two sphincters set the tone (resistance and closing) along the canal:
 //   - internal (smooth, involuntary): most of the resting tone, over the upper two-thirds; it relaxes slowly (tens of
@@ -77,8 +77,8 @@
 //     envelope, TISSUE_RETURN) and, the longer and deeper and wider it is carried, its rest shape itself relaxes toward
 //     a straighter path lying forward against the front abdominal wall (first order toward sigmoidMax x the drive over
 //     sigmoidS while the tip works in it; back to 0 over sigmoidRecS once the tip has left it; SIGMOID); it takes part
-//     of the rectosigmoid turn away and the view draws the loop forward (centreline.js solvePath forward);
-//   - a modelled body's descending colon (classically fixed to the back wall; about a third of people have a mobile
+//     of the rectosigmoid turn away and the view draws the loop forward (centerline.js solvePath forward);
+//   - a modeled body's descending colon (classically fixed to the back wall; about a third of people have a mobile
 //     portion) is a third bend whose turn readies far more slowly and less completely than the first two (descWarmS /
 //     descCoolS, up to descCeil: descMax raised by descMobility, "Descending give"), needs a harder push to force
 //     (DESC_BEND), and is only passed by a toy flexible enough for what is left of its turn: a stiffer toy stops there
@@ -88,7 +88,7 @@
 import { radiusTable, knotOf, radiusAt } from './toys.js';
 import { GRADES, parseFirmness, LOSS } from './materials.js';
 import { bendsAt, restAngles, bendWindows, restRadius, ANATOMY, SIDE } from './anatomy.js';
-import { toyBend, carriedShare } from './centreline.js';
+import { toyBend, carriedShare } from './centerline.js';
 
 export const PARAMS = Object.freeze({
   experience: 'some',  // the experience preset (EXPERIENCE) the tissue values below come from
@@ -132,7 +132,7 @@ export const PARAMS = Object.freeze({
   fatigueS: 45,        // the external sphincter fatigues under sustained stretch over this, s (to half its tone)
   fatigueRecS: 120,    // and recovers over this, s
   profTop: 1.6,        // comfortable radius at the top of the canal vs at the verge (the high-pressure zone is low)
-  couple: 0.85,        // a stretched station holds its neighbours open to this fraction of its aperture
+  couple: 0.85,        // a stretched station holds its neighbors open to this fraction of its aperture
   kRing: 2.5,          // N per mm a station is held open past its comfortable radius, at typical tone
   kPress: 0.4,         // N per mm of stretch past closed a station presses on the toy with by its tone alone (even within
                        // comfort): on a flank it pushes along the toy (ringForce), so even a warm knot pops, softly
@@ -176,7 +176,7 @@ export const PARAMS = Object.freeze({
   anatomy: true,       // the internal path's bends resist (false: a straight canal, the sleeve alone)
   bodyScale: 1,        // the height scale: the path's lengths scale with it, its bends straighten a little
   open: 1,             // anorectal openness (experience): the rest flexure angle x this
-  bendFloor: 2.75,     // the toy's centreline never bends tighter than this x its local radius (see bendTake)
+  bendFloor: 2.75,     // the toy's centerline never bends tighter than this x its local radius (see bendTake)
   bendF0: [3, 6],      // N of push a bend takes before it starts to straighten (anorectal, rectosigmoid)
   bendViscCold: [60, 360],     // N s per unit of forced straightening, depth readiness 0 (anorectal, rectosigmoid)
   bendViscReady: [12, 60],     // ... at full depth readiness
@@ -217,7 +217,7 @@ export const EXPERIENCE = Object.freeze({
 });
 export const EXPERIENCE_LEVELS = Object.freeze(['beginner', 'some', 'experienced', 'very']);
 
-/** The tube's segments past the canal, by arc from the verge (mm at 175 cm; a station blends its neighbours' values
+/** The tube's segments past the canal, by arc from the verge (mm at 175 cm; a station blends its neighbors' values
  *  over 8 mm either side of a boundary). Typical anatomy, large individual variation; planning values, not
  *  measurements. The experience preset scales them through the depth constants they multiply (depthWarmS /
  *  depthCoolS of their bend, depthMax) and the canal's gape (setFrac, setRecS: x setFrac / 0.3, x setRecS / 60 s).
@@ -305,8 +305,8 @@ export function toyMechanics(toy, firmness, knot = knotOf(toy), cal = PARAMS) {
 }
 
 /** The turn (deg) a toy station of radius r takes over a bend window of `len` mm: its stiffness share (takeTab), and
- *  never more than the curvature floor allows (centreline radius >= bendFloor x r). Why 2.75: bending a solid
- *  silicone rod to a centreline radius R puts its inner surface at a compressive strain of r / R; past ~35 % (R < ~2.75
+ *  never more than the curvature floor allows (centerline radius >= bendFloor x r). Why 2.75: bending a solid
+ *  silicone rod to a centerline radius R puts its inner surface at a compressive strain of r / R; past ~35 % (R < ~2.75
  *  r) the inner side wrinkles and folds instead of bending (the minimum bend radius of soft elastomer rod / hose is
  *  quoted at 2.5-3x its radius), so the model never lets a toy bend tighter than that. */
 export const bendTake = (take, r, len, floor = PARAMS.bendFloor) => Math.min(take, ((len / (floor * Math.max(1, r))) * 180) / Math.PI);
@@ -406,13 +406,13 @@ function bodyContext(P) {
 /** The bends for this toy and body: where they sit, their rest turns, the turn each toy station takes there. */
 function depthContext(toy, P, m) {
   if (!P.anatomy) return { bends: null };
-  // (a modelled body brings its own bend positions: P.bends {bends, windows}, anatomy.js bodyBends)
+  // (a modeled body brings its own bend positions: P.bends {bends, windows}, anatomy.js bodyBends)
   const at = P.bends?.bends || bendsAt(P.bodyScale), rest = restAngles(P.bodyScale, P.open), win = P.bends?.windows || bendWindows(P.bodyScale), dt = P.dtMs / 1000, t = radiusTable(toy);
   // the toy's own rest curve helps where it bends the way the anatomy turns (its "bend prior", at its mounted facing):
   // the flexure turns dorsal (+V), the rectosigmoid forward and to the side; over the window a station takes the
   // tissue's share plus its own turn that way (less, if it curves the other way), never past the curvature floor
   const bend = toyBend(toy, P.toyRoll ?? ((toy.roll ?? -1) * Math.PI) / 2), side = P.side ?? SIDE, fw = (ANATOMY.rsSide * Math.PI) / 180;
-  // (a modelled body's descending colon, paw-lcmb / paw-qin8: a third bend that readies slowly and only so far; the
+  // (a modeled body's descending colon, paw-lcmb / paw-qin8: a third bend that readies slowly and only so far; the
   // toy reaches descReach mm into it before it must take what is left of its turn; no bend prior, it turns left and
   // back off the toy's plane)
   const desc = P.bends?.desc && P.bends.descTurn > 5 && P.bends.desc < 1e4 ? P.bends : null;
@@ -438,7 +438,7 @@ function depthContext(toy, P, m) {
 /** The sigmoid's slow straightening (paw-qin8): the drive (0..1, x sigmoidMax) grows with how far past the end of the
  *  rectosigmoid turn the tip works (full at depthMm, x the body's scale) and the toy's radius there (full at girthMm);
  *  at full straightening it takes rsShare of the rectosigmoid turn away; the view draws the loop forward
- *  (centreline.js SIGMOID_DRAW). Estimates from anatomy texts (a mobile loop on a long mesentery, routinely straightened
+ *  (centerline.js SIGMOID_DRAW). Estimates from anatomy texts (a mobile loop on a long mesentery, routinely straightened
  *  in colonoscopy, lying against the front abdominal wall), not a measurement. */
 export const SIGMOID = Object.freeze({ depthMm: 60, girthMm: 15, rsShare: 0.5 });
 /** The sigmoid's straightening drive (0..sigmoidMax) with the tip at d. */
@@ -529,7 +529,7 @@ export function toyTake(ctx, i) {
 /** The readiness (acc, 0..1) bend i needs for this toy: 0 = always passes; past depthMax (the descending colon: its
  *  ceiling, ctx.bends[2].ceil) never. */
 export const bendNeed = (ctx, s, i) => Math.max(0, 1 - toyTake(ctx, i) / (restNow(ctx, s, i) || 1));
-/** What the view's path solve takes from the state (centreline.js solvePath): per bend the share of its rest turn
+/** What the view's path solve takes from the state (centerline.js solvePath): per bend the share of its rest turn
  *  still asked (left), deep readiness drawing the sigmoid to the midline (lateral), the sigmoid's straightening
  *  (forward) and how far the descending colon's turn has opened (descOpen). The panel and the phone share it. */
 export function pathInputs(s, ctx) {
@@ -545,8 +545,8 @@ export function ringRadius(ctx, u) {
   return i + 1 < t.length ? t[i] + (t[i + 1] - t[i]) * (x - i) : t[t.length - 1];
 }
 
-/** Prostate stimulation (paw-xdcy; a modelled body that has one: P.prostate = {s: the arc of the resting path
- *  nearest its centre, gap: mm from the path's axis to its near surface less the rectal wall}). Per step, with u the
+/** Prostate stimulation (paw-xdcy; a modeled body that has one: P.prostate = {s: the arc of the resting path
+ *  nearest its center, gap: mm from the path's axis to its near surface less the rectal wall}). Per step, with u the
  *  toy station at its level and R the toy's widest radius within PROSTATE.half of it:
  *    clearance g = gap - R (mm, < 0: the toy indents it)
  *    contact   c = clamp((PROSTATE.reach - g) / PROSTATE.reach, 0, 1)        (touching within `reach` mm)
@@ -617,7 +617,6 @@ const compOf = (ctx, F) => { const cap = ctx.P.capComp * ctx.L, Fc = ctx.kAx * c
 
 /** Effective (squashed) radius for a toy point of rest radius r at station u under axial force F. */
 const squashed = (ctx, r, F, u = 0) => { const i = Math.max(0, Math.min(ctx.sqTab.length - 1, Math.round(u))); return r * (1 - Math.min(ctx.sqTab[i], Math.abs(F) / ctx.kRadTab[i])); };
-export const squashAt = (ctx, u) => ctx.sqTab[Math.max(0, Math.min(ctx.sqTab.length - 1, Math.round(u)))];
 
 /** Tone of canal station j now, relative to typical resting tone (1 = 60 mmHg, cold, unclenched). */
 export function toneAt(ctx, s, j) {
@@ -747,7 +746,7 @@ export function step(s, pos, ctx) {
   s.hiltF = Fc;
   // per station: the toy's squashed girth there now, tone; the blocked station yields at a finite rate, the others
   // follow the toy or recoil toward their relaxed size (closed + relaxation gape + residual set), held open by their
-  // neighbours
+  // neighbors
   let contact = false, N = 0, wt = 0, strain = 0, openMax = 0, easOpen = 0, tight = -1, tightL = 0, rate = 0;
   for (let j = 0; j < n; j++) { const u = d - stationY(C, j, xi); NEED[j] = u > 0 ? squashed(ctx, ringRadius(ctx, u), F, u) : 0; if (NEED[j] > 0) contact = true; }
   for (let j = 0; j < n; j++) {
@@ -757,7 +756,7 @@ export function step(s, pos, ctx) {
       rate = Math.max(0, Math.abs(F) - hold) / visc;
       ap[j] += rate * dts;
     } else {
-      // held open by the toy at its neighbours (and by a neighbour being forced open), not by their own recoil
+      // held open by the toy at its neighbors (and by a neighbor being forced open), not by their own recoil
       const nbr = (i) => (i < 0 || i >= n ? 0 : i === blocked ? ap[i] : NEED[i]), nb = P.couple * Math.max(nbr(j - 1), nbr(j + 1));
       const tgt = Math.max(need, closed + P.gape * s.w * (cj - closed) + s.g[j], nb);
       if (ap[j] > tgt) ap[j] = Math.max(need, tgt + (ap[j] - tgt) * ctx.kRecoil);
@@ -1009,8 +1008,14 @@ export const WARMUPS = Object.freeze(['none', 'light', 'full']);
 // (sig: the share of the sigmoid's straightening drive at the routine's depth the warm-up leaves at least, paw-qin8: its
 // 2 s strokes spend little time deep in the sigmoid, a real warm-up session with depth work more)
 const WARM = { light: { min: 2, ready: 0.5, sig: 0.25 }, full: { min: 5, ready: 1, sig: 0.5 } }, WARM_MAX_MIN = 15, warmCache = new Map();
-/** The deepest the script takes the toy (mm inside), for the warm-up's routine. */
-export const scriptDepth = (script, rig, toy) => (script?.length ? Math.min(Math.max(...script.map((p) => depthOf(rig, p.pos))), toy.usable_mm || toy.length_mm) : 0);
+/** The deepest the script takes the toy (mm inside), for the warm-up's routine. (A loop: a planned script can pass the
+ *  ~125k arguments a spread into Math.max takes.) */
+export function scriptDepth(script, rig, toy) {
+  if (!script?.length) return 0;
+  let m = -Infinity;
+  for (const p of script) m = Math.max(m, depthOf(rig, p.pos));
+  return Math.min(m, toy.usable_mm || toy.length_mm);
+}
 /** The state a warm-up leaves (paw-9yqf), defined by the model itself: from cold, slow strokes (2 s each, out to the
  *  rig's out position and in) with this toy, working up from a third of `depthMm` to all of it over the first two
  *  minutes and holding there; light: 2 minutes and, for a knotted toy, on until the ring is half ready for its knot;
@@ -1021,6 +1026,13 @@ export const scriptDepth = (script, rig, toy) => (script?.length ? Math.min(Math
  *  starts the script: the toy out, the clock at 0, no events. null for none. Cached. -> state, and
  *  .warmMs: how long the routine ran. */
 export function warmStart(toy, rig, P, level, depthMm) {
+  return finish(warmSteps(toy, rig, P, level, depthMm));
+}
+/** Run a resumable job (a generator) to its end. */
+function finish(g) { let r; while (!(r = g.next()).done); return r.value; }
+/** warmStart as a resumable job (paw-86hj): it yields every WARM_SLICE_MS simulated (a cache hit returns at once). */
+const WARM_SLICE_MS = 500;
+function* warmSteps(toy, rig, P, level, depthMm) {
   const W = WARM[level];
   if (!W || !(depthMm > 0)) return null;
   const key = JSON.stringify([toy.id, toy.length_mm, toy.usable_mm, rig.offsetMm, rig.strokeMm, { ...P, warmup: '' }, level, Math.round(depthMm / 5)]);
@@ -1029,6 +1041,7 @@ export function warmStart(toy, rig, P, level, depthMm) {
   const posOf = (depth) => Math.max(0, Math.min(100, 100 * (1 - (depth - rig.offsetMm) / rig.strokeMm)));
   let t = 0;
   for (; t < WARM_MAX_MIN * 60000; ) {
+    if (t % WARM_SLICE_MS === 0) yield;
     t += dt;
     const deep = depthMm * (1 / 3 + (2 / 3) * Math.min(1, t / 120000)), ph = 0.5 - 0.5 * Math.cos((2 * Math.PI * (t % 2000)) / 2000);
     step(s, posOf(rig.offsetMm + (deep - rig.offsetMm) * ph), ctx);
@@ -1041,8 +1054,11 @@ export function warmStart(toy, rig, P, level, depthMm) {
   if (warmCache.size > 16) warmCache.delete(warmCache.keys().next().value);
   return { ...copyState(out), warmMs: t };
 }
-/** The script's starting state: warmed (P.warmup light / full) or cold. */
-const startState = (script, toy, rig, P) => (P.warmup && P.warmup !== 'none' && warmStart(toy, rig, P, P.warmup, scriptDepth(script, rig, toy))) || initialState(P);
+/** The script's starting state: warmed (P.warmup light / full) or cold. (startSteps: the same as a resumable job.) */
+function* startSteps(script, toy, rig, P) {
+  return (P.warmup && P.warmup !== 'none' && (yield* warmSteps(toy, rig, P, P.warmup, scriptDepth(script, rig, toy)))) || initialState(P);
+}
+const startState = (script, toy, rig, P) => finish(startSteps(script, toy, rig, P));
 
 /** First index with at > t (binary search). */
 function upper(script, t) {
@@ -1072,10 +1088,13 @@ export class MachineSim {
   /** The playback cursor of the traced calls: the state at its grid time tg and the steps since (t, strain, |F|, a ring)
    *  over the last traceMs, so playing forward integrates only the new steps (paw-h83k; null = start over). */
   cur = null;
-  /** Set the inputs; keeps the checkpoints that are still valid. */
-  configure(script, toy, rig, P = PARAMS) {
+  /** paw-86hj: the starting state while it is computed (a warmed start, startSteps), else null. */
+  warming = null;
+  /** Set the inputs; keeps the checkpoints that are still valid. lazy (paw-86hj): a warmed start that is not cached is
+   *  only begun here; advance computes it in slices (stateAt finishes it if asked first). */
+  configure(script, toy, rig, P = PARAMS, { lazy = false } = {}) {
     const key = simKey(toy, rig, P);
-    if (key !== this.key || !this.ctx) { this.key = key; this.setup = setupKey(toy, rig); this.ctx = makeContext(toy, rig, P); this.cps = []; this.cur = null; }
+    if (key !== this.key || !this.ctx) { this.key = key; this.setup = setupKey(toy, rig); this.ctx = makeContext(toy, rig, P); this.cps = []; this.cur = null; this.warming = null; }
     if (script !== this.script) {
       const tc = firstChangeMs(this.script, script || []);
       this.script = script || [];
@@ -1083,15 +1102,27 @@ export class MachineSim {
       if (this.cur && tc < this.cur.tg) this.cur = null;   // (posAt up to tc is unchanged: a cursor before it still holds)
       // (a warmed start depends on how deep the script goes: a new depth restarts it)
       const wd = P.warmup && P.warmup !== 'none' ? Math.round(scriptDepth(this.script, rig, toy) / 5) : 0;
-      if (wd !== this.warmDepth) { this.warmDepth = wd; this.cps = []; this.cur = null; }
+      if (wd !== this.warmDepth) { this.warmDepth = wd; this.cps = []; this.cur = null; this.warming = null; }
     }
-    if (!this.cps.length) this.cps.push(startState(this.script, toy, rig, this.ctx.P));
+    if (!this.cps.length && !this.warming) { this.warming = startSteps(this.script, toy, rig, this.ctx.P); this.warmUp(0); }
+    if (!lazy) this.warmUp(Infinity);
     return this;
+  }
+  /** Compute the starting state for at most ms of wall time (one slice at least). True once it is there. */
+  warmUp(ms) {
+    const t0 = performance.now();
+    while (this.warming) {
+      const r = this.warming.next();
+      if (r.done) { this.warming = null; this.cps.push(r.value); }
+      else if (performance.now() - t0 >= ms) return false;
+    }
+    return true;
   }
   /** State at t (on the grid: floor(t / dtMs) * dtMs). With traceMs: also the max strain per `every` ms bucket
    *  over [t - traceMs, t] -> {state, trace: {t0, every, values}}. A traced call at or a little after the previous
    *  traced one continues from it (the same steps from the same state: bit-identical to integrating from a checkpoint). */
   stateAt(t, { traceMs = 0, every = 50 } = {}) {
+    this.warmUp(Infinity);
     const P = this.ctx.P, dt = P.dtMs, CK = P.checkpointMs, tg = Math.max(0, Math.floor(t / dt) * dt);
     const sc = this.script, n = sc.length;
     let c = traceMs ? this.cur : null, s;
@@ -1140,6 +1171,7 @@ export class MachineSim {
    *  trace left to integrate (cheap enough for a frame). */
   advance(t, ms = 5, traceMs = 10000) {
     const CK = this.ctx.P.checkpointMs, want = Math.floor(Math.max(0, t - traceMs) / CK), t0 = performance.now();
+    if (this.warming && (!ms || !this.warmUp(ms))) return false;   // paw-86hj: the warmed start first, in the same slices
     while (this.cps.length - 1 < want) {
       if (performance.now() - t0 >= ms) return false;
       this.stateAt(this.cps.length * CK);
@@ -1188,12 +1220,10 @@ export function simulateKnots(script, toy, rig, P = PARAMS) {
   return ctx.events;
 }
 
-/** Only the depth events (bend passed / stalled) of simulateKnots. */
-export const simulateDepth = (script, toy, rig, P = PARAMS) => simulateKnots(script, toy, rig, P).filter((e) => e.kind === 'bend' || e.kind === 'bendstall');
 
 /** Counts and median lag of the events in [t0, t1]: attempts = knots taken + failed. */
 export function knotStats(events, t0 = -Infinity, t1 = Infinity) {
-  const ev = events.filter((e) => e.tRigid >= t0 && e.tRigid <= t1), ins = ev.filter((e) => e.kind === 'in'), pops = ev.filter((e) => e.kind === 'pop');
+  const ev = (events || []).filter((e) => e.tRigid >= t0 && e.tRigid <= t1), ins = ev.filter((e) => e.kind === 'in'), pops = ev.filter((e) => e.kind === 'pop');
   const med = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : NaN);
   return { attempts: ins.length + ev.filter((e) => e.kind === 'fail').length, taken: ins.length, failed: ev.filter((e) => e.kind === 'fail').length,
     hilts: (() => { const h = ev.filter((e) => e.kind === 'hilt'); return { count: h.length, peak: h.reduce((x, e) => Math.max(x, e.peak), 0) }; })(),
@@ -1230,16 +1260,22 @@ export function summary(s, ctx) {
 }
 
 /** Depth readouts: how deep is comfortable now (no bend left that the toy cannot take), the rectosigmoid verdict
- *  (ready / how much more depth work at the current rate / not with this toy), the same for a modelled body's
+ *  (ready / how much more depth work at the current rate / not with this toy), the same for a modeled body's
  *  descending colon (desc: its verdict, readiness, ceiling and how far this toy's tip gets into its turn, reach / at),
  *  the sigmoid's straightening (sig), depth readiness 0..1 per bend, time since depth was worked and readiness lost
  *  since. fixedStop: stalled at the descending colon and too stiff for the turn it has left even at its ceiling.
  *  null without the anatomy. */
 export function depthSummary(s, ctx) {
   if (!ctx.bends) return null;
-  const [b0, b1, b2] = ctx.bends, P = ctx.P, len = Math.min(ctx.len, ctx.L);
-  const ok = (i) => bendLeft(ctx, s, i, false) <= toyTake(ctx, i);
-  const why = !ok(0) ? 0 : !ok(1) ? 1 : b2 && len > b2.s && !ok(2) ? 2 : -1, comfortable = why === 0 ? b0.s : why === 1 ? b1.s : why === 2 ? b2.at : len;
+  const [b0, , b2] = ctx.bends, P = ctx.P, len = Math.min(ctx.len, ctx.L);
+  // how deep the toy goes before its first station that cannot take what bend i asks reaches it (paw-lwu: walked in
+  // order from the tip, so a thick base no longer caps the depth at the bend); Infinity when every station takes it
+  const reach = (i) => {
+    const b = ctx.bends[i], tt = ctx.takes[i], left = bendLeft(ctx, s, i, false), n = Math.max(1, Math.min(tt.length, Math.round(len - b.s)));
+    for (let u = 0; u < n; u++) if (tt[u] < left) return (i === 2 ? b.at : b.s) + u;
+    return Infinity;
+  };
+  const r = [reach(0), reach(1), b2 && len > b2.s ? reach(2) : Infinity], comfortable = Math.min(len, ...r), why = comfortable < len ? r.indexOf(comfortable) : -1;
   // the readiness a bend needs, and the time to it while working near it (acc -> its most over its warm-up time)
   const verdict = (i, max, warmS) => {
     const need = bendNeed(ctx, s, i);
@@ -1250,7 +1286,7 @@ export function depthSummary(s, ctx) {
   };
   const rs = verdict(1, P.depthMax, P.depthWarmS[1] * P.depthTime), need = rs.need;
   const desc = b2 ? { ...verdict(2, b2.ceil, P.descWarmS * P.depthTime), acc: s.acc[2], ceil: b2.ceil, reach: b2.reach, at: b2.at } : null;
-  // (carried: how far the gut lies along the toy, up the belly's midline; paw-hito, centreline.js MIDLINE)
+  // (carried: how far the gut lies along the toy, up the belly's midline; paw-hito, centerline.js MIDLINE)
   const pin = pathInputs(s, ctx), carried = carriedShare(pin.forward, pin.descOpen, !!b2);
   return { comfortable: Math.round(Math.min(comfortable, len)), why: comfortable < len ? why : -1, rs, desc, sig: s.sig || 0, carried, need, acc: [...s.acc], map: depthMap(s, ctx, need), blocked: s.bendBlocked, forced: s.bendBlocked >= 0 && s.yb[s.bendBlocked] > 0.35, fixedStop: s.bendBlocked === 2 && desc?.verdict === 'firm',
     since: Number.isFinite(s.deepT) && s.d <= b0.s ? s.t - s.deepT : null, lost: Number.isFinite(s.deepT) ? Math.max(0, s.accDeep - s.acc[1]) : null,
@@ -1281,7 +1317,7 @@ export function tubeState(s, ctx) {
 
 /** The depth map (bars, 0..1): the canal's warm-up (its internal sphincter's relaxation), and readiness (of the
  *  most depth work relaxes it) over the rectum (the flexure and the ampulla, mean), at the rectosigmoid junction, and
- *  over the sigmoid (mean); `need`: the junction readiness this toy needs, on the same scale; a modelled body's
+ *  over the sigmoid (mean); `need`: the junction readiness this toy needs, on the same scale; a modeled body's
  *  descending colon (desc: its readiness of its ceiling, descNeed: this toy's need on that scale, > 1 never; null
  *  without one); straight: the sigmoid's straightening (0..1). */
 function depthMap(s, ctx, need) {

@@ -179,56 +179,24 @@ def test_role_cues_are_antisymmetric_and_see_penis_reach():
     assert (d[i] > 0) == (pen_body == 0)
 
 
-def test_role_learns_penis_giver_is_top_on_synthetic_layouts():
-    D, y = [], []
-    rng = np.random.default_rng(0)
-    for k in range(24):
-        us, lab = layout(flip=bool(k % 2))
-        pen = lab[next(j for j, u in enumerate(us) if u["part"] == "penis")]
-        # the Bottom is the body WITHOUT the penis; body 0 is Bottom when the penis is on body 1
-        D.append(bodies.role_cues(us, lab, ASP) + rng.normal(0, 1e-3, len(bodies.CUES)))
-        y.append(float(pen == 1))
-    r = bodies.Role.fit(np.array(D), np.array(y))
-    for k, (d, t) in enumerate(zip(D, y)):
-        assert (r.p_first_bottom(d) >= 0.5) == bool(t)
-    # antisymmetric: swapping the two bodies swaps the answer
-    assert abs(r.p_first_bottom(D[0]) + r.p_first_bottom(-np.array(D[0])) - 1) < 1e-9
-
-
-def test_name_solo_is_bottom_two_bodies_by_role_else_left_head():
+def test_name_solo_is_bottom_two_bodies_left_head():
     us, lab = layout()
-    who, by, conf = bodies.name(us, np.zeros(len(us), int), None, ASP)
+    who, by, conf = bodies.name(us, np.zeros(len(us), int), ASP)
     assert set(who) == {"c1"} and by == "solo" and conf == bodies.SOLO_CONF
-    who, by, conf = bodies.name(us, lab, None, ASP)         # no role model: the left head is Bottom
+    who, by, conf = bodies.name(us, lab, ASP)         # the left head is Bottom
     assert by == "left" and conf == bodies.LEFT_CONF
     left_head = next(i for i, u in enumerate(us) if u["part"] == "head" and u["mask"][15, 15])
     assert who[left_head] == "c1"
-    who2, by2, _ = bodies.name(*layout(flip=True)[:2], None, ASP)
+    who2, by2, _ = bodies.name(*layout(flip=True)[:2], ASP)
     assert by2 == "left"
     # the same split in a mirrored picture: the left head is still the Bottom
     us2, lab2 = layout(flip=True)
     lh = next(i for i, u in enumerate(us2) if u["part"] == "head" and u["mask"][15, 15] or u["part"] == "head" and u["mask"][15, 30])
-    assert who2[next(i for i, u in enumerate(us2) if u["part"] == "head" and centre_x(u) < 0.5)] == "c1"
+    assert who2[next(i for i, u in enumerate(us2) if u["part"] == "head" and center_x(u) < 0.5)] == "c1"
 
 
-def centre_x(u):
-    return bodies.centre(u["mask"])[0]
-
-
-def test_role_file_roundtrip_and_stale_fingerprint(tmp_path):
-    def cue(**kw):
-        d = np.zeros(len(bodies.CUES))
-        for k, v in kw.items():
-            d[bodies.CUES.index(k)] = v
-        return d
-    r = bodies.Role.fit(np.array([cue(reach=-1, penis=-1), cue(reach=1, penis=1)]), np.array([1.0, 0.0]), info={"fingerprint": "abc"})
-    r.save(str(tmp_path))
-    assert bodies.Role.load(str(tmp_path), "abc") is not None
-    assert bodies.Role.load(str(tmp_path), "other") is None      # stale: answers nothing, the left-head rule decides
-    assert bodies.Role.load(str(tmp_path / "none"), "abc") is None
-    r2 = bodies.Role.load(str(tmp_path), "abc")
-    d = cue(reach=-1, penis=-1)
-    assert abs(r.p_first_bottom(d) - r2.p_first_bottom(d)) < 1e-9 and r.p_first_bottom(d) > 0.5
+def center_x(u):
+    return bodies.center(u["mask"])[0]
 
 
 # ------------------------------------------------------------------ suggest's use of it (partlabel.assign_bodies, tidy per body)
@@ -281,3 +249,57 @@ def test_namer_bodies_fill_who_confidence_and_leave_the_owners_who(tmp_path):
     ok = autoname.Namer._bodies(out, best, list(set(best)), [p["mask"] for p in ps], np.zeros((4, 2), np.float32), (2, 2), ASP, None, {0: "c2"}, None, None)
     assert ok and out[0]["who"] == "c2" and out[0]["who_by"] == "given"
     assert all(o["who"] in ("c1", "c2") and o["who_conf"] <= 1.0 for o in out[1:])
+
+
+# ---------------------------------------------------------------- vNEXT character cards as constraints (owner ruling 2026-11-21)
+
+def _strip(gs):
+    return [{k: v for k, v in g.items() if k != "_mask"} for g in gs]
+
+
+def test_cards_unknown_is_exactly_todays_assignment():
+    from pawtrack import partlabel
+    base, rb = partlabel.assign_bodies(groups_of(two_chars()), ASP, None, None, None, sam=False)
+    for cards in (None, {}, {"c1": {}, "c2": {"present": [], "absent": []}}, {"y1": {"absent": ["penis"]}}):
+        gs, rec = partlabel.assign_bodies(groups_of(two_chars()), ASP, None, None, None, sam=False, cards=cards)
+        assert _strip(gs) == _strip(base) and rec["by"] == rb["by"], cards
+
+
+def test_cards_a_part_absent_for_both_is_dropped_and_never_assigned():
+    from pawtrack import partlabel
+    gs, _ = partlabel.assign_bodies(groups_of(two_chars()), ASP, None, None, None, sam=False, cards={"c1": {"absent": ["penis"]}, "c2": {"absent": ["penis"]}})
+    assert not any(g.get("part") == "penis" for g in gs) and len(gs) == len(two_chars()) - 1
+    # absent for the character the decode picked, unknown for the other: it goes to the other (only one can own it: certain)
+    gs, _ = partlabel.assign_bodies(groups_of(two_chars()), ASP, None, None, None, sam=False, cards={"c1": {"absent": ["tail"]}})
+    tail = next(g for g in gs if g["part"] == "tail")
+    assert tail["who"] == "c2" and tail["who_by"] == "card"
+
+
+def test_cards_the_only_possible_owner_is_certain_and_settles_the_bodies():
+    from pawtrack import partlabel
+    ps = two_chars()
+    gs, rec = partlabel.assign_bodies(groups_of(ps), ASP, None, None, None, sam=False, cards={"c2": {"present": ["penis"]}})
+    pen = next(g for g in gs if g["part"] == "penis")
+    assert (pen["who"], pen["who_by"], pen["who_conf"], pen["name"]) == ("c2", "card", partlabel.CARD_CONF, "c2_penis")
+    heads = sorted((g for g in gs if g["part"] == "head"), key=lambda g: g["poly"][0][0])
+    assert [h["who"] for h in heads] == ["c2", "c1"], "the penis's body (left) is Top, the other Bottom, before any learned or left-head guess"
+    assert rec["by"] == "card" and all(g["who_conf"] >= 0.99 for g in gs)
+    # Bottom penis absent says the same
+    gs2, _ = partlabel.assign_bodies(groups_of(ps), ASP, None, None, None, sam=False, cards={"c1": {"absent": ["penis"]}})
+    assert [g["who"] for g in gs2] == [g["who"] for g in gs]
+    # one body: the card names its character
+    solo = [P("head", box(10, 10, 25, 25)), P("torso", box(10, 30, 40, 50)), P("penis", box(40, 38, 60, 44))]
+    gs3, rec3 = partlabel.assign_bodies(groups_of(solo), ASP, None, None, None, sam=False, cards={"c1": {"absent": ["penis"]}})
+    assert {g["who"] for g in gs3} == {"c2"} and rec3["by"] == "card"
+
+
+def test_cards_on_the_split_without_bodies_and_the_request_reader():
+    from pawtrack import cli, partlabel
+    gs = [{"name": "c1_penis", "who": "c1", "part": "penis", "side": None}, {"name": "c2_breast_l", "who": "c2", "part": "breast", "side": "l"},
+          {"name": "c1_tail", "who": "c1", "part": "tail", "side": None}]
+    assert partlabel.cards_apply(gs, None) is gs
+    out = partlabel.cards_apply(gs, {"c1": {"absent": ["penis"]}, "c2": {"absent": ["breast"]}})
+    assert [(g["name"], g.get("who_by")) for g in out] == [("c2_penis", "card"), ("c1_breast_l", "card"), ("c1_tail", None)]
+    assert cli.request_cards({"c1": {"absent": ["penis", 3]}, "t2": {"absent": ["balls"]}, "c2": "x"}) == {"c1": {"absent": ["penis"]}}
+    assert cli.request_cards(None) is None and cli.request_cards({"y1": {"present": ["penis"]}}) is None
+    assert cli.request_cards({"c2": {"present": ["knot"], "shaft": "canine", "species": "wolf", "palette": {"main": [0.6, 0.02, 0.05]}}}) == {"c2": {"present": ["knot"]}}

@@ -2,8 +2,9 @@
 
 describe(video, start_ms, end_ms, params, emit_progress) -> {"tags": [{"tag","score","box"}], "summary": {...}, ...}
 
-Model code + weights are fetched once from huggingface.co/RedRocket/Hydra (Apache-2.0) at a pinned
-revision into trackers/.models/hydra/ (must be gitignored) and imported from there. Heavy deps
+Model code + weights come from huggingface.co/RedRocket/Hydra (Apache-2.0) at a pinned revision into
+<models folder>/.models/hydra/ (must be gitignored; the app's Settings > Models puts them there, a script may set
+PAWTRACK_ALLOW_DOWNLOAD=1 to fetch them itself) and are imported from there. Heavy deps
 (torch, pyvips, einops, safetensors) are imported lazily, so importing this module stays cheap.
 
 Boxes come from the model's own CAM (as in upstream gui.pyw): gradient of the tag logit w.r.t. the
@@ -43,7 +44,7 @@ COUNT = {"solo": "solo", "duo": "duo", "trio": "trio", "group": "group"}
 RATING = ["safe", "questionable", "explicit"]
 ACTS = [
     "sex", "penetration", "anal", "anal_penetration", "vaginal", "vaginal_penetration", "oral",
-    "oral_penetration", "fellatio", "deep_throat", "irrumatio", "cunnilingus", "rimming", "ball_lick",
+    "oral_penetration", "fellatio", "autofellatio", "deep_throat", "irrumatio", "cunnilingus", "rimming", "ball_lick",
     "penis_lick", "double_penetration", "spitroast", "handjob", "footjob", "tailjob", "titfuck",
     "thigh_sex", "frottage", "grinding", "tribadism", "humping", "masturbation", "fingering",
     "anal_fingering", "vaginal_fingering", "fisting", "knotting", "anal_knotting", "vaginal_knotting",
@@ -78,6 +79,9 @@ def _download(rel, sha256=None):
     dst = MODEL_DIR / rel
     if dst.exists():
         return
+    if not os.environ.get("PAWTRACK_ALLOW_DOWNLOAD"):  # paw-atp: the app fetches models on the user's say-so only (paw-cdot)
+        print(f"pawtrack.describe: no tagger in {MODEL_DIR} (a script: set PAWTRACK_ALLOW_DOWNLOAD=1 to fetch it)", file=sys.stderr)
+        raise RuntimeError("The tagger (Hydra 3.5) is not installed. Get it in Settings > Models.")
     url = f"https://huggingface.co/{REPO}/resolve/{REVISION}/{rel}"
     print(f"pawtrack.describe: downloading {url}", file=sys.stderr)
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -98,14 +102,18 @@ def _forget():
 
 
 def load(device="cuda", gb=3):
-    """Hydra model on device (cached per process). Downloads ~1.1 GB on first use. gb: this job's VRAM need for it
+    """Hydra model on device (cached per process). Missing weights are an error (Settings > Models fetches them; a script
+    may set PAWTRACK_ALLOW_DOWNLOAD=1 to fetch the ~1.1 GB itself, paw-atp). gb: this job's VRAM need for it
     (describe 3 GB; partlabel / the seeder ask for HYDRA_GB beside a tracker); counted every job (pawtrack/vram.py)."""
     global _MODEL
     from pawtrack import vram
-    vram.cap("hydra", gb)
+    if str(device).startswith("cuda"):
+        vram.cap("hydra", gb)
+    if _MODEL is not None and _MODEL.embeds.proj.weight.device.type != str(device).split(":")[0]:
+        vram.evict(["hydra"]) or _forget()   # the other device's copy goes (the hydra view may load it on the CPU)
     if _MODEL is not None:
         return _MODEL
-    if not (MODEL_DIR / WEIGHTS).exists():
+    if not (MODEL_DIR / WEIGHTS).exists() and os.environ.get("PAWTRACK_ALLOW_DOWNLOAD"):  # else _download says it is missing
         print(f"pawtrack.describe: first run, fetching Hydra 3.5 (https://huggingface.co/{REPO}, "
               "Apache-2.0; base google/siglip2-so400m-patch16-naflex, Apache-2.0) "
               f"into {MODEL_DIR}", file=sys.stderr)
@@ -153,8 +161,12 @@ def _features(m, bgr, seqlen):
 
 
 def _cams(m, feats, valid, grid, tags):
-    """{tag: positive CAM (ph, pw) float32 ndarray}. One small head pass over just these tags."""
+    """{tag: positive CAM (ph, pw) float32 ndarray}. One small head pass over just these tags.
+    The pass runs on SDPA's math kernel (paw-w78sf): the default memory-efficient kernel's backward is nondeterministic,
+    so heat maps drifted run to run and now and then a part blob gained or lost a cell. The head's attention is a few
+    queries over ~1024 keys, so math costs little; every other model keeps its kernels."""
     import torch
+    from torch.nn.attention import SDPBackend, sdpa_kernel
     if not tags:
         return {}
     ph, pw = grid
@@ -163,7 +175,7 @@ def _cams(m, feats, valid, grid, tags):
     m.head.logit = True
     try:
         x = feats.detach().requires_grad_(True)
-        with torch.enable_grad():
+        with torch.enable_grad(), sdpa_kernel(SDPBackend.MATH):
             logits = m.forward_head(x, valid)[0]
             out = {}
             for i, tag in enumerate(order):
@@ -222,9 +234,10 @@ def summarize(m, scores, on):
     }
 
 
-def describe_frames(frames, params, emit_progress=lambda d, t: None, localize=LOCALIZABLE, keep_maps=False):
+def describe_frames(frames, params, emit_progress=lambda *a: None, localize=LOCALIZABLE, keep_maps=False):
     """frames: list of (t_ms, bgr). Same output as describe(); keep_maps adds "heatmaps"
-    {tag: ndarray (ph, pw)} (mean of per-frame max-normalized CAMs; not JSON-serializable)."""
+    {tag: ndarray (ph, pw)} (mean of per-frame max-normalized CAMs; not JSON-serializable).
+    emit_progress(done, total, t_ms, seen): seen = the tags over their thresholds on that frame (paw-svg5)."""
     import numpy as np
     import torch
     m = load()
@@ -243,7 +256,7 @@ def describe_frames(frames, params, emit_progress=lambda d, t: None, localize=LO
                 if cam.max() > 0:
                     maps.setdefault(tag, []).append(cam / cam.max())
         per_box.append(boxes)
-        emit_progress(i + 1, total)
+        emit_progress(i + 1, total, t, int(np.count_nonzero(p >= np.asarray(thr))))
     mean = np.mean(probs, 0)
     keep = [i for i in np.argsort(-mean) if mean[i] >= thr[i]]
     names = [m.labels[i].label for i in keep]
@@ -263,18 +276,11 @@ def describe_frames(frames, params, emit_progress=lambda d, t: None, localize=LO
     return out
 
 
-def sample_frames(video, start_ms, end_ms, n):
-    """n frames at evenly spaced timestamps (centres of n equal slices of the range)."""
-    from pawtrack.video import open_frames
-    # ponytail: decodes every frame in the range; fine for shots, seek per sample if ranges get long
-    targets = [start_ms + (k + 0.5) * (end_ms - start_ms) / n for k in range(n)]
-    out = []
-    _, frames = open_frames(video, start_ms, end_ms)
-    for t, bgr in frames:
-        while len(out) < n and t >= targets[len(out)]:
-            out.append((t, bgr))
-        if len(out) == n:
-            break
+def sample_frames(video, start_ms, end_ms, n, tick=lambda: None):
+    """n frames at evenly spaced timestamps (centers of n equal slices of the range); tick() per decoded frame (a caller's
+    cancel check: throb.py)."""
+    from pawtrack.video import frames_at
+    out = frames_at(video, [start_ms + (k + 0.5) * (end_ms - start_ms) / n for k in range(n)], end_ms, tick)
     if not out:
         raise ValueError("no decodable frames in range")
     return out
@@ -285,151 +291,6 @@ def describe(video: str, start_ms: int, end_ms: int, params: dict, emit_progress
     p = coerce(PARAMS, params)
     frames = sample_frames(video, int(start_ms), int(end_ms), p["frames"])
     return describe_frames(frames, p, emit_progress)
-
-
-# --- v4.49 grid describe (paw-2lp7.3): tag frames on a time grid; the app builds action ranges from the samples ---------
-GRID_STEP = 12    # frames between samples (0.5 s at 24 fps)
-GRID_FLOOR = 0.2  # lowest score returned (the app's hysteresis needs the scores under the on-threshold)
-GRID_BATCH = 2    # frames per tagger pass: each more frame costs ~0.47 GB at seqlen 1024 for ~3 % speed (RESULTS.md); 2 fits the 3 GB describe child
-GRID_CHUNK = 64   # frames decoded per pass over the file (memory: 64 frames at the tagger's input size)
-
-
-def frame_times(video):
-    """Every frame's start (ms) on open_frames' rebased PTS clock, sorted. Demux only (no decode)."""
-    import av
-    with av.open(str(video)) as c:
-        s = c.streams.video[0]
-        t0_us = c.start_time or 0
-        return sorted({round(float(p.pts * s.time_base) * 1000 - t0_us / 1000) for p in c.demux(s) if p.pts is not None})
-
-
-def grid_plan(ts, step, shots=None, start_ms=0, end_ms=None):
-    """Indices into ts (sorted frame starts, ms) to tag: every `step`-th frame of each shot counted from its first frame
-    (a cut is a sample boundary), plus its first, middle and last frame (a short shot keeps 3 samples). shots: [[start_ms,
-    end_ms], ...] or None (the span is one shot); a stretch no shot covers is a shot of its own. Frames in [start_ms,
-    end_ms) only (end_ms None = to the end)."""
-    import bisect
-    lo = bisect.bisect_left(ts, start_ms or 0)
-    hi = len(ts) if end_ms is None else bisect.bisect_left(ts, end_ms)
-    if hi <= lo:
-        return []
-    cuts = {lo, hi}
-    for a, b in shots or ():
-        for t in (a, b):
-            k = bisect.bisect_left(ts, t)
-            if lo < k < hi:
-                cuts.add(k)
-    cuts, out = sorted(cuts), set()
-    for a, b in zip(cuts, cuts[1:]):  # the frames [a, b) of one shot
-        out.update(range(a, b, max(1, int(step))))
-        out.update((a, (a + b - 1) // 2, b - 1))
-    return sorted(out)
-
-
-def _probs(m, bgrs, seqlen):
-    """[bgr] (one video: one size) -> ndarray (len, labels) of tag probabilities, one batched pass."""
-    import pyvips
-    import torch
-    from hydra import image
-    from hydra.model import open_image
-    ts = [image.as_tensor(open_image(pyvips.Image.new_from_array(b[..., ::-1].copy(), interpretation="srgb"), m.image_config, seqlen))
-          for b in bgrs]
-    patches, sizes = image.stack(ts, 16, seqlen, device=m.embeds.proj.weight.device)
-    with torch.no_grad():
-        f = m.forward_features(m.from_srgb(patches), sizes)
-        return m.forward_head(f["features"], f["valid"]).float().cpu().numpy()
-
-
-def _wanted(names, only):
-    """Label mask: every label, or those matching `only` (patterns as the app's vocabulary writes them: 'x*' prefix,
-    '*x' suffix, else exact)."""
-    import numpy as np
-    if not only:
-        return np.ones(len(names), bool)
-    hit = lambda p, n: n.startswith(p[:-1]) if p.endswith("*") else n.endswith(p[1:]) if p.startswith("*") else n == p
-    return np.array([any(hit(p, n) for p in only) for n in names])
-
-
-def check_grid(grid):
-    """ValueError unless grid is a well-formed v4.49 request part."""
-    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
-    ok = isinstance(grid, dict)
-    times, shots = (grid.get("times"), grid.get("shots")) if ok else (None, None)
-    ok = ok and (times is None or (isinstance(times, list) and times and all(map(num, times))))
-    ok = ok and (shots is None or (isinstance(shots, list) and all(isinstance(s, list) and len(s) == 2 and all(map(num, s)) and s[1] > s[0] for s in shots)))
-    ok = ok and all(grid.get(k) is None or num(grid[k]) for k in ("step", "start_ms", "end_ms", "floor", "batch", "width"))
-    ok = ok and (grid.get("only") is None or (isinstance(grid["only"], list) and all(isinstance(x, str) for x in grid["only"])))
-    if not ok:
-        raise ValueError("grid: {step?, start_ms?, end_ms?, shots?: [[start_ms, end_ms], ...], times?: [ms, ...], floor?, batch?, only?: [name patterns]}")
-
-
-def describe_grid(video, grid, params, emit=lambda e: None, tagger=None):
-    """PROTOCOL v4.49: the tagger on frames sampled across a span (grid_plan), or on exact frames (`times`: the app's edge
-    refinement). grid: {step?, start_ms?, end_ms?, shots?, times?, floor?, batch?, only?}. Streams {"type": "samples",
-    "samples": [...]} per batch and progress (stage "grid"). tagger: (label names, [bgr] -> (len, labels) probabilities)
-    (tests stub it; default: Hydra). -> {"samples": [{"t_ms", "frame", "tags": {name: score >= floor}}], "step", "frames" (in the video),
-    "thresholds": {name: the confidence slider's per-tag threshold, for every name returned}, "model", "timing", "vram_mib"}."""
-    import bisect
-    import time
-    import numpy as np
-    from pawtrack.frames import grab
-    from pawtrack.registry import coerce
-    check_grid(grid)
-    p = coerce(PARAMS, params)
-    step = int(grid.get("step") or GRID_STEP)
-    floor, batch = float(grid.get("floor", GRID_FLOOR)), max(1, int(grid.get("batch") or GRID_BATCH))
-    ts = frame_times(video)
-    if not ts:
-        raise ValueError("no video frames")
-    if grid.get("times") is not None:  # each time -> the frame showing at it (the frame at or before it)
-        idx = sorted({max(0, bisect.bisect_right(ts, float(t)) - 1) for t in grid["times"]})
-    else:
-        idx = grid_plan(ts, step, grid.get("shots"), grid.get("start_ms") or 0, grid.get("end_ms"))
-    torch = None
-    if tagger is None:
-        import torch
-        m = load()
-        names, thr = [l.label for l in m.labels], thresholds(m, p["confidence"])
-        tag = lambda bgrs: _probs(m, bgrs, p["seqlen"])
-        model = f"{REPO}@{REVISION[:8]} hydra-3.5"
-        if torch.cuda.is_available():
-            torch.cuda.reset_peak_memory_stats()
-    else:
-        names, tag = tagger
-        thr, model = np.full(len(names), 0.5), "stub"
-    keep = _wanted(names, grid.get("only"))
-    width = grid.get("width")  # decode size: default twice the tagger's input width (its own resize does the last step)
-    if width is None and "hydra.model" in sys.modules:  # the tagger is loaded (a stub tagger: full size)
-        import av
-        from hydra.model import get_image_size_for_seq
-        with av.open(str(video)) as c:
-            cc = c.streams.video[0].codec_context
-            width = 2 * get_image_size_for_seq((cc.height, cc.width), 16, p["seqlen"])[1]
-    samples, seen, t_dec, t_tag, t0 = [], set(), 0.0, 0.0, time.perf_counter()
-    emit({"type": "progress", "done": 0, "total": len(idx), "stage": "grid"})
-    for c in range(0, len(idx), GRID_CHUNK):
-        part = idx[c:c + GRID_CHUNK]
-        a = time.perf_counter()
-        frames = grab(video, [ts[i] for i in part], width)
-        t_dec += time.perf_counter() - a
-        for b in range(0, len(part), batch):
-            a = time.perf_counter()
-            P = np.asarray(tag(frames[b:b + batch]))
-            t_tag += time.perf_counter() - a
-            new = []
-            for i, r in zip(part[b:b + batch], P):
-                on = np.flatnonzero((r >= floor) & keep)
-                seen.update(on.tolist())
-                new.append({"t_ms": ts[i], "frame": i, "tags": {names[j]: round(float(r[j]), 3) for j in on}})
-            samples += new
-            emit({"type": "samples", "samples": new})
-            emit({"type": "progress", "done": len(samples), "total": len(idx), "stage": "grid"})
-    n = max(1, len(samples))
-    return {"samples": samples, "step": step, "frames": len(ts), "model": model,
-            "thresholds": {names[j]: round(float(thr[j]), 4) for j in sorted(seen) if np.isfinite(thr[j])},
-            "timing": {"decode_ms": round(t_dec * 1000), "tag_ms": round(t_tag * 1000), "wall_ms": round((time.perf_counter() - t0) * 1000),
-                       "tag_ms_per_frame": round(t_tag * 1000 / n, 2), "batch": batch, "width": width},
-            "vram_mib": round(torch.cuda.max_memory_allocated() / 2**20) if torch is not None and torch.cuda.is_available() else None}
 
 
 def embed(bgr, box=None, seqlen=1024):
@@ -447,15 +308,20 @@ def embed(bgr, box=None, seqlen=1024):
     return torch.nn.functional.normalize(e, dim=-1).cpu().numpy()
 
 
-# v4.40 tag_image: what the labelling workspace's "duos first" order needs from one still, cheaply (one forward pass, no CAMs)
+# v4.40 tag_image: what the labeling workspace's "duos first" order needs from one still, cheaply (one forward pass, no CAMs)
 COUNT_TAGS = ("solo", "duo", "trio", "group", "duo_focus", "solo_focus")
+# vNEXT: a solo picture with penetration is worth painting (a toy or a tentacle in play); the app's duos.js PEN_TAGS / EXTRA_TAGS read these
+SCAN_TAGS = ("penetration", "anal_penetration", "vaginal_penetration", "oral_penetration", "double_penetration", "cloacal_penetration",
+             "dildo_insertion", "sex_toy_insertion", "object_insertion", "tentacle_penetration", "dildo", "sex_toy", "strapon", "vibrator",
+             "buttplug", "dildo_in_ass", "sex_toy_in_ass", "tentacles", "tentacle_sex", "tentacle_in_ass", "tentacle_in_mouth")
 GENDERS = frozenset(("male", "female", "intersex", "andromorph", "gynomorph", "herm", "ambiguous", "femboy", "maleherm"))
 
 
 def count_scores(names, probs, top=6):
-    """{tag: p} of the count tags and the best few gender pairings (male/female, male/male, ...) among all labels `names`.
+    """{tag: p} of the count tags, the penetration / toy / tentacle tags (SCAN_TAGS) and the best few gender pairings (male/female, ...).
+    Among all labels `names`.
     Raw probabilities, no threshold: the app turns them into a guess."""
-    out = {n: round(float(p), 4) for n, p in zip(names, probs) if n in COUNT_TAGS}
+    out = {n: round(float(p), 4) for n, p in zip(names, probs) if n in COUNT_TAGS or n in SCAN_TAGS}
     pairs = sorted(((float(p), n) for n, p in zip(names, probs)
                     if "/" in n and set(n.split("/")) <= GENDERS), reverse=True)[:top]
     out.update({n: round(p, 4) for p, n in pairs})

@@ -5,7 +5,7 @@
   plain button does not take focus, so after clicking Play the arrow keys still step frames.
   Readouts sit in fixed ch widths, so nothing moves while values change; the row collapses with container
   queries (fps, frame count, start/end, total time go first). Height follows the density (--ctl-h).
-  focusTimeField(text?) in transport.js (or the exported focusTime) opens the time field for typing.
+  the exported focusTime opens the time field for typing.
 -->
 <script>
   import { tick } from 'svelte';
@@ -13,10 +13,13 @@
   import { RATES, STEPPED_BELOW, LETTERBOX as LB, LETTERBOX_BLACK } from './player.svelte.js';
   import { fmtTime, fmtMs } from './frames.js';
   import { rotateView } from './view.js';
-  import { TIME_FMTS, nextFmt, fmtNum, fmtRate, fmtFps, loopInfo, resolveTime, setTimeFieldHook } from './transport.js';
+  import { TIME_FMTS, nextFmt, fmtNum, fmtRate, fmtFps, loopInfo, resolveTime } from './transport.js';
   import { lookKey, lookOf } from './posbar.js';
   import { peekTracking } from '../tracking/tracking.svelte.js';
-  import { metaOf } from '../../app/settings.svelte.js';
+  import { contextMenu } from '../../ui/kit/contextmenu.js';
+  import { posBarItems, sr6Items, simItems, runOverlays } from './menu.js';
+  import { playheadFrameStart } from '../../lib/lane.js';
+  import { cmd } from '../../app/cmd.js';
 
   let { app } = $props();
   const p = $derived(app.player);
@@ -35,10 +38,14 @@
   const timeW = $derived(Math.max(totalText.length, fmtTime(fmt, 0, clock).length));
   const shownFrame = $derived(clock.frameAt(p.displayMs));
   const loop = $derived(loopInfo(p.loop, p.frameMs));
+  // characters past the readouts the collapse steps were measured with (0:00.000, 4-digit frames, no proxy named): a timecode, an
+  // hour-long or a proxied video makes the row wider, so every step starts that much earlier (.tx --over)
+  const frameW = $derived(String(p.frameCount || p.last || 0).length);
+  const over = $derived({ clock: Math.max(0, timeW - 8), frame: Math.max(0, frameW - 4), proxy: p.proxyH || pj ? 6 : 0 });
   const stepped = $derived(p.shuttle > 0 || p.rate < STEPPED_BELOW);
 
   const playTip = $derived(!p.playing ? 'Play' : p.shuttle < 0 ? `Pause (reverse ${fmtNum(-p.shuttle)}×)` : p.shuttle > 0 ? `Pause (frame by frame ${fmtNum(p.shuttle)}×)` : 'Pause');
-  const posTip = $derived(`Position bar over the video: click ${p.ui.posBar ? 'hides' : 'shows'} it · double-click puts it back in its default place`);
+  const posTip = 'Show the position bar over the video';
   // paw-4c48.8: the bar on the shaft: its mode (settings) and whether the shot under the playhead reads a shaft (the tracking store)
   const lk = $derived(lookKey(app.doc.media?.path));
   const shaftOn = $derived((app.settings.values, lk ? lookOf(app.settings.get(lk, null)).on : false));
@@ -52,11 +59,10 @@
   // ---- time field (kit TextField): shows the clock; focus = edit ----
   let editing = $state(false), text = $state(''), bad = $state(false), timeEl = $state(), badT = 0;
   export function focusTime(prefill) {
-    text = prefill ?? fmtTime(fmt, p.timeMs, clock);
+    text = prefill ?? fmtTime(fmt, playheadFrameStart(p), clock);
     editing = true; bad = false;
     tick().then(() => { timeEl?.focus(); if (prefill == null) timeEl?.select(); else timeEl?.setSelectionRange(text.length, text.length); });
   }
-  $effect(() => setTimeFieldHook(focusTime));
   function onTimeFocus() { if (!editing) { text = timeText; editing = true; } }
   // TextField owns onfocus / onblur on its input, so listen natively. Focus selects all; the click that focused
   // the field must not then drop a caret into it (its mouseup is swallowed).
@@ -73,7 +79,7 @@
   function commit() {
     // in frame format a bare number is a frame
     const t = fmt === 'frames' && /^\s*[+-]?\s*\d+\s*$/.test(text) ? text.trim() + 'f' : text;
-    const r = resolveTime(t, { timeMs: p.timeMs, frame: p.frame, fps: p.fps, durationMs: p.durationMs, last: p.last });
+    const r = resolveTime(t, { timeMs: playheadFrameStart(p), frame: p.landing ?? p.frame, fps: p.fps, durationMs: p.durationMs, last: p.last });
     if (!r) { bad = false; requestAnimationFrame(() => (bad = true)); clearTimeout(badT); badT = setTimeout(() => (bad = false), 900); return; }
     if (r.frame != null) p.seekFrame(r.frame); else p.seek(r.ms);
     timeEl?.blur();
@@ -83,8 +89,6 @@
     if (e.key === 'Enter') { e.preventDefault(); commit(); }
     else if (e.key === 'Escape') { e.preventDefault(); timeEl?.blur(); }
   }
-  // the frame field: Esc with nothing typed leaves the field instead of clearing the editor's selection
-  function frameKey(e) { if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }
 
   // ---- speed (kit Select) ----
   const rateOpt = (r) => ({ value: r, label: fmtNum(r) + '×', hint: r < STEPPED_BELOW ? 'steps' : '' });
@@ -110,33 +114,33 @@
   const viewOn = $derived(v.mode !== 'fit' || !!v.rot || v.flipH || v.flipV);
   const setView = (patch) => (p.view = { ...p.view, ...patch });
   const lb = $derived(p.ui.letterbox || LETTERBOX_BLACK);
-  const radio = (label, checked, runFn, shortcut) => ({ label, type: 'radio', checked, run: runFn, shortcut });
-  const TRAILS = metaOf('tracking.trails').options;   // a run's overlay on the video (paw-57dw: was the Tracker panel's Trails row)
-  const trails = $derived(app.settings?.get?.('tracking.trails') ?? 'groups');
+  const radio = (label, checked, runFn, shortcut, command) => ({ label, type: 'radio', checked, run: runFn, shortcut, ...(command && { command }) });   // command: the row is the command's too (Quick menu, Assign shortcut)
+  const TRAILS = runOverlays();   // a run's overlay on the video (paw-57dw: was the Tracker panel's Trails row)
+  const trails = $derived(app.settings?.get?.('tracking.trails') ?? 'blobs');
   const viewItems = $derived([
     { section: 'Zoom' },
-    radio('Fit', v.mode === 'fit', () => run('video.fit', () => setView({ mode: 'fit', panX: 0, panY: 0 })), keyOf('video.fit')),
-    radio('Fill', v.mode === 'fill', () => run('video.fill', () => setView({ mode: 'fill', panX: 0, panY: 0 })), keyOf('video.fill')),
-    radio('100% (pixel exact)', v.mode === '1:1', () => run('video.zoom100', () => setView({ mode: '1:1', panX: 0, panY: 0 })), keyOf('video.zoom100')),
+    radio('Fit', v.mode === 'fit', () => run('video.fit', () => setView({ mode: 'fit', panX: 0, panY: 0 })), keyOf('video.fit'), 'video.fit'),
+    radio('Fill', v.mode === 'fill', () => run('video.fill', () => setView({ mode: 'fill', panX: 0, panY: 0 })), keyOf('video.fill'), 'video.fill'),
+    radio('100% (pixel exact)', v.mode === '1:1', () => run('video.zoom100', () => setView({ mode: '1:1', panX: 0, panY: 0 })), keyOf('video.zoom100'), 'video.zoom100'),
     radio('200%', v.mode === 'custom' && Math.abs(v.zoom - 2) < 1e-6, () => setView({ mode: 'custom', zoom: 2, panX: 0, panY: 0 })),
-    ...(v.mode === 'custom' && Math.abs(v.zoom - 2) > 1e-6 ? [radio(`Custom ${Math.round(v.zoom * 100)}% (wheel)`, true, () => {})] : []),
+    ...(v.mode === 'custom' && Math.abs(v.zoom - 2) > 1e-6 ? [{ ...radio(`Custom ${Math.round(v.zoom * 100)}% (wheel)`, true, () => {}), help: 'interface#sound-view-and-proxy/custom-zoom' }] : []),
     { separator: true },
     { label: 'Orientation', icon: 'refresh', items: [
-      { label: 'Rotate left', icon: 'undo', shortcut: keyOf('video.rotateLeft'), run: () => run('video.rotateLeft', () => (p.view = rotateView(p.view, -1))) },
-      { label: 'Rotate right', icon: 'redo', shortcut: keyOf('video.rotateRight'), run: () => run('video.rotateRight', () => (p.view = rotateView(p.view, 1))) },
+      { label: 'Rotate left', icon: 'undo', shortcut: keyOf('video.rotateLeft'), command: 'video.rotateLeft', run: () => run('video.rotateLeft', () => (p.view = rotateView(p.view, -1))) },
+      { label: 'Rotate right', icon: 'redo', shortcut: keyOf('video.rotateRight'), command: 'video.rotateRight', run: () => run('video.rotateRight', () => (p.view = rotateView(p.view, 1))) },
       { separator: true },
-      { label: 'Flip horizontal', icon: 'flip-h', type: 'checkbox', checked: v.flipH, shortcut: keyOf('video.flipH'), run: () => run('video.flipH', () => setView({ flipH: !v.flipH })) },
-      { label: 'Flip vertical', icon: 'flip', type: 'checkbox', checked: v.flipV, shortcut: keyOf('video.flipV'), run: () => run('video.flipV', () => setView({ flipV: !v.flipV })) },
+      { label: 'Flip horizontal', icon: 'flip-h', type: 'checkbox', checked: v.flipH, shortcut: keyOf('video.flipH'), command: 'video.flipH', run: () => run('video.flipH', () => setView({ flipH: !v.flipH })) },
+      { label: 'Flip vertical', icon: 'flip', type: 'checkbox', checked: v.flipV, shortcut: keyOf('video.flipV'), command: 'video.flipV', run: () => run('video.flipV', () => setView({ flipV: !v.flipV })) },
     ] },
     { label: 'Guides', icon: 'grid', items: [['off', 'Off'], ['thirds', 'Rule of thirds'], ['safe', 'Safe areas'], ['both', 'Thirds + safe areas']]
       .map(([g, l]) => radio(l, (p.ui.guides || 'off') === g, () => p.setUi({ guides: g }))) },
     { label: 'Letterbox', icon: 'contrast', items: [
       ...LB.map(([l, c]) => radio(l, lb === c, () => p.setUi({ letterbox: c }))),
-      radio('Custom colour…', !LB.some(([, c]) => c === lb), () => (colorEl?.showPicker ? colorEl.showPicker() : colorEl?.click())),
+      radio('Custom color…', !LB.some(([, c]) => c === lb), () => (colorEl?.showPicker ? colorEl.showPicker() : colorEl?.click())),
     ] },
     { separator: true },
-    { label: 'On-video readouts', icon: 'eye', type: 'checkbox', checked: p.ui.hud !== false, shortcut: keyOf('video.hud'), run: () => run('video.hud', () => p.setUi({ hud: p.ui.hud === false })) },
-    ...(app.settings?.set ? [{ label: 'Trails', icon: 'heatmap', tip: 'What a tracker run draws over the video', items: TRAILS.map((o) => radio(o.label, trails === o.value, () => app.settings.set('tracking.trails', o.value))) }] : []),
+    { label: 'On-video readouts', icon: 'eye', type: 'checkbox', checked: p.ui.hud !== false, shortcut: keyOf('video.hud'), command: 'video.hud', run: () => run('video.hud', () => p.setUi({ hud: p.ui.hud === false })) },
+    ...(app.settings?.set ? [{ label: 'Run overlay', icon: 'heatmap', tip: 'What a run draws over the picture', items: TRAILS.map((o) => ({ ...radio(o.label, trails === o.value, () => app.settings.set('tracking.trails', o.value)), help: o.help })) }] : []),
   ]);
   // ---- proxy (paw-nydn): play the original or a proxy of it; make one at a size (the status bar shows the progress) ----
   let proxyOpen = $state(false), proxyBtn = $state();
@@ -161,20 +165,20 @@
   });
 
   const moreItems = $derived([
-    { label: 'Go to time or frame…', icon: 'clock', shortcut: keyOf('video.goto'), run: () => focusTime() },
-    { label: 'Go to start', icon: 'skip-back', shortcut: keyOf('player.start'), run: () => run('player.start', () => p.seek(0)) },
-    { label: 'Go to end', icon: 'skip-forward', shortcut: keyOf('player.end'), run: () => run('player.end', () => p.seek(p.durationMs)) },
-    { label: 'Play around playhead', icon: 'play', shortcut: keyOf('video.playAround'), disabled: !p.hasVideo, run: () => run('video.playAround', () => p.playAround()) },
+    { label: 'Go to time or frame…', help: 'interface#playback-and-time/current-time', icon: 'clock', run: () => focusTime() },
+    { label: 'Go to start', icon: 'skip-back', shortcut: keyOf('player.start'), command: 'player.start', run: () => run('player.start', () => p.seek(0)) },
+    { label: 'Go to end', icon: 'skip-forward', shortcut: keyOf('player.end'), command: 'player.end', run: () => run('player.end', () => p.seek(p.durationMs)) },
+    { label: 'Play around playhead', icon: 'play', shortcut: keyOf('video.playAround'), command: 'video.playAround', disabled: !p.hasVideo, run: () => run('video.playAround', () => p.playAround()) },
     { separator: true },
-    { label: 'Copy frame', icon: 'copy', disabled: !p.hasVideo, shortcut: keyOf('video.copyFrame'), run: () => run('video.copyFrame', () => p.copyFrame()) },
-    { label: 'Save frame as PNG', icon: 'image', disabled: !p.hasVideo, shortcut: keyOf('video.saveFrame'), run: () => run('video.saveFrame', () => p.saveFrame()) },
+    { label: 'Copy frame', icon: 'copy', disabled: !p.hasVideo, shortcut: keyOf('video.copyFrame'), command: 'video.copyFrame', run: () => run('video.copyFrame', () => p.copyFrame()) },
+    { label: 'Save frame as PNG', icon: 'image', disabled: !p.hasVideo, shortcut: keyOf('video.saveFrame'), command: 'video.saveFrame', run: () => run('video.saveFrame', () => p.saveFrame()) },
     { separator: true },
     { label: 'Time format', icon: 'clock', items: TIME_FMTS.map((f) => radio(`${f.label}   ${fmtTime(f.id, p.timeMs, clock)}`, fmt === f.id, () => p.setUi({ timeFmt: f.id }))) },
   ]);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions (mousedown only keeps focus where it was) -->
-<div class="tx" onmousedown={keepFocus}>
+<div class="tx" style:--c={over.clock} style:--f={over.frame} style:--p={over.proxy} onmousedown={keepFocus}>
   <Toolbar label="Transport" class="row">
     <IconButton size="sm" icon="skip-back" label="Go to start" shortcut={keyOf('player.start')} class="wide-only" data-command="player.start" onclick={() => run('player.start', () => p.seek(0))} />
     <IconButton size="sm" icon="step-back" label="Previous frame" shortcut={keyOf('player.stepBack')} data-command="player.stepBack" onclick={() => run('player.stepBack', () => p.step(-1))} />
@@ -195,7 +199,7 @@
       <TextField size="sm" class="tx-time k-num {bad ? 'shake' : ''}" label="Current time: type a time or frame to go there" bind:inputEl={timeEl} invalid={bad}
         value={editing ? text : timeText} oninput={(t) => (text = t)} style="--w: {timeW}ch"
         onkeydown={timeKey} {@attach focusWatch}
-        {@attach tooltip({ text: editing ? '1:23.456 · 83.4s · 1200ms\n#120 or 120f = frame · hh:mm:ss:ff\n+10f / -2s = relative · Enter go · Esc cancel' : 'Go to time or frame: click and type', shortcut: keyOf('video.goto'), placement: 'top' })} />
+        {@attach tooltip({ text: editing ? '1:23.456 · 83.4s · 1200ms\n#120 or 120f = frame · hh:mm:ss:ff\n+10f / -2s = relative · Enter go · Esc cancel' : 'Go to time or frame: click and type', placement: 'top' })} />
       <span class="total k-num narrow-hide" style:--w="{timeW + 2}ch">/ {totalText}</span>
     </span>
 
@@ -203,15 +207,14 @@
     <span class="frames tiny-hide">
       <span class="lbl k-num" {@attach tooltip(p.exact ? 'Frame on screen: type, drag sideways or ↑ / ↓ to move' : 'Frame numbers are estimated (variable or unknown frame rate)')}>{p.exact ? 'f' : 'f~'}</span>
       <NumberField size="sm" label="Frame" value={shownFrame} min={0} max={p.last} step={1} class="frame"
-        unit={p.frameCount ? `/ ${p.frameCount}` : ''} onchange={(k) => p.seekFrame(k)} onkeydown={frameKey} />
+        unit={p.frameCount ? `/ ${p.frameCount}` : ''} onchange={(k) => p.seekFrame(k)} />
     </span>
     <span class="fps k-num wide-hide" {@attach tooltip(p.isVfr ? 'Variable frame rate, average shown' : 'Frame rate')}>
       <span class="num">{fmtFps(p.fps)}</span><span class="lbl">fps</span>
-      <span class="vfr" class:show={p.isVfr}><Badge tone="warn" variant="outline">VFR</Badge></span>
+      {#if p.isVfr}<span class="vfr"><Badge tone="warn" variant="outline">VFR</Badge></span>{/if}
     </span>
 
-    <span class="grow"></span>
-
+    <!-- paw-d552o: from here on the row's right end, so these stay put when the numbers before them change width -->
     <!-- svelte-ignore a11y_no_static_element_interactions (hover reveals the slider; the button and slider are the controls) -->
     <span class="vol" onpointerenter={volShow} onpointerleave={() => volHide()} onfocusin={volShow} onfocusout={() => volHide(0)} bind:this={volBtn}>
       <IconButton size="sm" icon={p.muted || p.volume === 0 || !p.hasAudio ? 'mute' : 'volume'} label={p.muted ? 'Unmute' : 'Mute'} tip={volTip}
@@ -225,7 +228,7 @@
     </span>
 
     <span bind:this={viewBtn} class="menu-anchor">
-      <Button size="sm" variant="ghost" icon="zoom-fit" class="view {viewOn ? 'on' : ''}" tip="View: zoom, orientation, guides, letterbox, trails"
+      <Button size="sm" variant="ghost" icon="zoom-fit" class="view {viewOn ? 'on' : ''}" tip="View: zoom, orientation, guides, letterbox, run overlay"
         aria-haspopup="menu" aria-expanded={viewOpen} onclick={() => (viewOpen = !viewOpen)}><span class="k-num zl">{zoomLabel}</span></Button>
     </span>
     <Menu bind:open={viewOpen} anchor={viewBtn?.firstElementChild} placement="top-end" label="View" items={viewItems} />
@@ -239,18 +242,19 @@
     {/if}
 
     <IconButton size="sm" icon="ruler" class="sim" label="Position bar" tip={posTip} shortcut={keyOf('video.posBar')} pressed={!!p.ui.posBar}
-      data-command="video.posBar" onclick={() => run('video.posBar', () => p.setUi({ posBar: !p.ui.posBar }))} ondblclick={() => run('video.posBarReset')} />
+      data-command="video.posBar" onclick={() => run('video.posBar', () => p.setUi({ posBar: !p.ui.posBar }))} {@attach contextMenu(() => posBarItems(app))} />
     <IconButton size="sm" icon="magnet" class="sim" label="Position bar on the shaft" tip={shaftTip} shortcut={keyOf('video.posBarShaft')} pressed={shaftOn && !!p.ui.posBar} data-testid="posbar-shaft-toggle"
-      data-command="video.posBarShaft" onclick={() => run('video.posBarShaft')} ondblclick={() => run('video.posBarReset')} />
-    <IconButton size="sm" icon="move" class="sim" label="Six-axis view" tip="Six-axis preview over the video (double-click resets it)" shortcut={keyOf('video.sr6')} pressed={!!p.ui.sr6}
-      data-command="video.sr6" onclick={() => run('video.sr6', () => p.setUi({ sr6: !p.ui.sr6 }))} ondblclick={() => run('video.sr6Reset')} />
-    <IconButton size="sm" icon="stroke" class="sim" label="Device simulator" shortcut={keyOf('video.sim')} pressed={!!p.ui.sim} data-command="video.sim" onclick={() => run('video.sim', () => p.setUi({ sim: !p.ui.sim }))} />
+      data-command="video.posBarShaft" onclick={() => run('video.posBarShaft')} {@attach contextMenu(() => posBarItems(app))} />
+    <IconButton size="sm" icon="move" class="sim" label="Six-axis preview" tip="Show the six-axis preview over the video" shortcut={keyOf('video.sr6')} pressed={!!p.ui.sr6}
+      data-command="video.sr6" onclick={() => run('video.sr6', () => p.setUi({ sr6: !p.ui.sr6 }))} {@attach contextMenu(() => sr6Items(app))} />
+    <IconButton size="sm" icon="stroke" class="sim" label="Device view" tip="Show the device view beside the video" shortcut={keyOf('video.sim')} pressed={!!p.ui.sim} data-command="video.sim" onclick={() => run('video.sim', () => p.setUi({ sim: !p.ui.sim }))} {@attach contextMenu(() => simItems(app))} />
+    <IconButton size="sm" icon="external" class="sim" label="Open in PawPlayer" {...cmd(app, 'file.openInPawPlayer')} />
     <span bind:this={moreBtn} class="menu-anchor">
       <IconButton size="sm" icon="more-v" label="More" tip="More: frames, time format" aria-haspopup="menu" aria-expanded={moreOpen} onclick={() => (moreOpen = !moreOpen)} />
     </span>
-    <Menu bind:open={moreOpen} anchor={moreBtn?.firstElementChild} placement="top-end" label="More" items={moreItems} />
+    <Menu bind:open={moreOpen} anchor={moreBtn?.firstElementChild} placement="top-end" label="More video commands" items={moreItems} />
   </Toolbar>
-  <!-- the letterbox "Custom colour…" picker (opened from the view menu) -->
+  <!-- the letterbox "Custom color…" picker (opened from the view menu) -->
   <input bind:this={colorEl} class="k-sr" type="color" tabindex="-1" aria-hidden="true" value={lb.startsWith('#') ? lb : LETTERBOX_BLACK}
     oninput={(e) => p.setUi({ letterbox: e.currentTarget.value })} />
 </div>
@@ -259,16 +263,19 @@
   .tx {
     container-type: inline-size;
     flex: none;
-    padding: var(--space-2) var(--space-3);
+    /* the row takes --over back (margin below), so only the container queries see it: they measure this box's content. A Martian
+       Mono character is .65 em: the clock and the total, the frame field and its count, the proxy's name */
+    --em: .65;
+    --over: calc(var(--em) * (var(--c) * (var(--fs-4) + var(--fs-2)) + var(--f) * (var(--fs-2) + var(--fs-1)) + var(--p) * var(--fs-2)));
+    padding: var(--space-2) calc(var(--space-3) + var(--over)) var(--space-2) var(--space-3);
     background: var(--bg-raised);
     border-top: var(--bw) solid var(--line-1);
     color: var(--tx);
     user-select: none;
   }
   /* paw-ec2a: clip, not hidden: a hidden overflow still scrolls to a focused control at the right, cutting off the first button */
-  .tx :global(.row) { overflow: clip; }
+  .tx :global(.row) { overflow: clip; margin-right: calc(-1 * var(--over)); }
   .tx :global(.row > *) { flex: none; }
-  .grow { flex: 1 1 0; min-width: var(--space-4); }
   .menu-anchor, .vol, .clock, .frames { display: inline-flex; align-items: center; }
 
   /* play: the kit primary button; reverse shuttle adds a left notch, frame-by-frame a dotted underline */
@@ -292,10 +299,9 @@
   .tx :global(.frame input) { text-align: right; }
   .lbl { color: var(--tx-mut); font-size: var(--fs-2); }
   .frames > .lbl { min-width: 2ch; text-align: right; }   /* 'f' and 'f~' take the same room */
-  .fps { display: inline-flex; align-items: center; gap: .5ch; margin-left: var(--space-5); font-size: var(--fs-2); white-space: nowrap; }
-  .fps .num { min-width: 6ch; text-align: right; color: var(--tx-val); }
-  .vfr { visibility: hidden; margin-left: var(--space-2); }
-  .vfr.show { visibility: visible; }
+  .fps { display: inline-flex; align-items: center; gap: .5ch; margin-left: var(--space-4); font-size: var(--fs-2); white-space: nowrap; }
+  .fps .num { color: var(--tx-val); }
+  .vfr { margin-left: var(--space-2); }
 
   .tx :global(.view) { padding: 0 var(--space-3); }
   .tx :global(.view.on) { color: var(--accent-ink); }
@@ -305,16 +311,17 @@
   .tx :global(.proxy.busy) { color: var(--intent); }
   .tx :global(.proxy.lost) { color: var(--warn-ink); }
   .pl { font-size: var(--fs-2); }
+  .vol { margin-left: auto; }
   .volpop { min-width: 0; padding: var(--space-3) var(--space-4); }
 
   /* priority, last to go: time > frame > total time > start/end buttons > frame count > fps. paw-ec2a: each step starts where
      what is left still fits (they overflowed by up to 88 px between the old steps: the 900 x 600 window's Refine, 1100 x 700's
-     Track). Re-measured with every control at sm (paw-hdxk), a 1 px sweep of the real row: each state's least width 842, 794,
-     711, 566 px with the 12 px padding (dev/transport-fit-check.mjs) */
-  @container (max-width: 1080px) { .tx :global(.wide-hide) { display: none; } }
-  @container (max-width: 829px) { .tx :global(.wide-only) { display: none; } }
-  @container (max-width: 781px) { .tx :global(.narrow-hide) { display: none; } }
-  @container (max-width: 698px) { .tx :global(.tiny-hide), .tx :global(.fmt) { display: none; } }
-  @container (max-width: 553px) { .tx :global(.row > .k-sep), .zl { display: none; } }
-  @container (max-width: 505px) { .tx :global(.speed), .tx :global(.sim) { display: none; } }
+     Track). Re-measured with every control at sm (paw-hdxk), a 1 px sweep of the real row: each state's least width 861, 813,
+     730, 581, 520 px with the 12 px padding (dev/transport-fit-check.mjs) */
+  @container (max-width: 1010px) { .tx :global(.wide-hide) { display: none; } }
+  @container (max-width: 848px) { .tx :global(.wide-only) { display: none; } }
+  @container (max-width: 800px) { .tx :global(.narrow-hide) { display: none; } }
+  @container (max-width: 717px) { .tx :global(.tiny-hide), .tx :global(.fmt) { display: none; } }
+  @container (max-width: 568px) { .tx :global(.row > .k-sep), .zl { display: none; } }
+  @container (max-width: 507px) { .tx :global(.speed), .tx :global(.sim) { display: none; } }
 </style>

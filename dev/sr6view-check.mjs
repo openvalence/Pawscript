@@ -5,14 +5,14 @@
 //     LEFT (their left), twist turns counter-clockwise, surge / stroke up the picture; facing: sway / roll / twist mirrored; side:
 //     stroke / surge / pitch; feet: sway / roll): the drawn opening / stripe / side moves the expected way on screen when that axis
 //     goes 50 -> 100, and the view's pixels change; the up-side stripe faces the camera in you / facing (painted in the twist
-//     colour, more than from the feet); the wearer's left side on the picture's left in "you", on its right in "facing";
-//  3. the six gauges: painted in the lanes' axis colours where the value says (bar fill / arc), dim = no data;
-//  4. hover a gauge: that axis drawn in its colour in the view (pixels of its colour appear); click: solo (the stroke held at
-//     centre: the opening moves), click again: released; lanes untouched;
+//     color, more than from the feet); the wearer's left side on the picture's left in "you", on its right in "facing";
+//  3. the six gauges: painted in the lanes' axis colors where the value says (bar fill / arc), dim = no data;
+//  4. hover a gauge: that axis drawn in its color in the view (pixels of its color appear); click: solo (the stroke held at
+//     center: the opening moves), click again: released; lanes untouched;
 //  5. drag the box (moves, stored), the top-right grip (resizes, bottom-left kept), the button's double-click (default place);
 //  6. Space plays / pauses with the pointer over the box and after clicking its buttons (focus never goes into it);
 //  7. Track tab: a fake-sidecar run (one character, rear + dancing) -> the preview follows its axes, live in the script
-//     (paw-x7w7: label "script", no "unapplied"; sway off centre, the sway gauge marked measured, "vs frame"); Refine tab -> "script".
+//     (paw-x7w7: label "script", no "unapplied"; sway off center, the sway gauge marked measured, "vs frame"); Refine tab -> "script".
 // Screenshots (default size, smallest size, each view, hover, solo) into <out dir>.
 //   node dev/sr6view-check.mjs <clip.mp4> <out dir>
 import { connectTestApp } from './cdp-connect.mjs';
@@ -38,7 +38,7 @@ const st = () => ev(() => {
   const P = (s) => s.split(',').map(Number), b = r.getBoundingClientRect();
   return { ...c.dataset, open: P(c.dataset.open), mid: P(c.dataset.mid), mark: P(c.dataset.mark), side: P(c.dataset.side), vals: P(c.dataset.vals), box: { x: b.x, y: b.y, w: b.width, h: b.height } };
 });
-/** canvas pixels: count of pixels near colour col (in css px rect r) and a cheap hash */
+/** canvas pixels: count of pixels near color col (in css px rect r) and a cheap hash */
 const pix = (r, col, tol = 40) => ev(([r, col, tol]) => {
   const c = document.querySelector('[data-testid="sr6"] canvas'), k = c.width / c.getBoundingClientRect().width;
   const d = c.getContext('2d').getImageData(Math.round(r.x * k), Math.round(r.y * k), Math.max(1, Math.round(r.w * k)), Math.max(1, Math.round(r.h * k))).data;
@@ -46,7 +46,7 @@ const pix = (r, col, tol = 40) => ev(([r, col, tol]) => {
   for (let i = 0; i < d.length; i += 4) { if (d[i + 3] > 0) any++; h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7 + d[i + 3]) | 0; if (col && d[i + 3] > 200 && Math.abs(d[i] - col[0]) <= tol && Math.abs(d[i + 1] - col[1]) <= tol && Math.abs(d[i + 2] - col[2]) <= tol) n++; }
   return { n, any, h };
 }, [r, col, tol]);
-const colours = () => ev((ids) => { const c = document.querySelector('[data-testid="sr6"] canvas'), cs = getComputedStyle(c); const hex = (h) => { const m = /#([0-9a-f]{6})/i.exec(h); if (m) { const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; } const r = /rgba?\(([^)]+)\)/.exec(h); return r ? r[1].split(',').map(Number).slice(0, 3) : null; }; const ser = { stroke: 'sky', surge: 'green', sway: 'yellow', twist: 'violet', roll: 'orange', pitch: 'blue' }; return Object.fromEntries(ids.map((id) => [id, hex(cs.getPropertyValue('--series-' + ser[id]).trim())])); }, IDS);
+const colors = () => ev((ids) => { const c = document.querySelector('[data-testid="sr6"] canvas'), cs = getComputedStyle(c); const hex = (h) => { const m = /#([0-9a-f]{6})/i.exec(h); if (m) { const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; } const r = /rgba?\(([^)]+)\)/.exec(h); return r ? r[1].split(',').map(Number).slice(0, 3) : null; }; const ser = { stroke: 'sky', surge: 'green', sway: 'yellow', twist: 'violet', roll: 'orange', pitch: 'blue' }; return Object.fromEntries(ids.map((id) => [id, hex(cs.getPropertyValue('--series-' + ser[id]).trim())])); }, IDS);
 const layoutOf = () => ev(() => { const r = document.querySelector('[data-testid="sr6"]').getBoundingClientRect(); const g = Object.fromEntries([...document.querySelectorAll('[data-testid^="sr6-g-"]')].map((e) => { const b = e.getBoundingClientRect(); return [e.dataset.axis, { x: b.x - r.x, y: b.y - r.y, w: b.width, h: b.height }]; })); const v = document.querySelector('[data-testid="sr6"] .body').getBoundingClientRect(); return { g, view: { x: v.x - r.x, y: v.y - r.y, w: v.width, h: v.height } }; });
 const view = async (id) => { await page.locator(`[data-testid="sr6-view-${id}"]`).click(); await wait(250); };
 const settle = () => wait(350);
@@ -67,10 +67,10 @@ try {
   await page.locator('button[aria-label="Six-axis view"]').click(); await wait(600);
   let s = await st();
   ok(!!s && s.box.w > 150 && s.box.h > 200, `button: the box is on (${JSON.stringify(s?.box)})`);
-  const L = await layoutOf(), COL = await colours();
+  const L = await layoutOf(), COL = await colors();
   const all = await pix({ x: 0, y: 0, w: s.box.w, h: s.box.h });
   ok(all.any > 3000, `the canvas paints (${all.any} px)`);
-  ok(Object.values(COL).every((c) => c?.length === 3), `axis colours read: ${JSON.stringify(COL)}`);
+  ok(Object.values(COL).every((c) => c?.length === 3), `axis colors read: ${JSON.stringify(COL)}`);
   await page.locator('[data-testid="sr6"]').screenshot({ path: join(out, 'sr6-default-iso.png') });
 
   // 2. the views, and each axis moves the painted receiver in the view where it shows
@@ -99,14 +99,14 @@ try {
     ok(b.view === v && test(a, b) && pa.h !== pb.h, `${v} view, ${id} 50 -> 100: ${words} (open ${a.open} -> ${b.open}, mark ${a.mark} -> ${b.mark}, side ${a.side} -> ${b.side}; pixels ${pa.h !== pb.h ? 'changed' : 'SAME'})`);
     await setAxes({ [id]: flat(50) });
   }
-  // the up-side stripe / nub faces the camera in you / facing (more twist-coloured pixels than from the feet, where it is behind);
+  // the up-side stripe / nub faces the camera in you / facing (more twist-colored pixels than from the feet, where it is behind);
   // the wearer's left side (local +x) on the picture's left in "you", on its right in "facing"
   await view('feet'); await settle(); const twF = await pix(L.view, COL.twist, 40), stF = await st();
   await view('you'); await settle(); const twY = await pix(L.view, COL.twist, 40), yy = await st();
   await page.mouse.move(5, 5); await settle(); await page.locator('[data-testid="sr6"]').screenshot({ path: join(out, 'sr6-default-you.png') });
   await view('facing'); await settle(); const twA = await pix(L.view, COL.twist, 40), ff = await st();
   await page.mouse.move(5, 5); await settle(); await page.locator('[data-testid="sr6"]').screenshot({ path: join(out, 'sr6-default-facing.png') });
-  ok(yy.stripe === 'near' && ff.stripe === 'near' && stF.stripe === 'far' && twY.n > 40 && twA.n > 40, `the up-side stripe faces the camera (drawn solid) in you / facing, behind from the feet (${yy.stripe} / ${ff.stripe} / ${stF.stripe}; twist-coloured px you ${twY.n}, facing ${twA.n}, feet ${twF.n})`);
+  ok(yy.stripe === 'near' && ff.stripe === 'near' && stF.stripe === 'far' && twY.n > 40 && twA.n > 40, `the up-side stripe faces the camera (drawn solid) in you / facing, behind from the feet (${yy.stripe} / ${ff.stripe} / ${stF.stripe}; twist-colored px you ${twY.n}, facing ${twA.n}, feet ${twF.n})`);
   ok(yy.side[0] < yy.mid[0] - 10 && ff.side[0] > ff.mid[0] + 10, `the wearer's left side: picture left in "you" (${yy.side} vs ${yy.mid}), picture right in "facing" (${ff.side} vs ${ff.mid})`);
   // along the camera: sway seen from the side moves only in depth
   await view('side'); await setAxes({ sway: flat(50) }); await settle(); const h0 = await st(); await setAxes({ sway: flat(100) }); await settle(); const h1 = await st();
@@ -116,12 +116,12 @@ try {
   await ev(() => app.settings.set('video.sr6view', { view: 'rear' })); await settle();
   ok((await st()).view === 'feet', 'an old saved "rear" opens as "feet" (the same camera)');
   await ev(() => app.settings.set('video.sr6view', null)); await settle();
-  // 3. gauges in the axis colours where the values say; dim = no data
+  // 3. gauges in the axis colors where the values say; dim = no data
   await view('iso');
   await setAxes({ stroke: flat(100), surge: flat(100), sway: flat(0), twist: flat(100), roll: flat(0), pitch: flat(100) }); await settle();
   for (const id of IDS) {
     const g = L.g[id], val = { stroke: 100, surge: 100, sway: 0, twist: 100, roll: 0, pitch: 100 }[id];
-    // bar: the fill between centre (stroke: the deep end) and the value, at 3/4 of the way; arc: the half-way angle on the arc
+    // bar: the fill between center (stroke: the deep end) and the value, at 3/4 of the way; arc: the half-way angle on the arc
     let r;
     if (['twist', 'roll', 'pitch'].includes(id)) {
       const cx = g.x + g.w / 2, cy = g.y + g.h - 2, R = Math.max(8, Math.min(g.w / 2 - 10, g.h - 17)), a = -Math.PI / 2 + (val > 50 ? 1 : -1) * 35 * Math.PI / 180;
@@ -131,7 +131,7 @@ try {
       r = { x: from + (to - from) * 0.6 - 3, y: g.y + 23 - 2, w: 6, h: 4 };
     }
     const p = await pix(r, COL[id], 45), name = await pix({ x: g.x + 2, y: g.y + 2, w: 34, h: 12 }, COL[id], 45);
-    ok(p.n > 2 && name.n > 2, `gauge ${id} painted in its colour at its value ${val} (${p.n} px at the fill, ${name.n} px in the name)`);
+    ok(p.n > 2 && name.n > 2, `gauge ${id} painted in its color at its value ${val} (${p.n} px at the fill, ${name.n} px in the name)`);
   }
   ok((await st()).vals.join(',') === '100,100,0,100,0,100', 'the values read back');
   await page.locator('[data-testid="sr6"]').screenshot({ path: join(out, 'sr6-default-values.png') });
@@ -140,7 +140,7 @@ try {
   const dimRoll = await pix({ x: L.g.roll.x + 2, y: L.g.roll.y + 2, w: 30, h: 12 }, COL.roll, 25);
   await setAxes({ roll: flat(0) }); await settle();
   const fullRoll = await pix({ x: L.g.roll.x + 2, y: L.g.roll.y + 2, w: 30, h: 12 }, COL.roll, 25);
-  ok(dimRoll.n < fullRoll.n, `the dim name has fewer full-colour pixels (${dimRoll.n} vs ${fullRoll.n})`);
+  ok(dimRoll.n < fullRoll.n, `the dim name has fewer full-color pixels (${dimRoll.n} vs ${fullRoll.n})`);
 
   // 4. hover and solo
   await setAxes(Object.fromEntries(IDS.map((id) => [id, flat(50)])));
@@ -148,7 +148,7 @@ try {
   const before = await pix(L.view, COL.roll, 40);
   await page.locator('[data-testid="sr6-g-roll"]').hover(); await wait(500);
   s = await st(); const hov = await pix(L.view, COL.roll, 40);
-  ok(s.hl === 'roll' && hov.n > before.n + 30, `hover roll: highlighted in the view (${before.n} -> ${hov.n} roll-coloured px)`);
+  ok(s.hl === 'roll' && hov.n > before.n + 30, `hover roll: highlighted in the view (${before.n} -> ${hov.n} roll-colored px)`);
   const tip = await ev(() => [...document.querySelectorAll('[role=tooltip], .tooltip, .kit-tooltip')].map((e) => e.textContent).join(' | '));
   ok(/Roll: the receiver tilting to your left or right/.test(tip) && /lane/.test(tip), `its kit tooltip: ${tip.slice(0, 160)}`);
   ok(await ev(() => !document.querySelector('[data-testid="sr6"] [title]')), 'no native title anywhere in the box');
@@ -156,7 +156,7 @@ try {
   const unsolo = await st();
   await page.locator('[data-testid="sr6-g-roll"]').click(); await wait(400);
   const so = await st();
-  ok(so.solo === 'roll' && so.open[1] > unsolo.open[1] + 8, `click roll: solo (the stroke held at centre: opening ${unsolo.open} -> ${so.open})`);
+  ok(so.solo === 'roll' && so.open[1] > unsolo.open[1] + 8, `click roll: solo (the stroke held at center: opening ${unsolo.open} -> ${so.open})`);
   await page.mouse.move(5, 5); await wait(300);
   await page.locator('[data-testid="sr6"]').screenshot({ path: join(out, 'sr6-solo-roll.png') });
   await page.locator('[data-testid="sr6-g-roll"]').click(); await wait(400);
@@ -209,7 +209,7 @@ try {
   const SQ = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
   const grp = (who, part, box) => ({ name: `${who}_${part}`, who, part, poly: SQ(...box), pinned: true, t_ms: 500, source: 'user' });
   await setAxes(Object.fromEntries(['surge', 'sway', 'twist', 'roll', 'pitch'].map((id) => [id, []])));
-  await ev((g) => { app.setMode('track'); app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 8000, tags: ['rear', 'dancing'], groups: g }]; }); }, [grp('c1', 'hips', [0.4, 0.5, 0.15, 0.15]), grp('c1', 'torso', [0.42, 0.2, 0.11, 0.2])]);
+  await ev((g) => { app.setMode('track'); app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 8000, tags: ['rear', 'dancing'], groups: g }]); }); }, [grp('c1', 'hips', [0.4, 0.5, 0.15, 0.15]), grp('c1', 'torso', [0.42, 0.2, 0.11, 0.2])]);
   await wait(800);
   for (let k = 0; k < 3 && !(await ev(() => window.__pawDev.trackingFor(app).runs.length)); k++) {   // the first track right after the tab switch can come back empty
     await ev(async () => { const tr = window.__pawDev.trackingFor(app); await tr.list(); tr.selectTracker('fake.groups'); app.doc.range = { t0: 0, t1: 8000 }; app.player.seek(3000); await tr.track(); });

@@ -4,26 +4,35 @@
 //
 // Command = { id: 'area.verb', title, keys?: ['Ctrl+Z'], when?: (app) => bool, run: (app, args?) => void, keyUp?: bool,
 //             menu?: 'File'|'Edit'|..., group?: string (menu section), hidden?: bool (not in palette/menus), tip?: string (the menu item's kit tip),
+//             A tip, a why and every toast name a key as {command.id}, never by hand: fill puts in the key it has now,
 //             aliases?: string[] (extra words the palette finds it by),
-//             why?: (app) => string (why `when` is false: the palette's hint and status line for a disabled command),
-//             checked?: (app) => bool (a toggle's state: the pressed look of a control bound to it, app/cmd.js),
+//             why?: (app) => string (why `when` is false: the palette's hint and status line for a disabled command; with keyWhen,
+//             its key says it ahead of the later commands on that key),
+//             checked?: (app) => bool (a toggle's state: the pressed look of a control bound to it, app/cmd.js, and the check in
+//             a menu row and the palette row),
+//             submenu?: string (the submenu its menu row goes in, over the one the feature's name would give),
+//             radio?: [submenu, group] (a choice among several commands: the menus draw it as a radio in `submenu`, under the
+//             group's heading, the palette keeps the title; give it `checked` too),
 //             keyWhen?: (app) => bool (where its keys reach it, on top of `when`: Blender's keymap context. Its button, menu row and
 //             palette row run it wherever `when` holds: T tracks from the Track tab only, the Track button works in Refine too),
 //             whileTyping?: bool (may its chord fire from a text field; default: every command outside the Edit menu),
-//             repeat?: false (a held key's auto-repeat does not run it again: a toggle on a key, Tab = Groups),
-//             anywhere?: bool (a safety control: its key runs it from anywhere, modal dialogs and text fields included;
+//             repeat?: bool (does a held key run it again and again? Default, as in Blender: no, so a toggle ends where the press
+//             put it; yes for what steps: a command with a default key on an arrow, a page key or [ ] , . - = whatever key it has now),
+//             anywhere?: bool (a safety control, and F1: its key runs it from anywhere, modal dialogs and text fields included;
 //             no gate or tab scope turns it off),
 //             presetKeys?: {ofs: ['5']} (paw-5zpf: its default keys in another keymap preset, setting keys.preset; `keys` is the
 //             Blender preset's, the default. A user override wins over both, so switching preset never loses one) }
 // Priority: commands registered earlier win a shared key (features register before the shell's own core
-// commands, so a feature can specialise a key with `when`).
+// commands, so a feature can specialize a key with `when`).
 
-import { Matcher, eventChord, numpadChord, allowedWhileTyping, parseKeys, conflicts as findConflicts } from './keymap.js';
+import { Matcher, eventChord, numpadChord, allowedWhileTyping, parseKeys, fmtKeys, conflicts as findConflicts } from './keymap.js';
 
 /** paw-5zpf: the keymap presets (setting keys.preset). blender: the number row picks the lane's selection mode, E extrudes, R
  *  rotates, . is the pivot; ofs: OpenFunscripter's number-row point placement, R record, , / . previous / next point. */
 export const PRESETS = ['blender', 'ofs'];
 export const presetOf = (v) => (PRESETS.includes(v) ? v : 'blender');
+const STEP_KEY = /(^|\+)(Arrow\w+|Page(Up|Down)|[[\],.=-])$/;
+const repeats = (c) => c.repeat ?? [c.keys, ...Object.values(c.presetKeys || {})].flat().some((k) => STEP_KEY.test(k));
 const norm = (ks) => (ks || []).map((k) => parseKeys(k) || k);
 
 // a text entry: typing goes to it (a number field too). A <select>, a slider, a checkbox are controls, not text entries.
@@ -51,19 +60,30 @@ export function keyRoute(key, kind, { uiNav = false, spacePick = false } = {}) {
   if (key === ' ' && spacePick && kind === 'menu') return 'pass';
   return (kind === 'nav' || kind === 'menu') && key.startsWith('Arrow') ? 'pass' : 'app';
 }
-const kindOf = (el) => (isTextField(el) ? 'text' : el?.closest?.(MENU) ? 'menu' : el?.closest?.(ARROW_NAV) ? 'nav' : 'other');
-// paw-pj8l: an open modal dialog holds the keyboard: nothing behind it acts on a key. A passKeys dialog (the assist overlay,
+// a menu with a search typed into it (kit MenuList data-searching) is a text entry: Space is the query's, not play / pause
+const kindOf = (el) => (isTextField(el) || el?.closest?.('[data-searching]') ? 'text' : el?.closest?.(MENU) ? 'menu' : el?.closest?.(ARROW_NAV) ? 'nav' : 'other');
+// paw-pj8l: an open modal dialog holds the keyboard: nothing behind it acts on a key. A passKeys dialog (an overlay
 // whose keys are commands) is marked data-pass-keys and routes as the rest of the app does.
 const MODAL = 'dialog:modal:not([data-pass-keys]), [aria-modal=true]:not([data-pass-keys])';
+
+// what the WebView does on its own: reload (it dropped a running track without a word), print, find, save the page, view source
+const BROWSER_KEY = /^(Ctrl\+)?(Shift\+)?(F5|BrowserRefresh)$|^(Shift\+)?F[37]$|^Ctrl\+(Shift\+)?[FGHJOPRSU]$/;
+/** Call from the window's first capture-phase keydown listener: such a key is only the app's, everywhere (dialogs, menus and
+ *  fields stop it before handleKey sees it). handleKey still runs the command that has it, if any. */
+export function takeBrowserKey(e) {
+  if (BROWSER_KEY.test(eventChord(e) || '')) { e.preventDefault(); e.browserKey = true; }
+}
 
 /** paw-m3b6: a `when` predicate that carries why it is false: why = 'Select points first' or (app) => string. The guard
  *  returns exactly what pred returns; whyNot reads its reason when the command has no `why` of its own. */
 export const guard = (pred, why) => Object.assign((...a) => pred(...a), { why });
 /** The reason of the first guard that is false for app ('' when none is): a composite guard's `why`. */
 export function whyOf(app, ...guards) {
-  for (const g of guards) if (!g(app)) return String((typeof g.why === 'function' ? g.why(app) : g.why) || '');
+  for (const g of guards) if (!g(app)) return fillKeys(app, String((typeof g.why === 'function' ? g.why(app) : g.why) || ''));
   return '';
 }
+/** Registry.fill for a text shown outside a toast or a command (a hint, a field's note). */
+export const fillKeys = (app, text) => app.commands?.fill?.(text) ?? text;
 
 export class Registry {
   cmds = [];          // in priority order
@@ -91,6 +111,7 @@ export class Registry {
       const cmd = Object.defineProperties({}, Object.getOwnPropertyDescriptors(c));
       Object.assign(cmd, { source, keys: norm(c.keys) });
       if (c.presetKeys) cmd.presetKeys = Object.fromEntries(Object.entries(c.presetKeys).map(([p, ks]) => [p, norm(ks)]));
+      if (/\{/.test(c.tip || '')) Object.defineProperty(cmd, 'tip', { get: () => this.fill(c.tip) });
       this.cmds.push(cmd); this.byId.set(c.id, cmd); added.push(c.id);
     }
     this.rebuild();
@@ -116,11 +137,13 @@ export class Registry {
     const o = this.getOverrides()[id];
     return Array.isArray(o) ? o : this.defaultKeys(id);
   }
+  /** text with each {command.id} as its current key, as it is printed (Ctrl+T); a command without a key by its title. */
+  fill(text) { return String(text).replace(/\{([\w.]+)\}/g, (all, id) => { const c = this.byId.get(id), k = c && this.keysFor(id)[0]; return k ? fmtKeys(k) : c ? `“${c.title || id}”` : all; }); }
   isOverridden(id) { return Array.isArray(this.getOverrides()[id]); }
   enabled(id) {
     const c = this.byId.get(id);
     if (!c) return false;
-    if (!c.anywhere && this.gate && !this.gate(c)) return false;   // a modal workspace (image labelling, paw-714j) keeps the rest of the app's keys off
+    if (!c.anywhere && this.gate && !this.gate(c)) return false;   // a modal workspace (image labeling, paw-714j) keeps the rest of the app's keys off
     if (!c.anywhere && this.scope && !this.scope(c)) return false;
     try { return !c.when || !!c.when(this.app); } catch { return false; }
   }
@@ -129,6 +152,12 @@ export class Registry {
     const c = this.byId.get(id);
     try { return !c?.keyWhen || !!c.keyWhen(this.app); } catch { return false; }
   }
+  /** A toggle's state (its `checked`), undefined when the command has none. */
+  checkedOf(id) {
+    const c = this.byId.get(id);
+    if (!c?.checked) return undefined;
+    try { return !!c.checked(this.app); } catch { return false; }
+  }
   /** Why the command is off right now (its `why`, else its guarded `when`'s), '' when it is on or says nothing. */
   whyNot(id) {
     const c = this.byId.get(id);
@@ -136,11 +165,11 @@ export class Registry {
     return this.#say(c.why) || this.#say(c.when?.why);
   }
   #say(w) {
-    try { return String((typeof w === 'function' ? w(this.app) : w) || ''); } catch { return ''; }
+    try { return this.fill((typeof w === 'function' ? w(this.app) : w) || ''); } catch { return ''; }
   }
   /** [{id, title, keys, enabled, menu, group, source, hidden}] in registration order. {enabled: false} skips the
    *  `when` predicates (enabled is then undefined): menu builders call enabled(id) lazily instead. */
-  list({ enabled = true } = {}) { return this.cmds.map((c) => ({ id: c.id, title: c.title || c.id, keys: this.keysFor(c.id), enabled: enabled ? this.enabled(c.id) : undefined, menu: c.menu, group: c.group, source: c.source, hidden: !!c.hidden, tip: c.tip, aliases: c.aliases })); }
+  list({ enabled = true } = {}) { return this.cmds.map((c) => ({ id: c.id, title: c.title || c.id, keys: this.keysFor(c.id), enabled: enabled ? this.enabled(c.id) : undefined, menu: c.menu, group: c.group, source: c.source, hidden: !!c.hidden, tip: c.tip, aliases: c.aliases, radio: c.radio, submenu: c.submenu, toggle: !!c.checked })); }
   bindings() { return this.cmds.flatMap((c) => this.keysFor(c.id).map((k) => [c.id, k])); }
   /**
    * Key collisions. A key shared by commands that all but one guard with `when` is by design (Esc closes the
@@ -218,7 +247,6 @@ export class Registry {
    *  panel scrolls. Returns true when it took the key. */
   guardKey(e) {
     if (e.isComposing) return false;
-    if (this.#anywhere(e)) return true;
     // paw-pj8l: a key inside a modal is the dialog's (Enter, Escape, Tab between its fields, Space on its focused button,
     // typing in its fields); its own fence (kit Dialog, the palette overlays) keeps it from the key map. With a modal open
     // and focus outside it (on the page body), the key goes nowhere: only Escape still reaches the dialog's cancel.
@@ -241,21 +269,24 @@ export class Registry {
   }
 
   #keyOpts() { return { uiNav: this.getSetting('keys.uiNavigation', false) === true, spacePick: this.getSetting('keys.spaceInMenus', 'play') === 'pick' }; }
-  /** paw-pj8l: a command marked `anywhere` (the device panic stop) runs from wherever its key is pressed: a text field, a
-   *  modal dialog, the project page, a modal workspace. Checked first, before any fence. */
-  #anywhere(e) {
+  /** paw-pj8l, paw-wjpsx: a command marked `anywhere` (the device panic stop) runs from wherever its key is pressed: a text
+   *  field, a modal dialog, a key-capture cell, the project page, a modal workspace. Call from the window's FIRST capture-phase
+   *  keydown listener (boot.js): panels, menus and drags listen there too and keep Escape for themselves, so a later listener
+   *  (guardKey's on document) never saw the stop key. Nothing else sees the key it takes. */
+  stopKey(e) {
     const chord = eventChord(e);
     const c = chord && this.cmds.find((x) => x.anywhere && this.keysFor(x.id).includes(chord) && this.enabled(x.id) && this.keyOk(x.id));
     if (!c) return false;
     e.preventDefault();
-    e.stopPropagation();
+    e.stopImmediatePropagation();
+    if (e.repeat && c.repeat === false) return true;   // held: the press already ran it once
     this.via = 'key'; try { this.run(c.id); } finally { this.via = ''; }
     return true;
   }
 
   /** Call from window keydown. Returns true if a command handled it (the event is then prevented). */
   handleKey(e) {
-    if (e.isComposing || e.defaultPrevented) return false;
+    if (e.isComposing || (e.defaultPrevented && !e.browserKey)) return false;
     const chord = eventChord(e);
     if (!chord) return false;
     const t = e.target;
@@ -287,7 +318,8 @@ export class Registry {
       e.preventDefault();
       return true;
     }
-    return this.#first(typing && chord !== 'Escape' ? m.ids.filter((id) => this.typingOk(id)) : m.ids, e);
+    // Escape from a text field reaches every command but one that sets whileTyping: false (a tracker job's cancel)
+    return this.#first(typing ? m.ids.filter((id) => (chord === 'Escape' ? this.byId.get(id)?.whileTyping !== false : this.typingOk(id))) : m.ids, e);
   }
   /** From a text field only navigation / overlay chords run: never a document edit (an Edit-menu command, unless
    *  it sets whileTyping: true), nor a command that sets whileTyping: false. */
@@ -296,9 +328,15 @@ export class Registry {
     return !!c && (c.whileTyping ?? c.menu !== 'Edit');
   }
   #first(ids, e) {
-    for (const id of ids) if (this.enabled(id) && this.keyOk(id)) {
+    // a command whose keyWhen puts its key here and whose own `why` says why it is off (K over a run it cannot split) says
+    // it, ahead of the later commands on the key (K's shuttle stop)
+    const reach = (c) => this.keyOk(c.id) && (c.anywhere || ((!this.gate || this.gate(c)) && (!this.scope || this.scope(c))));
+    for (const id of ids) {
+      const c = this.byId.get(id), why = c?.keyWhen && c.why && !this.enabled(id) && reach(c) ? this.#say(c.why) : '';
+      if (why) { e.preventDefault?.(); this.onWhy(why, c); return true; }
+      if (!this.enabled(id) || !this.keyOk(id)) continue;
       e.preventDefault?.();
-      if (e.repeat && this.byId.get(id).repeat === false) return true;   // held: the press already ran it once
+      if (e.repeat && !repeats(this.byId.get(id))) return true;   // held: the press already ran it once
       // keyUp commands (Space = play) fire on release, and not at all if the pointer was used while the key
       // was held (Space-drag pans a lane)
       if (this.byId.get(id).keyUp && e.code) this.held = { id, code: e.code, dragged: false };
@@ -310,7 +348,7 @@ export class Registry {
     // off the keys, else every arrow / Escape press with nothing selected would toast
     for (const id of ids) {
       const c = this.byId.get(id);
-      if (!c?.why || !this.keyOk(id) || (!c.anywhere && ((this.gate && !this.gate(c)) || (this.scope && !this.scope(c))))) continue;
+      if (!c?.why || !reach(c)) continue;
       const why = this.#say(c.why);
       if (why) { e.preventDefault?.(); this.onWhy(why, c); return true; }
     }

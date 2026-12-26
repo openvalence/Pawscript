@@ -13,8 +13,9 @@
 <script>
   import Icon from './Icon.svelte';
   import { nextId } from './focus.js';
+  import { tooltip } from './tooltip.js';
 
-  let { title = '', open = $bindable(true), count, level = 3, actions, actionsVisible = 'hover', onchange, children, class: cls = '', ...rest } = $props();
+  let { title = '', open = $bindable(true), count, countTip = '', level = 3, actions, actionsVisible = 'hover', onchange, children, class: cls = '', ...rest } = $props();
 
   const uid = nextId('k-section');
 
@@ -30,7 +31,7 @@
       <button type="button" class="kit-section-trigger" aria-expanded={open} aria-controls="{uid}-b" onclick={toggle}>
         <Icon name="chevron-right" size={14} class="kit-section-chev" />
         <span class="kit-section-title">{title}</span>
-        {#if count != null && count !== ''}<span class="kit-section-count k-num">{count}</span>{/if}
+        {#if count != null && count !== ''}<span class="kit-section-count k-num" {@attach tooltip(countTip)}>{count}</span>{/if}
       </button>
     </div>
     {#if actions}<div class="kit-section-actions">{@render actions()}</div>{/if}
@@ -42,8 +43,8 @@
 
 <style>
   .k-section { min-width: 0; }
-  /* stacked Sections (an accordion): one hairline between neighbours, none at the ends */
-  :global(.k-section + .k-section) { border-top: 1px solid var(--line-1); }
+  /* stacked Sections (an accordion): one hairline between neighbors, none at the ends */
+  :global(.k-section + .k-section) { border-top: var(--bw) solid var(--line-1); }
 
   .kit-section-head { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-h); padding-right: var(--space-2); }
   .kit-section-h { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; }

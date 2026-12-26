@@ -13,7 +13,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWindow, PhysicalPosition } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import * as native from '../../src-tauri/js/backend.js';
-import { runSidecar, cancelSidecar } from '../lib/sidecar.js';
+import { runSidecar, cancelSidecar, keepSidecar } from '../lib/sidecar.js';
 import { scoreRequest } from '../lib/protocol.js';
 import { cowShell, writeInParts } from '../lib/runs-cow.js';
 
@@ -46,7 +46,8 @@ export function tauriBackend() {
     mediaProbe: wrap((p) => native.mediaProbe(p)),
     sidecar,
     cancelSidecar: (owner) => cancelSidecar(owner),   // paw-shgb: an owner (a tab's tracking store) cancels only its own runs
-    /** Sidecar `score`: same args as protocol.js scoreRequest -> {result:{overall, scenes}, error, cancelled}. */
+    keepSidecar: (owner) => keepSidecar(owner),   // paw-0z9: stop it, keep what it tracked
+    /** Sidecar `score`: same args as protocol.js scoreRequest -> {result:{overall, scenes}, error, canceled}. */
     score: (args) => sidecar(scoreRequest(args)),
     autosaveWrite: wrap((o) => native.autosaveWrite(o)),
     autosaveList: wrap(() => native.autosaveList()),

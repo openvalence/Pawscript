@@ -1,11 +1,11 @@
-// paw-otoh: a Detail level is ONE rule over the strokes that qualify. Owner: "detail is pretty much broken, idk, it just
-// produces rubbish, instead of applying uniform stroke modification over strokes that qualify".
+// paw-otoh: a Detail level is ONE rule over the strokes that qualify.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { shapeFit, shapeAt, dressPoints } from '../src/lib/stroke-shape.js';
 import { strokes } from '../src/lib/strokes.js';
-import { simplifyScript, setDetail, detailSpans } from '../src/lib/detail.js';
+import { simplifyScript, setDetailIn, detailSpans } from '../src/lib/detail.js';
 import { runDerives } from '../src/lib/rederive.js';
+import { T } from './timeline-fixtures.mjs';
 import { channelPatch } from '../src/lib/runs-channel.js';
 
 const DT = 1000 / 30;
@@ -110,8 +110,8 @@ test('the app path: a Detail on a shot that is not on the strokes step keeps its
   const run = { id: 'r', channel: 'primary', channels: {}, params: {}, range: { start: 0, end: s.pts.at(-1).at }, samples: { t: s.t, v: s.v }, points0Primary: P, points0: P };
   const shots = [{ start_ms: 0, end_ms: 20000 }];
   const ghost = (lv) => {
-    const list = lv ? setDetail(shots, 0, { shape: lv, sens: 70 }) : shots;
-    const p = channelPatch(run, 'primary', {}, [], { derives: runDerives(run, list) });
+    const detail = lv ? setDetailIn(undefined, null, { shape: lv, sens: 70 }) : undefined;   // Task 5.4: the document's Detail
+    const p = channelPatch(run, 'primary', {}, [], { derives: runDerives(run, T({ shots, detail })) });
     const why = p.whys ? [...p.points0.at].map((x) => p.whys.why[p.whys.at.indexOf(x)] || '') : [...p.points0.at].map(() => 'turn');
     return [...p.points0.at].map((x, k) => ({ at: x, pos: p.points0.pos[k], why: why[k] }));
   };
@@ -120,7 +120,7 @@ test('the app path: a Detail on a shot that is not on the strokes step keeps its
   for (const g of seq) assert.deepEqual(turns(g), base, 'the sidecar\'s turns stay');
   assert.deepEqual(seq[5], seq[0], 'lossless');
   assert.ok(seq[0].filter((p) => p.why === 'mid').length >= 12, 'the midpoints are there');
-  assert.deepEqual(detailSpans(setDetail(shots, 0, { shape: 'mid', sens: 70 })), [{ t0: 0, t1: 20000, shape: 'mid', sens: 70 }]);
+  assert.deepEqual(detailSpans(setDetailIn({ spans: [] }, null, { shape: 'mid', sens: 70 }), 0, 20000), [{ t0: 0, t1: 20000, shape: 'mid', sens: 70 }]);
 });
 
 test('the accepted script and the live run agree: a ghost written at a level already fits it (Simplify keeps it as is)', () => {
@@ -148,6 +148,22 @@ test('dressPoints: a flat pair at a reversal (a hold already in the points) stil
   const pts = s.pts.flatMap((p, k) => (k === 4 ? [p, { at: p.at + 150, pos: p.pos }] : [p]));
   const out = dressPoints(pts, s.t, s.v, L('turns'));
   assert.deepEqual(out.filter((p) => p.why === 'turn' || p.why === 'end').map((p) => p.at), s.pts.map((p) => p.at));
+});
+
+// paw-rp8qs: By render's hold before a turn (the trace arrives early and rests) sits at that turn's level; dressPoints put it at
+// the level of the turn before, so the stroke stayed up and then dropped the whole range in the last 133 ms (owner: 1880 u/s)
+test('dressPoints: a render hold before a turn sits at that turn\'s level, under the speed cap', () => {
+  const t = [], v = [];
+  for (let x = 0; x <= 8000; x += DT) {   // each half moves in its first 850 ms, then rests 150 ms at the next turn's level
+    const k = Math.floor(x / 1000), u = Math.min(1, (x - k * 1000) / 850), s = u * u * (3 - 2 * u);
+    t.push(x); v.push(k % 2 ? 1 - s : s);
+  }
+  const pts = Array.from({ length: 9 }, (_, k) => ({ at: k * 1000, pos: k % 2 ? 100 : 0 }));
+  const out = dressPoints(pts, t, v, shapeAt({}), { minIntervalMs: 60, maxSpeed: 600 });
+  const holds = out.filter((p) => p.why === 'hold');
+  assert.ok(holds.length >= 4);
+  for (const h of holds) assert.equal(h.pos, pts.find((p) => p.at > h.at).pos, `hold at ${h.at}`);
+  for (let i = 1; i < out.length; i++) assert.ok((1000 * Math.abs(out[i].pos - out[i - 1].pos)) / (out[i].at - out[i - 1].at) <= 600, `${out[i - 1].at} -> ${out[i].at}`);
 });
 
 // paw-w7wr: where the video repeats its pictures (a loop), every pass of the loop gets the identical layout
@@ -178,4 +194,14 @@ test('a loop: every pass gets the same layout on the same pictures; the levels s
   const ix = indexRepeats({ frames: 100, buckets: [[{ f0: 3, f1: 4, t_ms: 100 }, { f0: 40, f1: 40, t_ms: 1333 }]] }), at = pictureAt(ix, 1000 / 30);
   assert.deepEqual([at(100), at(150), at(1333), at(1345), at(1300), at(200), at(1380)], [0, 0, 0, 0, -1, -1, -1]);
   assert.equal(pictureAt(indexRepeats({ frames: 10, buckets: [] })), null);
+});
+
+test('paw-yqsf: a hold from the signal alone leaves the moves either side under the speed cap (no clamped turn)', () => {
+  // half-strokes of 500 ms: 330 ms resting at 10 / 90, then a 170 ms move (470 pos/s on the 0..100 scale)
+  const t = [], v = [];
+  for (let i = 0; i * DT < 8000; i++) { const ms = i * DT, q = Math.floor(ms / 500), u = (ms - q * 500) / 500, lo = q % 2 ? 90 : 10; t.push(ms); v.push(u < 0.66 ? lo : lo + (100 - 2 * lo) * (u - 0.66) / 0.34); }
+  const pts = strokes(t, v, { shape: 'hold', sens: 50, maxSpeed: 300 }).points;
+  assert.deepEqual(pts.filter((p) => p.why === 'clamped').map((p) => p.at), [], 'no turn depth cut');
+  assert.ok(pts.filter((p) => p.why === 'hold').length >= 10, 'the holds stay, shortened');
+  for (let k = 1; k < pts.length; k++) assert.ok((1000 * Math.abs(pts[k].pos - pts[k - 1].pos)) / (pts[k].at - pts[k - 1].at) <= 300 + 1e-6, `${pts[k - 1].at} -> ${pts[k].at}`);
 });

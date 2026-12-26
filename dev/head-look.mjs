@@ -1,5 +1,5 @@
 // dev/head-look.mjs -- paw-ef73.22: after a smooth scrub rests between frames, step / jump / click / play: the painted pink
-// line must sit on the current frame start (and on the grey frame cursor). node dev/head-look.mjs <project.pawproj> <out-dir>
+// line must sit on the current frame start (and on the gray frame cursor). node dev/head-look.mjs <project.pawproj> <out-dir>
 import { mkdirSync } from 'node:fs';
 import { connectTestApp } from './cdp-connect.mjs';
 const [proj, out = '.'] = process.argv.slice(2);
@@ -11,7 +11,7 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? 'ok   ' : 'F
 await page.waitForFunction(() => window.app?.project, null, { timeout: 60000 });
 if (!(await page.evaluate(() => /d162/.test(window.app.doc.media?.path || '')))) {
   await page.evaluate((p) => window.app.project.openProject(p, { force: true }), proj);
-  await page.waitForFunction(() => window.app.doc.media && window.app.doc.scenes?.length, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.app.doc.media && window.app.doc.shots?.length, null, { timeout: 60000 });
 }
 await page.evaluate(() => { window.app.setMode?.('scenes'); window.app.player.pause(); window.app.setView({ start: 20000, span: 4000 }); });
 await wait(800);
@@ -20,17 +20,17 @@ const read = () => page.evaluate(() => {
   const lane = document.querySelector('[data-tl-lane="ruler"]'), r = lane.getBoundingClientRect(), w = lane.clientWidth;
   const head = lane.querySelector('.head'), m = head && /translateX\(([-\d.]+)px\)/.exec(head.style.transform);
   const fm = p.frameMs, f0 = Math.round(p.timeOfFrame(p.frame));
-  const grey = lane.querySelector('[data-frame-cursor]') || document.querySelector('[data-frame-cursor]');
-  const gx = grey ? +grey.dataset.x : null;
-  return { t: Math.round(p.timeMs), rest: p.restMs, ph: p.playheadMs, headX: m ? +m[1] + 0.5 : null, wantX: ((f0 - v.start) / v.span) * w, greyX: gx, fm };
+  const gray = lane.querySelector('[data-frame-cursor]') || document.querySelector('[data-frame-cursor]');
+  const gx = gray ? +gray.dataset.x : null;
+  return { t: Math.round(p.timeMs), rest: p.restMs, ph: p.playheadMs, headX: m ? +m[1] + 0.5 : null, wantX: ((f0 - v.start) / v.span) * w, grayX: gx, fm };
 });
 const ruler = await (await page.$('[data-tl-lane="ruler"]')).boundingBox();
 const scrub = async (f0, f1) => { const y = ruler.y + 10; await page.mouse.move(ruler.x + ruler.width * f0, y); await page.mouse.down(); await page.mouse.move(ruler.x + ruler.width * f1, y, { steps: 8 }); await page.mouse.up(); await wait(500); };
 const check = async (what, restWas) => {
   await wait(250); const s = await read();
   const good = s.headX != null && Math.abs(s.headX - s.wantX) < 0.6;
-  ok(good, `${what}: t=${s.t} rest=${s.rest} headX=${s.headX?.toFixed(2)} want=${s.wantX.toFixed(2)}${s.greyX != null ? ' grey=' + (+s.greyX).toFixed(2) : ''}`);
-  if (s.greyX != null) ok(Math.abs(s.greyX - s.wantX) < 0.6, `   the grey frame cursor is on the frame start too (${(+s.greyX).toFixed(2)})`);
+  ok(good, `${what}: t=${s.t} rest=${s.rest} headX=${s.headX?.toFixed(2)} want=${s.wantX.toFixed(2)}${s.grayX != null ? ' gray=' + (+s.grayX).toFixed(2) : ''}`);
+  if (s.grayX != null) ok(Math.abs(s.grayX - s.wantX) < 0.6, `   the gray frame cursor is on the frame start too (${(+s.grayX).toFixed(2)})`);
   return s;
 };
 await scrub(0.30, 0.5133);

@@ -53,7 +53,7 @@ function bestLag(x, y, wins, bound) {
  * Candidates are generated in (i, j) order and bucketed by |dt| with a stable counting sort (1 ms buckets for integer tol),
  * so the greedy order equals a full sort by (|dt|, i, j) in O(pairs); a bucket holding unequal |dt| is sorted stably.
  */
-function match(cT, cK, rT, rK, tol) {
+export function match(cT, cK, rT, rK, tol) {
   const PI = [], PJ = [], PD = [];
   let lo = 0;
   for (let i = 0; i < cT.length; i++) {

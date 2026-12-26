@@ -1,0 +1,7 @@
+{"size":[744,1080],"regions":[
+{"n":1,"label":"Connect and Scan","box":[0.1237,0.0667,0.4684,0.0407]},
+{"n":2,"label":"The toys","box":[0.1237,0.1222,0.8441,0.1142]},
+{"n":3,"label":"Play on device with the video","box":[0.1237,0.3624,0.8441,0.0481]},
+{"n":4,"label":"Follow scrubbing, Latency offset, Range, Invert","box":[0.1237,0.4253,0.8441,0.3851]},
+{"n":5,"label":"Device profile","box":[0.1237,0.8864,0.8441,0.0481]}
+]}

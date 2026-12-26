@@ -15,7 +15,7 @@
 //   node dev/paint-perf-check.mjs <big.mp4> [--out <jsonl>] [--label <text>] [--dist <build dir>] [--assert] [--only <case,...>] [--keep] [--settle <s>]
 import { appendFileSync } from 'node:fs';
 import { connectTestApp } from './cdp-connect.mjs';
-import { stroke as brush, eraseIslands, encodeMask } from '../src/features/tracking/groups.js';
+import { stroke as brush, eraseIslands, encodeMask, nextErased, clipErased } from '../src/features/tracking/groups.js';
 import { profStart } from './perf/probe.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -128,7 +128,7 @@ const alphaAt = ([x, y]) => ev(([x, y]) => {
     return m;
   };
   const G = __pawDev.groupsFor(app), v = document.querySelector('[data-testid="video-stage"] video').getBoundingClientRect();
-  return { ring: at('canvas.gcursor', G.radius * v.height + 6), stroke: at('canvas.gstroke', 2), overlay: at('[data-testid="video-stage"] canvas.ov', 2) };
+  return { ring: at('canvas.gcursor', G.radius * v.height + 6), stroke: at('canvas.gstroke', 2), overlay: at('[data-testid="video-stage"] canvas.ov', 2), draft: !!G.draft };
 }, [x, y]);
 
 // the stroke's samples and the mask it started from, stashed at pen up (G.end wrapped on the instance; Float32 as base64)
@@ -158,7 +158,11 @@ function replay(L) {
   const a = L.before ? f32(L.before).slice() : new Float32Array(L.w * L.h), m = { w: L.w, h: L.h, a };
   brush(m, L.pts[0], L.pts[0], L.r, { erase: L.erase });
   for (let i = 1; i < L.pts.length; i++) brush(m, L.pts[i - 1], L.pts[i], L.r, { erase: L.erase });
-  return L.erase && L.before ? eraseIslands({ w: L.w, h: L.h, a: f32(L.before) }, m, []) : m;
+  if (!(L.erase && L.before)) return m;
+  const foot = { w: L.w, h: L.h, a: new Float32Array(L.w * L.h) };   // paw-yx6q (9bcf4b06): where the eraser went stays erased, its soft rim too
+  brush(foot, L.pts[0], L.pts[0], L.r);
+  for (let i = 1; i < L.pts.length; i++) brush(foot, L.pts[i - 1], L.pts[i], L.r);
+  return clipErased(eraseIslands({ w: L.w, h: L.h, a: f32(L.before) }, m, []), nextErased(null, L.w * L.h, { swept: foot.a }));
 }
 const fnv = (a) => { const u = new Uint32Array(a.buffer, a.byteOffset, a.length); let h = 0x811c9dc5; for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 16777619) >>> 0; } return h.toString(16); };
 
@@ -260,7 +264,7 @@ try {
     results.synthetic = hashes;
     log({ case: 'synthetic', hashes });
   }
-  // who keys (over a group) and scene tags: input to next paint (Event Timing: an interaction = its slowest event)
+  // who keys (over a group): input to next paint (Event Timing: an interaction = its slowest event)
   if (!only || only.includes('who')) {
     await act(() => { const G = __pawDev.groupsFor(app); if (G.on) G.toggle(false); }); await seek(90500);
     await act(() => { const G = __pawDev.groupsFor(app); G.toggle(true); }); await wait(800);
@@ -276,16 +280,6 @@ try {
     log({ case: 'who', ...results.who });
     await act(() => { const G = __pawDev.groupsFor(app); G.toggle(false); });
   }
-  if (!only || only.includes('tags')) {
-    await seek(120500);
-    await rec(true);
-    for (let k = 0; k < 10; k++) { await act((id) => app.commands.run(id), ['timeline.scene.tag.oral', 'timeline.scene.tag.side'][k % 2]); await ev(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await wait(250); }
-    await profOn(); await wait(300); const per10 = [];
-    for (let k = 0; k < 10; k++) per10.push(await ev(async (id) => { const t0 = performance.now(); app.commands.run(id); await new Promise((r) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); })); return performance.now() - t0; }, ['timeline.scene.tag.oral', 'timeline.scene.tag.side'][k % 2]));
-    const pt = await profOff(), w = await readRec(); await rec(false);
-    results.tags = { n: 10, p50: q(per10, 0.5), p90: q(per10, 0.9), max: q(per10, 1), long: w.long, busyPerTag: +(pt.busy / 10).toFixed(1), top: pt.top, incl: pt.incl };
-    log({ case: 'tags', ...results.tags });
-  }
   // ---- the targets ----
   for (const c of cases) {
     const o = results[c.id];
@@ -297,11 +291,10 @@ try {
     ok(!o.long.length, `${c.id}: long tasks during the stroke: ${JSON.stringify(o.long)}`);
     if (!c.hover) ok(o.settleFrameMax < 50 + 17, `${c.id}: stroke end to settled: longest frame ${o.settleFrameMax} ms in the 1.5 s after pen up (pen up to painted ${o.upToPaint} ms; long ${JSON.stringify(o.settleLong)})`);
     ok(o.mid.ring > 0, `${c.id}: the ring is painted at the pointer (alpha ${o.mid.ring})`);
-    if (!c.hover && !c.erase) ok(o.mid.stroke > 0 && o.after.stroke === 0 && o.after.overlay > 0, `${c.id}: mid-stroke the stroke canvas paints the dab under the pointer (alpha ${o.mid.stroke}); after pen up it is clear (${o.after.stroke}) and the overlay paints the group there (${o.after.overlay})`);
+    if (!c.hover && !c.erase) ok(o.mid.stroke > 0 && !o.after.draft && Math.max(o.after.stroke, o.after.overlay) > 0, `${c.id}: mid-stroke the stroke canvas paints the dab under the pointer (alpha ${o.mid.stroke}); after pen up the stroke is kept (no draft) and the group is painted there: overlay ${o.after.overlay}, stroke canvas ${o.after.stroke} (an unassigned part's dots shimmer on the stroke canvas, f876de95)`);
     if (o.pixels) ok(o.pixels.same && o.pixels.rle, `${c.id}: stored mask = the brush over the app's ${o.pixels.samples} samples (hash ${o.pixels.hash})`);
   }
   if (results.who) ok(results.who.p50 < 16, `who key: input to next paint p50 ${results.who.p50} ms (p90 ${results.who.p90}, max ${results.who.max}; ${results.who.over16} of 20 over 16 ms)`);
-  if (results.tags) ok(results.tags.p50 < 16, `scene tag: command to next paint p50 ${results.tags.p50} ms (p90 ${results.tags.p90}, max ${results.tags.max})`);
 } catch (e) { fails++; console.log('FAIL', e?.stack || e); }
 finally { await browser.close().catch(() => {}); }
 console.log(fails ? `${fails} ${ASSERT ? 'FAILED' : 'missed'}` : 'all ok');

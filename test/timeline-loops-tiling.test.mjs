@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as gen from '../src/lib/gen/loops.js';
 import { isValid } from '../src/lib/core/script.js';
-import { periodOf, cycleEnd, repAt, tileTarget, tiledEndAt, nudgeEdge, snapToFrames, buildTiles, withoutTiles, needsRetile, srcKey, loopLabel, regionAt, roomOf } from '../src/features/timeline/loops.js';
+import { periodOf, cycleEnd, repAt, tileTarget, tiledEndAt, nudgeEdge, buildTiles, withoutTiles, needsRetile, srcKey, loopLabel, regionAt, roomOf } from '../src/features/timeline/loops.js';
 
 const fm2997 = 1001 / 30;   // 29.97 fps
 const cycleScript = (t0, P) => [{ at: t0, pos: 10 }, { at: t0 + Math.round(P * 0.4), pos: 90 }, { at: t0 + Math.round(P * 0.8), pos: 30 }];
@@ -37,6 +37,11 @@ test('tiling: exact repetitions, no drift over 150 reps, idempotent re-tile, one
   const r2 = buildTiles(r.script, L, Math.round(loop.t0 + 3 * P), gen, { frameMs: fm2997 });
   assert.equal(r2.script.at(-1).at, Math.round(loop.t0 + 3 * P));
   assert.equal(withoutTiles(r.script, L, P).length, 3);
+});
+
+test('the tiles counted are the ones with a length: 12 passes = the cycle and 11 tiles', () => {
+  const loop = { id: 'a', t0: 5000, t1: 6000 };
+  assert.equal(buildTiles(cycleScript(5000, 1000), loop, 17000, gen, { frameMs: 1000 / 30 }).tiles.length, 11);
 });
 
 test('re-tile after editing the source cycle: stale, then tiles follow the edit', () => {
@@ -84,7 +89,7 @@ test('handles, targets, nudges, rep lookup', () => {
   const loops = [loop, { id: 'b', t0: 20000, t1: 22000 }];
   const scenes = [{ start_ms: 0, end_ms: 15000 }, { start_ms: 15000, end_ms: 40000 }];
   assert.deepEqual(tileTarget(loop, { range: { t0: 0, t1: 12000 }, scenes, loops }), { end: 12000, why: 'range' });
-  assert.deepEqual(tileTarget(loop, { range: { t0: 0, t1: 2000 }, scenes, loops }), { end: 15000, why: 'scene' });
+  assert.deepEqual(tileTarget(loop, { range: { t0: 0, t1: 2000 }, scenes, loops }), { end: 15000, why: 'shot' });
   assert.deepEqual(tileTarget(loop, { range: { t0: 0, t1: 30000 }, scenes, loops }), { end: 20000, why: 'range' });   // capped at the next loop
   assert.equal(tileTarget(loop, { scenes: [], loops }), null);
   assert.deepEqual(roomOf(loops, loops[1], 60000), { lo: 3000, hi: 60000 });
@@ -95,7 +100,6 @@ test('handles, targets, nudges, rep lookup', () => {
   assert.deepEqual(nudgeEdge(l, 't0', -1, fm), { t0: 967, t1: 3400 });
   assert.equal(nudgeEdge({ t0: 0, t1: 33 }, 't0', -1, fm, { lo: 0 }), null);
   assert.equal(nudgeEdge({ t0: 0, t1: 33 }, 't1', -1, fm), null);   // keeps one frame
-  assert.deepEqual(snapToFrames({ t0: 1010, t1: 3390 }, fm), { t0: 1000, t1: 3400 });
   assert.deepEqual(regionAt(1010, 72 * fm, fm), { t0: 1000, t1: 3400 });
 
   assert.equal(repAt({ ...f, tiledTo: 30000 }, 0, Pf), 0);

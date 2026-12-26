@@ -21,3 +21,9 @@ test('tracked: only the groups painted on the frame on screen', () => {
   const old = { name: 'c1_body' };   // no frame: the take's first seed frame
   assert.deepEqual(groupsShownAt([old, c], [run], 3000, 33.33), [old, c]);
 });
+
+test('a Track running over it: the painted groups only on their own frame already (the picture follows the tracker)', () => {
+  assert.deepEqual(groupsShownAt(list, [], 2000, 33.33, { t0: 0, t1: 6000 }), []);
+  assert.deepEqual(groupsShownAt(list, [], 1000, 33.33, { t0: 0, t1: 6000 }), [a, b]);
+  assert.deepEqual(groupsShownAt(list, [], 2000, 33.33, { t0: 6000, t1: 9000 }), list);   // elsewhere
+});

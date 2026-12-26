@@ -13,7 +13,7 @@ export const FREE = -32768;   // segment end velocity "unspecified": a free knot
 export const DUR_MAX = 65535;  // segment dur_ms is a u16
 // kinetic_sample.flags (Nucleus tools/kinetic-wasm KINETIC_FLAG_*): SHAPED a knot was trimmed toward its predecessor, CLAMPED the
 // plan left the window (the output backstop holds it at the edge)
-export const FLAG_SHAPED = 2, FLAG_CLAMPED = 4;
+export const FLAG_CLAMPED = 4;   // (SHAPED = 2: not read)
 const ANOMALY_NAMES = ['', 'settle', 'end velocity clamped', 'knot trimmed', 'dwell zeroed', 'knot refused', 'piece over ceiling'];
 
 let inst = null, version = null, error = null, loading = null;
@@ -45,15 +45,14 @@ export function loadKinetic() {
   return loading;
 }
 export const kineticLoaded = () => inst !== null;
-export const kineticVersion = () => version;
-export const kineticError = () => error;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-/** knot j's end velocity as the host declares it: 0 at a rest (last knot, long gap, reversal, hold edge), else FREE. */
+/** knot j's end velocity as the host declares it: 0 at a rest (last knot, reversal, hold edge), else FREE, however long
+ *  the next span (Nucleus val-t1y8). */
 function endVel(at, pos, j) {
   const n = at.length;
-  if (j >= n - 1 || at[j + 1] - at[j] > EXPECT_MS) return 0;
+  if (j >= n - 1) return 0;
   const d1 = pos[j + 1] - pos[j], d0 = j > 0 ? pos[j] - pos[j - 1] : d1;
   return d0 * d1 > 0 ? FREE : 0;
 }

@@ -4,12 +4,13 @@ only as the fallback (`mask_from` "head" vs "sam" says which is which).
 
 Per part found (a blob of seeder.regions or a tagger CAM region):
   prompts   positive: the blob's heat peak, and for an elongated blob up to two more well-separated high points along its axis;
-            negative: the peaks of the OTHER confident blobs that are not in a parent / child relation with this part
-            (partlabel.ON_PART: a knot's peak is no negative for the penis and the penis' none for the knot); optionally the
-            blob's loose box (BOX_PAD, None = no box)
+            negative (spread_negs): up to NEG_PER interior points of each of the NEG_NEAR nearest blobs that are not in a parent / child
+            relation with this part (partlabel.ON_PART: a knot is no negative for the penis and the penis none for the knot);
+            prior (heat_prior): the head's heat inside its blob as SAM's mask_input, PRIOR_GAIN x (heat - seeder.THR), for the head's
+            own blobs (src "seeder") except PRIOR_SKIP; optionally the blob's loose box (BOX_PAD, None = no box)
   choose    paw-om3e: the owner's dab's rule (grow.js pickMask, one policy: walk_up): of SAM's masks (multimask, smallest first) those holding
             the most positives, minus the ones the sanity guards refuse (over BLOB_MAX x the blob, over ABSURD_IMAGE of the picture, holding
-            another unrelated part's peak), walk UP from the smallest while the next is <= LEVEL_MAX x larger and scored >= SCORE_FLOOR. The
+            another unrelated part's confident peak: `negatives`, not the spread prompt points), walk UP from the smallest while the next is <= LEVEL_MAX x larger and scored >= SCORE_FLOOR. The
             head's blob is a guard at the extremes only, never the size to match (it is coarse, usually smaller than the part: matching
             its area picked SAM's sub-part). Cleaned (clean_mask: the app's grow.js cleanMask)
   fallback  none acceptable: the head's own blob, cleaned and smoothed (`mask_from` "head"): a part the head found is never lost to SAM
@@ -24,7 +25,7 @@ import numpy as np
 INNER_REL = 0.5        # extra positives lie in the blob's interior: edge distance >= this x its maximum
 SEP_INT = 0.5          # ... and at least this x sqrt(blob area) from the points already taken
 LEVEL_MAX = 10         # grow.js LEVEL_MAX: walk up to the next candidate while it is at most this x the current one (the same number, tested against the JS)
-SCORE_FLOOR = 0.05     # grow.js SCORE_FLOOR: ... and SAM's own score of it is at least this (its score favours the small sub-parts: no ranking)
+SCORE_FLOOR = 0.05     # grow.js SCORE_FLOOR: ... and SAM's own score of it is at least this (its score favors the small sub-parts: no ranking)
 ABSURD_IMAGE = 0.5     # grow.js ABSURD_IMAGE: a candidate over this share of the picture swallowed the scene
 BLOB_MAX = 8.0         # Suggest only: a candidate over this x the head's blob is refused (the blob is coarse and small, so a generous multiple)
 MAX_POS = 3
@@ -33,21 +34,40 @@ NEG_MIN = 0.05         # ... and lies this far (fraction of the mask diagonal) f
 SINGLE = False         # SAM's multimask on (the spec: walk up its levels); True = one best mask from the spread points (SAM's own advice for several points; measured in experiments/seeder-probe/suggest_sam_ratio.py)
 # paw-0u0d, Suggest only (the dab keeps walk_up for every part): part -> which SAM level to take. "part" = walk_up (the default for a part not listed),
 # "sub" = the smallest candidate holding the points, "single" = one best mask (multimask off), "head" = keep the head's cleaned blob (SAM not asked).
-# Chosen per part from the held-out image labels (experiments/seeder-probe/RESULTS.md, v2 first). Parts with too few samples to measure (sheath, tongue,
-# bulges: small parts that sit ON a larger one) take "sub" by the same reasoning; knot and balls stay on "part" (no level beat it).
-POLICY = {"penis": "sub", "hips": "head", "head": "single", "hand": "sub", "paws": "sub", "tail": "single", "torso": "sub", "thighs": "sub",
-          "sheath": "sub", "tongue": "sub", "stomachbulge": "sub", "neckbulge": "sub", "shoulder": "sub", "forearm": "sub", "shin": "sub"}   # paw-5r1: limb segments, unmeasured: sub as their neighbours
-CENTRE_MAX = 0.06      # Suggest only: a SAM mask whose interior point drifted more than this (fraction of the mask diagonal) from the head blob's is refused (the head blob is kept): found fell because SAM masks moved off the locator (None = off)
+# Chosen per part from the held-out image labels (experiments/seeder-probe/RESULTS.md, v2 first; penis and balls: experiments/seedlab/notes/confirm.md).
+# Parts with too few samples to measure (sheath, tongue, bulges: small parts that sit ON a larger one) take "sub" by the same reasoning; knot stays on "part".
+POLICY = {"penis": "single", "balls": "single", "hips": "head", "head": "single", "hand": "sub", "paws": "sub", "tail": "single", "torso": "sub", "thighs": "sub",
+          "sheath": "sub", "tongue": "sub", "stomachbulge": "sub", "neckbulge": "sub", "shoulder": "sub", "forearm": "sub", "shin": "sub",
+          "thigh": "sub", "calf": "sub", "foot": "sub", "breast": "sub", "taint": "sub", "neck": "sub", "fingers": "sub", "toes": "sub", "nipple": "sub", "clit": "sub", "tentacle": "single"}   # taxonomy v3: the renamed leg parts as their old ids; breast / taint unmeasured: sub   # paw-5r1: limb segments, unmeasured: sub as their neighbors
+CENTER_MAX = 0.06      # Suggest only: a SAM mask whose interior point drifted more than this (fraction of the mask diagonal) from the head blob's is refused (the head blob is kept): found fell because SAM masks moved off the locator (None = off)
+# paw-yiim (experiments/seedlab/notes/confirm.md): measured only together with the learned Bottom / Top (bodies.name_learned); do not ship one without the other
+PRIOR_GAIN = 8         # SAM's mask_input logits = this x (heat - seeder.THR) inside the head's blob (fixed before any run, untuned)
+PRIOR_SKIP = {"thighs", "thigh"}   # no prior: the thigh blob covers too little of the paint, so a prior pins SAM to an undersized outline
+NEG_PER = 3            # negative prompt points: up to this many interior points (positives' order) of each ...
+NEG_NEAR = 4           # ... of this many nearest unrelated blobs
+PRIOR_SIDE = 256       # SAM's mask_input side
 BOX_PAD = None         # no box: a box around the head's blob clips whatever would grow past the blob (the dab's measurement: IoU 0.94 without, 0.58 with)
 # paw-4fne, Suggest only, needs `area` (part -> the labels' median painted share of the picture: head.json `area`, seeder.area_prior; None = off):
 HIPS_AREA = 2.0        # hips (the head's blob: no SAM level fits the owner's narrow hip) minus every unrelated part's mask, then its hottest pixels up to this x the typical hips share
 SIZE_GUARD = 2.0       # a proposal of GUARD_PARTS over this x its part's typical share keeps only its hottest pixels up to that size
-GUARD_PARTS = ("balls", "paws", "torso")   # measured: these gain on both label sets; penis / hand / head / thighs lost IoU on v1
+GUARD_PARTS = ("balls", "paws", "foot", "torso")   # measured: these gain on both label sets; penis / hand / head / thighs lost IoU on v1
 DUP_IOU = 0.85         # two unrelated parts' masks this alike: the lower score is dropped
 OVERLAP_KEEP = 0.4     # an unrelated part that loses shared pixels keeps at least this share of its mask, else it is dropped
 # grow.js cleanMask constants (src/features/tracking/grow.js, snap.js): the same numbers, tested against the JS in test_seedsam.py
 HOLE_FRAC, SMOOTH_FRAC, SMOOTH_MAX, PIECE_FRAC, HIT = 0.08, 0.12, 6, 0.05, 0.5
 MARGIN_DEFAULT, MARGIN_FRAC, MARGIN_MAX = 15.0, 0.15, 3.0   # snap.js marginFor: the paint margin (setting in %, x the part's width, mask px)
+
+
+# ------------------------------------------------------------------ what was thrown out (the app's "What Suggest sees")
+DROPS = None   # a list while partlabel.suggest(trace=True) runs, else None: every step that throws a blob out says so here; nothing reads it to decide
+
+
+def dropped(r, why, by=None):
+    """Blob r (its mask under `mask`, else `_mask`) is thrown out at this step. why: tiny | count | outside | hotter | same | overlap | second |
+    joined | owner | card (PROTOCOL `trace`); by: the part it lost to."""
+    if DROPS is not None:
+        DROPS.append({"part": r.get("part") or r["name"], "who": r.get("who"), "side": r.get("side"), "score": round(float(r["score"]), 3), "why": why, "by": by,
+                      "mask": r["mask"] if "mask" in r else r["_mask"]})
 
 
 # ------------------------------------------------------------------ cleanMask (port of grow.js / snap.js)
@@ -208,6 +228,38 @@ def negatives(i, regs, pos, size):
     return out
 
 
+def _center(m):
+    ys, xs = np.nonzero(m)
+    return ((xs.mean() + .5) / m.shape[1], (ys.mean() + .5) / m.shape[0]) if len(xs) else (0.5, 0.5)
+
+
+def spread_negs(i, regs, pos, size, pts=None):
+    """Negative prompt points from the neighbors: the interior points (positives(), the peak first) of the NEG_NEAR nearest blobs not in a
+    parent / child relation with blob i, outside its blob and not within NEG_MIN of its positives. pts: positives() of every blob (cached).
+    -> [(x, y)] mask px."""
+    w, h = size
+    diag = np.hypot(w, h)
+    cen = lambda r: np.array(r["c"] if r.get("c") is not None else _center(r["mask"])) * (w, h)
+    c = cen(regs[i])
+    near = sorted((float(np.hypot(*(cen(o) - c))), j) for j, o in enumerate(regs) if j != i and not related(regs[i]["part"], o["part"]))
+    m = regs[i]["mask"]
+    out = []
+    for _, j in near[:NEG_NEAR]:
+        for p in (pts[j] if pts is not None else positives(regs[j]))[:NEG_PER]:
+            if not m[min(max(int(p[1]), 0), h - 1), min(max(int(p[0]), 0), w - 1)] and all(np.hypot(p[0] - q[0], p[1] - q[1]) >= NEG_MIN * diag for q in pos):
+                out.append(p)
+    return out
+
+
+def heat_prior(r):
+    """The blob's heat (else the blob itself) inside its blob as SAM's low-res mask logits (PRIOR_SIDE square: SAM 2 stretches the
+    picture to a square, so does this)."""
+    import cv2
+    from pawtrack import seeder
+    hm = np.where(r["mask"], r["heat"], 0).astype(np.float32) if r.get("heat") is not None else r["mask"].astype(np.float32)
+    return PRIOR_GAIN * (cv2.resize(hm, (PRIOR_SIDE, PRIOR_SIDE), interpolation=cv2.INTER_LINEAR) - seeder.THR)
+
+
 # ------------------------------------------------------------------ choosing and resolving
 def walk_up(areas, scores):
     """THE shared candidate rule (grow.js pickMask's dab branch; test_seedsam.py runs both on the same sets). areas / scores of the
@@ -272,21 +324,28 @@ def resolve(accepted, margin=MARGIN_DEFAULT):
     out = []
     for r in acc:
         m = r["mask"].copy()
-        ok = True
+        ok, by, most = True, None, 0
         for o in out:
             if related(r["part"], o["part"]):
                 continue
             inter = (m & o["mask"]).sum()
             if not inter:
                 continue
+            if inter > most:
+                by, most = o["part"], inter
             if inter / max((m | o["mask"]).sum(), 1) > DUP_IOU:
                 ok = False
+                dropped(r, "same", o["part"])
                 break
             m &= ~o["mask"]
-        if ok and m.sum() >= OVERLAP_KEEP * r["mask"].sum():
+        if ok and m.sum() < OVERLAP_KEEP * r["mask"].sum():
+            dropped(r, "overlap", by)
+        elif ok:
             keep = clean_mask(m.astype(np.float32), [(r["peak"][0] * m.shape[1], r["peak"][1] * m.shape[0])], margin) >= HIT if m.sum() != r["mask"].sum() else m
             if keep.any():
                 out.append({**r, "mask": keep})
+            else:
+                dropped(r, "overlap", by)
     return out
 
 
@@ -328,44 +387,48 @@ def fit_size(out, area):
 
 # ------------------------------------------------------------------ the step
 def refine(regs, size, predict, rgb=None, margin=MARGIN_DEFAULT, area=None):
-    """regs: [{part, mask (bool (h, w) = size), score, peak (x, y 0..1), heat (h, w)?}] (the head's blobs or the CAM regions) ->
+    """regs: [{part, mask (bool (h, w) = size), score, peak (x, y 0..1), heat (h, w)?, c (x, y 0..1)?, src?}] (the head's blobs, src "seeder",
+    or the CAM regions; only the head's get the heat prior: a CAM region's heat is scaled by its tag score, unmeasured as a prior) ->
     ([the same with SAM's drawn mask, mask_from 'sam' | 'head', sam_score?]) and a record {sam, head, dropped, ms_prompt}.
-    predict(points (n, 2) 0..1, labels (n,), box (4,) 0..1 | None, single=False) -> (masks (3, h, w) coverage at `size`, scores (3,)): one
-    frame's SAM (the embedding already set); see `sam_predict`."""
+    predict(points (n, 2) 0..1, labels (n,), box (4,) 0..1 | None, single=False, prior=None) -> (masks (3, h, w) coverage at `size`, scores (3,)):
+    one frame's SAM (the embedding already set); see `sam_predict`."""
     import time
     t0 = time.perf_counter()
     w, h = size
     accepted, rec = [], {"sam": 0, "head": 0, "dropped": 0, "why": {}}
+    pts_all = [positives(r) for r in regs]
     for i, r in enumerate(regs):
-        pos = positives(r)
-        neg = negatives(i, regs, pos, size)
+        pos = pts_all[i]
+        neg = negatives(i, regs, pos, size)   # the swallow guard's
+        pneg = spread_negs(i, regs, pos, size, pts_all)   # the prompt's
         box = None
         if BOX_PAD is not None:
             ys, xs = np.nonzero(r["mask"])
             gx, gy = BOX_PAD * (xs.max() - xs.min() + 1), BOX_PAD * (ys.max() - ys.min() + 1)
             box = np.array([max(xs.min() - gx, 0) / w, max(ys.min() - gy, 0) / h, min(xs.max() + 1 + gx, w) / w, min(ys.max() + 1 + gy, h) / h])
-        pts = np.array([[x / w, y / h] for x, y in pos + neg], np.float32)
-        lab = np.array([1] * len(pos) + [0] * len(neg), np.int32)
+        pts = np.array([[x / w, y / h] for x, y in pos + pneg], np.float32)
+        lab = np.array([1] * len(pos) + [0] * len(pneg), np.int32)
         level = POLICY.get(r["part"], "part")
         if level == "head":
             k, why = None, "policy"
         else:
-            masks, scores = predict(pts, lab, box, SINGLE or level == "single")
+            prior = heat_prior(r) if r.get("src") == "seeder" and r["part"] not in PRIOR_SKIP else None
+            masks, scores = predict(pts, lab, box, SINGLE or level == "single", prior)
             k, why = choose(masks, scores, r["mask"], pos, neg, level)
         if k is not None:
             c = clean_mask(masks[k], pos, margin) >= HIT
-            if c.any() and CENTRE_MAX is not None and _drift(c, r["mask"]) > CENTRE_MAX:
+            if c.any() and CENTER_MAX is not None and _drift(c, r["mask"]) > CENTER_MAX:
                 c, why = np.zeros_like(c), "drift"
             if c.any():
                 # paw-om3e: the prompts and SAM's chosen mask travel with the proposal, so the owner's loosen / dab tools work on it at once
                 accepted.append({**r, "mask": c, "mask_from": "sam", "sam_score": float(scores[k]),
-                                 "sam": {"pos": [(x / w, y / h) for x, y in pos], "neg": [(x / w, y / h) for x, y in neg], "raw": np.asarray(masks[k], np.float32)}})
+                                 "sam": {"pos": [(x / w, y / h) for x, y in pos], "neg": [(x / w, y / h) for x, y in pneg], "raw": np.asarray(masks[k], np.float32)}})
                 continue
             why = why if why == "drift" else "empty"
         rec["why"][why] = rec["why"].get(why, 0) + 1
         # v4.34: never lose a part the head found because SAM disagrees: the head's own blob, cleaned and smoothed
         hm = clean_mask(r["mask"].astype(np.float32), pos[:1], margin) >= HIT
-        accepted.append({**r, "mask": hm if hm.any() else r["mask"], "mask_from": "head"})   # (no SAM state: nothing of SAM's drew it)
+        accepted.append({**r, "mask": hm if hm.any() else r["mask"], "mask_from": "head", "sam_why": why})   # (no SAM state: nothing of SAM's drew it)
     out = fit_size(resolve(accepted, margin), area)
     rec["dropped"] += len(accepted) - len(out)
     rec["sam"] = sum(1 for r in out if r["mask_from"] == "sam")
@@ -375,7 +438,7 @@ def refine(regs, size, predict, rgb=None, margin=MARGIN_DEFAULT, area=None):
 
 
 def sam_predict(pred, rgb, size, key=None):
-    """-> predict(points, labels, box) for refine: SAM 2's image predictor `pred` holds the embedding of `rgb` (RGB uint8; the
+    """-> predict(points, labels, box, single=False, prior=None) for refine (prior: (PRIOR_SIDE, PRIOR_SIDE) mask_input logits): SAM 2's image predictor `pred` holds the embedding of `rgb` (RGB uint8; the
     frame's key shares it through segment.py's cache), masks returned as coverage at `size` (w, h)."""
     import cv2
     import torch
@@ -386,10 +449,12 @@ def sam_predict(pred, rgb, size, key=None):
         pred.set_image(rgb)
     H, W = pred._orig_hw[0]
 
-    def predict(pts, lab, box, single=False):
+    def predict(pts, lab, box, single=False, prior=None):
         kw = {"point_coords": pts * np.array([W, H], np.float32), "point_labels": lab}
         if box is not None:
             kw["box"] = box * np.array([W, H, W, H], np.float32)
+        if prior is not None:
+            kw["mask_input"] = prior[None].astype(np.float32)
         with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
             ms, sc, _ = pred.predict(multimask_output=not single, **kw)
         return np.stack([cv2.resize(np.asarray(m, np.float32), size, interpolation=cv2.INTER_AREA) for m in ms]), np.asarray(sc, float)

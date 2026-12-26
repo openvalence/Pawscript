@@ -1,22 +1,21 @@
 // dev/paint-target-check.mjs -- paw-iwb7 in YOUR test instance (node dev/test-app.mjs start ...; the CDP_* env it prints; the fake
 // sidecar), real CDP mouse and keys, on a copy of a clip. The owner: "I'll paint a shot and hit T and I am tracking what was selected
 // before" / "if I press Tab on a frame it's because I scrubbed to it and I wanna start painting, so move my cursor to the paint area".
-// Two shots A | B (a hard cut at the middle), an action region R inside B.
+// Two shots A | B (a hard cut at the middle).
 //   1. the reproduction: a click on shot A (the Shots strip) selects it; the playhead to a frame in B; Tab, paint on the picture, Tab;
 //      T takes B as the range (it took A's before), the selection is B, a toast says so; Track ROI over every painted part (the same
 //      own() path, the fake tracker): one run over exactly B; the busy task names it ("Tracking shot 2");
-//   2. R selected (a click on the Actions strip), painted inside it: T still takes R's span, R stays selected;
-//   3. hover scrub on, the pointer over a lane at a frame in A: Tab opens the tool on exactly the frame shown (the playhead on it, not
+//   2. hover scrub on, the pointer over a lane at a frame in A: Tab opens the tool on exactly the frame shown (the playhead on it, not
 //      between frames); the pointer moving across the lanes and the Shots strip changes nothing while the tool is open; the OS pointer
 //      move is asked once, at the middle of the visible picture (the stage's video, the tool open) (backend.setCursorPosition stubbed:
 //      the real OS move needs the release exe with the capability, not tested here); closing the tool moves nothing back;
-//   4. Tab over the lanes at a frame in B (painted in 1.): the pointer is asked to where B was painted; with the setting off the
+//   3. Tab over the lanes at a frame in B (painted in 1.): the pointer is asked to where B was painted; with the setting off the
 //      frame is still taken but nothing is asked.
 //   node dev/paint-target-check.mjs <clip.mp4>     exits 1 on any FAIL
 import { copyFileSync } from 'node:fs';
 import { dirname, join, basename, resolve } from 'node:path';
 import { connectTestApp } from './cdp-connect.mjs';
-import { stripLayout, bandsIn } from '../src/features/timeline/actions-strip.js';
+// Task 2.1: actions-strip.js is gone; the shot band is the whole Shots row now (no header strip, no action bands).
 
 const src = process.argv[2];
 if (!src) { console.error('usage: node dev/paint-target-check.mjs <clip.mp4>'); process.exit(2); }
@@ -30,7 +29,7 @@ const ev = (f, a) => page.evaluate(f, a), wait = (ms) => page.waitForTimeout(ms)
 const rect = (sel) => ev((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && { x: r.x, y: r.y, w: r.width, h: r.height }; }, sel);
 const xOf = async (sel, t) => { const r = await rect(sel), v = await ev(() => ({ ...app.view })); return r.x + ((t - v.start) / v.span) * r.w; };
 const on = () => ev(() => !!__pawDev.groupsFor(app).on);
-const state = () => ev(() => { const tl = __pawDev.tl; return { act: tl.act, scene: tl.scene, shots: [...tl.shots], range: app.doc.range && [Math.round(app.doc.range.t0), Math.round(app.doc.range.t1)] }; });
+const state = () => ev(() => { const tl = __pawDev.tl; return { mark: tl.mark, scene: tl.scene, shots: [...tl.shots], range: app.doc.range && [Math.round(app.doc.range.t0), Math.round(app.doc.range.t1)] }; });
 const blur = () => ev(() => document.activeElement?.blur?.());
 async function paint() {   // a short stroke on the middle of the picture; -> where it began (client px)
   const v = await rect('[data-testid="video-stage"] video'), at = [v.x + v.w * 0.42, v.y + v.h * 0.45];
@@ -52,25 +51,25 @@ try {
   await page.waitForFunction(() => __pawDev.trackingFor(app).trackers.length > 0, null, { timeout: 30000 });
   const D = await ev(() => app.durationMs), fm = await ev(() => app.player.frameMs || 1000 / 30);
   const F = (u) => Math.round(Math.round((u * D) / fm) * fm);   // on a frame start
-  const CUT = F(0.5), R = { id: 'actR', kind: 'act', t0: F(0.6), t1: F(0.85), layer: 0, tags: ['slit', 'penetration'], roles: [] };
-  await ev(([D, CUT, R]) => {
+  const CUT = F(0.5);
+  await ev(([D, CUT]) => {
     app.setMode('track'); app.setView?.({ start: 0, span: D }); app.player.pause();
-    app.transact('setup', () => { app.doc.scenes = [{ start_ms: 0, end_ms: CUT }, { start_ms: CUT, end_ms: D, cut: 'hard' }]; app.doc.acts = [R]; });
-    app.doc.range = null; __pawDev.tl.act = null; __pawDev.tl.scene = -1; __pawDev.tl.shots = [];
+    app.transact('setup', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: CUT }, { start_ms: CUT, end_ms: D, cut: 'hard' }]); });
+    app.doc.range = null; __pawDev.tl.mark = null; __pawDev.tl.scene = -1; __pawDev.tl.shots = [];
     app.settings.set('lanes.hoverScrub', false);
     window.__t = []; const o = app.toast.bind(app); app.toast = (m, ...r) => { __t.push(String(m)); return o(m, ...r); };
     window.__tasks = []; const tk = app.task.bind(app); app.task = (title, ...r) => { __tasks.push(String(title)); return tk(title, ...r); };
     window.__cur = []; app.backend.setCursorPosition = (x, y) => { __cur.push([x, y]); };   // the OS move itself: the release exe only
-  }, [D, CUT, R]);
+  }, [D, CUT]);
   await wait(800);
 
   // ---- 1. the reproduction: shot A selected, painted in B, T ----
   // the Track tab's shots: the Shots strip at the foot of the Actions row (the filmstrip lane is the Scenes tab's)
-  const sc = '[data-tl-lane="scenes"] canvas', g0 = await ev(() => { const c = document.querySelector('[data-tl-lane="scenes"] canvas').getBoundingClientRect(); return { top: c.top, h: c.height, v: { ...app.view }, acts: app.doc.acts || [] }; });
-  const L0 = stripLayout(g0.h, bandsIn(g0.acts, g0.v.start, g0.v.start + g0.v.span)), yShots = g0.top + (L0.y1 + g0.h) / 2;
+  const sc = '[data-tl-lane="scenes"] canvas', g0 = await ev(() => { const c = document.querySelector('[data-tl-lane="scenes"] canvas').getBoundingClientRect(); return { top: c.top, h: c.height, v: { ...app.view } }; });
+  const yShots = g0.top + g0.h / 2;   // Task 2.1: no header strip, the shot band is the whole row
   await page.mouse.click(await xOf(sc, F(0.25)), yShots); await wait(500);
   let s = await state();
-  ok(J(s.shots) === J([0]) && J(s.range) === J([0, CUT]), `a click on shot A selects it, the range is A (${J(s)})`);
+  ok(J(s.shots) === J([0]) && J(s.range) === J([0, Math.round(CUT)]), `a click on shot A selects it and makes it the I-O range (${J(s)})`);   // (paw-qkji, 45fbd6b: Track takes the range, so a shot click sets it; the span T tracks is asserted by the run it makes)
   await ev((t) => app.player.seek(t), F(0.7)); await wait(600);
   await blur(); await page.keyboard.press('Tab'); await wait(600);
   ok(await on(), 'Tab opens Groups on a frame in B');
@@ -78,11 +77,11 @@ try {
   const paintedB = await paint();
   await page.keyboard.press('Tab'); await wait(400);
   s = await state();
-  ok(J(s.shots) === J([1]) && J(s.range) === J([CUT, D]) && s.act === null, `painted in B: the selection and the range are B now (${J(s)})`);
+  ok(J(s.shots) === J([1]) && s.mark === null, `painted in B: the selection is B now (${J(s)})`);
   ok((await ev(() => __t.join(' | '))).includes('now tracks shot 2, where you painted'), `a toast says what T tracks ("${(await ev(() => __t.join(' | '))).slice(0, 160)}")`);
   await blur(); await page.keyboard.press('KeyT'); await wait(600);
   s = await state();
-  ok(J(s.range) === J([CUT, D]), `T: the range is B, not A (${J(s.range)})`);
+  ok(J(s.shots) === J([1]), `T: the selection is B, not A (${J(s.shots)})`);
   const tip = await ev(() => { const b = document.querySelector('[data-btn="track"]'); return b ? (b.getAttribute('aria-label') || '') + ' ' + (b.dataset.tip || '') : ''; });
   console.log('     (the chips\' Track button: ' + J(tip.slice(0, 160)) + ')');
   // Track ROI over every painted part (track.run {all}: the old panel Track, the same own() path as T) with the fake tracker
@@ -95,22 +94,8 @@ try {
   const tasks = await ev(() => __tasks.join(' | '));
   ok(/Tracking shot 2/.test(tasks), `the busy task names the span ("${tasks.slice(0, 120)}")`);
 
-  // ---- 2. a region inside B selected, painted inside it: the region stays the target ----
-  const g = await ev(() => { const c = document.querySelector('[data-tl-lane="scenes"] canvas').getBoundingClientRect(); return { left: c.left, top: c.top, w: c.width, h: c.height, v: { ...app.view }, acts: app.doc.acts || [] }; });
-  const L = stripLayout(g.h, bandsIn(g.acts, g.v.start, g.v.start + g.v.span));
-  await page.mouse.click(g.left + (((R.t0 + R.t1) / 2 - g.v.start) / g.v.span) * g.w, g.top + (L.main.y0 + L.main.y1) / 2); await wait(500);
-  s = await state();
-  ok(s.act === R.id && J(s.range) === J([R.t0, R.t1]), `a click on R selects it (${J(s)})`);
-  await ev((t) => app.player.seek(t), F(0.75)); await wait(600);
-  await blur(); await page.keyboard.press('Tab'); await wait(600);
-  await paint();
-  await page.keyboard.press('Tab'); await wait(400);
-  await blur(); await page.keyboard.press('KeyT'); await wait(600);
-  s = await state();
-  ok(s.act === R.id && J(s.range) === J([R.t0, R.t1]), `painted inside R: T still takes R's span, R selected (${J(s)})`);
-
-  // ---- 3. Tab over the lanes with hover scrub: the frame shown, held; the pointer asked onto the picture ----
-  await ev(() => { __pawDev.tl.act = null; app.doc.range = null; app.settings.set('lanes.hoverScrub', true); window.__cur = []; });
+  // ---- 2. Tab over the lanes with hover scrub: the frame shown, held; the pointer asked onto the picture ----
+  await ev(() => { __pawDev.tl.mark = null; app.doc.range = null; app.settings.set('lanes.hoverScrub', true); window.__cur = []; });
   const lane = await rect('.stack .lane');
   ok(!!lane, 'a lane to hover');
   const ly = lane.y + lane.h / 2, hx = await xOf('.stack .lane', F(0.3) + fm * 0.4);
@@ -132,7 +117,7 @@ try {
   await page.mouse.move(await xOf('.stack .lane', F(0.2)), ly, { steps: 3 }); await wait(500);
   ok(Math.abs((await ev(() => app.player.timeMs)) - F(0.2)) < fm * 1.5, 'tool closed: hover scrub works again');
 
-  // ---- 4. a frame in B (painted in 1.): the pointer to where B was painted; the setting off: the frame only ----
+  // ---- 3. a frame in B (painted in 1.): the pointer to where B was painted; the setting off: the frame only ----
   await page.mouse.move(await xOf('.stack .lane', F(0.7)), ly, { steps: 3 }); await wait(700);
   await ev(() => { window.__cur = []; }); await blur(); await page.keyboard.press('Tab'); await wait(800);
   const cur4 = await ev(() => window.__cur);

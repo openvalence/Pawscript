@@ -1,5 +1,11 @@
 # `src/lib/graph/` — node-graph CONTRACT
 
+> **2026-12-13:** the script graph is gone (its Graph panel, `doc.js`, `index.js`, the script nodes `nodes/{sources,script,amp,spans,flow,analyze,out,fx,edit,gen,index}.js`,
+> `features/graph/integration`, the `.pawproj` `graphs` block). What is left: the engine (`model`, `eval`, `serialize`, `types`), the mask chains
+> (`mask.js`, `mask-templates.js`, `presets.js`, `nodes/map.js`, `nodes/contour.js`), the four signal nodes `lib/six-axis.js` runs (`nodes/signal.js`,
+> `nodes/util.js`) and the editor (`features/graph/GraphEditor.svelte`) Labeling's mask panel opens. The sections on the
+> removed parts (7, 9, 10, 11) are gone with them; the other numbers stay, the code cites them.
+
 This file is the contract the four graph builders code against. They work in parallel and cannot talk to
 each other, so every signature here is final: **add, never change**. The design and its reasons are in
 `src/features/graph/DESIGN.md`. The user guide is `src/features/graph/README.md`.
@@ -10,9 +16,9 @@ Conventions used throughout:
   **pos 0 = deepest, 100 = out**.
 - Values are immutable. Nothing mutates its input. Tests deep-freeze inputs to enforce this.
 - Every refusal is a human sentence in a `reason` string. `''` means OK.
-- Colours are `SERIES` keys from `src/ui/kit/tokens.js` (`sky, orange, green, yellow, blue, vermilion,
-  pink, grey, violet, lime`), never hex. Resolving them to CSS colours happens in features only.
-- Param schemas use the dialect of `src/ui/kit/params.js`. Sanitise with its `coerce` / `normalizeValues`.
+- Colors are `SERIES` keys from `src/ui/kit/tokens.js` (`sky, orange, green, yellow, blue, vermilion,
+  pink, gray, violet, lime`), never hex. Resolving them to CSS colors happens in features only.
+- Param schemas use the dialect of `src/ui/kit/params.js`. Sanitize with its `coerce` / `normalizeValues`.
 
 ## 0. Files and owners
 
@@ -23,7 +29,7 @@ Conventions used throughout:
 | `eval.js` | ENGINE | `compile`, `validate`, `createCache`, `evaluate`, `evaluateSync`, hashing (§5) |
 | `serialize.js` | ENGINE | versioned load/save, `.pawproj` block, `.pawgraph` files (§6) |
 | `index.js` | ENGINE | re-exports every public name of all lib/graph files, including nodes, presets and doc |
-| `nodes/**` | NODES | `createCatalogue`, `BUILTINS`, wrappers, node definitions (§7) |
+| `nodes/**` | NODES | `createCatalog`, `BUILTINS`, wrappers, node definitions (§7) |
 | `presets.js` | NODES | `PRESETS` (§8) |
 | `doc.js` | INTEGRATION | `makeSources`, bake and preview adapters (§9) |
 | `src/features/graph/integration.js` | INTEGRATION | `graphController(app)` (§10) |
@@ -77,7 +83,8 @@ export const TYPES = {
   script: { label: 'Script', color: 'sky' },
   signal: { label: 'Signal', color: 'green' },
   spans:  { label: 'Spans',  color: 'yellow' },
-  number: { label: 'Number', color: 'grey' },
+  number: { label: 'Number', color: 'gray' },
+  map:    { label: 'Map',    color: 'orange' },   // the dataset painter's mask chains only (§12)
   any:    { label: 'Any',    color: 'violet' },   // type variable, resolved per node by compile (§5.1)
 };
 ```
@@ -88,6 +95,7 @@ export const TYPES = {
 | `signal` | `{ i0: int, dt: int, v: Float32Array, range?: [lo, hi] }` | Sample `k` is at `t = (i0 + k) * dt` ms. `dt` = the graph's `1000/rate`. **NaN = unknown** (tracker lost, cut, outside a sampled script). Position-like signals are in pos units (0..100, 0 = deep). Confidence, phase and amplitude are 0..1. `range` is a display hint only. |
 | `spans` | `Span[]`, `Span = { t0: int, t1: int, kind?: string, label?: string, value?: number, data?: object }` | Sorted by `t0`, then `t1`. Half-open `[t0, t1)`. `t0 === t1` is a **point** (turns, bookmarks, selections, events). Overlaps are allowed. `data` carries the source record (e.g. a plan segment's `{id, recipe, params, intensity}`). |
 | `number` | finite JS number | Booleans are numbers 0/1. A non-finite result is an error, never a silent 0. |
+| `map` | `{ w: int, h: int, v: Float32Array, cell?: number }` | A 2D grid, row-major, values 0..1 (binary maps 0/1). `cell` = picture px per heat patch cell (1 on the patch grid). Feeds only `map`; `any` ports never resolve to it. |
 
 ### 2.1 Compatibility
 
@@ -119,7 +127,7 @@ Param ports follow §3: a `mod:'signal'` param port accepts `signal`, `number` (
 ```js
 gridFor(range: {t0, t1}, dt) -> { i0, n, dt }       // i0 = floor(t0/dt), n = floor(t1/dt) - i0 + 1
 makeSignal(i0, n, dt, fill = NaN) -> Signal
-signalAt(sig, t) -> number                          // linear between samples; NaN outside or if a needed neighbour is NaN
+signalAt(sig, t) -> number                          // linear between samples; NaN outside or if a needed neighbor is NaN
 sliceSignal(sig, t0, t1) -> Signal                  // subarray view covering [t0, t1] (shares the buffer; values are immutable)
 sampleScript(script, grid) -> Signal                // the 'sample' adapter
 resampleSeries(t: Float64Array, v: Float32Array, grid, { maxGapMs = Infinity, scale = 1, offset = 0 } = {}) -> Signal
@@ -159,7 +167,7 @@ NodeDef = {
   outs: Port[],
   params: Param[],
   variants?: [{ id, title, params, aliases? }],   // palette items that create this type with these params (e.g. gen recipes)
-  perSpan?: true,               // the engine adds the optional input `where` (spans) and honours node.byKind (below)
+  perSpan?: true,               // the engine adds the optional input `where` (spans) and honors node.byKind (below)
   timeShift?: true,             // the node moves actions in time; downstream spans are not moved (engine adds a 'time-shift' info diag)
   halo?: (p) => number,         // ms of input context needed on each side of a requested range. Default: () => Infinity (global)
   local?: true,                 // output on [a,b] depends only on inputs on [a - halo, b + halo]. Must be proven by the halo test (§11)
@@ -189,7 +197,7 @@ Param = kit params.js Param   // { key, label, type, default, min?, max?, step?,
 }
 ```
 
-Param `type` is one of `number | float | int | bool | choice` (sanitised by kit `coerce`) or a type the kit
+Param `type` is one of `number | float | int | bool | choice` (sanitized by kit `coerce`) or a type the kit
 does not know (`text`, `shape`, `json`, `list`), which passes through `coerce` unchanged. A node must tolerate
 any JSON value in those. `editor` picks a custom widget: `axis` (AXES ids), `ghost` / `run` (pickers from
 `sources.list`), `channel` (the selected run's channel names), `kinds` (multi-select of plan kinds, value
@@ -233,7 +241,7 @@ ctx = {
 ```
 
 A `local` node must produce correct output on `ctx.range`. Values outside it may be missing. Scripts carry
-one neighbour outside each end (`clipScript`). Signals cover `ctx.grid()`.
+one neighbor outside each end (`clipScript`). Signals cover `ctx.grid()`.
 
 ### 3.3 `perSpan` and `byKind`
 
@@ -272,7 +280,7 @@ newId(prefix) -> string                     // prefix + Date.now().toString(36) 
 emptyGraph({ name = 'Graph', rate = 50 } = {}) -> Graph
 
 addNode(g, reg, type, { x = 0, y = 0, params = {}, byKind, label } = {}) -> { graph, id }
-    // params: defaults filled from the def, seed params randomised, then `params` applied and coerced. Unknown type -> throws
+    // params: defaults filled from the def, seed params randomized, then `params` applied and coerced. Unknown type -> throws
 removeNodes(g, ids) -> graph               // also removes their links; also deletes lastBake entries
 moveNodes(g, ids, dx, dy) -> graph
 setParams(g, reg, id, patch) -> graph      // coerced; unknown keys kept
@@ -457,7 +465,7 @@ A muted node is not evaluated. Each output takes the value of `def.bypass[out]` 
 the same type). With no such input, the output is missing, and downstream required inputs make those
 nodes `blocked`. A muted `out.*` node is `muted` and is skipped by preview and bake.
 
-## 6. Serialisation (`serialize.js`)
+## 6. Serialization (`serialize.js`)
 
 ```js
 GRAPH_VERSION = 1
@@ -477,154 +485,6 @@ parseGraphFile(text, reg) -> { graph, diags }    // throws Error('not a .pawgrap
 
 The `.pawproj` block key is **`graphs`**, holding `{ v: 1, items: Graph[] }` (lib/io `getBlock`/`setBlock`).
 
-## 7. Node catalogue (`nodes/`, NODES)
-
-```js
-// nodes/index.js
-createCatalogue({ compilePlan } = {}) -> Registry
-    // BUILTINS + wrapEditOps(OPS) + wrapGenerators(GENERATORS, RECIPES).
-    // compilePlan: lib/gen plan compiler if the caller has it (signature of lib/gen/README.md);
-    // without it gen.plan uses its local per-segment fallback (resolveSegment + generator + joinPlan).
-BUILTINS: NodeDef[]
-wrapEditOps(OPS) -> NodeDef[]             // every non-select op except EXCLUDED_OPS -> 'edit.<id>'; select ops -> 'select.<id>'
-wrapGenerators(GENERATORS, RECIPES) -> NodeDef[]   // 'gen.<generatorId>', recipes as variants
-EXCLUDED_OPS = ['setPoint', 'numberKey', 'setTime']
-EDIT_HALO: { [opId]: (p) => ms }          // context each op needs; unlisted = Infinity. Shared by windowing and the per-span fold
-TIME_SHIFT_OPS: string[]                   // ops flagged timeShift
-```
-
-`nodes/` imports `src/lib/edit/index.js`, `src/lib/gen/recipes.js`, `generators.js`, `loops.js`, `shapes.js`,
-`util.js` and `src/lib/analyze/index.js`. It never imports `src/features/**`.
-
-### Port names (the editor and presets rely on these)
-
-| type | ins | outs |
-|---|---|---|
-| `edit.<op>` | `script` (req), `where` | `script`, `changed` (spans, points: the op's `ats`) |
-| `select.<op>` | `script` (req), `where` | `points` (spans, points) |
-| `gen.<gen>` | `where`, `turns` (spans points; follow/knot), `beats` (spans points; beats) | `script` |
-| `gen.plan` | `segments` (spans, req), `turns` | `script` |
-| `src.axis` | – | `script` |
-| `src.ghost` | – | `script` |
-| `src.run` | – | `signal`, `confidence`, `points` (script), `events` (spans), `scenes` (spans) |
-| `src.plan` | – | `spans` |
-| `src.fx` | – | `spans` (the effects row, lib/fx.js: kind = effect kind, data = {id, params}; muted left out) |
-| `fx.apply` | `script` (req), `where` (perSpan: the effects) | `script` (applyFx; byKind overrides add to each effect's params; unconnected `where` = pass-through) |
-| `src.chapters` / `src.loops` / `src.bookmarks` / `src.range` / `src.selection` / `src.scenes` / `src.trackSpans` / `src.tags` | – | `spans` |
-| `src.audio` | – | `signal` |
-| `src.time` | – | `signal` |
-| `src.media` | – | `duration`, `fps` (numbers) |
-| `const.number` / `const.script` / `const.spans` | – | `value` |
-| `script.sample` | `script` (req) | `signal` |
-| `script.turns` | `script` (req) | `points` |
-| `script.strokes` | `script` (req) | `spans` |
-| `script.phase` | `script` (req) | `phase`, `amp`, `period` (signals) |
-| `script.speed` / `script.rate` | `script` (req) | `signal` |
-| `script.splice` | `base` (req), `insert` (req), `where` (req, spans) | `script` |
-| `script.trim` | `script` (req), `where` (req) | `script` |
-| `script.merge` | `a` (req), `b` (req) | `script` |
-| `script.mix` | `a` (req), `b` (req) | `script` |
-| `script.tile` | `template` (req), `where` (req) | `script` |
-| `amp.remap` / `amp.gain` / `amp.offset` / `amp.clamp` / `amp.curve` | `script` (req) | `script` |
-| `sig.*` (unary) | `signal` (req) | `signal` |
-| `sig.math` | `a` (req), `b` (signal) | `signal` |
-| `sig.expr` | `a`, `b`, `c`, `d` (signals) | `signal` |
-| `sig.blend` | `a` (req), `ca`, `b` (req), `cb` | `signal`, `dominance` |
-| `sig.lfo` / `sig.noise` | – | `signal` |
-| `sig.phaseWave` | `phase` (req), `amp` | `signal` |
-| `sig.toScript` | `signal` (req) | `script` |
-| `sig.sampleAt` | `signal` (req), `times` (any: script or spans, req) | `script` |
-| `spans.filter` / `.not` / `.pad` / `.mergeGaps` / `.shift` / `.relabel` / `.between` | `spans` (req) | `spans` |
-| `spans.and` / `.or` / `.minus` | `a` (req), `b` (req) | `spans` |
-| `spans.threshold` | `signal` (req) | `spans` |
-| `spans.kindRange` | `spans` (req) | `lo`, `hi` (signals) |
-| `spans.kindValue` / `spans.envelope` / `spans.toSignal` | `spans` (req) | `signal` |
-| `flow.switch` | `a` (any, req), `b` (any, req), `where` (req) | `out` (any) |
-| `flow.gate` | `in` (any, req), `where` (req) | `out` (any) |
-| `flow.select` | `in0`..`in3` (any) | `out` (any) |
-| `flow.reroute` | `in` (any, req) | `out` (any) |
-| `an.stat` | `in` (any: script or signal, req), `where` | `value` (number) |
-| `an.problems` | `script` (req) | `spans` |
-| `an.compare` | `cand` (req), `ref` (req) | `score` (number: f1), `lag` (number ms), `diff` (spans) |
-| `out.axis` | `script` (req), `where` | `result` (script: what bake writes) |
-| `out.ghost` | `script` (req) | `result` (script) |
-
-`out.axis` params: `axis` (editor `axis`, default `'stroke'`), `mode` `replace | inside | merge` (default
-replace), `seamMs` (0..2000, default 0). `inside`: the input replaces the current axis only inside
-`where` (or inside the input's own extent when `where` is unconnected), joined with `blend` over `seamMs`.
-`merge`: `upsert`. Only `inside` and `merge` declare `reads: [['axis', p.axis]]`; `replace` does not read
-the axis. `result` is exactly the Script bake writes. `out.ghost` params: `name`, `color` (SERIES key,
-default `'pink'`).
-
-### 7.1 Example A: a pointwise node with time-varying params
-
-```js
-// nodes/amp.js
-import { defineNode } from '../model.js';
-import { clampPos } from '../../core/script.js';
-
-export const remap = defineNode({
-  type: 'amp.remap', title: 'Remap depth', group: 'Amplitude', icon: 'range',
-  aliases: ['range', 'depth', 'lo hi', 'stroke length'],
-  help: 'Maps pos 0..100 linearly onto Deep end..Out end per action. Wire signals into the ends to vary them over time.',
-  ins:  [{ name: 'script', type: 'script', required: true }],
-  outs: [{ name: 'script', type: 'script' }],
-  params: [
-    { key: 'lo', label: 'Deep end', type: 'number', default: 0,   min: 0, max: 100, step: 1, mod: 'signal', inline: true },
-    { key: 'hi', label: 'Out end',  type: 'number', default: 100, min: 0, max: 100, step: 1, mod: 'signal', inline: true },
-  ],
-  halo: () => 0, local: true,
-  bypass: { script: 'script' },
-  eval({ script }, p, ctx) {
-    const lo = ctx.param('lo'), hi = ctx.param('hi');
-    const out = new Array(script.length);
-    for (let i = 0; i < script.length; i++) {
-      const a = script[i], l = lo(a.at), h = hi(a.at);
-      out[i] = { at: a.at, pos: clampPos(l + (a.pos * (h - l)) / 100) };
-    }
-    return { script: out };
-  },
-});
-```
-
-### 7.2 Example B: a source node
-
-```js
-// nodes/sources.js
-import { defineNode } from '../model.js';
-import { normSpans } from '../types.js';
-
-export const plan = defineNode({
-  type: 'src.plan', title: 'Plan segments', group: 'Sources', icon: 'layers',
-  help: 'The plan lane as spans: kind = segment kind, data = {id, recipe, params, intensity}.',
-  ins: [], outs: [{ name: 'spans', type: 'spans' }],
-  params: [{ key: 'kinds', label: 'Only kinds', type: 'list', default: [], editor: 'kinds' }],
-  reads: () => [['plan']],
-  halo: () => 0, local: true,
-  eval(_in, p, ctx) {
-    const keep = Array.isArray(p.kinds) && p.kinds.length ? new Set(p.kinds) : null;
-    const segs = (ctx.read('plan') || []).filter((s) => !keep || keep.has(s.kind));
-    return { spans: normSpans(segs.map((s) => ({ t0: s.t0, t1: s.t1, kind: s.kind, label: s.name || s.recipe || s.kind,
-      data: { id: s.id, recipe: s.recipe, params: s.params, intensity: s.intensity } }))) };
-  },
-  summary: ({ spans }) => `${spans.length} segments`,
-});
-```
-
-### 7.3 How a wrapped edit op behaves (normative for NODES)
-
-`edit.<id>`: `params` = the op's params, normalised to the kit dialect, with `mod: 'number'` on numeric ones.
-Ops with a `playhead` param keep it as a plain number. `perSpan: true`, `halo` = `EDIT_HALO[id]`
-(default Infinity), `local` only for ids that pass the halo test, `timeShift` for `TIME_SHIFT_OPS`. In eval:
-- `ctx.where` null → `op.apply(script, null, p)`;
-- else fold over the flattened spans (right to left for timeShift), with `sel = { t0: span.t0, t1: span.t1 - 1 }`
-  (a point span: `{ ats: [span.t0] }`) and `ctx.paramsFor(span)`. With a finite halo the op runs on
-  `clipScript(s, t0 - h, t1 + h)` and the result is spliced back with `replaceRange` over that clip's extent,
-  so each span costs O(span), not O(script);
-- `changed` = `atsToSpans` of the union of returned `ats`.
-
-`select.<id>`: `sel = where ? { ats: spansToAts(script, where) } : null`, output `points = atsToSpans(r.ats)`.
-
 ## 8. Presets (`presets.js`, NODES)
 
 ```js
@@ -639,139 +499,37 @@ Preset = {
 }
 ```
 
-Required ids (the user guide refers to them): `tracker-cleanup`, `depth-by-kind`, `mix-trackers`,
-`roll-from-phase`, `twist-from-phase`, `climax-pulses`, `ab-smoothing`, `polish`, `fill-dropouts`,
-`scene-flip-fix`, `plan-plus-tracker`. Also `tracked-effects` (tracker ghost → `fx.apply` ← `src.fx` → stroke, `inside`).
+Required ids (the user guide refers to them): `tracker-cleanup`, `mix-trackers`, `roll-from-phase`,
+`twist-from-phase`, `ab-smoothing`, `polish`, `fill-dropouts`, `scene-flip-fix`. Also `tracked-effects` (tracker ghost → `fx.apply` ← `src.fx` → stroke, `inside`).
 
-## 9. Document adapters (`doc.js`, INTEGRATION)
+## 12. Mask chains (`nodes/map.js`, `mask.js`)
 
-```js
-// The snapshot integration builds from app (plain values; tests build it by hand)
-Snapshot = {
-  axes: { [axisId]: Script }, ghosts: Ghost[], plan: PlanSegment[], chapters, loops, bookmarks,
-  range: { t0, t1 } | null, selection: { axis, ats: Set } | null, media: object | null,
-  runs: RunRecord[],           // src/lib/runs.js makeRun shape (tracking feature), [] if none
-  scenes: [{ start_ms, end_ms, sign? }],   // tracking feature's scene list, [] if none
-  trackSpans: [{ start_ms, end_ms, state }],           // tracking feature's span labels, [] if none
-  audio: { i0: 0, dt: number, v: Float32Array } | null, // peak envelope 0..1, null until loaded
-  tags: [{ t0, t1, tag, score? }] | null,               // null: no provider yet
-  fx: [{ id, kind, t0, t1, params?, muted? }],          // the effects layer (doc.fx), [] if none
-  durationMs: number, frameMs: number,
-}
+The dataset painter's heat -> mask playground: one graph per part (`graph.part`), stored in app.settings
+`labeling.maskChains` as `{ v: 1, items: Graph[] }`. Its registry is `createMaskCatalog()` (map nodes and the painter
+sources `src.heat`, `src.body`, `src.painted` only; `createCatalog` never lists them). Every map node is a pure function
+with plain numeric params. `makeMaskSources` gives the reads (`heat`, `body`, `size`, `painted`), `runChain` evaluates
+every node synchronously (the painter runs `partResolver` in a Web Worker, `features/labeling/chainworker.js`), `chainOutput` / `proposalsOf` read the `map.mask` output, `toRecipe` flattens a chain into
+ordered `{id, op, params, inputs}` steps for fixed code. `presets.js maskPreset(part)` is today's Suggest rule
+(test/graph-map.test.mjs checks it against an independent implementation).
 
-makeSources(snapshot) -> Sources
-Sources = {
-  get(kind, ref?) -> value | undefined,   // the snapshot value itself (identity preserved), never a copy
-  list(kind) -> [{ id, name, detail? }],  // pickers: 'axis' | 'ghost' | 'run' | 'kind' | 'channel' (ref = run id)
-}
-// kinds for get(): 'axis' (ref axis id) | 'ghost' (ref id -> Ghost) | 'plan' | 'chapters' | 'loops' | 'bookmarks'
-//   | 'range' | 'selection' | 'media' | 'run' (ref id -> RunRecord) | 'scenes' | 'trackSpans' | 'audio' | 'tags' | 'fx'
-// Ghosts whose source.kind === 'graph' are invisible to get('ghost') and list('ghost'): a graph never reads its own previews.
+Grids. A map runs on any grid between the heat grid (about 16 px patches, e.g. 37 x 64) and the mask grid (320 wide, e.g.
+320 x 554; not a multiple of the heat grid). Lengths and areas in params are px@1000 / px²@1000 (the picture's long side
+taken as 1000 px), converted to the cells of the map at hand, so a Subdivide changes no physical size. A node with two map
+inputs or more resamples the coarser ones to the finest grid among them: nearest for a binary map (it stays binary), bilinear
+(pixel centers) for a graded one (`alignMaps`; SAM and Check resample their inputs themselves). The Mask output takes any grid
+and brings it to the mask grid at the end (Upscale's resampling, soft 0.4 cells; a binary mask stays binary), so neither
+Upscale nor Subdivide is needed for a valid chain. Subdivide multiplies the grid by 2, 3 or 4 and never passes the mask grid.
 
-GRAPH_GHOST = 'graph'                          // ghost.source.kind of every ghost the graph publishes
-ghostId(graphId, key) -> string                // `graph:${graphId}:${key}`, key = nodeId | 'A' | 'B' | `snap${n}` | 'probe'
-mergeGhosts(docGhosts, mine) -> Ghost[]        // replaces only kind-'graph' ghosts; returns docGhosts itself when nothing changed
-previewList(program, result, { pins, probe, snapshots, colors }) -> [{ id, name, axis, color, script, source }]
-    // unmuted out.axis with preview !== false (on its axis), out.ghost, pins A/B, probe (scripts only), snapshots
-
-bakePlan(program, result, axes, { only = null, range = null } = {}) ->
-  { writes: { [axis]: Script }, changed: string[], skipped: [{ node, axis, reason }], diags: Diag[], hashes: { [nodeId]: string } }
-    // per unmuted out.axis (or `only` ids): needs status ok|cached and a 'result' value; result.window must be false (else throws).
-    // range: replaceRange(current, t0, t1, slice(result, t0, t1)). Skips when sameScript(current, next).
-    // Two outputs writing one axis -> error diag, neither written.
-scriptHash(script) -> string                   // FNV over every at/pos
-sameScript(a, b) -> boolean                    // identity, else length + every action
-axisDiffersFromBake(graph, axes) -> [{ node, axis }]   // lastBake[node].hash !== scriptHash(axes[axis])
-markBaked(graph, result, plan, now) -> Graph   // writes lastBake for every written node: { axis, key: result.keys.get(node), hash, time }
-freezePlan(graph, nodeId, snapshot) -> { ghost: Ghost, graph }   // fix 'freezeSource': a pinned ghost copy of the axis + src.ghost replacing src.axis
-```
-
-## 10. Controller (`src/features/graph/integration.js`, INTEGRATION → EDITOR)
-
-```js
-import { graphController } from '../features/graph/integration.js';   // plain .js re-export; the runes live in integration/controller.svelte.js
-graphController(app) -> GraphController       // one per app (WeakMap); created on first call
-```
-
-Reactive (`$state.raw` / getters):
-
-```js
-ctl.registry: Registry
-ctl.graphs: Graph[]
-ctl.activeId: string | null
-ctl.graph: Graph | null                        // the active graph
-ctl.program: Program | null                    // compile(graph), recompiled only when structureKey changes
-ctl.result: Result | null                      // latest FULL evaluation of the active graph
-ctl.preview: Result | null                     // latest windowed evaluation (sparklines while scrubbing)
-ctl.diags: Diag[]                              // program + result + controller diags ('slow'), by id
-ctl.busy: boolean
-ctl.slow: { ms, node } | null                  // last full run exceeded 250 ms: live preview runs on commit only
-ctl.live: boolean                              // publish preview ghosts
-ctl.probe: { node, port } | null
-ctl.pins: { A: { node, port } | null, B: { node, port } | null }
-ctl.snapshots: [{ id, name, node, port, script }]
-ctl.undoMode: 'app' | 'local'                  // 'app' when app.doc has a `graphs` field (shell change landed)
-ctl.canUndo: boolean, ctl.canRedo: boolean     // local mode
-ctl.sources: Sources                           // the current snapshot's
-ctl.hoverTime: number | null                   // shared time cursor (editor sets it; probe lane and cards read it)
-```
-
-Methods:
-
-```js
-ctl.valueOf(nodeId, port?) -> Value | undefined          // newest of preview/result that has it; port default = first output
-ctl.statusOf(nodeId) -> { status, ms, hit, key, summary, diags: Diag[] }
-ctl.bakeStatus(nodeId) -> 'never' | 'baked' | 'stale' | 'axis-differs' | 'error'
-    // stale: result.keys differs from lastBake.key; axis-differs: the axis no longer has the baked hash
-ctl.newGraph({ name, preset } = {}) -> id
-ctl.openGraph(id) ; ctl.renameGraph(id, name) ; ctl.duplicateGraph(id) -> id
-ctl.deleteGraph(id) -> Promise<boolean>                  // asks app.confirm
-ctl.importGraph(text) -> { id, diags } ; ctl.exportGraph(id) -> string
-ctl.mutate(label, fn) -> string                          // fn(graph) -> graph | { graph, reason }. One undo entry 'Graph: <label>'.
-                                                         // A non-empty reason (or an unchanged graph) records nothing and is returned.
-ctl.gesture(label) -> { update(fn), commit(), cancel() } // drags, scrubs: any number of updates, one entry on commit, cancel reverts
-ctl.undo() ; ctl.redo()                                  // local mode; app mode delegates to app.undo/redo
-ctl.applyFix(fix) -> string                              // reason
-ctl.applyPreset(presetId, { x, y }) -> { ids, reason }   // binds slots from sources.list
-ctl.requestPreview(range: { t0, t1 }) ; ctl.setVisible(nodeIds) ; ctl.setLive(on)
-ctl.setProbe(nodeId | null, port?) ; ctl.pin('A' | 'B', nodeId | null, port?) ; ctl.swapPins()
-ctl.snapshot(nodeId, port?) -> ghostId ; ctl.clearSnapshots()
-ctl.bake({ nodes = null, range = null } = {}) -> Promise<{ ok, changed: string[], message }>
-    // full evaluation (never preview values) -> bakePlan -> app.choose if axisDiffersFromBake -> ONE app.transact
-ctl.dispose()
-```
-
-The scheduler is owned by the controller:
-1. A graph or source change triggers a windowed evaluation of `setVisible` nodes plus outputs, on
-   `requestPreview`'s range, coalesced to one per animation frame.
-2. After 150 ms idle, or on gesture commit, a full evaluation runs. It publishes ghosts and updates
-   `result`.
-3. A newer request aborts an older run. Finished nodes stay cached.
-
-## 11. Required tests (per owner)
-
-- ENGINE `test/graph-engine-*.test.mjs`:
-  - model: `planLink` reasons and replace, `wouldLoop`, `duplicate`, `applyPreset` remap, history;
-  - types: every compat cell, adapters, spans helpers;
-  - eval:
-    - a second run recomputes 0 nodes;
-    - a param change recomputes exactly the downstream set;
-    - undo identity hits;
-    - abort keeps finished entries;
-    - fault, upstream and an independent output;
-    - mute;
-    - determinism;
-    - deep-frozen inputs;
-  - serialize: unknown types kept, dangling links dropped;
-  - perf (§DESIGN "Performance").
-- NODES `test/graph-nodes-*.test.mjs`:
-  - **sweep**: every registered type, default params, fixture inputs, gives valid values of its declared output types;
-  - **halo honesty**: for every `local` def, over seeded random inputs, full-then-slice equals window-then-slice on [a, b];
-  - per-node cases;
-  - expression grammar;
-  - every preset compiles with zero errors and evaluates on a synthetic snapshot.
-- EDITOR `test/graph-editor-*.test.mjs`: pure helpers (geometry, fuzzy rank, gesture reducer, layout, keyboard chain).
-- INTEGRATION `test/graph-integration-*.test.mjs`: `makeSources` (own ghosts hidden, identity preserved), `bakePlan` (two axes, unchanged skipped, collision, range), `mergeGhosts`, `markBaked` and `axisDiffersFromBake`, `freezePlan`.
+Inner sections. A part with an inner section (groups.js `INNER`: penis -> knot, head -> tongue, ...) nests it on its proposals in
+an order fixed by definition: the owner's mask first, computed without its Inner (`withoutInner` drops the wire from every run);
+then the section, which may read the owner's result (outside its owner's flow its heat and mask are clipped to the owner, unless it
+is in `ESCAPES`; inside a flow the claims do it); then the attach (`partResolver(...).nested`, `nestInner`). The owner's Mask has an
+optional Inner map and `innerMode`: auto (no wire: the section's own result), wired (the wire: a flow part's Mask gives that part's
+result, any other node its value in the owner's run), none. Each owner island keeps the section's cells inside it (an escaping
+section: each of its islands whole, on the owner island it overlaps most); a section island in no owner island is dropped and
+counted on the Mask ("1 outside"). A proposal carries its piece as `section: {id, a}`; Suggest and the train pool store it on the
+group as the Alt brush does (`withSection`, `clipSection`). The owner's recipe names the section by reference (`inner.recipe`) or
+by its wire (`inner.from`) with the attach rule; Check on the owner reads the section's heat and never counts it as spill.
 
 ## PROVENANCE
 
@@ -779,13 +537,13 @@ Adapted from OpenValence/Phosphor (same owner, Apache-2.0, a sibling checkout):
 - From `src/model/graph.js`:
   - `newId` (l.210), `snap`/`GRID` (l.351);
   - `createHistory` (l.359-370);
-  - `wouldLoop` (l.238, rels removed) and `topo` (l.595, generalised to all nodes with deterministic ties);
+  - `wouldLoop` (l.238, rels removed) and `topo` (l.595, generalized to all nodes with deterministic ties);
   - the `planLink`/`addLink` refusal-string shape (l.561-592);
   - the MATH/COMPARE tables (l.435-494);
   - `lowpassStep`/`slewStep`/`hysteresis` (l.58-78), rewritten as zero-phase whole-array functions;
   - load-time filtering (l.719-735), changed to KEEP unknown node types.
 - From `src/plugins/graph.js`: the `step` snapshot/restore pattern (l.462-542) and the preset id remap (`applyPreset`, l.696).
 - From `src/ui/graph/GraphEditor.svelte` and `GraphPalette.svelte` (editor, see DESIGN.md).
-- `docs/GRAPH.md`, as the behaviour-spec template.
+- `docs/GRAPH.md`, as the behavior-spec template.
 
 Record the same in each adapted file's header.

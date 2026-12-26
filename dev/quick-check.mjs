@@ -4,7 +4,7 @@
 //     player.stepFwd in the Track tab's list (settings quick.lists);
 //  2. Shift+Q with the pointer somewhere else: the Quick menu opens at the pointer, its row reads "Next frame" with its key;
 //     Enter runs it (one frame on), the menu closes;
-//  3. Shift+Q again, right-click that row: Remove from Quick menu, Move up / down greyed (one row); Remove empties the list and
+//  3. Shift+Q again, right-click that row: Remove from Quick menu, Move up / down grayed (one row); Remove empties the list and
 //     the menu opens again where it was, saying how to add;
 //  4. the same entries end a menu that was there already (a collapsed lane's own menu, right-click on its Expand button), answer a
 //     menu-bar row and a palette row (the menu inside the palette's dialog);
@@ -91,7 +91,7 @@ try {
   await page.mouse.move(row.x, row.y); await page.mouse.click(row.x, row.y, { button: 'right' }); await wait(400);
   m = await menu();
   console.log('info row right-click: ' + labels(m));
-  ok(labels(m).startsWith('Remove from Quick menu | Move up (off) | Move down (off) | '), 'right-click on the row: Remove, Move up / down (greyed: one row), its shortcut');
+  ok(labels(m).startsWith('Remove from Quick menu | Move up (off) | Move down (off) | '), 'right-click on the row: Remove, Move up / down (grayed: one row), its shortcut');
   await page.screenshot({ path: join(out, 'quick-row.png') });
   await pick('Remove from Quick menu'); await wait(400);
   m = await menu();

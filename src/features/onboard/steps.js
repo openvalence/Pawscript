@@ -3,44 +3,54 @@
 //
 // Settings: 'onboard.hints' true / false (absent: decided once at boot, on for a profile with no recent projects, so the
 // owner's and every existing profile stay quiet), 'onboard.dismissed' [step ids hidden with the hint's x].
-import { sceneRange } from '../timeline/shots.js';
+import { runOf } from '../timeline/read.js';
 import { sceneStatus } from '../timeline/scenes.js';
 import { isIgnore, isUnassigned } from '../tracking/groups.js';
 
 const painted = (g) => !!g && !isIgnore(g) && (g.poly?.length >= 3 || !!g.mask);
 
-/** shots: app.doc.scenes; i: the shot in question (tracking's currentScene); script: the active axis; ghost: the run
- *  covering that shot (tracking: tr.ghost(runForScene(...))) or null. -> facts for stepOf. */
-export function factsOf(shots = [], i = -1, script = [], ghost = null) {
-  const s = shots[i];
-  if (!s) return { shots: shots.length };
-  const [lo, hi] = sceneRange(shots, i) || [i, i];   // the groups belong to the scene (any of its shots holds them)
+const TOUCHED = ['describe', 'camera', 'kind', 'transition', 'groups', 'type', 'cutaway'];   // Detect's, Describe's, his
+/** T: the timeline (read.js; app.doc.timeline); i: the shot in question (tracking's currentScene); script: the active axis;
+ *  ghost: the run covering that shot (tracking: tr.ghost(runForScene(...))) or null;
+ *  unplayed: a run plays live in it and he has not played it since the track (NextStep.svelte). -> facts for stepOf. */
+export function factsOf(T, i = -1, script = [], ghost = null, unplayed = false) {
+  const shots = T?.shots || [], s = shots[i];
+  // a video opens as one whole shot: until Detect, Describe or a paint touches it, the step is still the cuts
+  // (wholeShot's empty transition is none, and the shot type the Live action switch set, live-action.js withCamera, is not his)
+  const fresh = shots.length === 1 && !TOUCHED.some((k) => { const v = shots[0][k]; return v != null && !(k === 'type' && 'typeBeforeLive' in shots[0]) && !(v.constructor === Object && Object.values(v).every((x) => x == null)); });
+  if (!s || fresh) return { shots: shots.length, fresh };
+  const [lo, hi] = runOf(T, i) || [i, i];   // the groups of the action run (any of its shots holds them)
   const groups = shots.slice(lo, hi + 1).flatMap((x) => x.groups || []).filter(painted);
   const st = sceneStatus(s, script, ghost).state;
-  return { shots: shots.length, named: groups.some((g) => !isUnassigned(g)), unnamed: groups.some(isUnassigned), tracked: st === 'ghost', accepted: st === 'accepted' };
+  return { shots: shots.length, named: groups.some((g) => !isUnassigned(g)), unnamed: groups.some(isUnassigned), tracked: st === 'ghost', accepted: st === 'accepted' && s.kind !== 'still', unplayed };   // a still's hold is made by the app: nothing was tracked
 }
 
-/** -> 'cuts' | 'paint' | 'name' | 'track' | 'accept' | 'next' */
+/** -> 'cuts' | 'paint' | 'name' | 'track' | 'accept' | 'check' | 'next'; noCard (no tracker for Fusion track here, NextStep.svelte): 'flow'
+ *  and 'part' in place of painting for a T that is off */
 export function stepOf(f) {
-  if (!f?.shots) return 'cuts';
-  if (f.accepted) return 'next';
+  if (!f?.shots || f.fresh) return 'cuts';
+  if (f.accepted) return f.unplayed ? 'check' : 'next';
   if (f.tracked) return 'accept';
-  if (f.named) return 'track';
-  return f.unnamed ? 'name' : 'paint';
+  if (f.noCard) return f.named || f.unnamed ? 'part' : 'flow';
+  if (f.unnamed) return 'name';   // one unnamed part is enough: T leaves it out
+  return f.named ? 'track' : 'paint';
 }
 
-// {command id} = its key caps; the rest is text. tab: where the step is done (named with its key when elsewhere).
+// {command id} = its key caps; the rest is text. tab: where the step is done (named with its key when elsewhere: 'Track tab: ', so no line has a colon of its own).
 export const LINES = {
-  cuts: ['scenes', 'Check the cuts: Detect (Actions panel) finds them, {timeline.key.cut} cuts here, {timeline.key.mergeNext} merges a false cut. Then the Track tab: {mode.track}.'],
-  paint: ['track', 'Click the shot, park where every part shows, {tracking.groups}: paint the penis, the hips and the receiving part.'],
-  name: ['track', 'Name each part: {tracking.groupsAssign} over it, {tracking.groupsWho1} Bottom (receives) or {tracking.groupsWho2} Top (gives), then the part. Unnamed parts are not tracked.'],
-  track: ['track', 'With the shot selected, {track.gridFrame} tracks it. No shot or range selected: the whole video.'],
+  cuts: ['scenes', 'In the Shots panel, Detect finds the cuts and Describe all marks the actions. {timeline.key.cut} cuts here, a double-click on a false cut merges it. Then {mode.track} opens the Track tab.'],
+  paint: ['track', 'Click the shot, park where every part shows, press {tracking.groups} and paint the penis, the torso over the hips of the Bottom (receives) and the part it goes into.'],
+  name: ['track', 'Name each part with {tracking.groupsAssign} over it, {tracking.groupsWho1} Bottom (receives) or {tracking.groupsWho2} Top (gives), then the part. Unnamed parts are not tracked.'],
+  track: ['track', 'Fusion track {track.gridFrame} tracks the selected shot or range. With nothing selected it tracks the action at the playhead, or the whole video if it has no shots.'],
+  flow: ['scenes', 'Flow track in the Shots panel makes a script of the whole video. Fusion track is off, because it needs a supported graphics card.'],
+  part: ['track', 'Track part {track.run} follows one painted part. Fusion track is off, because it needs a supported graphics card.'],
   // paw-x7w7: a run plays live, so app.script covers the shot at once and 'accept' shows only while a run covers under half
   // of it; 'next' carries the check, Bake and Publish.
-  accept: ['track', 'Tracked, live in your script. Check it: {track.flipAtPlayhead} flips, {tracking.anchorIn} / {tracking.anchorOut} anchor fully in / out here.'],
-  next: ['track', 'In your script: {track.flipAtPlayhead} flips a tracked shot, {tracking.bake} bakes it for good. Next shot: click it. {file.publish} publishes the .funscript.'],
+  accept: ['track', 'This shot plays in your script. {track.flipAtPlayhead} flips it, {tracking.anchorIn} / {tracking.anchorOut} anchor fully in / out here.'],
+  check: ['track', 'Play the shot with {player.toggle}. The line goes down when the body goes in. If it goes up there, {track.flipAtPlayhead} turns the shot over.'],
+  next: ['track', '{track.flipAtPlayhead} flips a tracked shot, {tracking.bake} bakes it for good. Click the next shot to go on. {file.publish} publishes the .funscript.'],
 };
-const TABS = { scenes: ['mode.scenes', 'Scenes tab'], track: ['mode.track', 'Track tab'] };
+const TABS = { scenes: ['mode.scenes', 'Shots tab'], track: ['mode.track', 'Track tab'] };
 
 /** -> [{t} | {keys}] for the step, in the tab `mode`; keysFor(id) -> [binding] (an unbound command's key is left out). */
 export function lineOf(step, mode, keysFor) {
@@ -72,24 +82,8 @@ export function initHints(settings) {
   settings.set('onboard.hints', !(Array.isArray(recent) && recent.length));
 }
 /** The step the hint shows (null: none). f: factsOf; media: a video is open. */
-export function hintStep(settings, f, { media = true, busy = false } = {}) {
-  if (!hintsOn(settings) || !media || busy) return null;
+export function hintStep(settings, f, { media = true } = {}) {
+  if (!hintsOn(settings) || !media) return null;
   const s = stepOf(f);
   return dismissedOf(settings).includes(s) ? null : s;
 }
-// F1's overlay: which page it opens on ('start' = the quick start, 'keys' = the shortcut list). The last one picked; never
-// picked: the quick start while the hints are on (a new profile), else the shortcuts.
-export const helpPage = (settings) => { const p = settings.get('help.page'); return p === 'start' || p === 'keys' ? p : hintsOn(settings) ? 'start' : 'keys'; };
-
-// The empty Projects page's card (paw-a0eg): the whole path in five lines, keys from the registry ({command id}). Dismissed
-// with its x ('onboard.card' false); the quick start has the details.
-export const CARD = [
-  'Open a video: {file.open}, or drop it on the window.',
-  'Check the cuts in the Scenes tab {mode.scenes}, then go to the Track tab {mode.track}.',
-  'Click a shot, paint the parts on one frame with {tracking.groups}, track it with {track.gridFrame}. Just one part (its size): paint it, {track.run}. No NVIDIA card: paint the moving part, {track.run} (Optical flow follows it).',
-  'A tracked shot is in your script at once (live). Check it, {track.flipAtPlayhead} flips it; {tracking.bake} bakes it when it is right. Fix by hand in Refine {mode.refine}: {lanes.mode.stroke} strokes, {lanes.grab} {lanes.scale} {lanes.rotate}, {lanes.extrude} extrude.',
-  'Publish the .funscript beside the video: {file.publish} ({file.save} commits a point you can come back to).',
-];
-/** A CARD line -> [{t} | {keys}] (an unbound command's key left out). */
-export const partsOf = (text, keysFor) => text.split(/(\{[\w.]+\})/).flatMap((p) => { const m = p.match(/^\{([\w.]+)\}$/); if (!m) return p ? [{ t: p }] : []; const k = keysFor(m[1])?.[0]; return k ? [{ keys: k }] : []; });
-export const cardOn = (settings) => settings.get('onboard.card', true) !== false;

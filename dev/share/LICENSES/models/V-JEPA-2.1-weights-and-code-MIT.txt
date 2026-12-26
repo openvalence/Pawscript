@@ -1,0 +1,29 @@
+V-JEPA 2.1 ViT-B (Meta, https://github.com/facebookresearch/vjepa2): vjepa2_1_vitb_encoder_fp16.safetensors
+Made from Meta's checkpoint https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitb_dist_vitG_384.pt
+(1,664,223,428 bytes, SHA-256 848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d).
+Changed: only the encoder is kept, and its weights are stored in half precision (dev/share/make-vjepa.py).
+The code that runs it (trackers/pawtrack/picture_strokes.py) was written after Meta's own, under the license below.
+Three files of Meta's repository are under Apache-2.0 instead (src/datasets/utils/video/randaugment.py,
+src/datasets/utils/video/randerase.py, src/datasets/utils/worker_init_fn.py). Nothing here is made from them.
+
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -38,10 +38,11 @@ function targetAt(x, y) {
 }
 let ptr = null;   // the last pointer position: where C's circle shows first
 if (typeof window !== 'undefined') window.addEventListener('pointermove', (e) => { ptr = [e.clientX, e.clientY]; }, { capture: true, passive: true });
+/** The last pointer position [clientX, clientY], or null before the pointer moved (a key-opened menu opens there). */
+export const lastPointer = () => ptr;
 
 // ---- the driver ----
 let live = null;   // the running mode's stop()
-export const modalOn = () => !!live;
 const PASS = new Set(['Space', 'Pause', 'Shift+Escape']);   // play / pause and the panic stop stay theirs
 
 /** Start mode kind 'box' | 'circle'. o = {app, radius, setRadius(r)}. Returns stop(). */
@@ -56,9 +57,9 @@ export function run(kind, { app, radius = 24, setRadius = () => {} }) {
   document.body.append(el);
   document.documentElement.classList.add('sel-modal');
   const hint = () => (box
-    ? `Box select: ${drag ? `release ${drag.mode === 'sub' ? 'removes' : 'adds'}` : 'drag adds, Shift / middle drag removes'} | Esc / right click cancel`
-    : `Circle select r ${r} px: drag paints in, Shift / middle drag paints out | wheel or [ ] radius (the wheel does not zoom while C is on) | Esc / Enter / right click done`);
-  const show = () => window.dispatchEvent(new CustomEvent('pawscript:xform', { detail: { hint: hint(), icon: 'pointer', tip: box ? 'Box select (B)' : 'Circle select (C)' } }));
+    ? `${drag ? `Box select: release ${drag.mode === 'sub' ? 'removes' : 'adds'}` : 'Drag adds; Ctrl, Shift or middle drag removes'} | Esc / right click cancel`
+    : `Circle select r ${r} px: drag paints in; Ctrl, Shift or middle drag paints out | wheel or [ ] radius (the wheel does not zoom while it is on) | Esc / Enter / right click done`);
+  const show = () => window.dispatchEvent(new CustomEvent('pawscript:xform', { detail: { hint: hint(), icon: 'pointer', tip: box ? 'Box select' : 'Circle select' } }));
   const place = (x0, y0, x1, y1) => Object.assign(el.style, { display: 'block', left: `${x0}px`, top: `${y0}px`, width: `${Math.max(1, x1 - x0)}px`, height: `${Math.max(1, y1 - y0)}px` });
   const ring = () => { if (ptr) place(ptr[0] - r, ptr[1] - r, ptr[0] + r, ptr[1] + r); };
   const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
@@ -107,7 +108,7 @@ export function run(kind, { app, radius = 24, setRadius = () => {} }) {
     const t = targetAt(e.clientX, e.clientY);
     if (!t) return end(!box);   // a press outside the timeline's editors ends the mode
     (t.el.closest?.('[data-tl-lane]') || t.el).focus?.({ preventScroll: true });   // its keys (G, X, A) go there after
-    const mode = e.button === 1 || e.shiftKey ? 'sub' : 'add', { b, x, y } = local(t, e);
+    const mode = e.button === 1 || e.shiftKey || e.ctrlKey ? 'sub' : 'add', { b, x, y } = local(t, e);
     drag = { t, mode, t0: xToMs(app.view, b.width, x), y0: Math.max(0, Math.min(b.height, y)) };
     if (box) { edge = edgeFollow({ app, el: t.el, step: () => lastE && boxMove(lastE), x0: e.clientX }); boxMove(e); } else paint(e);
     show();

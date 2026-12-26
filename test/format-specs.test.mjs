@@ -107,6 +107,21 @@ test('pawpack.md: the example manifest is one a reader takes; the writer emits o
   assert.match(readFileSync(new URL('../src/app/pack.js', import.meta.url), 'utf8'), /await encodeRunsAsync\(/);
 });
 
+test('paw.md: the example .paw manifest is one a reader takes, in the order the writer emits; version 1 still opens', () => {
+  const text = doc('paw.md'), [m] = jsonBlocks(text);
+  assert.doesNotThrow(() => checkPackManifest(m));
+  assert.deepEqual(m.files.map((f) => f.role), ['video', 'bean', 'script', 'project', 'runs']);
+  assert.throws(() => checkPackManifest({ ...m, version: '3.0' }), /newer Pawscript/);
+  assert.throws(() => checkPackManifest({ ...m, files: m.files.filter((f) => f.role !== 'bean') }), /no bean/);
+  const built = buildManifest({ names: packNames({ video: 'C:/v/clip.mp4' }), media: { durationMs: 1, fps: 30, width: 2, height: 2, size: 3 }, published: { version: 2, at: 1 }, title: 'Night Shift' });
+  assert.deepEqual(Object.keys(built), Object.keys(m).filter((k) => k !== 'files'));
+  assert.equal(built.format, m.format);
+  assert.equal(built.version, m.version);
+  for (const k of Object.keys(m)) assert.ok(documented(text, k) || documented(doc('pawpack.md'), k), k);
+  assert.match(text, /`paw\.json` is a `\.paw`, and\s+`pawpack\.json` is a `\.pawpack` 1\.x/);
+  assert.doesNotThrow(() => checkPackManifest(jsonBlocks(doc('pawpack.md'))[0]), 'the version 1 example opens');
+});
+
 test('pawproj.md: the minimal example opens; unknown keys survive a load and a save; every key the writer emits is documented', () => {
   const text = doc('pawproj.md'), [min] = jsonBlocks(text);
   const pd = parseProject(JSON.stringify(min));
@@ -124,11 +139,13 @@ test('pawproj.md: the minimal example opens; unknown keys survive a load and a s
   const src = (p) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
   const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).map((p) => String(p).replace(/\\/g, '/')).filter((p) => /\.(js|svelte)$/.test(p) && !p.startsWith('app/app.svelte.js'));
   const blocks = files.flatMap((f) => [...src(f).matchAll(/registerBlock\??\.?\('(\w+)',\s*\{\s*(save: \(\) => null)?/g)].filter((m) => !m[2]).map((m) => m[1]));
-  assert.ok(blocks.length >= 8 && !blocks.includes('runs'), 'the registered blocks that save (runs, seeder: none): ' + blocks);
+  assert.ok(blocks.length >= 5 && !blocks.includes('runs'), 'the registered blocks that save (runs, seeder: none): ' + blocks);
   const own = /extra: \{ \.\.\.extra, \.\.\.\(blocks \|\| \{\}\), (.*?) \}, meta:/.exec(src('app/project-logic.js'))[1].match(/\b(\w+):/g).map((s) => s.slice(0, -1));
-  assert.deepEqual(own, ['scenes', 'acts', 'modifiers', 'finish', 'repeats', 'runRanges', 'bakedEmpty']);
+  // Task 2.4 (pawproj v5): shots, detail, signal are shorthand keys; marks is {v, list}; no scenes / acts / shotKinds
+  assert.deepEqual(own, ['marks', 'v', 'list', 'knots', 'refound', 'modifiers', 'finish', 'repeats', 'runRanges', 'runCuts', 'renorm', 'bakedEmpty', 'liveAction', 'cleared', 'taxonomy']);
+  own.splice(1, 2, 'shots', 'detail', 'signal');
   const shell = /blockKeys: \[\.\.\.\(this\.app\.blocks\?\.keys\(\) \|\| \[\]\), '(\w+)', '(\w+)'\]/.exec(src('app/project.svelte.js')).slice(1);
-  for (const k of [...blocks, ...own, ...shell, 'graphs', 'assist', AUTOSAVE_OF]) assert.ok(documented(text, k), 'block ' + k);
+  for (const k of [...blocks, ...own, ...shell, 'graphs', AUTOSAVE_OF]) assert.ok(documented(text, k), 'block ' + k);
   assert.match(text, /keeps every key it does not know, unchanged/);
 });
 
@@ -138,9 +155,9 @@ test('funscript-metadata.md: the example is read as a published Pawscript file; 
   const info = readProvenance(f);
   assert.equal(info.kind, 'pawscript');
   assert.deepEqual(info.publish, p.publish);
-  assert.deepEqual(Object.keys(p.publish), ['version', 'commit', 'date', 'build']);
+  assert.deepEqual(Object.keys(p.publish), ['version', 'commit', 'date', 'build', 'axis']);
   assert.equal(readProvenance({ ...f, actions: [...f.actions, { at: 1500, pos: 0 }] }).kind, 'changed');
-  const out = stamp({ actions: f.actions, metadata: { creator: 'someone' } }, { version: '1.0.0', project: 'clip.pawproj', how: { tracked: 0.5, modifiers: ['throbbing'] }, publish: p.publish, now: new Date(p.written) });
+  const out = stamp({ actions: f.actions, metadata: { creator: 'someone' } }, { version: '1.0.0', project: 'clip.pawproj', how: { tracked: 0.5, modifiers: ['throbbing'] }, publish: p.publish, log: { sections: p.sections, runs: p.runs }, now: new Date(p.written) });
   for (const k of Object.keys(out.metadata.pawscript)) assert.ok(documented(text, k), 'pawscript.' + k);
   for (const k of Object.keys(out.metadata)) assert.ok(documented(text, k), 'metadata.' + k);
   assert.ok(out.metadata.pawscript.from, 'an imported creator is kept in from');

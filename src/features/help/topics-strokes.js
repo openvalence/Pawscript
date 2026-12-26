@@ -1,0 +1,46 @@
+// The stroke lane and the other axes: what is drawn on them (hits: lanes/LaneView.svelte), the lane's head, its right-click menu.
+const LANES = 'interface#the-lanes', ON = 'editing#what-is-on-the-lane', MENU = 'editing#the-menu-of-a-lane', GHOSTS = 'tracking-reference#ghosts';
+export default {
+  areas: [
+    { at: '[data-row="lanes"] .lhead, [data-row="lanes.stack"] .lhead, .strip[data-axis]', title: 'name of a lane', topic: LANES + '/the-name', in: [LANES] },
+    { at: '[data-row="lanes"], [data-row="lanes.stack"]', title: 'lanes', topic: LANES, in: [LANES, ON, 'editing'] },
+    { at: '.k-menu[aria-label="Lane menu"] .k-menu[aria-label="Ghosts"]', title: 'Ghosts menu', topic: GHOSTS, in: [GHOSTS] },
+    { at: '.k-menu[aria-label="Lane menu"]', title: 'menu of a lane', topic: MENU, in: [MENU, 'autorange#the-range-menu', 'autorange', GHOSTS, 'commands', 'tracking-reference'] },
+  ],
+  things: {
+    '[data-axis] .tick.zone': 'playback#zones-on-the-stroke-lane',
+    '.gutter[data-axis], .strip[data-axis]': LANES + '/the-name',
+    '[role=separator][aria-label^="Resize"][aria-label$="lane"]': LANES + '/the-line-under-a-lane',
+  },
+  hits: {
+    'strokes.point': { to: ON + '/point', title: 'Point' },
+    'strokes.line': { to: ON + '/the-line-between-two-points', title: 'The line between two points' },
+    'strokes.segment': { to: 'editing#select-strokes', title: 'Segment' },
+    'strokes.stroke': { to: 'editing#select-strokes', title: 'Stroke' },
+    'strokes.cycle': { to: 'editing#select-strokes', title: 'Cycle' },
+    'strokes.handle': { to: ON + '/squares-around-the-selection', title: 'Square of the selection' },
+    'strokes.depth': { to: ON + '/bars-above-and-below-the-selection', title: 'Bar of the selection' },
+    'strokes.playhead': { to: ON + '/playhead', title: 'Playhead' },
+    'strokes.empty': { to: ON + '/an-empty-part-of-the-lane', title: 'An empty part of the lane' },
+    'strokes.outside': { to: ON + '/outside-the-video', title: 'Outside the video' },
+    'strokes.ghost': { to: ON + '/a-line-behind-the-points', title: 'A line behind the points' },
+    'strokes.final': { to: ON + '/pink-dashed-line', title: 'Pink dashed line' },
+    'strokes.fill': { to: ON + '/suggested-strokes', title: 'Suggested strokes' },
+    'strokes.hatch': { to: ON + '/hatching', title: 'Hatching' },
+    'strokes.join': { to: 'fix-tracking#the-script-jumps-at-a-cut', title: 'Join' },
+  },
+  commands: {
+    'lanes.toggleSolo': LANES + '/s',
+    'lanes.toggleVisible': LANES + '/hide-lane',
+    'lanes.toggleLock': LANES + '/lock-lane',
+    'lanes.toggleCollapse': LANES + '/collapse',
+    'lanes.toggleSpeedColors': ON + '/speed-colors',
+    'lanes.toggleGhosts': GHOSTS + '/show-ghosts',
+    'lanes.toggleLaneGhosts': GHOSTS + '/ghosts-on-this-lane',
+    'lanes.togglePush': 'editing#move-points/push',
+    'lanes.record': 'editing#record-live',
+    'lanes.recordTap': 'editing#record-live/tap',
+    'lanes.addAxis': 'editing#other-axes/add-axis',
+    'lanes.removeAxis': 'editing#other-axes/remove-axis',
+  },
+};

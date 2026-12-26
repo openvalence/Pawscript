@@ -2,10 +2,8 @@
 // the seed belongs on good data: after a fade / dissolve INTO the take (at or after its first clean frame), before a fade
 // out of it, and past a camera lead-in (a pan / zoom opening the take: a shot tagged as a moving camera joined to the
 // static part by a camera move, or the sidecar's camera estimate starting with a move). The track then runs back into
-// the fade / through the lead-in from there (camera splits and camera segments are soft cuts: no reseed, protocol.js
-// trackCuts). Only a suggestion: the owner can seed anywhere.
+// the fade / through the lead-in from there (a camera move is no cut: one run, protocol.js trackCuts). Only a suggestion: the owner can seed anywhere.
 import { edgeFades } from '../features/timeline/transitions.js';
-import { takeRange } from '../features/timeline/shots.js';
 import { CAMERA_MOVES } from './protocol.js';
 
 const tagsOf = (s) => (s?.tags || []).map((t) => t?.id ?? t);
@@ -29,8 +27,8 @@ function staticStart(s) {
 /** The take of shot i -> {a, b (seed in [a, b), ms), why: '' | 'fade' | 'lead-in' (what moved a off the take's start),
  *  t0, t1 (the take), fadeIn, fadeOut (the transitions at its edges or null)} | null. transitions: transitions.js list. */
 export function seedWindow(shots, i, transitions = [], fm = 1000 / 30, dur = Infinity) {
-  const r = takeRange(shots, i);
-  if (!r) return null;
+  if (!shots?.[i]) return null;
+  const r = [i, i];   // Task 6.3: a take is one shot
   const t0 = shots[r[0]].start_ms, t1 = shots[r[1]].end_ms;
   let a = t0, why = '';
   for (let k = r[0]; k <= r[1]; k++) {

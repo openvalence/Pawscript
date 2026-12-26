@@ -22,7 +22,7 @@ test('a stuck flip preview never reaches what finalAxes and Bake write', () => {
   const S = makeRun({ n: 1, tracker: { id: 'lk_box', name: 'Optical flow' }, params: {}, range: { start: 0, end: 6000 }, roi: null, frames: null, runs: [],
     result: { samples: pairs, points: turns, scenes: [{ start_ms: 0, end_ms: 6000, sign: 1 }], channels: { proj: pairs } } });
   S.channel = 'proj';
-  const app = M.createMockApp({ doc: { ...M.sampleDoc(), axes: { stroke: [] }, activeAxis: 'stroke', scenes: [{ start_ms: 0, end_ms: 6000 }], runRanges: [{ id: 'a', run: 'run1', t0: 0, t1: 6000, layer: 0 }] }, keys: false, backend: M.mockBackend() });
+  const app = M.createMockApp({ doc: { ...M.sampleDoc(), axes: { stroke: [] }, activeAxis: 'stroke', shots: [{ start_ms: 0, end_ms: 6000 }], runRanges: [{ id: 'a', run: 'run1', t0: 0, t1: 6000, layer: 0 }] }, keys: false, backend: M.mockBackend() });
   app.toast = () => {};
   const tr = T.trackingFor(app);
   tr.runs = [S]; app.doc.ghosts = [tr.ghostOf(S)];

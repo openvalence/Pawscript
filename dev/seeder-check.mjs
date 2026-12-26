@@ -20,7 +20,7 @@ const time = () => ev(() => window.H.app.player.timeMs);
 const groups = () => ev(() => window.H.groups.groups.map((g) => ({ name: g.name, source: g.source, score: g.score, tentative: g.tentative, t: g.t_ms })));
 const last = (cmd) => ev((c) => structuredClone(window.H.FAKE.requests.filter((r) => r.cmd === c).at(-1) || null), cmd);
 
-await ev(() => { const H = window.H; H.FAKE.seeder = true; H.app.doc.scenes = [{ start_ms: 0, end_ms: 10010.01 }, { start_ms: 10010.01, end_ms: 20020.02 }, { start_ms: 20020.02, end_ms: 40040.04, join: true }, { start_ms: 40040.04, end_ms: 60027 }]; H.tr.selectTracker('fake.pinned'); H.app.player.seek(20520); });
+await ev(() => { const H = window.H; H.FAKE.seeder = true; window.__pawDev.setScenes([{ start_ms: 0, end_ms: 10010.01 }, { start_ms: 10010.01, end_ms: 20020.02 }, { start_ms: 20020.02, end_ms: 40040.04, join: true }, { start_ms: 40040.04, end_ms: 60027 }]); H.tr.selectTracker('fake.pinned'); H.app.player.seek(20520); });
 await wait(400);
 // every suggestion shown: the shown-confidence setting (tracking.suggest.confidence, default 0.8, groups.js SUGGEST_CONF) at its
 // minimum, so the 0.55 tail and the 0.64 hips are listed as before it existed
@@ -35,10 +35,12 @@ ok(req?.candidates?.[0] === Math.round(req.t_ms) && req.candidates.length >= 5 &
 const gs = await ev(() => window.H.groups.all.map((g) => ({ name: g.name, source: g.source, score: g.score, tentative: g.tentative, t: g.t_ms }))), picked = req.candidates[2];
 ok(gs.length === 5 && gs.every((g) => Math.abs(g.t - picked) <= 1), `the suggestions land on the picked frame ${picked} (${gs.map((g) => g.name + '@' + g.t)})`);
 ok(Math.abs((await time()) - t0) < 0.5, 'no seek: the playhead stays where it was');
-// 6543984: the frame notice lives in the notes card beside the bar (it opens by itself off the groups' frame)
-const notice = await p.locator('[data-testid="groups-notes-card"]').innerText().catch(() => '');
-ok(/Suggest picked/.test(notice) && /5 parts vs 3/.test(notice), `the toolbar says which frame and why: "${notice.replace(/\s+/g, ' ')}"`);
-await p.locator('[data-testid="groups-notes-card"]').getByRole('button', { name: 'Go there' }).first().click(); await wait(300);
+// paw-s7lh (44fa0c1): the frame notice is a line of the seed bar beside the bar; its tooltip says why
+const seedsBar = p.locator('[data-testid="groups-seeds"]'), pickLine = seedsBar.locator('[data-testid="groups-frame"]');
+await pickLine.hover(); await wait(700);
+const notice = `${await pickLine.innerText().catch(() => '')} · ${await ev(() => document.querySelector('.k-tip[role="tooltip"]')?.innerText || '')}`;
+ok(/Suggest picked frame \d+/.test(notice) && /5 parts vs 3/.test(notice), `the toolbar says which frame and why: "${notice.replace(/\s+/g, ' ')}"`);
+await seedsBar.getByRole('button', { name: 'Go there' }).first().click(); await wait(300);
 ok(Math.abs((await time()) - picked) < 40 && await ev(() => window.H.groups.onFrame), 'Go there: the playhead to the picked frame, on the owner\'s click');
 // paw-o74b: the list shows the frame on screen's groups (the picked frame's now); 6543984: it is a popover on the bar
 await p.click('[data-testid="groups-list-open"]'); await wait(300);

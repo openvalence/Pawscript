@@ -6,11 +6,11 @@
  *   (none) | 'dark'   Phosphor's default chassis
  *   'light'           Phosphor's "Paper" variant, with the label and safety inks lifted to 4.5:1
  *   'contrast'        Phosphor's Contrast theme (dark): text 7:1 or better, 3:1+ frames, a yellow ring
- * Density (`data-density` = compact | comfortable, default in between) changes heights, never type colour.
+ * Density (`data-density` = compact | comfortable, default in between) changes heights, never type color.
  * test/kit-theme.test.mjs parses this file and holds every text token to 4.5:1 (7:1 in contrast) and
  * every control boundary to 3:1 on every surface it can sit on. Change a value, run `npm run check`.
  *
- * Rules: never hard-code a colour in a component; use a token. --tx-ghost is for disabled and decorative
+ * Rules: never hard-code a color in a component; use a token. --tx-ghost is for disabled and decorative
  * glyphs only (exempt from 4.5:1), never a label. --warn/--bad are fills and frames; their text is
  * --warn-ink/--bad-ink.
  */
@@ -41,7 +41,7 @@
   --media-check-a: #1a1c21;   /* the letterbox checker's two squares */
   --media-check-b: #101215;
   /* a canvas's guide lines and labels on a --glass surface (the six-axis view, the position bar): the theme's brightest ink
-     with alpha, haloed in the page colour */
+     with alpha, haloed in the page color */
   --guide: var(--tx-hi);
   --guide-halo: var(--bg);
 
@@ -64,9 +64,9 @@
   --tx-faint: #2C3037;   /* watermarks, index numerals: never text */
 
   /* accents (Phosphor semantics): reality = active / confirmed, intent = pending / ghost, highlight = focus,
-     selection, playhead. Never a state colour. */
+     selection, playhead. Never a state color. */
   --reality: #4DA6FF;  --reality-rgb: 77,166,255;
-  --intent:  #A78BFA;  --intent-rgb: 167,139,250;
+  --intent:  #A78BFA;
   --highlight: #FF5CB3; --highlight-rgb: 255,92,179;
   --accent: var(--reality);
   --accent-ink: var(--reality);     /* the accent as text */
@@ -88,20 +88,25 @@
   --sel-line: rgba(var(--reality-rgb), .55);
   --text-sel: rgba(var(--highlight-rgb), .35);
 
-  /* series / overlay palette: 8 colours that stay apart under protan, deutan and tritan vision
+  /* dither cells behind words (Dither.svelte): --cell-sel under --accent-ink and --tx-hi, --cell-job under --tx-hi only */
+  --cell-sel: color-mix(in srgb, var(--reality) 20%, var(--bg));
+  --cell-job: color-mix(in srgb, var(--reality) 34%, var(--bg));
+
+  /* series / overlay palette: 8 colors that stay apart under protan, deutan and tritan vision
      (test/kit-theme.test.mjs), then two more that draw dashed (tokens.js SERIES). */
   --series-sky: #1FC3FA;
   --series-orange: #F5A733;
+  --series-anal: #F08A3C;   /* anal act (timeline/kinds.js TAG_LOOKS): between yellow and orange */
   --series-green: #3CEBC0;
   --series-yellow: #D9E82E;
   --series-blue: #6E84F0;
   --series-vermilion: #EE5340;
   --series-pink: #CC5CBC;
-  --series-grey: #A0A3A8;
+  --series-gray: #A0A3A8;
   --series-violet: #A98BFF;
   --series-lime: #8CE05A;
 
-  /* script speed ramp: --spd-0 slow .. --spd-8 fast (the stroke lane's line while speed colours are on) */
+  /* script speed ramp: --spd-0 slow .. --spd-8 fast (the stroke lane's line while speed colors are on) */
   --spd-0: #5b7fd9;
   --spd-1: #3a9ee4;
   --spd-2: #2fbcd8;
@@ -164,16 +169,13 @@
   --fs-ui: var(--fs-3);
 
   /* layers (popovers, menus, dialogs and tooltips also sit in the browser's top layer) */
-  --z-raised: 1; --z-sticky: 10; --z-overlay: 100; --z-drag: 200;
-  --z-popover: 1000; --z-toast: 1100; --z-tooltip: 1200;
+  --z-raised: 1; --z-sticky: 10; --z-toast: 1100; --z-tooltip: 1200;
 
   /* motion */
   --t-quick: 120ms;
   --t-move: 200ms;
   --t-slow: 320ms;
   --ease-out: cubic-bezier(.2, .7, .2, 1);
-  --ease-settle: linear(0, .078, .235, .401, .549, .669, .762, .831, .882, .918, .944,
-    .962, .974, .982, .988, .992, .995, .996, .998, .998, 1);
 }
 
 /* ==== light (Phosphor "Paper") =========================================== */
@@ -204,7 +206,7 @@
   --tx-faint: #C4C8CF;
 
   --reality: #1A66C8;  --reality-rgb: 26,102,200;
-  --intent:  #6A3FC8;  --intent-rgb: 106,63,200;
+  --intent:  #6A3FC8;
   --highlight: #C2186B; --highlight-rgb: 194,24,107;
   --accent-ink: #155AB3;
   --info-ink: var(--accent-ink);
@@ -223,12 +225,13 @@
 
   --series-sky: #0B5E92;
   --series-orange: #A45000;
+  --series-anal: #C2571A;   /* anal act (timeline/kinds.js TAG_LOOKS): between yellow and orange */
   --series-green: #038F72;
   --series-yellow: #8C7D00;
   --series-blue: #3550DE;
   --series-vermilion: #8E2A22;
   --series-pink: #C04FB6;
-  --series-grey: #60646C;
+  --series-gray: #60646C;
   --series-violet: #7046C8;
   --series-lime: #4E7F14;
 
@@ -282,7 +285,7 @@
   --tx-faint: #5A5A5A;
 
   --reality: #00FFFF;  --reality-rgb: 0,255,255;
-  --intent:  #E0A0FF;  --intent-rgb: 224,160,255;
+  --intent:  #E0A0FF;
   --highlight: #FFFF00; --highlight-rgb: 255,255,0;
   --on-accent: #000000;
 
@@ -297,12 +300,13 @@
 
   --series-sky: #1CBEFC;
   --series-orange: #FEC056;
+  --series-anal: #FFA060;   /* anal act (timeline/kinds.js TAG_LOOKS): between yellow and orange */
   --series-green: #7EF3CF;
   --series-yellow: #ECF791;
   --series-blue: #ACCBFF;
   --series-vermilion: #FE8948;
   --series-pink: #ED86E2;
-  --series-grey: #B4B4B6;
+  --series-gray: #B4B4B6;
   --series-violet: #C9A8FF;
   --series-lime: #B8F06A;
 
@@ -338,7 +342,7 @@
 
 /* ==== motion ============================================================= */
 @media (prefers-reduced-motion: reduce) {
-  :root { --t-quick: 0ms; --t-move: 0ms; --t-slow: 0ms; }
+  :root, [data-theme] { --t-quick: 0ms; --t-move: 0ms; --t-slow: 0ms; }
 }
 [data-motion='reduce'] { --t-quick: 0ms; --t-move: 0ms; --t-slow: 0ms; }
 
@@ -362,6 +366,9 @@
    scroller (a panel body around a scrolling list) stretches that outer box and shows it a second scroll bar */
 .k-sr { position: absolute !important; top: 0; left: 0; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .k-num { font-family: var(--mono); font-variant-numeric: tabular-nums slashed-zero; font-variation-settings: 'wght' var(--num-wght), 'wdth' 90; letter-spacing: -0.02em; }
+/* a unit after a .k-num: one quiet style in number fields and slider readouts */
+.k-unit { flex: none; font: 400 var(--fs-2) / 1 var(--font); font-variation-settings: normal; letter-spacing: normal; color: var(--tx-mut); white-space: pre; }
+[data-size='sm'] .k-unit { font-size: var(--fs-1); }
 .k-caps { font-size: var(--fs-1); font-weight: 500; text-transform: uppercase; letter-spacing: var(--caps-track); color: var(--tx-mut); }
 .k-hint { font-size: var(--fs-2); color: var(--tx-mut); }
 /* the one separator (paw-p8o2): the Track group's bar, a --line-1 hairline the height of the row's controls, like the
@@ -385,6 +392,8 @@
    the outline. */
 :root[data-input='pointer'] :focus-visible:is(button, summary, a[href], select, [role=button], [role=tab], [role=menuitem],
   [role=menuitemcheckbox], [role=menuitemradio], [role=radio], [role=checkbox], [role=switch], [role=slider], [role=option]) { --focus: transparent; }
+/* their ring is drawn on the frame around, or beside, the element that has focus */
+:root[data-input='pointer'] :is(.k-chip, .k-checkbox, .k-switch) { --focus: transparent; }
 :root[data-input='pointer'] :focus-visible:not(input, textarea, [contenteditable]) { outline-color: transparent; }
 
 /* Phosphor's .og-panel corner brackets, drawn from tokens so every theme re-inks them. */
@@ -419,7 +428,7 @@
 .k-pop:popover-open { animation: k-pop-in var(--t-quick) var(--ease-out); }
 @keyframes k-pop-in { from { opacity: 0; translate: 0 calc(var(--k-dy, -1) * 3px); } }
 
-/* One row of a menu or listbox. data-active = the keyboard's row; aria-disabled greys it. */
+/* One row of a menu or listbox. data-active = the keyboard's row; aria-disabled grays it. */
 .k-item {
   display: grid; grid-template-columns: 16px 16px minmax(0, 1fr) auto 12px; align-items: center; column-gap: var(--space-3);
   min-height: var(--row-h); padding: 0 var(--space-4) 0 var(--space-3);
@@ -435,8 +444,7 @@
 .k-item[aria-disabled='true'] > :is(.k-item-hint, .k-item-keys) { color: var(--tx-ghost); }
 .k-menu-sep { height: 1px; margin: var(--space-2) 0; background: var(--line-1); }
 .k-menu-sec { padding: var(--space-3) var(--space-4) var(--space-1) calc(var(--space-3) + 16px + var(--space-3)); font-size: var(--fs-1); font-weight: 500; text-transform: uppercase; letter-spacing: var(--caps-track); color: var(--tx-mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.k-pop:not([data-icons]) .k-item { grid-template-columns: 16px minmax(0, 1fr) auto 12px; }
-.k-pop[data-icons] > .k-menu-sec { padding-left: calc(var(--space-3) * 3 + 32px); }
+.k-pop[data-icons] .k-menu-sec { padding-left: calc(var(--space-3) * 3 + 32px); }
 
 /* The one tooltip (tooltip.js), Phosphor's #ph-tip: a framed card with an outline held off it. */
 .k-tip {
@@ -446,7 +454,7 @@
   background: var(--bg-card); color: var(--tx);
   border: var(--bw) solid var(--line-2); outline: 1px solid var(--line-0); outline-offset: 1px;
   border-radius: var(--radius); box-shadow: var(--shadow-1);
-  font: var(--fs-2) / 1.4 var(--font); white-space: pre-line; overflow-wrap: anywhere;
+  font: var(--fs-2) / 1.4 var(--font); white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty;
   pointer-events: none;
 }
 .k-tip:popover-open { animation: k-tip-in var(--t-quick) var(--ease-out); }

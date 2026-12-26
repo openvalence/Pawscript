@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Pawscript",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "identifier": "app.pawscript",
   "build": {
     "frontendDist": "../dist",
@@ -11,7 +11,8 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "Pawscript", "width": 1440, "height": 900, "minWidth": 900, "minHeight": 600, "resizable": true }
+      { "label": "main", "title": "Pawscript", "width": 1440, "height": 900, "minWidth": 900, "minHeight": 600, "resizable": true, "center": true, "preventOverflow": true, "backgroundColor": "#08090B",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,DnsOverHttpsUpgrade --autoplay-policy=no-user-gesture-required --disable-background-networking --disable-component-update --edge-webview-disable-crash-reporting=1 --no-proxy-server --host-resolver-rules=\"MAP *.microsoft.com ~NOTFOUND, MAP *.skype.com ~NOTFOUND, MAP *.msn.com ~NOTFOUND, MAP *.bing.com ~NOTFOUND, MAP *.live.com ~NOTFOUND, MAP *.office.com ~NOTFOUND, MAP *.office.net ~NOTFOUND, MAP *.windows.com ~NOTFOUND, MAP *.azureedge.net ~NOTFOUND, MAP *.google.com ~NOTFOUND, MAP *.googleapis.com ~NOTFOUND, MAP *.gstatic.com ~NOTFOUND, MAP *.gvt1.com ~NOTFOUND\"" }
     ],
     "security": {
       "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: asset: http://asset.localhost; media-src 'self' blob: asset: http://asset.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost ws: wss:; object-src 'none'; base-uri 'none'",

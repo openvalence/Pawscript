@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isValidIntervals, gapAt, itemAt, neighbour, create, move, resize, split, merge, duplicate, remove, snapTime, snapDelta, snapTargets } from '../src/features/timeline/intervals.js';
+import { isValidIntervals, gapAt, neighbor, move, resize, split, merge, duplicate, remove, snapTime, snapDelta, snapTargets } from '../src/features/timeline/intervals.js';
 
 const D = 100000;
 const L = [{ id: 'a', t0: 0, t1: 1000 }, { id: 'b', t0: 1000, t1: 3000 }, { id: 'c', t0: 5000, t1: 6000 }];
@@ -8,12 +8,11 @@ const ids = (l) => l.map((x) => `${x.id}:${x.t0}-${x.t1}`).join(' ');
 
 test('queries', () => {
   assert.ok(isValidIntervals(L, D));
-  assert.equal(itemAt(L, 1000).id, 'b');
   assert.deepEqual(gapAt(L, 4000, D), { t0: 3000, t1: 5000 });
   assert.deepEqual(gapAt(L, 7000, D), { t0: 6000, t1: D });
   assert.equal(gapAt(L, 500, D), null);
-  assert.equal(neighbour(L, 1000, 1).id, 'c');
-  assert.equal(neighbour(L, 1000, -1).id, 'a');
+  assert.equal(neighbor(L, 1000, 1).id, 'c');
+  assert.equal(neighbor(L, 1000, -1).id, 'a');
 });
 
 test('snapping', () => {
@@ -25,13 +24,8 @@ test('snapping', () => {
   assert.equal(snapDelta([200, 700], 280, T, 30).dt, 300);  // right edge 700+280 -> 1000
 });
 
-test('create confines to the gap at the anchor', () => {
-  assert.equal(ids(create(L, { id: 'n', t0: 3500, t1: 9000 }, { dur: D })), 'a:0-1000 b:1000-3000 n:3500-5000 c:5000-6000');
-  assert.equal(ids(create(L, { id: 'n', t0: 4500, t1: 2000 }, { dur: D })), 'a:0-1000 b:1000-3000 n:3000-4500 c:5000-6000');
-  assert.equal(create(L, { id: 'n', t0: 500, t1: 900 }, { dur: D }), null);
-  assert.equal(create(L, { id: 'n', t0: 3500, t1: 3550 }, { dur: D, minLen: 100 }), null);
-});
-
+/** An item put in the free gap at its t0 (the random edits below need some). */
+const create = (list, it, { dur, minLen }) => { const g = gapAt(list, it.t0, dur), t0 = g && Math.round(Math.max(Math.min(it.t0, it.t1), g.t0)), t1 = g && Math.round(Math.min(Math.max(it.t0, it.t1), g.t1)); return g && t1 - t0 >= minLen ? [...list, { ...it, t0, t1 }].sort((a, b) => a.t0 - b.t0) : null; };
 test('move clamps, snaps, pushes', () => {
   assert.equal(ids(move(L, ['c'], -5000, { dur: D }).list), 'a:0-1000 b:1000-3000 c:3000-4000');
   const r = move(L, ['c'], 1990, { dur: D, targets: snapTargets([8000]), tol: 50 });

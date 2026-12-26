@@ -15,7 +15,7 @@ FLAT = np.full((90, 160, 3), 128, np.uint8)
 
 
 def fake(pan, seen=None):
-    """A runner that honours Reseed like the real ones: every slot sits at its scene position + pan(k); a slot is
+    """A runner that honors Reseed like the real ones: every slot sits at its scene position + pan(k); a slot is
     visible while inside the frame. New seeds are scene positions minus the current pan, written into their slots.
     seen: a list that collects the active point count of every frame."""
     def run(fr, seed, reseed=None):
@@ -229,7 +229,7 @@ def test_soft_cut_through_wrap():
 # ---------------------------------------------------------------- GPU: the real models (skipped without CUDA)
 
 from test_cli import video  # noqa: E402, F401 (fixture)
-from test_points_cotracker import gpu  # noqa: E402
+from test_points_cotracker import TAP256, gpu  # noqa: E402
 
 NEW4 = np.array([[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]])
 SLOTS = np.array([21, 22, 23, 24])  # the 4 points they replace (of a 5 x 5 grid)
@@ -268,7 +268,7 @@ def check_refill(run, fr, tol_px):
     return np.median(err)
 
 
-@gpu("tapnet")
+@gpu("tapnet", TAP256)
 def test_tapnext_refill_in_place(video):
     """TAPNext++ (256, 25 points): a retired slot is reset in place (no state copy) and tracks its new point."""
     import torch
@@ -303,7 +303,7 @@ def test_a_lost_pinned_member_goes_back_to_its_own_place_not_into_the_survivors_
     """paw-bs1o: a hand covers the left half of a painted group for longer than retire_ms (it moved meanwhile): under
     GROUP_FLOOR of its members show. The lost members next to the visible half go back to their own places in the group's layout (it keeps its extent: the hull
     picks of v4.14 put them between the survivors and shrank the group to a sliver over a long run); those whose
-    neighbours are all covered wait (a re-seed there would land on the hand)."""
+    neighbors are all covered wait (a re-seed there would land on the hand)."""
     move = lambda P: P + [0.06, 0.02]
     vis = np.ones(16, bool)
     left = np.isclose(np.tile(np.linspace(0.3, 0.45, 4), 4), 0.3) | np.isclose(np.tile(np.linspace(0.3, 0.45, 4), 4), 0.35)
@@ -327,3 +327,63 @@ def test_a_re_seed_never_lands_on_the_other_characters_group():
     assert not any(s < 16 for s in slots)
     _, _, (slots, _) = _occluded_group(1200, move, vis, whos={5: "c2", 9: "c2"}, extra=partner)   # same character: allowed
     assert sum(s < 16 for s in slots) == 4   # the column next to the visible ones
+
+
+def test_soft_cut_redetect_runs_with_gradients(monkeypatch, capsys):
+    """The point runners call Reseed inside torch.inference_mode() and autocast; the tagger's CAM (describe._cams) needs
+    autograd in full precision. wrap's redetect must leave both, or every soft-cut refill of a tagger group is skipped."""
+    torch = __import__("pytest").importorskip("torch")
+    from pawtrack import partlabel
+    from pawtrack.trackers import NOTES
+    m = np.zeros((9, 16), bool)
+    m[3:6, 4:6] = True
+    seen = []
+
+    def sem_regions(bgr, box, **kw):  # the tagger's CAM pass in miniature (describe._cams)
+        x = torch.ones(3).detach().requires_grad_(True)
+        with torch.enable_grad():
+            g, = torch.autograd.grad((x * 2).sum(), x)
+        seen.append((float(g.sum()), torch.is_autocast_enabled("cpu")))
+        return {"balls": m}, {"balls": {"label": "balls", "source": "cam", "score": 0.9, "peak": [0.3, 0.4], "cells": 6}}
+
+    def run(fr, seed, reseed=None):  # a runner like the real ones; the pinned group's points are hidden from 1 s on
+        with torch.inference_mode(), torch.autocast("cpu", dtype=torch.bfloat16):
+            last = None
+            for t, img in fr:
+                if reseed is not None and last is not None:
+                    reseed(t, img, *last)
+                vis = np.ones(len(seed), bool) if t < 1000 else ~pinned[:len(seed)]
+                last = seed.copy(), vis
+                yield t, seed.copy(), vis, vis.astype(float), np.ones(len(seed))
+
+    monkeypatch.setattr(partlabel, "hydra_ready", lambda: True)
+    monkeypatch.setattr(partlabel, "sam_ready", lambda: False)
+    monkeypatch.setattr(partlabel, "SHAPE", "cam")
+    monkeypatch.setattr(partlabel, "sem_regions", sem_regions)
+    p = {**P, "sem_groups": True, "held_input": "off", "seed_frame": "first", "reseed_every_ms": 10000, "soft_cuts": [1500]}
+    pinned = np.zeros(4096, bool)
+    orig = Reseed.__init__
+
+    def init(self, *a, **k):
+        orig(self, *a, **k)
+        pinned[:len(self.sem)] = self.sem > 0
+    monkeypatch.setattr(Reseed, "__init__", init)
+    NOTES.clear()
+    out = list(wrap(run, WHOLE, frames(90), p, lambda vp, cf: 1.0, None, work_wh=(160, 90)))
+    assert len(out) == 90 and pinned.sum() == 16
+    assert "re-detect skipped" not in capsys.readouterr().err
+    assert seen == [(6.0, False), (6.0, False)]  # the seed frame and the soft cut, both with gradients, neither under autocast
+    assert next(n for n in NOTES if n["code"] == "group_labels")["data"]["groups"]["sem_balls"]["refilled"] > 0
+
+
+def test_carry_keeps_the_place_with_one_to_three_members():
+    """paw-fnip: with 1-3 members showing (too few for a fit) the group's place is the last fit moved by their median offset.
+    The references are aspect-scaled already: scaling them again threw the place sideways by x (aspect - 1) on any frame but a
+    square one, so a group under the fit's floor refilled nowhere (off its colors) until every member was gone."""
+    W, H = 160, 120
+    lay = np.stack(np.meshgrid(np.linspace(0.44, 0.56, 4), np.linspace(0.44, 0.56, 4)), -1).reshape(-1, 2)
+    seed = np.r_[lay, [[0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]]]
+    rs = Reseed(WHOLE, seed, 0, 0, P, 0, sem=np.r_[np.full(16, 5), np.zeros(4, int)], aspect=W / H)
+    shift = np.array([0.03, -0.02])
+    a, b = rs.carry(5, np.array([5, 6]), np.r_[lay + shift, seed[16:]], np.ones(20, bool), 20, 1000)
+    assert abs(a - 1) < 1e-9 and abs(b - complex(shift[0] * W / H, shift[1])) < 1e-9

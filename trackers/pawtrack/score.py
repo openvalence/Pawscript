@@ -31,7 +31,7 @@ HEADLINE = f1 (zero lag, sign chosen per scored range, tol 150 ms), pooled over 
 micro-F1 (sum of tp/fp/fn). It rewards producing a stroke at every human stroke, at the right time
 and direction, and nothing else. It ignores amplitude/depth, the shape between turning points and
 a constant position offset; those are reported next to it (amp_err, turn_pos_err, r_pos). A late
-tracker is penalised by it (lag is a real defect on a device); f1_lag shows what fixing it buys.
+tracker is penalized by it (lag is a real defect on a device); f1_lag shows what fixing it buys.
 """
 import numpy as np
 from scipy.signal import find_peaks
@@ -89,7 +89,7 @@ def shift(x, n):
 
 
 def best_lag(r, c, bound):
-    """Lag (samples, > 0 = c late) maximising r(pos) within +-bound (ties -> smaller |lag|), and that r."""
+    """Lag (samples, > 0 = c late) maximizing r(pos) within +-bound (ties -> smaller |lag|), and that r."""
     best = (0, float("-inf"))
     for L in sorted(range(-bound, bound + 1), key=abs):
         v = pearson(r[:len(r) - L], c[L:]) if L >= 0 else pearson(r[-L:], c[:L])

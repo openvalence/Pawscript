@@ -1,10 +1,10 @@
-// geometry.js -- canvas maths for the graph editor: view transforms, cursor-anchored zoom, fit, Bézier wires,
+// geometry.js -- canvas math for the graph editor: view transforms, cursor-anchored zoom, fit, Bézier wires,
 // knife hit tests, box selection, visibility culling. Pure (test/graph-editor-geometry.test.mjs).
 //
 // A view is { x, y, k }: screen = world * k + (x, y). World units are the graph's canvas units (node.x/y).
 //
 // PROVENANCE: adapted from OpenValence/Phosphor (same owner, Apache-2.0) src/ui/graph/GraphEditor.svelte:
-// zoomAt (l.201), fit with the "an axis that fits is centred" rule (l.208-225), the backward-link Bézier
+// zoomAt (l.201), fit with the "an axis that fits is centered" rule (l.208-225), the backward-link Bézier
 // `curve` (l.300-305) and the marquee intersection (l.402-411).
 
 export const K_MIN = 0.2;
@@ -35,7 +35,7 @@ export function boundsOf(rects) {
 }
 
 /**
- * The view that shows bounds b in a w x h viewport. An axis that fits is centred; one that does not starts at
+ * The view that shows bounds b in a w x h viewport. An axis that fits is centered; one that does not starts at
  * the content's top-left (never its empty middle). kMax keeps a lone node from filling the screen.
  */
 export function fitView(b, w, h, { pad = 40, kMin = K_MIN, kMax = 1.25 } = {}) {
@@ -46,7 +46,7 @@ export function fitView(b, w, h, { pad = 40, kMin = K_MIN, kMax = 1.25 } = {}) {
   return { k, x: axis(w, b.x0, b.x1), y: axis(h, b.y0, b.y1) };
 }
 
-/** Pan so world point (wx, wy) sits at the viewport centre. */
+/** Pan so world point (wx, wy) sits at the viewport center. */
 export const centerOn = (v, wx, wy, w, h) => ({ ...v, x: w / 2 - wx * v.k, y: h / 2 - wy * v.k });
 
 /** The world rect the viewport shows, grown by `margin` screen px on each side. */
@@ -57,7 +57,7 @@ export function visibleWorld(v, w, h, margin = 0) {
 
 export const overlaps = (r, b) => r.x < b.x1 && r.x + r.w > b.x0 && r.y < b.y1 && r.y + r.h > b.y0;
 export const inside = (r, b) => r.x >= b.x0 && r.x + r.w <= b.x1 && r.y >= b.y0 && r.y + r.h <= b.y1;
-/** Normalise a dragged box (any corner order). */
+/** Normalize a dragged box (any corner order). */
 export const boxOf = (ax, ay, bx, by) => ({ x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) });
 
 /**

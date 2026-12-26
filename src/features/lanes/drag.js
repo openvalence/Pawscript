@@ -1,4 +1,4 @@
-// drag.js -- pure drag maths: moving a selection (clamp / push / duplicate), snapping and constraints,
+// drag.js -- pure drag math: moving a selection (clamp / push / duplicate), snapping and constraints,
 // and applying the transform box. All functions take sorted selected indices and return new Scripts.
 import { snapTime, snapFrame, mapThroughBox } from './geom.js';
 import { frameLen } from '../../lib/lane.js';
@@ -6,7 +6,7 @@ import { lowerBound } from '../../lib/core/script.js';
 
 /**
  * Allowed time and pos offsets for moving the selected indices as one block.
- *  clamp: points never cross or touch an unselected neighbour (minGap ms apart).
+ *  clamp: points never cross or touch an unselected neighbor (minGap ms apart).
  *  push:  everything in the direction of travel moves with the block (dt>0: all after the first selected;
  *         dt<0: all before the last selected), so nothing ever crosses.
  *  dup:   copies move; originals stay.
@@ -87,7 +87,7 @@ export function minBoxSpan(script, idx) {
   return g === Infinity || !span ? 1 : span / g;
 }
 
-/** Time limits for the box edges: strictly between the unselected neighbours (dur = upper bound). */
+/** Time limits for the box edges: strictly between the unselected neighbors (dur = upper bound). */
 export function boxLimits(script, idx, dur = Infinity) {
   const f = idx[0], l = idx[idx.length - 1];
   return { tMin: f > 0 ? script[f - 1].at + 1 : 0, tMax: l < script.length - 1 ? script[l + 1].at - 1 : dur, minSpan: minBoxSpan(script, idx) };

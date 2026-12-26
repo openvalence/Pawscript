@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePeaks, pickLevel, thumbAt } from '../src-tauri/js/media-data.js';
+import { parsePeaks, thumbAt } from '../src-tauri/js/media-data.js';
 
 function build(levels, { sr = 8000, total = 80000, magic = 'PWPK', ver = 1 } = {}) {
   let size = 24 + levels.length * 8;
@@ -34,15 +34,6 @@ test('parsePeaks rejects bad input', () => {
   assert.throws(() => parsePeaks(build(L, { ver: 2 })), /version/);
   assert.throws(() => parsePeaks(build(L).slice(0, 40)), /truncated/);
   assert.throws(() => parsePeaks(new ArrayBuffer(8)), /short/);
-});
-
-test('pickLevel', () => {
-  const p = parsePeaks(build(L));
-  assert.equal(pickLevel(p, 1).count, 3); // none qualifies -> finest
-  assert.equal(pickLevel(p, 8).bucketMs, 8);
-  assert.equal(pickLevel(p, 15.9).bucketMs, 8);
-  assert.equal(pickLevel(p, 16).bucketMs, 16);
-  assert.equal(pickLevel(p, 1000).bucketMs, 16);
 });
 
 const times = (n, step) => Array.from({ length: n }, (_, i) => i * step + step / 2);

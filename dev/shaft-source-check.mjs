@@ -36,7 +36,7 @@ page.on('console', (m) => { if (m.type() === 'error' && !/ResizeObserver loop|Fa
 const answer = () => ev(() => { const d = app.dialog; if (!d) return; const t = d.title || ''; d.resolve(/^Recover/.test(t) ? 'discard' : /^Replace/.test(t) ? 'replace' : /Save changes/.test(t) ? 'discard' : d.choices?.[0]?.id ?? null); });
 const SQ = (x, y, w = 0.12, h = 0.12) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const grp = (who, part, x, y, extra = {}) => ({ name: `${who}_${part}`, who, part, poly: SQ(x, y), pinned: true, t_ms: 500, source: 'user', ...extra });
-const chip = () => page.locator('button.chip.src');
+const chip = () => page.locator('[data-testid="run-controls"] .k-chip.src button').first();
 const menuItem = (name) => page.locator('[role="menu"] [role="menuitemradio"]').filter({ hasText: new RegExp(`^\\s*${name}(\\s*$| — )`) });
 const tipOf = async (loc) => {   // the kit's tip (.k-tip popover) after a real pointer rest on the row
   for (let n = 0; n < 3; n++) {   // (a row hovered while the menu still settles can miss its tip: off and back, up to three times)
@@ -66,7 +66,7 @@ try {
     app.devicePreview.toggle(false);
     app.player.setUi({ posBar: true });
     app.setMode('track'); app.player.pause();
-    app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 8000, tags: ['anal', 'penetration'], groups: g }]; });
+    app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 8000, tags: ['anal', 'penetration'], groups: g }]); });
     app.settings.set('video.posbar.shaft:' + app.doc.media.path, { on: true, labels: false });
   }, [grp('c2', 'penis', 0.3, 0.45, { shaft: true }), grp('c1', 'hips', 0.6, 0.45)]);
   await track();
@@ -140,7 +140,7 @@ try {
   });
   const ad = play.map(Math.abs).sort((a, b) => a - b), med = ad[ad.length >> 1] ?? NaN, p90 = ad[Math.floor(0.9 * (ad.length - 1))] ?? NaN;
   // (the points reading moves in steps of one point: 10 points on the fake's penis, its recurring span (0.6 of the
-  //  points) made 0..100 by the depth scale: 16.7-pos steps; the script's points follow it within detailTol(8) = 3.4 pos between the turns, linear between)
+  //  points) made 0..100 by the depth scale: 16.7-pos steps; the script's points follow it between the turns by the strokes step's Detail)
   // (since 722459f the bar is drawn once per presented frame, at that frame's time: median 3.9 -> 4.5, p90 10.3 -> 11.8 on the same
   //  clip, over 12 under load; the limits keep under one 16.7-pos step of the reading)
   ok(play.length > 30 && med <= 6 && p90 <= 14, `playing: marker - diamond over ${play.length} painted frames: median ${med?.toFixed(2)} pos, p90 ${p90?.toFixed(2)} (the reading moves in 16.7-pos steps)`);
@@ -163,11 +163,12 @@ try {
   await ev(() => app.settings.set('video.posbar.shaft:' + app.doc.media.path, { on: true, labels: false })); await wait(300);
 
   // ---- 5. a run without a shaft pass: the entry disabled, with its reason ----
-  await ev((g) => { app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 8000, tags: ['anal'], groups: g }]; }); }, [grp('c2', 'penis', 0.3, 0.45), grp('c1', 'hips', 0.6, 0.45)]);
+  await ev((g) => { app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 8000, tags: ['anal'], groups: g }]); }); }, [grp('c2', 'penis', 0.3, 0.45), grp('c1', 'hips', 0.6, 0.45)]);
   await track();
   await page.waitForFunction(() => !window.__pawDev.trackingFor(app).busy, null, { timeout: 90000 });
   await ev(() => { TR.select(TR.runs.at(-1).id); app.player.seek(1500, { exact: true }); }); await wait(800);
   const noShaft = await ev(() => !Object.keys(TR.selected.channels).some((k) => /_in_conf$/.test(k)));
+  await runCtl(page);   // the re-track's new range is not selected: its tray is closed
   await page.mouse.move(5, 5); await wait(200);
   await chip().click(); await wait(400);
   const it2 = menuItem('Shaft');

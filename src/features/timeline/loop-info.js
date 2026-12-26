@@ -1,6 +1,6 @@
 // loop-info.js -- what a loop is, in footage and words (paw-ef73.7), pure. A loop's footage group is the repeated-frame
 // group it plays (repeats.js: a findLoops loop's family key, paw-llaa, else the first repeating picture's bucket id), so
-// loops of the same footage match wherever they are (one colour: loop-marks.js loopColorIndex) and unrelated ones differ.
+// loops of the same footage match wherever they are (one color: loop-marks.js loopColorIndex) and unrelated ones differ.
 // A hand-made loop with no repeated frames under it has no group (-1).
 import { bucketOf, loopOfBucket, occurrencesOf } from './repeats.js';
 import { frameAt, frameLen } from '../../lib/lane.js';

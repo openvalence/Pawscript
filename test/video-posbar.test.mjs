@@ -1,7 +1,7 @@
 // paw-rtby: the position bar's geometry (features/video/posbar.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BAR_DEFAULT, barOk, barOf, barKey, barPoint, barHit, barDrag, machinePos, END_PX } from '../src/features/video/posbar.js';
+import { BAR_DEFAULT, barOk, barOf, barKey, barPoint, barHit, barDrag, machinePos, END_PX, fillCov, FILL_W } from '../src/features/video/posbar.js';
 
 test('default placement: vertical, near the right edge, deep end down; broken settings fall back to it', () => {
   const b = BAR_DEFAULT;
@@ -58,4 +58,16 @@ test('the machine position: the plan where it covers t, else the script', () => 
   const plan = { t0: 0, dtMs: 100, pos: Float32Array.from({ length: 6 }, (_, i) => i * 10) };   // 0..500 ms
   assert.equal(machinePos(out, script, plan, 250).pos, 25);
   assert.equal(machinePos(out, script, plan, 800).pos, 80, 'outside the plan: the script');
+});
+
+test("the fill's cells (paw-ikaqq): lit from the deep end up to the position, whatever the bar's angle; denser when faster, thin on a hold", () => {
+  for (const [D, O] of [[[100, 300], [100, 100]], [[20, 40], [180, 160]], [[300, 50], [100, 50]]]) {
+    const at = (a, side) => { const L = 200, ux = (O[0] - D[0]) / L, uy = (O[1] - D[1]) / L; return [D[0] + a * L * ux - side * uy, D[1] + a * L * uy + side * ux]; };
+    const cov = (f, v, a, side = 0) => fillCov(D, O, f, v)(...at(a, side));
+    assert.equal(cov(0.6, 800, 0.3), 1);
+    assert.equal(cov(0.6, 5000, 0.59, FILL_W / 2 - 0.1), 1);
+    for (const [a, side] of [[0.62, 0], [-0.02, 0], [0.3, FILL_W / 2 + 0.1], [0.3, -FILL_W / 2 - 0.1]]) assert.equal(cov(0.6, 800, a, side), 0);
+    const by = [0, 200, 400, 800].map((v) => cov(0.6, v, 0.3));
+    assert.ok(by[0] >= 1 / 16 && by.every((v, i) => !i || v > by[i - 1]), String(by));
+  }
 });

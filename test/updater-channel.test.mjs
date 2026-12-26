@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(root + p, 'utf8');
 const REPO = 'openvalence/Pawscript';
-// pawscript-updater-auto.key (no password); a new key strands every installed copy, so changing this is deliberate
+// the update key; a new one strands every installed copy, so changing this is deliberate
 const KEY_ID = 'F50432A65B3B54A6';
 
 test('tauri.conf.json: the updater reads releases on the public source repo, with the auto key, versions bound', () => {

@@ -20,11 +20,9 @@ try {
   for (let k = 0; k < 6; k++) { await wait(500); await ev(() => { if (app.dialog) app.dialog.resolve('restore'); }); }
   await page.waitForFunction(() => app.doc.media && (app.player.error || (app.player.ready && app.player.vw > 0)), null, { timeout: 60000 });
   await page.waitForFunction(() => window.__pawDev?.groupsFor, null, { timeout: 30000 });
-  await ev(() => { app.setMode('track'); app.doc.scenes = [{ start_ms: 0, end_ms: 4000 }]; app.player.pause(); app.player.seek(1000, { exact: true }); });
+  await ev(() => { app.setMode('track'); window.__pawDev.setScenes([{ start_ms: 0, end_ms: 4000 }]); app.player.pause(); app.player.seek(1000, { exact: true }); });
   await wait(1500);
   await ev(() => { app.settings.set('tracking.groups.corner', 'br'); app.settings.set('tracking.groups.snap', false); app.settings.set('tracking.groups.circle', false); app.settings.set('tracking.groups.grow', true); });
-  // the paint counts below need a solid fill: Dither (the default) leaves cells of a painted part empty
-  await ev(() => app.settings.set('tracking.groups.fill', 'flat'));
   await ev(() => { const G = __pawDev.groupsFor(app); if (!G.on) app.commands.run('tracking.groups'); }); await wait(600);
   ok(await ev(() => !!document.querySelector('[data-testid="groups-tools"]')), 'Groups tool is on');
   // the page's SAM: a positive-only prompt -> body + neck + spill; a prompt with negatives -> the same cut through the neck (two pieces)
@@ -55,7 +53,7 @@ try {
     const spill = a[Math.floor(0.5 * h) * w + Math.floor(0.36 * w)];
     return { n: G.groups.length, pieces, spill: +spill.toFixed(2), hist: app._history.index, patches: G.fitFor(g).blobs };
   });
-  // pieces of what the overlay paints inside the shape's box (alpha > 40; specks under 25 canvas px ignored), and paint at the spill's centre
+  // pieces of what the overlay paints inside the shape's box (alpha > 40; specks under 25 canvas px ignored), and paint at the spill's center
   const painted = () => ev(([S, box]) => {
     const cv = document.querySelector('canvas.ov'), r = cv.getBoundingClientRect(), k = cv.width / r.width;
     const A = 16 / 9, x0 = Math.floor((box.x - r.x + (S.bx - S.br / A - 0.02) * box.w) * k), x1 = Math.ceil((box.x - r.x + (S.sx + S.sr / A + 0.02) * box.w) * k);
@@ -80,6 +78,7 @@ try {
   await page.mouse.move(...at(S.bx, S.by)); await page.mouse.down(); await page.mouse.up();
   await page.waitForFunction(() => __pawDev.groupsFor(app).groups.length === 1 && !__pawDev.groupsFor(app).growBusy, null, { timeout: 10000 });
   await page.mouse.move(...at(0.9, 0.1)); await wait(500);   // the pointer off the group (hover chrome)
+  await ev(() => __pawDev.groupsFor(app).name('c1_other')); await wait(300);   // this part has no dither: a solid tint, so the painted pixels count
   const g0 = await stored(), p0 = await painted(); await shot('grown');
   ok(g0.pieces === 1 && g0.spill >= 0.5, `grew too far: stored ${g0.pieces} piece with the spill (${g0.spill}); painted ${p0.pieces} pieces (${p0.all} with specks), spill painted ${p0.spill}/49`);
   // 1. the plain eraser (grow off)

@@ -3,15 +3,14 @@
   only when the value or the range changes. The playhead and the shared hover cursor are CSS lines placed by
   the variables --ph / --hv (fractions of the range) set once on an ancestor, so playback never repaints 200
   cards. Hovering shows a readout ("@1:23.4 → 62") and reports the time; a click seeks.
-  <Sparkline type="script" {value} t0 t1 width={190} height={30} onhover={(t|null) => …} onseek={(t) => …}
-             overlay={inputValue} overlayType="script" />
+  <Sparkline type="script" {value} t0 t1 width={190} height={30} onhover={(t|null) => …} onseek={(t) => …} />
 -->
 <script>
-  import { drawValue, fitCanvas, tok, fmtT, readout } from './editor/plot.js';
+  import { drawValue, fitCanvas, fmtT, readout } from './editor/plot.js';
   import { valueAt } from '../../lib/graph/types.js';
 
   let {
-    type, value, t0, t1, width = 190, height = 30, overlay = null, overlayType = null, color = null, labels = false, dots = false,
+    type, value, t0, t1, width = 190, height = 30,
     onhover, onseek, label = 'Preview', class: cls = '',
   } = $props();
 
@@ -19,7 +18,7 @@
   let at = $state(null);   // local hover time
   let raf = 0;
   $effect(() => {
-    void type; void value; void t0; void t1; void width; void height; void overlay; void color;
+    void type; void value; void t0; void t1; void width; void height;
     if (!raf) raf = requestAnimationFrame(paint);
     return () => { cancelAnimationFrame(raf); raf = 0; };
   });
@@ -27,8 +26,7 @@
     raf = 0;
     if (!cv || !(t1 > t0)) return;
     const ctx = fitCanvas(cv, width, height);
-    if (overlay != null && overlayType) drawValue(ctx, width, height, overlayType, overlay, t0, t1, { color: tok('--tx-mut'), width: 1, dim: 0.7 });
-    if (value != null) drawValue(ctx, width, height, type, value, t0, t1, { color, labels, dots });
+    if (value != null) drawValue(ctx, width, height, type, value, t0, t1);
   }
   function safeAt(t) { try { return valueAt(type, value, t); } catch { return null; } }
   const text = $derived(at != null && value != null ? readout(type, safeAt(at)) : '');
@@ -38,9 +36,11 @@
 <div class="gspark {cls}" style:width={width + 'px'} style:height={height + 'px'}>
   <canvas bind:this={cv} style:width={width + 'px'} style:height={height + 'px'} aria-label={label}
           onpointermove={(e) => { at = tOf(e); onhover?.(at); }} onpointerleave={() => { at = null; onhover?.(null); }}
-          onclick={(e) => onseek?.(tOf(e))}></canvas>
-  <i class="gspark-ph" aria-hidden="true"></i>
-  <i class="gspark-hv" aria-hidden="true"></i>
+          onclick={(e) => { if (type !== 'map') onseek?.(tOf(e)); }}></canvas>
+  {#if type !== 'map'}
+    <i class="gspark-ph" aria-hidden="true"></i>
+    <i class="gspark-hv" aria-hidden="true"></i>
+  {/if}
   {#if value == null}<span class="gspark-none">no value yet</span>{/if}
   {#if text}<span class="gspark-at k-num">@{fmtT(at)} → {text}</span>{/if}
 </div>

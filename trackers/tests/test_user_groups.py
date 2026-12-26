@@ -93,12 +93,12 @@ def test_suggest_well_formed_polys(monkeypatch):
         return [{"penis": pen, "tail": tail}]
     monkeypatch.setattr(partlabel, "heat_maps", heat)
     monkeypatch.setattr(partlabel, "sam_ready", lambda: False)
-    out = partlabel.suggest(np.zeros((90, 160, 3), np.uint8), shape="cam", who_split="position")
+    out = partlabel.suggest(np.zeros((90, 160, 3), np.uint8), shape="cam")
     assert seen["vocab"] is partlabel.SUGGEST_VOCAB and "torso" in seen["vocab"]
     by = {g["part"]: g for g in out}
     assert set(by) == {"penis", "tail"} and by["penis"]["score"] == 0.7 and by["tail"]["source"] == "tagger"
-    # v4.12: far apart -> two characters, C1 the left one; name = who_part
-    assert (by["penis"]["name"], by["tail"]["name"]) == ("c1_penis", "c2_tail") and "sheath" in seen["vocab"] and "slit" in seen["vocab"]
+    # bodies first (paw-svnz; the position split went in paw-s57x): no doubled anchor part = one character (solo = Bottom)
+    assert (by["penis"]["name"], by["tail"]["name"]) == ("c1_penis", "c1_tail") and partlabel.LAST["who"]["by"] == "solo" and "sheath" in seen["vocab"] and "slit" in seen["vocab"]
     for g, (x0, y0, x1, y1) in ((by["penis"], (3 / 16, 4 / 9, 5 / 16, 6 / 9)), (by["tail"], (11 / 16, 1 / 9, 14 / 16, 3 / 9))):
         assert len(g["poly"]) >= 3 and g["pinned"] and g["outline"] == "cam"
         assert all(x0 - 0.02 <= x <= x1 + 0.02 and y0 - 0.02 <= y <= y1 + 0.02 for x, y in g["poly"])
@@ -131,6 +131,33 @@ def test_track_request_with_groups_old_trackers_unchanged(tmp_path):
 
 # ---------------------------------------------------------------- v4.12 characters (who / part / side)
 
+@pytest.mark.parametrize("sam", [False, True])
+def test_a_painting_on_the_first_picture_of_a_video_that_starts_late(tmp_path, monkeypatch, sam):
+    """His toy video: sound from 0, the first picture at 66 ms, the toy painted at 0. T tracked its own guesses instead. An Ignore
+    region painted there too (paw-q8we2) is on that picture as well: SAM's rival on the seed frame, or kept for T's shaft pass."""
+    import subprocess
+    from pawtrack import registry
+    f = tmp_path / "late.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-itsoffset", "0.1", "-f", "lavfi", "-i", "testsrc=s=160x120:r=30:d=2",
+                    "-map", "1:v", "-map", "0:a", "-t", "2", "-pix_fmt", "yuv420p", str(f)], check=True)
+    seen, t = {}, registry.load()["flow_roi"] if "flow_roi" in registry.load() else next(x for x in registry.load().values() if x.roi == "box" and not cli.seeds_itself(x) and x.id != "sam2_mask")
+    t = registry.load()["sam2_mask"] if sam else t
+
+    def track(frames, roi, p):
+        for k, fr in enumerate(frames):
+            if not k:
+                seen.update(first=fr[0], roi=roi["t_ms"], groups=[(g["name"], g["t_ms"], [x["t_ms"] for x in g.get("fixes") or ()]) for g in p["groups"] if not g.get("rival")],
+                            no=[g["t_ms"] for g in (p["groups"] if sam else p["rivals"]) if g.get("rival")], still=p.get("rival_frames"))
+            yield fr[0], 0.5, None
+    monkeypatch.setattr(t, "track", track)
+    cli.cmd_track({"video": str(f), "tracker": t.id, "start_ms": 0, "end_ms": 1900, "roi": {**WHOLE, "t_ms": 0}, "params": {}, "cuts": [],
+                   "groups": [{"name": "y1_penis", "poly": SQ(.2, .2, .5, .5), "t_ms": 0}, {"name": "tail", "poly": SQ(.6, .6, .8, .8), "t_ms": 1000},
+                              {"name": "ignore", "poly": SQ(.5, .2, .6, .5), "t_ms": 0, "rival": True}]}, lambda e: None)
+    assert seen["first"] > 60, "the video does start late"
+    assert seen["roi"] == seen["first"] and [g[1] for g in seen["groups"]] == [seen["first"], 1000.0]
+    assert seen["no"] == [seen["first"]] and not seen["still"]
+
+
 def test_parse_groups_who_part_side():
     g = cli.parse_groups([{"name": "x", "who": "c1", "part": "Penis", "poly": SQ(0, 0, .1, .1)},
                           {"who": "c2", "part": "hand", "side": "l", "poly": SQ(0, 0, .1, .1)},
@@ -145,20 +172,12 @@ def test_parse_groups_who_part_side():
             cli.parse_groups([{"part": "tail", "poly": SQ(0, 0, .1, .1)} | bad])
 
 
-def test_sem_budget_scales_evenly():
-    assert C.sem_budget(1024, 3) == 102 and C.sem_budget(1024, 16) == 32 and C.sem_budget(64, 3) == 6
-    assert C.sem_budget(64, 5) == 6 and C.sem_budget(64, 16) == 2 and C.sem_budget(32, 3) == 5 and C.sem_budget(8, 16) == 1
-    for n in (64, 256, 1024, 4096):
-        for k in range(1, 17):
-            assert k * C.sem_budget(n, k) <= max(n // 2, k)
-
-
-def test_who_centre_is_seed_anchored():
+def test_who_center_is_seed_anchored():
     from pawtrack.groups import who_cent
     T = 20
     xy = np.tile(np.array([[0.2, 0.5], [0.3, 0.5], [0.8, 0.5]]), (T, 1, 1))
     vis = np.ones((T, 3), bool)
-    vis[10:, 1] = False  # a member of C1's second group drops out: the centre must not move
+    vis[10:, 1] = False  # a member of C1's second group drops out: the center must not move
     c, sh = who_cent(xy, vis, np.array([4, 5, 6]), {4, 5}, np.zeros((T, 2)), 1.5)
     assert np.allclose(c[:, 0], 0.25) and np.allclose(c[:, 1], 0.5) and sh[0] == 2 / 3 and sh[-1] == 1 / 3
 
@@ -171,7 +190,7 @@ def moving_run(fr, seed, reseed=None):
         yield t, q, np.ones(len(seed), bool), np.ones(len(seed)), np.ones(len(seed))
 
 
-def test_characters_get_centres_and_relative_channels(monkeypatch):
+def test_characters_get_centers_and_relative_channels(monkeypatch):
     monkeypatch.setattr(partlabel, "hydra_ready", lambda: False)
     a = lambda who, part, box, **k: {"who": who, "part": part, "poly": SQ(*box), "t_ms": 1000, **k}
     groups = cli.parse_groups([a("c1", "penis", (0.1, 0.4, 0.3, 0.6)), a("c1", "hand", (0.05, 0.1, 0.2, 0.25), side="l"),
@@ -300,8 +319,11 @@ def test_extra_who_parses_and_cannot_be_confused_with_a_part_or_side():
     assert [(x["name"], x["who"], x["part"], x["side"]) for x in g] == [
         ("x_penis", "x", "penis", None), ("x_penis2", "x", "penis", None), ("x_paws_l", "x", "paws", "l"), ("x_hips", "x", "hips", None)]
     assert all(x["id"] is not None for x in g)
-    assert partlabel.WHOS == ("c1", "c2", "x")
-    for bad in ({"who": "x2"}, {"who": "X"}, {"who": ""}):
+    assert partlabel.WHOS == ("c1", "c2")   # the two roles; x stays readable (entities: y1 / t2 / b2 / e1 below)
+    assert [(x["name"], x["who"]) for x in cli.parse_groups([{"who": w, "part": "penis", "poly": SQ(0, 0, .1, .1)} for w in ("t2", "y1", "b12", "e3")])] == [
+        ("t2_penis", "t2"), ("y1_penis", "y1"), ("b12_penis", "b12"), ("e3_penis", "e3")]
+    assert [partlabel.role(w) for w in ("c1", "b2", "c2", "t3", "y1", "e1", "x")] == ["c1", "c1", "c2", "c2", None, None, None]
+    for bad in ({"who": "x2"}, {"who": "X"}, {"who": ""}, {"who": "b1"}, {"who": "t1"}, {"who": "y0"}):
         with pytest.raises(ValueError, match="who"):
             cli.parse_groups([{"part": "tail", "poly": SQ(0, 0, .1, .1)} | bad])
     # the name -> (who, part, side) readers on the sidecar side agree with groups.js splitName
@@ -367,3 +389,40 @@ def test_groups_only_tracks_a_late_group_both_ways_and_stops_where_lost(monkeypa
     # a scene without the call's group gives nothing (never the box grid)
     far = cli.parse_groups([{"name": "tail", "poly": SQ(*tail), "t_ms": 90_000}])
     assert list(C.wrap(static_run, WHOLE, FRAMES, P | {"groups": far, "groups_only": True, "reseed_every_ms": 0}, lambda vp, cf: 1.0, None, work_wh=(160, 120))) == []
+
+
+@pytest.mark.parametrize("stop, kept", [({"groups_only": True}, (15, 45)), ({"direction": "forward"}, (0, 45))])
+def test_lost_stop_on_held_input_cuts_the_held_mask_too(monkeypatch, stop, kept):
+    """paw-3xlhb: a 24 fps shot on threes (held_input), the group seen on drawings 5..14 only, painted on drawing 10.
+    The lost stop cuts the rows; the held mask must be cut with them (it was passed scene-long to the group pass:
+    IndexError, boolean index 90 vs 30)."""
+    import pawtrack.groups as G
+    monkeypatch.setattr(partlabel, "hydra_ready", lambda: False)
+    frames = []
+    for k in range(90):   # drawing d = k // 3: a bar that moves per drawing (the held detector sees it), d in pixel 0, 0
+        d = k // 3
+        img = BG.copy()
+        img[:, 20 + 4 * d:40 + 4 * d] = 255
+        img[0, 0] = (d, d, d)
+        frames.append((round(k * 1000 / 24), img))
+
+    def seen_5_to_14(fr, seed, reseed=None):
+        for t, img in fr:
+            yield t, seed.copy(), np.full(len(seed), 5 <= int(img[0, 0, 0]) <= 14), np.ones(len(seed)), np.ones(len(seed))
+
+    seen = []
+    real = G.group_tracks
+
+    def spy(xy, vis, fps, **kw):
+        g = real(xy, vis, fps, **kw)
+        seen.append((len(xy), len(kw["new"]), len(g["cam"]), len(g["labels"])))
+        return g
+    monkeypatch.setattr(G, "group_tracks", spy)
+    groups = cli.parse_groups([{"name": "tail", "who": "c2", "part": "tail", "poly": SQ(0.6, 0.1, 0.9, 0.4), "t_ms": frames[30][0]}])
+    p = P | {"groups": groups, "box_points": 16, "reseed_every_ms": 0, "held_input": "auto"} | stop
+    NOTES.clear()
+    out = list(C.wrap(seen_5_to_14, WHOLE, frames, p, lambda vp, cf: 1.0, None, work_wh=(160, 120)))
+    assert "step 3" in next(n["message"] for n in NOTES if n["code"] == "held_input")
+    assert [o[0] for o in out] == [t for t, _ in frames[kept[0]:kept[1]]]   # the kept span only
+    assert seen == [(kept[1] - kept[0],) * 4], seen   # rows, held mask and the group pass's outputs: one per kept frame
+    assert all(o[1]["channels"]["cam_x"] is not None for o in out)

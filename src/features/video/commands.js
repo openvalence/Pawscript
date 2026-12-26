@@ -3,9 +3,10 @@
 // add what the core lacks. Arrow-key commands only fire with no points selected (lanes nudge them otherwise).
 
 import { rotateView } from './view.js';
-import { focusTimeField, nextFmt, defaultProxy } from './transport.js';
+import { nextFmt, defaultProxy } from './transport.js';
 import { barKey, lookKey, lookOf } from './posbar.js';
 import { guard, whyOf } from '../../app/commands.js';
+import { playheadFrameStart } from '../../lib/lane.js';
 
 const P = (app) => app.player;
 const video = guard((app) => !!app.player?.hasVideo, 'Open a video first');
@@ -16,8 +17,8 @@ const GUIDES = ['off', 'thirds', 'safe', 'both'];
 
 export default [
   // ---- transport extras ----
-  { id: 'video.back5s', title: 'Jump back 5 s', keys: ['Ctrl+ArrowLeft'], menu: 'Play', group: 'step', when: noSel, run: (app) => P(app).seek(P(app).timeMs - 5000) },
-  { id: 'video.fwd5s', title: 'Jump forward 5 s', keys: ['Ctrl+ArrowRight'], menu: 'Play', group: 'step', when: noSel, run: (app) => P(app).seek(P(app).timeMs + 5000) },
+  { id: 'video.back5s', title: 'Jump back 5 s', keys: ['Ctrl+ArrowLeft'], menu: 'Play', group: 'step', when: noSel, run: (app) => P(app).seek(playheadFrameStart(P(app)) - 5000) },
+  { id: 'video.fwd5s', title: 'Jump forward 5 s', keys: ['Ctrl+ArrowRight'], menu: 'Play', group: 'step', when: noSel, run: (app) => P(app).seek(playheadFrameStart(P(app)) + 5000) },
   { id: 'video.back10f', title: 'Back 10 frames', keys: ['PageUp'], menu: 'Play', group: 'step', when: video, run: (app) => P(app).step(-10) },
   { id: 'video.fwd10f', title: 'Forward 10 frames', keys: ['PageDown'], menu: 'Play', group: 'step', when: video, run: (app) => P(app).step(10) },
   { id: 'video.shuttleBack', title: 'Shuttle reverse (again: faster)', keys: ['J'], menu: 'Play', group: 'shuttle', when: video, run: (app) => P(app).jkl('j') },
@@ -25,29 +26,28 @@ export default [
   // L is the outline's loop key (core loop.mark): forward shuttle has no default key (Space plays, ] speeds up)
   { id: 'video.shuttleFwd', title: 'Shuttle forward (again: faster)', menu: 'Play', group: 'shuttle', when: video, run: (app) => P(app).jkl('l') },
   { id: 'video.playAround', title: 'Play around playhead (preroll)', keys: ['Shift+Space'], menu: 'Play', group: 'range', when: video, run: (app) => P(app).playAround() },
-  { id: 'video.playRange', title: 'Play range', keys: ['Ctrl+Space'], menu: 'Play', group: 'range', when: guard((app) => video(app) && !!app.doc.range, (app) => whyOf(app, video) || 'Set a range first (I / O)'),
-    run: (app) => P(app).playRange(app.doc.range.t0, app.doc.range.t1) },
+  { id: 'video.playRange', title: 'Play range', keys: ['Ctrl+Space'], menu: 'Play', group: 'range', when: guard((app) => video(app) && !!(app.timelineSel?.target() ?? app.doc.range), (app) => whyOf(app, video) || 'Select something or set a range first ({range.in} / {range.out})'),
+    run: (app) => { const r = app.timelineSel?.target() ?? app.doc.range; P(app).playRange(r.t0, r.t1); } },   // paw-168y.6: the selection, else the I-O range
   { id: 'video.replace', title: 'Replace the video… (same footage, keeps the project)', menu: 'File', group: 'media', when: guard((app) => !!app.doc, 'Open a project first'), run: (app) => P(app).relink() },
-  { id: 'video.goto', title: 'Go to time or frame (video time field)', menu: 'Play', group: 'jump', run: () => focusTimeField() },
   { id: 'video.mute', title: 'Mute / unmute', keys: ['Ctrl+M'], menu: 'Play', group: 'audio', when: video, run: (app) => P(app).toggleMute() },
-  { id: 'video.volumeUp', title: 'Volume up', menu: 'Play', group: 'audio', when: video, run: (app) => P(app).setVolume(P(app).volume + 0.1) },
-  { id: 'video.volumeDown', title: 'Volume down', menu: 'Play', group: 'audio', when: video, run: (app) => P(app).setVolume(P(app).volume - 0.1) },
+  { id: 'video.volumeUp', title: 'Volume up', repeat: true, menu: 'Play', group: 'audio', when: video, run: (app) => P(app).setVolume(P(app).volume + 0.1) },
+  { id: 'video.volumeDown', title: 'Volume down', repeat: true, menu: 'Play', group: 'audio', when: video, run: (app) => P(app).setVolume(P(app).volume - 0.1) },
 
   // ---- view ----
-  { id: 'video.fit', title: 'Video: fit', menu: 'View', group: 'video', run: (app) => view(app, { mode: 'fit', panX: 0, panY: 0 }) },
-  { id: 'video.fill', title: 'Video: fill', menu: 'View', group: 'video', run: (app) => view(app, { mode: 'fill', panX: 0, panY: 0 }) },
-  { id: 'video.zoom100', title: 'Video: 100 % (pixel exact)', menu: 'View', group: 'video', run: (app) => view(app, { mode: '1:1', panX: 0, panY: 0 }) },
+  { id: 'video.fit', title: 'Video: fit', menu: 'View', group: 'video', checked: (app) => app.player?.view?.mode === 'fit', run: (app) => view(app, { mode: 'fit', panX: 0, panY: 0 }) },
+  { id: 'video.fill', title: 'Video: fill', menu: 'View', group: 'video', checked: (app) => app.player?.view?.mode === 'fill', run: (app) => view(app, { mode: 'fill', panX: 0, panY: 0 }) },
+  { id: 'video.zoom100', title: 'Video: 100 % (pixel exact)', menu: 'View', group: 'video', checked: (app) => app.player?.view?.mode === '1:1', run: (app) => view(app, { mode: '1:1', panX: 0, panY: 0 }) },
   { id: 'video.rotateLeft', title: 'Video: rotate left', menu: 'View', group: 'video', run: (app) => (app.player.view = rotateView(app.player.view, -1)) },
   { id: 'video.rotateRight', title: 'Video: rotate right', menu: 'View', group: 'video', run: (app) => (app.player.view = rotateView(app.player.view, 1)) },
   { id: 'video.flipH', title: 'Video: flip horizontally', menu: 'View', group: 'video', run: (app) => view(app, { flipH: !app.player.view.flipH }) },
   { id: 'video.flipV', title: 'Video: flip vertically', menu: 'View', group: 'video', run: (app) => view(app, { flipV: !app.player.view.flipV }) },
   { id: 'video.guides', title: 'Video: cycle guides (thirds / safe)', menu: 'View', group: 'video', run: (app) => ui(app, { guides: GUIDES[(GUIDES.indexOf(app.player.ui.guides) + 1) % GUIDES.length] }) },
-  { id: 'video.hud', title: 'Video: on-video readouts', menu: 'View', group: 'video', run: (app) => ui(app, { hud: app.player.ui.hud === false }) },
-  { id: 'video.sim', title: 'Device simulator', keys: ['M'], menu: 'View', group: 'video', run: (app) => ui(app, { sim: !app.player.ui.sim }) },
+  { id: 'video.hud', title: 'Video: on-video readouts', menu: 'View', group: 'video', checked: (app) => app.player?.ui?.hud !== false, run: (app) => ui(app, { hud: app.player.ui.hud === false }) },
+  { id: 'video.sim', title: 'Device view', keys: ['M'], menu: 'View', group: 'video', tip: 'Show the device view beside the video', checked: (app) => !!app.player?.ui?.sim, run: (app) => ui(app, { sim: !app.player.ui.sim }) },
   // the position bar over the video (paw-rtby, PosBar.svelte); no default keys (Space is play / pause)
-  { id: 'video.posBar', title: 'Position bar over the video', menu: 'View', group: 'video', run: (app) => ui(app, { posBar: !app.player.ui.posBar }) },
+  { id: 'video.posBar', title: 'Position bar over the video', menu: 'View', group: 'video', checked: (app) => !!app.player?.ui?.posBar, run: (app) => ui(app, { posBar: !app.player.ui.posBar }) },
   // paw-4c48.8: the bar on the shaft (PosBar.svelte; its look in settings 'video.posbar.shaft:<path>'), shown with it
-  { id: 'video.posBarShaft', title: 'Position bar on the shaft', menu: 'View', group: 'video', run: (app) => {
+  { id: 'video.posBarShaft', title: 'Position bar on the shaft', menu: 'View', group: 'video', checked: (app) => { const k = lookKey(app.doc?.media?.path); return !!k && !!app.player?.ui?.posBar && lookOf(app.settings.get(k, null)).on; }, run: (app) => {
     const k = lookKey(app.doc.media?.path);
     if (!k) return;
     const l = lookOf(app.settings.get(k, null)), on = !l.on;
@@ -61,7 +61,7 @@ export default [
     ui(app, { posBar: true });
   } },
   // the six-axis preview over the video (paw-jyde.2, Sr6View.svelte); its place, view and exaggeration in settings 'video.sr6view'
-  { id: 'video.sr6', title: 'Six-axis preview over the video', menu: 'View', group: 'video', run: (app) => ui(app, { sr6: !app.player.ui.sr6 }) },
+  { id: 'video.sr6', title: 'Six-axis preview over the video', menu: 'View', group: 'video', checked: (app) => !!app.player?.ui?.sr6, run: (app) => ui(app, { sr6: !app.player.ui.sr6 }) },
   { id: 'video.sr6Reset', title: 'Six-axis preview: back to its default place and view', menu: 'View', group: 'video', run: (app) => {
     app.settings.set('video.sr6view', null);
     ui(app, { sr6: true });

@@ -7,8 +7,11 @@
     {#snippet row(a, i)}<span class="k-num">{fmt(a.at)}</span>{/snippet}
   </VirtualList>
   list.scrollToIndex(i) brings row i into view.
+  A grid of cards: each item is a row of them. `bare` leaves the row's padding, hover and list roles out, `viewport` puts the
+  caller's own role, tabindex and aria-* on the scroller, `onrange(start, end)` says which rows are in view (without the overscan).
 -->
 <script>
+  import { untrack } from 'svelte';
   import ScrollArea from './ScrollArea.svelte';
   import { windowRange, scrollToRow, clamp } from './math.js';
   import { nextIndex, nextId } from './focus.js';
@@ -23,6 +26,9 @@
     selected = $bindable(),
     label,
     shadows = true,
+    bare = false,
+    viewport = {},
+    onrange,
     onselect,
     onactivate,
     class: cls = '',
@@ -44,6 +50,8 @@
     for (let i = 0; i < out.length; i++) out[i] = range.start + i;
     return out;
   });
+  const inView = $derived(windowRange(first * rh, viewH, rh, count, 0));
+  $effect(() => { const { start, end } = inView; if (viewH) untrack(() => onrange?.(start, end)); });   // what the caller reads in it is not this effect's
   const sel = $derived(listbox && selected >= 0 && selected < count ? selected : -1);
   const activeId = $derived(sel >= range.start && sel < range.end ? `${uid}-${sel}` : undefined);
 
@@ -61,6 +69,8 @@
     return () => { ro.disconnect(); node.removeEventListener('scroll', onScroll); off(); };
   });
 
+  export const getScroll = () => el?.scrollTop ?? 0;
+  export function setScroll(y) { if (el) { el.scrollTop = y; scrollTop = el.scrollTop; } }
   /** Bring row i fully into view (no change when it already is). */
   export function scrollToIndex(i) {
     if (!el || !count) return;
@@ -105,6 +115,7 @@
     onkeydown: key,
     onclick: (e) => { const i = rowAt(e); if (listbox && i >= 0) choose(i, e); },
     ondblclick: (e) => { const i = rowAt(e); if (i >= 0) onactivate?.(items[i], i, e); },
+    ...viewport,
   }}
   {...rest}
 >
@@ -113,11 +124,12 @@
       {#each rows as i (i)}
         <div
           class="kit-virtual-list-row"
+          class:bare
           id="{uid}-{i}"
-          role={listbox ? 'option' : 'listitem'}
+          role={bare ? 'presentation' : listbox ? 'option' : 'listitem'}
           aria-selected={listbox ? i === sel : undefined}
-          aria-setsize={count}
-          aria-posinset={i + 1}
+          aria-setsize={bare ? undefined : count}
+          aria-posinset={bare ? undefined : i + 1}
           data-index={i}
           data-active={i === sel || undefined}
           style:height="{rh}px"
@@ -138,7 +150,8 @@
     padding: 0 var(--space-4) 0 var(--space-5); overflow: hidden; white-space: nowrap;
     color: var(--tx); cursor: default; user-select: none;
   }
-  .kit-virtual-list-row:hover { background: var(--bg-hover); }
+  .kit-virtual-list-row.bare { display: block; padding: 0; user-select: auto; }
+  .kit-virtual-list-row:not(.bare):hover { background: var(--bg-hover); }
   .kit-virtual-list-row[aria-selected='true'] { background: var(--sel-bg); color: var(--tx-hi); }
   .kit-virtual-list-row[aria-selected='true']:hover { background: var(--sel-bg-hover); }
   :global(.k-virtual-list .k-scroll-viewport:focus-visible) .kit-virtual-list-row[data-active]::before {

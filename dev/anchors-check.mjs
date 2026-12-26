@@ -3,10 +3,13 @@
 // linked to 'fused'. Asserts on what is painted and on the fused trace:
 //   1. the keys (Alt+0 / Alt+Shift+0 / Alt+M) at the playhead add anchors, several of each kind; a diamond per anchor is painted
 //      on the Tracker row at its frame, fully in low and fully out high;
-//   2. the fused trace changes in the bad part and not past the anchored section;
+//   2. the fused trace changes in the bad part; past the anchored section it is the automatic trace under one increasing map
+//      (paw-8i5g, 3b01fd2: the marks set the whole scene's scale, so the good part keeps its motion, not its values);
 //   3. a diamond dragged moves its anchor frame by frame (one undo step); click + Delete removes it; Ctrl+Z brings it back;
 //      the same key on an anchor's frame takes it off.
 //   node dev/anchors-check.mjs <clip.mp4> [SHOT_DIR=<dir>]
+// The clip must be 16:9 like the synthetic run (ffmpeg -f lavfi -i testsrc2=s=640x360:r=30:d=30): fusion reads the parts on the
+// video's aspect, and dev/make-loop-clip.mjs's clips display 8:1.
 import { resolve } from 'node:path';
 import { connectTestApp } from './cdp-connect.mjs';
 import { CASES, CUT, anchorsFor } from '../experiments/anchors/measure.mjs';
@@ -30,7 +33,7 @@ try {
     window.TR = tr;
     tr.runs = []; app.doc.ghosts = []; tr.select('');
     app.setMode('track');
-    app.doc.scenes = [{ start_ms: 0, end_ms: 20000, tags: ['penetration'] }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: 20000, tags: ['penetration'] }]);
     const T = Object.values(chans)[0].map(([t]) => t);
     const run = D.makeRun({ n: 7, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: 20000 }, roi: null,
       result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: 19900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: chans, notes: [] },
@@ -43,7 +46,7 @@ try {
     app.setView({ start: 0, span: 20000 });
     window.fz = () => Array.from(TR.run(RID)?.channels?.fused?.v || []);
     window.hist = () => app._history.index;
-    window.anchors = () => (app.doc.scenes[0].anchors || []).map((a) => [a.ms, a.pos]);
+    window.anchors = () => (app.doc.shots[0].anchors || []).map((a) => [a.ms, a.pos]);
   }, chans);
   await page.waitForTimeout(500);
   const v0 = await ev(() => fz());
@@ -62,7 +65,7 @@ try {
   await press(mid.ms, 50);
   await page.waitForTimeout(600);
   const list = await ev(() => anchors());
-  console.log('toasts', JSON.stringify(await ev(() => window.__toasts)), 'shots', await ev(() => app.doc.scenes.length));
+  console.log('toasts', JSON.stringify(await ev(() => window.__toasts)), 'shots', await ev(() => app.doc.shots.length));
   ok(list.filter(([, p]) => p === 0).length === 3 && list.filter(([, p]) => p === 100).length === 2 && list.filter(([, p]) => p === 50).length === 1, `several of each kind from the keys: ${JSON.stringify(list)}`);
   const painted = await ev(() => [...document.querySelectorAll('[data-testid="anchor-mark"]')].map((e) => { const r = e.getBoundingClientRect(), p = e.parentElement.getBoundingClientRect(); return { pos: +e.dataset.pos, x: r.left + r.width / 2 - p.left, y: (r.top + r.height / 2 - p.top) / p.height, w: p.width }; }));
   ok(painted.length === list.length, `a diamond per anchor painted on the Tracker row (${painted.length})`);
@@ -73,15 +76,19 @@ try {
   // ---- 2. the fused trace: changed in the bad part, untouched past the anchored section ----
   const v1 = await ev(() => fz()), sec = await ev(() => TR.fuseInfo(0)?.anchors?.sections || []);
   const end = Math.max(...sec.map((s) => s.t1)), q1 = Math.ceil((end / 1000) * 30) + 1;
-  let changed = 0, after = 0;
-  for (let i = 0; i < v0.length; i++) { if (i < (CUT * 0.9) && Math.abs(v1[i] - v0[i]) > 0.05) changed++; if (i >= q1 && !Object.is(v1[i], v0[i])) after++; }
+  let changed = 0;
+  for (let i = 0; i < v0.length; i++) if (i < (CUT * 0.9) && Math.abs(v1[i] - v0[i]) > 0.05) changed++;
+  // (as test/anchors.test.mjs: from q1 + 45 on, v1 is v0 under one increasing map: the first sample breaking that order, -1 = none)
+  const q = []; for (let i = q1 + 45; i < v0.length; i++) if (v1[i] === v1[i]) q.push(i);
+  q.sort((x, y) => v0[x] - v0[y]);
+  const broke = q.find((i, j) => j && v1[i] < v1[q[j - 1]] - 1e-6) ?? -1;
   ok(changed > 50, `the fused trace changed in the bad part (${changed} samples)`);
-  ok(sec.length >= 1 && end < 9500 && after === 0, `untouched past the anchored section (${end} ms; ${after} samples differ after it)`);
+  ok(sec.length >= 1 && end < 9500 && broke < 0, `past the anchored section (${end} ms) the automatic trace under the marks' scale (first break: ${broke})`);
   // ---- 3. drag, click + Delete, undo, the same key on its frame ----
   // (the last fully-out diamond: no other diamond overlaps it at this zoom; the two fully-in ones 2 frames apart do)
   const target = { pos: 100 }, h0 = await ev(() => hist());
   const box = await page.locator('[data-testid="anchor-mark"][data-pos="100"]').last().boundingBox();
-  const last = (a) => (app.doc.scenes[0].anchors || []).filter((x) => x.pos === a.pos).sort((x, y) => y.ms - x.ms)[0].ms;
+  const last = (a) => (app.doc.shots[0].anchors || []).filter((x) => x.pos === a.pos).sort((x, y) => y.ms - x.ms)[0].ms;
   const want = await ev(last, target);
   const px = painted[0].w / 20000 * (1000 / 30);   // one frame in px
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();

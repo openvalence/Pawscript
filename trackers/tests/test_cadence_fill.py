@@ -46,7 +46,7 @@ def test_fill_is_a_noop_when_nothing_is_missing():
 
 
 def blob(n=240, fps=24.0, hz=2.0):
-    """64 x 36 grey thumbs, a bright square bobbing vertically at hz."""
+    """64 x 36 gray thumbs, a bright square bobbing vertically at hz."""
     t = np.arange(n) * 1000 / fps
     th = np.zeros((n, 36, 64), np.float32)
     for i, ti in enumerate(t):

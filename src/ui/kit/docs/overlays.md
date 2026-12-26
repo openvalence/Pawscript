@@ -1,6 +1,6 @@
 # Overlays family
 
-`Popover` `Dialog` `confirm()` `toast()` / `ToastHost` and the shared `tooltip` attachment.
+`Popover` `Dialog` `toast()` / `ToastHost` and the shared `tooltip` attachment.
 Demo: `/dev/kit.html?demo=overlays` (`&theme=light|contrast`, `&density=compact|comfortable`, `&motion=reduce`).
 Logic test: `test/kit-overlays.test.mjs` (the toast store).
 
@@ -85,22 +85,6 @@ Keyboard: Tab / Shift+Tab wrap. Escape closes the dialog if it is dismissible. E
 A modal dialog is modal for the keyboard too: no keydown propagates past it (fields inside still type, nothing is
 prevented), unless `passKeys`.
 
-## confirm()
-
-```js
-import { confirm } from '../ui/kit/dialog.js';
-if (await confirm({ title: 'Discard unsaved changes?', message: 'Edits since the last save will be lost.', confirmLabel: 'Discard', danger: true })) discard();
-if (await confirm({ title: 'Overwrite video.funscript?', message: 'A backup is kept.', confirmLabel: 'Overwrite' })) save();
-```
-
-`confirm({ title = 'Are you sure?', message, confirmLabel = 'OK', cancelLabel = 'Cancel', danger = false }) →
-Promise<boolean>`. It mounts a small `role="alertdialog"` Dialog into `document.body` and unmounts it after the exit
-transition. The footer is Cancel, then the confirm button (primary, or danger when `danger`). It resolves `true` only
-on the confirm button. Cancel, Escape, the × and the backdrop resolve `false`. Focus starts on the confirm button, so
-Enter confirms. When `danger` it starts on Cancel instead (WAI-ARIA APG: the least destructive action first), so
-destroying takes Tab, Enter or a click. The dialog takes the `data-theme` of the element that had focus (falling back
-to the document's), and focus returns to that element.
-
 ## toast() and ToastHost
 
 ```js
@@ -121,7 +105,7 @@ dismissed. `bad` lives `BAD_MS` (a minute) unless you give it another timeout; `
 message and kind again while it shows is counted on it (`count`, drawn "×3") and its countdown starts over. Over
 `MAX_TOASTS` the oldest timed one goes, else the oldest. `action: { label, run }` adds a ghost sm Button,
 and pressing it runs `run()` and dismisses the toast. `dismissToast(id)` removes a toast (an unknown id is a no-op),
-`dismissAll()` every one (the host's "Dismiss all", shown from two up). `--toast-bottom` on the root lifts the stack, `--toast-room` caps its height (the oldest are cut).
+`dismissAll()` every one (the host's "Dismiss all", shown from two up). `--toast-right` and `--toast-bottom` on the root place the stack, `--toast-width` narrows it, `--toast-room` caps its height (the oldest are cut); the app sets them from `toastSpot()` (position.js): the lower right of the picture, else above the timeline.
 Also exported: `toasts` (the `$state` list of `{ id, message, kind, action, count }`), `pauseToasts(on)`, `MAX_TOASTS` (4),
 `RESUME_MS` (1500) and `BAD_MS`.
 
@@ -147,7 +131,9 @@ Keyboard: the stack's buttons follow the page in tab order (the action, then Dis
 <Button tip="Export" shortcut="Ctrl+E" …/>   <!-- buttons take tip / shortcut; IconButton's tip defaults to its label -->
 ```
 
-`tooltip(text, shortcut?)` or `tooltip({ text, shortcut, placement = 'bottom', delay = 500 })`. There is one shared
+`tooltip(text, shortcut?)` or `tooltip({ text, shortcut, placement = 'bottom', delay = 500, quiet })`. `text` may be a function,
+read while the tip shows (a value). `cutText(selector)` is
+such a function: the label in full while it is cut (Button, SegmentedControl, Select and Chip use it when they have no tip). `quiet` gives way to a tip on an ancestor and to a Field's label. There is one shared
 `.k-tip` element in the top layer, placed with `place()`: it flips to the other side and shifts inside the viewport
 (4px margin). It shows after `delay` on hover and at once on keyboard focus. While another tip was visible within the
 last 400 ms it shows at once, so sweeping a toolbar reads every button. It never takes the pointer, never shows for touch or

@@ -1,12 +1,13 @@
 // The machine preview: what the device planner (Kinetic2, vendored wasm) does with the script, and how it is drawn.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { simulateDevice, toUnits, withStroke, getProfile, loadKinetic, planDevice, planAt, planScript, planMisses, planClamps } from '../src/lib/analyze/index.js';
+import { simulateDevice, toUnits, withStroke, getProfile, loadKinetic, planDevice, planAt, planScript, planMisses, planClamps, planSpan } from '../src/lib/analyze/index.js';
 import { renderKinetic, segmentsOf, DUR_MAX } from '../src/lib/analyze/kinetic/driver.js';
 import { isValid, posAt } from '../src/lib/core/script.js';
 import { drawBase, readTheme } from '../src/features/lanes/render.js';
 
-const P = getProfile('nucleus-capstan'), lim = toUnits(P);
+// the fixtures (over-limit runs) are sized for the Capstan at 200 mm; the profile's default stroke is 100 mm since 2026-12-02
+const P = getProfile('nucleus-capstan'), lim = toUnits(withStroke(P, 200));
 const alt = (n, per, lo = 0, hi = 100) => Array.from({ length: n }, (_, i) => ({ at: i * per, pos: i % 2 ? hi : lo }));
 const plan = (s, l = lim) => { const it = planDevice(s, l); let r, yields = 0; while (!(r = it.next()).done) yields++; return Object.assign(r.value, { yields }); };
 const band = (p, t0, t1) => { let lo = Infinity, hi = -Infinity; for (let t = t0; t <= t1; t++) { const v = planAt(p, t); lo = Math.min(lo, v); hi = Math.max(hi, v); } return [lo, hi]; };
@@ -94,7 +95,7 @@ const T = readTheme();
 test('the lane draws the plan at device-pixel resolution: every sample zoomed in, two per device column zoomed out', async () => {
   await loadKinetic();
   const s = alt(400, 400, 10, 90), p = plan(s), g = { id: 'device-preview', source: 'device-preview', samples: p, misses: [], clamps: [], script: [] };
-  const L = (script) => ({ theme: T, script, ghosts: [g], selIdx: [], bookmarks: [], chapters: [], loops: [] });
+  const L = (script) => ({ theme: T, script, ghosts: [g], selIdx: [], bookmarks: [], loops: [] });
   const count = (span, dpr, w = 800) => { const r = recorder(dpr); drawBase(r.ctx, w, 120, { start: 20000, span }, L(s)); return r.points(); };
   const near = (x, want, tol) => assert.ok(Math.abs(x - want) <= tol, `${x} vs ${want}`);
   near(count(1000, 2), 1000, 3);          // 1 s on 1600 device px: every 1 ms sample
@@ -102,4 +103,17 @@ test('the lane draws the plan at device-pixel resolution: every sample zoomed in
   near(count(8000, 2), 2 * 1600, 8);      // the same at dpr 2: twice the columns
   // dense script (strokes under 4 px apart): no curve, only the misses
   assert.equal(count(180000, 1), 0);
+});
+
+test('paw-3fts review: a stretch planned at 10 min costs what it costs at 10 s (the planner starts at the stretch, not at media 0)', async () => {
+  assert.ok(await loadKinetic());
+  const s = alt(1601, 400, 10, 90);   // 400 ms strokes to 640 s
+  const best = (a) => { let m = Infinity, r; for (let k = 0; k < 3; k++) { const t = performance.now(); r = planSpan(s, lim, a, a + 10000, { engine: 'kinetic' }); m = Math.min(m, performance.now() - t); } return { m, r }; };
+  const early = best(10000), late = best(600400);   // (both on a 90)
+  assert.ok(late.m < 3 * early.m + 20, `at 10 min ${late.m.toFixed(0)} ms, at 10 s ${early.m.toFixed(0)} ms`);
+  // the same stretch either way, moved in time (the planner starts it at rest on its first point wherever it is)
+  const cut = (r, a) => r.filter((q) => q.at > a && q.at < a + 10000).map((q) => [q.at - a, q.pos]);
+  const x = cut(early.r, 10000), y = cut(late.r, 600400);
+  assert.equal(x.length, y.length);
+  x.forEach(([t, p], i) => assert.ok(Math.abs(t - y[i][0]) < 0.5 && Math.abs(p - y[i][1]) < 0.05, `${i}: ${[t, p]} vs ${y[i]}`));
 });

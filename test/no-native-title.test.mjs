@@ -16,8 +16,8 @@ const all = (ext) => readdirSync(src, { recursive: true }).filter((f) => f.endsW
 // components that declare `title` as a prop (checked below), by the name they are used under
 const TITLE_PROP = {
   Dialog: 'ui/kit/Dialog.svelte', 'kit.Dialog': 'ui/kit/Dialog.svelte', Section: 'ui/kit/Section.svelte',
-  EmptyState: 'ui/kit/EmptyState.svelte', PanelHeader: 'ui/kit/PanelHeader.svelte', Popover: 'ui/kit/Popover.svelte',
-  Palette: 'features/graph/Palette.svelte',
+  EmptyState: 'ui/kit/EmptyState.svelte', Popover: 'ui/kit/Popover.svelte',
+  Palette: 'features/graph/Palette.svelte', WindowFrame: 'ui/kit/WindowFrame.svelte',
 };
 
 test('no DOM title= or SVG <title> in src/**/*.svelte; title props only on components that consume them', () => {

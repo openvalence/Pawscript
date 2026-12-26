@@ -1,0 +1,8 @@
+{"size":[1600,1198],"regions":[
+{"n":1,"label":"The settings of Fusion track","box":[0.0756,0.0481,0.3953,0.1273]},
+{"n":2,"label":"A value that takes effect at the next track","box":[0.0849,0.2345,0.3767,0.0404]},
+{"n":3,"label":"A folded group","box":[0.5291,0.0559,0.3953,0.0419]},
+{"n":4,"label":"The settings of Track part","box":[0.5291,0.1102,0.3953,0.6832]},
+{"n":5,"label":"The settings of Flow track","box":[0.5291,0.8199,0.3953,0.0342]},
+{"n":6,"label":"The signal and the Tracking panel","box":[0.5291,0.868,0.3953,0.0814]}
+]}

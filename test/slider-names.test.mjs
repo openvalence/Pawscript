@@ -1,5 +1,5 @@
 // Every kit Slider / RangeSlider the app draws has an accessible name: a `label`, an `aria-label` or an `aria-labelledby`.
-// A role=slider <span> is not labelled by a Field's <label for> (only native controls are): the device panels' Range and
+// A role=slider <span> is not labeled by a Field's <label for> (only native controls are): the device panels' Range and
 // Stroke window sliders had no name at all (keys-focus-check: "a slider with no aria-label").
 import test from 'node:test';
 import assert from 'node:assert/strict';

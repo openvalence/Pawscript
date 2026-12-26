@@ -1,6 +1,6 @@
 // paw-2pcf: lib/six-axis.js. Two synthetic 3-D bodies (point clouds) with a known motion, projected to each view: the
 // motion comes out on the axis the header's table names, with the documented sign; an unobservable one stays empty; the
-// conditioning keeps every output centre-returning, inside its band, under its speed cap, faded at the shot's edges.
+// conditioning keeps every output center-returning, inside its band, under its speed cap, faded at the shot's edges.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { measure, deriveShot, viewFor, condition, fadeEnvelope, corrAt, sideSigns, BAND, SPEED, SIX, VIEW_TABLE } from '../src/lib/six-axis.js';
@@ -51,7 +51,7 @@ test('view: an angle tag wins, POV maps like top, nothing is a guessed side view
   assert.ok(g.amp < deriveShot(m, { view: 'side' }).axes.surge.amp);
 });
 
-test('conditioning: centre-returning, clamped to the band, speed-capped, 50 at the edges, flips negate', () => {
+test('conditioning: center-returning, clamped to the band, speed-capped, 50 at the edges, flips negate', () => {
   const { d, m } = derive('rear', { kind: 'move', k: L }), a = d.axes.sway, y = a.y, dt = m.dt;
   assert.equal(Math.round(y[0]), 50); assert.equal(Math.round(y[y.length - 1]), 50);
   assert.equal(a.script[0].pos, 50); assert.equal(a.script[a.script.length - 1].pos, 50);

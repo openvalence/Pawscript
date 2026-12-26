@@ -1,20 +1,18 @@
 // dev/groups-look-perf.mjs -- paw-c1m1 frame times of the Groups tool's look, in YOUR test instance (CDP_* env), on a GENERATED 1080p
-// clip with 30 painted groups (two characters), the tool open on their frame. For each fill (tracking.groups.fill: dither, hatch, gradient,
-// flat; a build without the setting just draws its own look) it measures the groups drawer's time per call and the frame times
-//   cold    the first draw (every mask's stats / hatch built)
+// clip with 30 painted groups (two characters), the tool open on their frame. It measures the groups drawer's time per call and the frame times
+//   cold    the first draw (every mask's stats / dither built)
 //   hover   the pointer swept across the parts (every change of the part under it redraws the overlay: the hot path while painting)
 //   stroke  a paint stroke across four parts (the stroke canvas + overlay redraws at pen down / up)
 //   scrub   the playhead stepped frame by frame round the seed frame and back (the tool open)
 // and fails over budget: drawer p95 <= 8 ms, frame median <= 20 ms, no long task over 50 ms (after the cold draw).
 //   ffmpeg -y -v error -f lavfi -i testsrc2=s=1920x1080:r=30:d=6 -c:v libx264 -pix_fmt yuv420p p.mp4
-//   node dev/groups-look-perf.mjs <clip.mp4> <out dir> [--fills hatch,gradient,flat]
+//   node dev/groups-look-perf.mjs <clip.mp4> <out dir>
 import { connectTestApp } from './cdp-connect.mjs';
 import { mkdirSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const args = process.argv.slice(2), fi = args.indexOf('--fills'), fills = fi >= 0 ? args.splice(fi, 2)[1].split(',') : ['dither', 'hatch', 'gradient', 'flat'];
-const [clip, out] = args;
-if (!clip || !out) { console.error('usage: node dev/groups-look-perf.mjs <clip.mp4> <out dir> [--fills a,b]'); process.exit(2); }
+const [clip, out] = process.argv.slice(2);
+if (!clip || !out) { console.error('usage: node dev/groups-look-perf.mjs <clip.mp4> <out dir>'); process.exit(2); }
 mkdirSync(out, { recursive: true });
 for (const f of [clip.replace(/\.[^.]+$/, '.pawproj'), clip.replace(/\.[^.]+$/, '.pawruns')]) if (existsSync(f)) rmSync(f);
 const { browser, page } = await connectTestApp();
@@ -64,16 +62,16 @@ try {
   const take = () => ev(() => { const T = window.__perf; return { draw: T.draw.slice(), frames: T.frames.slice(), long: T.long.slice() }; });
   const geo = () => ev(() => { const v = document.querySelector('[data-testid="video-stage"] video').getBoundingClientRect(); return { x: v.x, y: v.y, w: v.width, h: v.height }; });
   const results = {};
-  for (const fill of fills) {
-    await ev(([groups, A, fill]) => {
+  {
+    await ev(([groups, A]) => {
       const G = __pawDev.groupsFor(app);
       if (G.on) app.commands.run('tracking.groups');
-      app.setMode('track'); app.player.pause(); try { app.settings.set('tracking.groups.fill', fill); } catch { /* a build without the setting */ }
-      app.doc.scenes = [{ start_ms: 0, end_ms: app.durationMs, groups: groups.map((g) => ({ ...g, pinned: true, t_ms: A, source: 'user' })) }];
+      app.setMode('track'); app.player.pause();
+      window.__pawDev.setScenes([{ start_ms: 0, end_ms: app.durationMs, groups: groups.map((g) => ({ ...g, pinned: true, t_ms: A, source: 'user' })) }]);
       app.player.seek(A, { exact: true });
-    }, [G30.map((g) => ({ ...g, ...(['thighs', 'shoulder'].includes(g.part) ? { depth: true } : {}), ...(['penis', 'balls'].includes(g.part) ? { pulse: true } : {}), poly: g.poly.map(([x, y]) => [x + Math.random() * 1e-6, y]) })), A, fill]);   // fresh polys: no cache carried over from the last fill; some parts measured / spurt cues (their marks drawn too)
+    }, [G30.map((g) => ({ ...g, ...(['thighs', 'shoulder'].includes(g.part) ? { depth: true } : {}), ...(['penis', 'balls'].includes(g.part) ? { pulse: true } : {}), poly: g.poly.map(([x, y]) => [x + Math.random() * 1e-6, y]) })), A]);   // fresh polys: no cache carried over from the last fill; some parts measured / spurt cues (their marks drawn too)
     await page.waitForFunction((A) => Math.abs(app.player.timeMs - A) < 20 && !app.player.el?.seeking, A, { timeout: 15000 });
-    ok(await wrap(), `${fill}: the groups drawer found`);   // (timed from before the tool opens: the cold draw builds every mask's look)
+    ok(await wrap(), `the groups drawer found`);   // (timed from before the tool opens: the cold draw builds every mask's look)
     await mark();
     await ev(() => { const G = __pawDev.groupsFor(app); if (!G.on) app.commands.run('tracking.groups'); });
     await page.waitForFunction(() => __pawDev.groupsFor(app).on && __pawDev.groupsFor(app).groups.length === 30, null, { timeout: 10000 });
@@ -100,11 +98,11 @@ try {
     await wait(300);
     const scrub = await take();
     const r = { cold: { draw: stats(cold.draw) }, hover: { draw: stats(hover.draw), frame: stats(hover.frames), long: hover.long }, stroke: { draw: stats(stroke.draw), frame: stats(stroke.frames), long: stroke.long }, scrub: { draw: stats(scrub.draw), frame: stats(scrub.frames), long: scrub.long } };
-    results[fill] = r;
-    console.log(`${fill}: ${JSON.stringify(r)}`);
-    ok(r.hover.draw.p95 <= 8 && r.stroke.draw.p95 <= 8, `${fill}: groups drawer p95 hover ${r.hover.draw.p95} ms, stroke ${r.stroke.draw.p95} ms (budget 8; mean ${r.hover.draw.mean} / ${r.stroke.draw.mean}; cold ${r.cold.draw.max})`);
-    ok(r.hover.frame.median <= 20 && r.stroke.frame.median <= 20 && r.scrub.frame.median <= 40, `${fill}: frame median hover ${r.hover.frame.median}, stroke ${r.stroke.frame.median}, scrub ${r.scrub.frame.median} ms`);
-    ok([...r.hover.long, ...r.stroke.long].every((d) => d <= 50), `${fill}: long tasks while hovering / painting ${JSON.stringify([...r.hover.long, ...r.stroke.long])}`);
+    Object.assign(results, r);
+    console.log(`${JSON.stringify(r)}`);
+    ok(r.hover.draw.p95 <= 8 && r.stroke.draw.p95 <= 8, `groups drawer p95 hover ${r.hover.draw.p95} ms, stroke ${r.stroke.draw.p95} ms (budget 8; mean ${r.hover.draw.mean} / ${r.stroke.draw.mean}; cold ${r.cold.draw.max})`);
+    ok(r.hover.frame.median <= 20 && r.stroke.frame.median <= 20 && r.scrub.frame.median <= 40, `frame median hover ${r.hover.frame.median}, stroke ${r.stroke.frame.median}, scrub ${r.scrub.frame.median} ms`);
+    ok([...r.hover.long, ...r.stroke.long].every((d) => d <= 50), `long tasks while hovering / painting ${JSON.stringify([...r.hover.long, ...r.stroke.long])}`);
   }
   writeFileSync(join(out, 'groups-look-perf.json'), JSON.stringify(results, null, 1));
 } catch (e) { fails++; console.log('FAIL', e.message); }

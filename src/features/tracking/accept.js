@@ -1,10 +1,9 @@
 // accept.js -- put a ghost's actions into a script (replace / merge, the join cleanup). Pure. paw-x7w7: no Accept command any
 // more; lib/script-of.js composes the live runs / fills with it (each a replace over its shot) and Bake writes the result.
 import { normalize, slice, nearest, replaceRange, cleanJoins } from '../../lib/core/script.js';
-import { liveFx, fxParams, spurtKeys } from '../../lib/fx.js';
 
 /**
- * script: the axis's Script; ghost: the ghost's actions (normalised here: ghosts come from other files/agents).
+ * script: the axis's Script; ghost: the ghost's actions (normalized here: ghosts come from other files/agents).
  * range: {t0, t1} | null (null = the whole ghost). tol: merge distance in ms (half a frame).
  * mode 'replace': the span (range, or the ghost's own first..last) is cleared, the ghost's actions go in.
  * mode 'merge':   existing actions stay; ghost actions within `tol` of an existing one are skipped.
@@ -36,15 +35,4 @@ export function cleaned(script, ats, joins, clean) {
   if (out === script) return { script, ats };
   const left = new Set(out.map((a) => a.at));
   return { script: out, ats: ats.filter((t) => left.has(t)) };
-}
-
-/** The live effects as join cleanup input: their ends are joins, their own spans are kept (a spurt's ringing, a small
- *  knot's steps are the effect, not glitches). A spurt's span is its ringing window (its keys). */
-export function joinsOfFx(fx) {
-  const keep = liveFx(fx).map((e) => {
-    if (e.kind !== 'spurt') return [e.t0, e.t1];
-    const K = spurtKeys(fxParams(e));
-    return [e.t0 + K[0][0], e.t1 + K[K.length - 1][0]];
-  });
-  return { joins: keep.flat(), keep };
 }

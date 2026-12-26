@@ -43,19 +43,20 @@ export function clipped(script, t0 = -Infinity, t1 = Infinity) {
  * Turning points (strokes' peaks and valleys) of at/pos between indices [from, to): a reversal counts once the
  * signal has moved back by >= minProm from its extreme; a flat top counts at its arrival. The first and last
  * extreme are not counted unless confirmed by a reversal (same as find_peaks in trackers/pawtrack/score.py).
- * Returns {idx: number[], kind: number[]} with kind +1 peak, -1 valley.
+ * Returns {idx: number[], kind: number[], ends: [first, last]} with kind +1 peak, -1 valley; ends: where the half-stroke before the
+ * first turn starts and the one after the last turn ends (indices; null: none there).
  */
 export function turns(at, pos, minProm = 10, from = 0, to = at.length) {
   const idx = [], kind = [];
-  let dir = 0, ext = from, lo = from, hi = from;
+  let dir = 0, ext = from, lo = from, hi = from, start = null;
   for (let i = from + 1; i < to; i++) {
     const p = pos[i];
     if (dir === 0) {
       if (p > pos[hi]) hi = i;
       if (p < pos[lo]) lo = i;
       if (pos[hi] - pos[lo] >= minProm) {
-        if (hi > lo) { dir = 1; ext = hi; if (lo > from) { idx.push(lo); kind.push(-1); } }
-        else { dir = -1; ext = lo; if (hi > from) { idx.push(hi); kind.push(1); } }
+        if (hi > lo) { dir = 1; ext = hi; if (lo > from) { idx.push(lo); kind.push(-1); } else start = lo; }
+        else { dir = -1; ext = lo; if (hi > from) { idx.push(hi); kind.push(1); } else start = hi; }
       }
     } else if (dir === 1) {
       if (p > pos[ext]) ext = i;
@@ -63,7 +64,7 @@ export function turns(at, pos, minProm = 10, from = 0, to = at.length) {
     } else if (p < pos[ext]) ext = i;
     else if (p - pos[ext] >= minProm) { idx.push(ext); kind.push(-1); dir = 1; ext = i; }
   }
-  return { idx, kind };
+  return { idx, kind, ends: [start, dir ? ext : null] };
 }
 
 /** Percentile (0..100) of an ascending-sorted numeric array, linear interpolation. NaN if empty. */
@@ -92,4 +93,3 @@ export function weightedPercentiles(values, weights, ps) {
   });
 }
 
-export const finiteOr = (v, d) => (Number.isFinite(v) ? v : d);

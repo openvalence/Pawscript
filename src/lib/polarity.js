@@ -11,6 +11,7 @@
 //               gets no correction; one that turned there (continuous, its sense inverted) is joined without a jump.
 import { lowerBound } from './lane.js';
 import { BLEND_MS } from './signal-source.js';
+import { valueAt, impliedSign } from './repeat-direction.js';
 
 const fin = Number.isFinite;
 
@@ -62,8 +63,7 @@ export const flippedAt = (list, t) => (list || []).some(([u, v]) => t >= u && t 
 /**
  * paw-vtec: ONE notion of a run's direction, relative to its tracked signal (the sidecar's scene sign is already in its
  * points and samples; a raw channel takes it in pointsFromChannel). The owner's whole-scene flips (run.flips: F, a strip
- * click, flipRun, the repeat-direction pass), Assist's span orientations (run.orient [{t0, t1, sign}]: absolute inside
- * their span, over the scene flips) and the polarity stretches (relative to their scene, xor) give one played-mirrored
+ * click, the repeat-direction pass) and the polarity stretches (relative to their scene, xor) give one played-mirrored
  * map, applied to the SIGNAL before anything direction-dependent reads it (runs-channel.js channelPatch): never to the
  * finished points. Per run scene i (span = the scene clipped to the run's range): whole (the scene's direction is
  * mirrored: the scene's sign times -1) when the map covers the scene, not when it is empty, else the owner's scene flip;
@@ -72,18 +72,13 @@ export const flippedAt = (list, t) => (list || []).some(([u, v]) => t >= u && t 
  * partial: clean stretches}.
  */
 export function directionOf(run, stretches = []) {
-  const sc = run?.scenes?.length ? run.scenes : null, n = sc ? sc.length : 1, flips = new Set(run?.flips || []), orient = (run?.orient || []).filter((o) => fin(o?.t0) && fin(o?.t1) && o.t1 > o.t0);
+  const sc = run?.scenes?.length ? run.scenes : null, n = sc ? sc.length : 1, his = new Set(run?.flips || []), flips = new Set(Array.from({ length: n }, (_, i) => i).filter((i) => his.has(i) !== !!sc?.[i].turn));   // turn: Track's signal turned to flow's direction (flow-timing.js flowAim)
   const r0 = fin(run?.range?.start) ? run.range.start : -Infinity, r1 = fin(run?.range?.end) ? run.range.end : Infinity;
   const whole = new Set(), partial = [], st = flipsClean(stretches, sc ? sc.slice(1).map((s) => s.start_ms) : []);
   for (let i = 0; i < n; i++) {
     const a = Math.max(r0, sc ? sc[i].start_ms : -Infinity), b = Math.min(r1, sc ? (i + 1 < n ? sc[i + 1].start_ms : sc[i].end_ms) : Infinity);
     if (!(b > a)) continue;
-    let m = flips.has(i) ? [[a, b]] : [];   // the map: the scene flip, Assist's spans over it, the stretches xor'd in
-    for (const o of orient) {
-      const u = Math.max(a, o.t0), v = Math.min(b, o.t1);
-      if (!(v > u)) continue;
-      m = flipsClean([...m.flatMap(([p, q]) => (q <= u || p >= v ? [[p, q]] : [p < u && [p, u], q > v && [v, q]].filter(Boolean))), ...(o.sign < 0 ? [[u, v]] : [])]);
-    }
+    let m = flips.has(i) ? [[a, b]] : [];   // the map: the scene flip, the stretches xor'd in
     for (const [u, v] of flipsIn(st, a, b)) m = xorFlips(m, u, v);
     const all = m.length === 1 && m[0][0] <= a + 1 && m[0][1] >= b - 1, w = all || (m.length > 0 && flips.has(i));
     if (w) whole.add(i);
@@ -150,5 +145,51 @@ export function flipChannel(base, stretches, { lo = -Infinity, hi = Infinity, bl
   for (const y of v) if (y === y) { if (y < min) min = y; if (y > max) max = y; }
   if (min > max) min = max = 0;
   const s0 = base.scaled && Number.isFinite(base.min) ? base.min : min, s1 = base.scaled && Number.isFinite(base.max) ? base.max : max;   // the lane keeps the base's scale
-  return { t, v, min, max, scaled: Float32Array.from(v, (y) => (y - s0) / (s1 - s0 || 1)), ...(base.conf ? { conf: base.conf } : {}), ...(timing ? { timing } : {}), ...(base.how ? { how: base.how } : {}), ...(base.signed ? { signed: true } : {}), ...(base.absolute ? { absolute: true } : {}) };
+  return { t, v, min, max, scaled: Float32Array.from(v, (y) => (y - s0) / (s1 - s0 || 1)), ...(base.conf ? { conf: base.conf } : {}), ...(timing ? { timing } : {}), ...(base.how ? { how: base.how } : {}), ...(base.signed ? { signed: true } : {}), ...(base.absolute ? { absolute: base.absolute } : {}) };
+}
+
+/**
+ * paw-mwzp.3 (the owner: "all parametric ... if I adjust a run ... it breaks it"): a re-track keeps the direction the owner set
+ * where the new run covers the same time. run: the new run as it PLAYS (composed: flow's timing or fusion can play the other way
+ * up than the tracker's own points). prevOf(k) -> the runs scene k may take it from, one or a list, the first that covers a stretch
+ * wins it: {run (as it plays), stretches (its flipped ones), t0, t1 (where it counts; none: all of it), of, plays (it played there:
+ * a split's halves share `of`)}. A run counts per scene of its own, where the owner decided it: flipped, set (run.dirs: he flipped it
+ * back, or it was carried), a flipped stretch in it, or the other half of its split decided. The new run is compared there with what
+ * it played (outside its stretches; impliedSign of the two at the new run's point times): the two measure different things, so
+ * a flip bit itself means nothing to the new one. Scene k is flipped where most of that disagrees; a part that says the other way
+ * is a stretch, and the old stretches inside are copied. Where nothing can be read, nothing is decided.
+ * -> {flips: [k], stretches: [[t0, t1]], decided: [k]}
+ */
+export function carryDirection(run, prevOf) {
+  const flips = [], stretches = [], decided = [], at = run?.points?.at || [], pos = run?.points?.pos || [];
+  (run?.scenes || []).forEach((s, k) => {
+    const a = Math.max(s.start_ms, run.range.start), b = Math.min(s.end_ms, run.range.end), list = b > a ? [prevOf(k) ?? []].flat().filter((p) => p.run?.points?.at?.length && p.run.scenes?.length) : [];
+    const cover = (p, j) => [Math.max(a, p.t0 ?? a, j ? p.run.scenes[j].start_ms : a), Math.min(b, p.t1 ?? b, p.run.scenes[j + 1]?.start_ms ?? b)];
+    const his = (p, j) => p.run.flips?.includes(j) || p.run.dirs?.includes(j) || flipsIn(p.stretches, ...cover(p, j)).length > 0;
+    const parts = new Map();   // the halves of one split that play the same way are one part: one reading
+    let free = b > a ? [[a, b]] : [];
+    for (const p of list) p.run.scenes.forEach((_, j) => {
+      const take = flipsIn(free, ...cover(p, j)).filter(([u, v]) => v > u);
+      if (!take.length || !(his(p, j) || (p.plays && p.of != null && list.some((q) => q.plays && q.of === p.of && his(q, j))))) return;
+      const key = `${p.of ?? p.run.id}|${j}|${!!p.run.flips?.includes(j)}`, g = parts.get(key) || { spans: [], own: [], A: new Map(), B: new Map() };
+      parts.set(key, g);
+      for (const [u, v] of take) {
+        const own = flipsIn(p.stretches, u, v);
+        g.spans.push([u, v]); g.own.push(...own);
+        free = xorFlips(free, u, v);
+        for (let i = 0; i < at.length; i++) {
+          if (at[i] < u || at[i] >= v || flippedAt(own, at[i])) continue;
+          const y = valueAt(p.run.points.at, p.run.points.pos, at[i]);
+          if (y === y) { g.A.set(at[i], y); g.B.set(at[i], pos[i]); }
+        }
+      }
+    });
+    const read = [...parts.values()].map((g) => ({ ...g, sign: impliedSign(g.A, g.B).sign })).filter((g) => g.sign);
+    if (!read.length) return;
+    const flip = read.reduce((n, g) => n + g.sign * g.spans.reduce((m, [u, v]) => m + v - u, 0), 0) < 0;
+    decided.push(k);
+    if (flip) flips.push(k);
+    for (const g of read) stretches.push(...((g.sign < 0) === flip ? g.own : g.own.reduce((l, [u, v]) => xorFlips(l, u, v), g.spans)));
+  });
+  return { flips, stretches, decided };
 }

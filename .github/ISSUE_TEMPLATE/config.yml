@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and help
+    url: https://discord.gg/ETq8u4Wm5k
+    about: Ask on the Discord. Adults only.
+  - name: Guide
+    url: https://pawscript.app/guide
+    about: How everything works, with a page for problems.
+  - name: Security problem
+    url: https://github.com/openvalence/Pawscript/security
+    about: Report it in private. SECURITY.md says how.

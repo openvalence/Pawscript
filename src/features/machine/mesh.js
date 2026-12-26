@@ -1,10 +1,10 @@
 // mesh.js -- toy meshes for the Machine view, pure (no DOM). Library toys ship as toys/mesh/<sku>.bin (written by
 // tools/build-toy-library.mjs); every other toy (the generic shapes, the owner's traced silhouettes) is lathed from
 // its radius profile. Mesh frame, in units of the toy's length: x = across (the drawn width), s = 0 at the tip .. 1
-// at the base, z = depth; about the centreline.
+// at the base, z = depth; about the centerline.
 //
 // .bin layout, little endian: 'PWM2', u32 vertex count, u32 triangle count, f32 min[3], f32 max[3] (x, s, z),
-// u16 positions (x, s, z quantised over min..max), u16 uv (0..1), u16 indices. The file holds the base mesh; parseMesh
+// u16 positions (x, s, z quantized over min..max), u16 uv (0..1), u16 indices. The file holds the base mesh; parseMesh
 // subdivides it one level on load (subdivide: 4x the triangles, the build keeps the result under 65536 vertices).
 
 /** -> {pos: Float32Array (x, s, z), uv: Float32Array, idx: Uint16Array, nor: Float32Array (smooth, mesh frame)},
@@ -25,7 +25,7 @@ export function parseMesh(buf) {
 }
 
 /** One level of interpolating subdivision: every triangle into four. The corners stay where they are (so profiles,
- *  centrelines and the picture fit measured on the base mesh still hold); a new vertex on each edge sits on the
+ *  centerlines and the picture fit measured on the base mesh still hold); a new vertex on each edge sits on the
  *  smooth surface the vertex normals describe (Phong tessellation, alpha 3/4), so the silhouette rounds out instead
  *  of shrinking. UVs split linearly, per vertex pair: an edge along a UV seam gets one new vertex per side, so the
  *  islands stay apart and the maps keep their placement. -> {pos, uv, idx, nor} (normals recomputed). */
@@ -100,11 +100,11 @@ export function latheMesh(toy, segs = 32) {
   return { pos: P, uv: Float32Array.from(uv), idx: I, nor: smoothNormals(P, I) };
 }
 
-/** A toy mesh's rest centreline (its "bend prior"): per bin along s the middle of its cross-section's extents in x
+/** A toy mesh's rest centerline (its "bend prior"): per bin along s the middle of its cross-section's extents in x
  *  and z (robust to vertex density), smoothed; and the same less the straight line through the shaft (s 0.5-0.85),
- *  which the rail lines up with. -> {s: stations (0 tip .. 1 base), c: [[x, z]] (mesh units, the full centre: the
+ *  which the rail lines up with. -> {s: stations (0 tip .. 1 base), c: [[x, z]] (mesh units, the full center: the
  *  mesh is expressed about it), delta: [[x, z]] (c less the shaft line: the rest curve)}. */
-export function restCentre(mesh, n = 25) {
+export function restCenter(mesh, n = 25) {
   const lo = Array.from({ length: n }, () => [Infinity, Infinity]), hi = Array.from({ length: n }, () => [-Infinity, -Infinity]), p = mesh.pos;
   for (let i = 0; i < p.length; i += 3) {
     const b = Math.max(0, Math.min(n - 1, Math.round(p[i + 1] * (n - 1))));
@@ -123,10 +123,10 @@ export function restCentre(mesh, n = 25) {
   return { s, c, delta: c.map((v, b) => [v[0] - fx[0] - fx[1] * s[b], v[1] - fz[0] - fz[1] * s[b]]) };
 }
 
-/** The mesh expressed about its rest centreline (x, z less the centre at its s), in place; normals are left as they
- *  are (the centre's slope is a few degrees). */
-export function straighten(mesh, centre = restCentre(mesh)) {
-  const { c } = centre, n = c.length, p = mesh.pos;
+/** The mesh expressed about its rest centerline (x, z less the center at its s), in place; normals are left as they
+ *  are (the center's slope is a few degrees). */
+export function straighten(mesh, center = restCenter(mesh)) {
+  const { c } = center, n = c.length, p = mesh.pos;
   for (let i = 0; i < p.length; i += 3) {
     const x = Math.max(0, Math.min(n - 1, p[i + 1] * (n - 1))), b = Math.min(n - 2, Math.floor(x)), f = x - b;
     p[i] -= c[b][0] + (c[b + 1][0] - c[b][0]) * f; p[i + 2] -= c[b][1] + (c[b + 1][1] - c[b][1]) * f;

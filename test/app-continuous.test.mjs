@@ -28,7 +28,8 @@ function start(be, storage) {
   const toasts = [];
   app.toast = (msg, kind = 'info', opts = {}) => { toasts.push({ msg, kind, opts }); };
   let asked = 0;
-  app.choose = async () => { asked++; return null; };
+  // paw-hci9m: the open dialog (one row per script beside the video) is answered with Edit for every file
+  app.choose = async (o) => { asked++; if (!o.rows) return null; o.rows.forEach((r, i) => { r.value = 'edit'; o.onpick?.(o.rows, i, 'edit'); }); return 'open'; };
   app.confirm = async () => { asked++; return false; };
   app.project = P.createProject(app);
   return { app, project: app.project, toasts, asked: () => asked };
@@ -54,14 +55,14 @@ test('an edit reaches the .pawproj within about a second, with no save call', as
 
 test('kill and reopen: a new app on the same files gets the document, the undo stack and where the owner was', async () => {
   const be = M.mockBackend(), storage = memStorage();
-  be.files.set(VIDEO, 'v'); be.files.set(PROJ, projectText({ chapters: [] }));
+  be.files.set(VIDEO, 'v'); be.files.set(PROJ, projectText());
   const a = start(be, storage);
   await a.project.openProject(PROJ);
   add(a.app, 3000);
   add(a.app, 4000);
   a.app.transact('Bookmark', () => { a.app.doc.bookmarks = [{ id: 'b1', at: 2500, note: 'here' }]; });
   assert.equal(await a.project.flush(), true);
-  // where the owner is: playhead, view, tab, axis, points, range, loop, speed
+  // where the owner is: playhead, view, tab, axis, points, loop, speed (the range is session state)
   a.app.player.seek(2345);
   a.app.setView({ start: 1000, span: 4000 });
   a.app.setMode('refine');
@@ -81,7 +82,7 @@ test('kill and reopen: a new app on the same files gets the document, the undo s
   assert.deepEqual({ ...b.app.view }, { start: 1000, span: 4000 });
   assert.equal(b.app.mode, 'refine');
   assert.deepEqual([...d.selection.ats].sort(), [1500, 2000]);
-  assert.deepEqual(d.range, { t0: 1200, t1: 2200 });
+  assert.equal(d.range, null, 'the I-O range is session state: not brought back (QA walk 2026-12-13)');
   assert.deepEqual(b.app.player.loop, { t0: 1000, t1: 3000 });
   assert.equal(b.app.player.rate, 0.5);
   // the undo stack came back: undo, undo, undo walks the edits back in order
@@ -323,6 +324,7 @@ test('paw-o2ij: the continuous write stores the video fingerprint (no Ctrl+S); t
   assert.ok(toasts.some((t) => t.msg.includes('same file, moved')));
   assert.equal(await project.flush(), true);
   assert.equal(disk(be).media.path, MOVED, 'the new place is written');
+  assert.deepEqual(project.recent.map((e) => e.path), [PROJ], 'one card: the entry of the video at its old place is gone');
 });
 
 test('paw-tjy6: a video file that is there but ffprobe cannot read opens nothing: one plain error, no card, the open document stays', async () => {
@@ -363,7 +365,7 @@ test('checkpoints: after a track lands, before a run is discarded, on close; res
   add(app, 3000);
   await project.flush();
   const labels = () => project.checkpoints.map((c) => c.label);
-  assert.deepEqual(labels(), ['As opened'], 'the file as it was opened, kept for good');
+  assert.deepEqual(labels(), ['As opened, saved by the older version'], 'the file as it was opened, kept for good');
   assert.equal(project.checkpoints[0].keep, true);
   const run = { id: 'run1', name: 'run 1', color: '#f0f', script: [{ at: 0, pos: 0 }, { at: 400, pos: 100 }], visible: true, source: { kind: 'tracker', runId: 'run1' } };
   app.doc.ghosts = [...app.doc.ghosts, run];
@@ -464,27 +466,75 @@ test('exportHistory / importHistory: a long script edit is stored as its slice, 
   assert.equal(exportHistory(h, { ...doc }, { budget: 3 }).kept, 2);
 });
 
+test('undo after a reopen works on the list as it was: the file loads its modifiers sorted by time, an added one was last', () => {
+  const m = (id, t0) => ({ id, t0, t1: t0 + 100 }), { doc, h } = store({ fx: [m('wriggle', 5000), m('knotting', 42000)] });
+  h.transact('Move', () => { doc.fx = [m('wriggle', 5500), doc.fx[1]]; });
+  h.transact('Add Slap', () => { doc.fx = [...doc.fx, m('slap', 0)]; });
+  const list = JSON.parse(exportHistory(h, { ...doc }).json), sorted = () => store({ fx: [...JSON.parse(JSON.stringify(doc.fx))].sort((a, b) => a.t0 - b.t0) });
+  const r = sorted();
+  assert.equal(importHistory(r.h, list, { ...r.doc }), 2);
+  r.h.undo();
+  assert.deepEqual(r.doc.fx, [m('wriggle', 5500), m('knotting', 42000)], 'the added one goes, no other');
+  r.h.undo();
+  assert.deepEqual(r.doc.fx, [m('wriggle', 5000), m('knotting', 42000)]);
+  // in the order it had: the step's list is the document's own, so the next write stores its slice again, not the whole list
+  const same = store({ fx: JSON.parse(JSON.stringify(doc.fx)) });
+  assert.equal(importHistory(same.h, list, { ...same.doc }), 2);
+  assert.ok(!JSON.parse(exportHistory(same.h, { ...same.doc }).json).some((e) => e.ps.some((p) => 'a' in p)));
+  // written before the order was: the positions may name other items, so no step is taken
+  const old = JSON.parse(JSON.stringify(list), (k, v) => (k === 'o' ? undefined : v)), o = sorted();
+  assert.equal(importHistory(o.h, old, { ...o.doc }), 0);
+  // the same count, other items
+  const x = store({ fx: [m('slap', 0), m('wriggle', 5500), m('other', 42000)] });
+  assert.equal(importHistory(x.h, list, { ...x.doc }), 0);
+});
+
+test('paw-oqwb3: a part added to a run (doc.runAdds) is not written to undo.json; the history around it comes back after a reload', () => {
+  const { doc, h } = store({ plan: [], runAdds: [] });
+  h.transact('loop 1', () => { doc.plan = [{ id: 'a' }]; });
+  h.transact('loop 2', () => { doc.plan = [...doc.plan, { id: 'b' }]; });
+  h.transact('Add Top tail', () => { doc.runAdds = [...doc.runAdds, 'add1']; });
+  h.transact('loop 3', () => { doc.plan = [...doc.plan, { id: 'c' }]; });
+  const { json, kept } = exportHistory(h, { ...doc });
+  assert.equal(kept, 3, 'the add is not stored');
+  assert.ok(!json.includes('runAdds'));
+  const r = store({ ...JSON.parse(JSON.stringify(doc)), runAdds: [] });   // doc.load resets runAdds
+  assert.equal(importHistory(r.h, JSON.parse(json), { ...r.doc }), 3);
+  r.h.undo(); r.h.undo(); r.h.undo();
+  assert.deepEqual(r.doc.plan, [], 'every loop step is its own step again');
+  // an undo.json written before the fix (with the add's slice): skipped, the rest loads
+  const old = JSON.parse(json);
+  old.splice(1, 0, { label: 'Add Top tail', time: 0, coalesce: false, sb: null, sa: null, ps: [{ p: 'runAdds', d: [0, 0, 1, []] }] });
+  const o = store({ ...JSON.parse(JSON.stringify(doc)), runAdds: [] });
+  assert.equal(importHistory(o.h, old, { ...o.doc }), 3);
+});
+
+test('a Remove of a run is no step after a reload (its run waited in memory): the steps around it come back, no Ctrl+Z that brings nothing back', () => {
+  const { doc, h } = store({ plan: [], runRanges: [{ run: 'run1', t0: 0, t1: 5 }, { run: 'run2', t0: 5, t1: 9 }], runEdits: [] });
+  h.transact('loop 1', () => { doc.plan = [{ id: 'a' }]; });
+  h.transact('Use #1 here', () => { doc.runRanges = [{ run: 'run1', t0: 0, t1: 7 }, { run: 'run2', t0: 7, t1: 9 }]; });
+  h.transact('Remove #2', () => { doc.runRanges = doc.runRanges.filter((r) => r.run !== 'run2'); doc.runEdits = ['edit1']; });
+  h.transact('Signal', () => { doc.plan = [...doc.plan, { id: 'b' }]; doc.runEdits = [...doc.runEdits, 'edit2']; });
+  const { json, kept } = exportHistory(h, { ...doc });
+  const r = store({ ...JSON.parse(JSON.stringify(doc)), runEdits: [] });
+  assert.equal(importHistory(r.h, JSON.parse(json), { ...r.doc }), 3);
+  assert.equal(kept, 3);
+  assert.deepEqual(r.h.entries.map((e) => e.label), ['loop 1', 'Use #1 here', 'Signal']);
+  r.h.undo(); assert.deepEqual(r.doc.plan, [{ id: 'a' }]);
+  r.h.undo(); assert.deepEqual(r.doc.runRanges, [{ run: 'run1', t0: 0, t1: 5 }, { run: 'run2', t0: 5, t1: 9 }]);
+});
+
 // ---------- the funscripts beside it (paw-kdck: no dialog at open, ever) ----------
 const FUN = 'C:/clips/gen.funscript';
 const funText = (pts) => JSON.stringify({ version: '1.0', inverted: false, range: 100, actions: pts.map(([at, pos]) => ({ at, pos })) });
 const ats = (app) => app.doc.axes.stroke.map((p) => p.at);
 
-test('a video with a script beside it and no project: the script loads, no question; a variant beside it is offered as a ghost', async () => {
-  const be = M.mockBackend();
-  be.files.set(VIDEO, 'v'); be.files.set(FUN, funText([[100, 0], [600, 100]])); be.files.set('C:/clips/gen (1).funscript', funText([[100, 10], [700, 90]]));
-  const { app, project, asked, toasts } = start(be, memStorage());
-  assert.equal(await project.openPaths([VIDEO]), true);
-  assert.equal(asked(), 0);
-  assert.deepEqual(ats(app), [100, 600]);
-  const t = toasts.find((x) => /^Loaded gen\.funscript from beside the video/.test(x.msg));
-  assert.ok(t && /1 other script/.test(t.msg), JSON.stringify(toasts));
-});
-
 test('reopened after edits that were not Ctrl+S\'d: no dialog, no ghost, nothing said; an outside edit: a ghost and one toast, "Load the file" is one undo step', async () => {
   const be = M.mockBackend(), storage = memStorage();
   be.files.set(VIDEO, 'v'); be.files.set(FUN, funText([[100, 0], [600, 100]]));
   const a = start(be, storage);
-  await a.project.openPaths([VIDEO]);
+  await a.project.openPaths([VIDEO]);   // someone else's script: the open dialog, answered Edit
+  assert.equal(a.asked(), 1);
   add(a.app, 1000);
   assert.equal(await a.project.save(), true);   // Ctrl+S: the funscript is ours now
   add(a.app, 2000);

@@ -22,7 +22,7 @@ const G = (name, t_ms, poly) => ({ name, t_ms, poly, who: name.split('_')[0], pa
 function setup(trackerId) {
   const doc = M.sampleDoc({ minutes: 1 });
   doc.media = { ...doc.media, path: 'C:/v/clip.mp4' };
-  doc.scenes = [{ start_ms: 0, end_ms: 20000, groups: [G('c2_penis', 1000, sq(0.5, 0.5, 0.1)), G('c1_anus', 1000, sq(0.3, 0.6, 0.1))] }];
+  doc.shots = [{ start_ms: 0, end_ms: 20000, groups: [G('c2_penis', 1000, sq(0.5, 0.5, 0.1)), G('c1_anus', 1000, sq(0.3, 0.6, 0.1))] }];
   doc.range = { t0: 0, t1: 20000 };
   const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() });
   app.mode = 'track';
@@ -32,7 +32,7 @@ function setup(trackerId) {
   tr.trackers = [{ id: 'lk_box', name: 'Optical flow (box)', roi: 'box', params: [] }, { id: 'sam2_mask', name: 'SAM 2', roi: 'box_or_points', params: [] }];
   tr.listed = true;
   tr.trackerId = trackerId;
-  tr.runTrack = async (t, range, params, roi) => { runs.push([t.id, roi?.kind]); return { cancelled: true }; };
+  tr.runTrack = async (t, range, params, roi) => { runs.push([t.id, roi?.kind]); return { canceled: true }; };
   const cmd = C.default.find((c) => c.id === 'track.run');
   return { app, tr, toasts, runs, every: async () => { assert.ok(cmd.when(app), 'Track ROI enabled'); await cmd.run(app, { all: true }); } };
 }
@@ -42,7 +42,7 @@ test('Every painted part with Optical flow (box): nothing runs and a toast says 
   assert.equal(tr.paintedParts().length, 2);
   await every();
   assert.deepEqual(runs, []);
-  assert.deepEqual(toasts, ['Optical flow (box) tracks one part at a time: pick it in Track ROI']);
+  assert.deepEqual(toasts, ['Optical flow (box) tracks one part at a time: pick it in Track part']);
   tr.destroy();
 });
 

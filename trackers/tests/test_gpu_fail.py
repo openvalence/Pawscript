@@ -268,7 +268,7 @@ def test_rocm_card_the_runtime_lacks_is_unsupported_unprobed(monkeypatch, arch, 
     s = gpu.state()
     assert s["state"] == "unsupported" and s["reason"] == reason and s["capability"] == arch and t.probes == []
     gpu.STATE = None
-    assert gpu.state(probe=False)["state"] == "unsupported", "list greys out the GPU trackers at once"
+    assert gpu.state(probe=False)["state"] == "unsupported", "list grays out the GPU trackers at once"
 
 
 def test_rocm_probe_without_the_cards_kernels_turns_it_off(monkeypatch):

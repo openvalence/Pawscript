@@ -37,7 +37,7 @@ async function click(t, pos, mods = []) {
   for (const m of mods.slice().reverse()) await page.keyboard.up(m);
   await wait(200);
 }
-/** The colour painted on the base canvas at (t, pos): [r, g, b]. */
+/** The color painted on the base canvas at (t, pos): [r, g, b]. */
 const pixel = (t, pos) => ev(([sel, x, y]) => {
   const over = document.querySelector(sel), base = over.parentElement.querySelector('canvas.base'), r = over.getBoundingClientRect(), d = devicePixelRatio || 1;
   return [...base.getContext('2d').getImageData(Math.round((x - r.left) * d), Math.round((y - r.top) * d), 1, 1).data].slice(0, 3);
@@ -85,7 +85,7 @@ try {
   ok((await sel()).length === 8 + 6 && (await sel()).includes(17000), `Shift+Alt+click in passage 2: its up strokes added (${(await sel()).length} points)`);
   await shot('rapid-1-strokes.png');
 
-  // ---- 4: Cycle mode: up-conversion keeps complete cycles; B box selects whole cycles by their centre ----
+  // ---- 4: Cycle mode: up-conversion keeps complete cycles; B box selects whole cycles by their center ----
   await click(1500, 50, ['Alt']);
   await page.keyboard.press('4'); await wait(200);
   ok((await mode()) === 'cycle' && J(await sel()) === J([2000, 3000, 4000, 5000, 6000, 7000, 8000]), `4: Cycle mode keeps the three complete cycles (${await sel()})`);

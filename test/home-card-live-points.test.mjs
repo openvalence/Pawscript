@@ -28,3 +28,18 @@ test('a project whose points are all live runs is not "no points yet"', async ()
   const card = app.project.recent.find((e) => e.path === PROJ);
   assert.equal(card.summary.points, 23);
 });
+
+test('paw-jgfk: showing the home tab refreshes the open document\'s card (edits since the last save count)', async () => {
+  const be = M.mockBackend(), VIDEO = 'C:/clips/open.mp4', PROJ = 'C:/clips/open.pawproj';
+  be.files.set(VIDEO, 'v');
+  be.files.set(PROJ, JSON.stringify({ format: 'pawproj', version: 3, media: { path: VIDEO, name: 'open.mp4', durationMs: 60000, fps: 30 }, axes: {} }));
+  const app = M.createMockApp({ backend: be, doc: {}, keys: false });
+  app.toast = () => {};
+  app.project = P.createProject(app);
+  assert.equal(await app.project.openProject(PROJ), true);
+  const card = () => app.project.recent.find((e) => e.path === PROJ);
+  assert.ok(!card().summary.points, 'opened with no points');
+  app.edit('Add points', 'stroke', [{ at: 1000, pos: 10 }, { at: 1500, pos: 90 }]);
+  app.tabs.show('home');
+  assert.equal(card().summary.points, 2);
+});

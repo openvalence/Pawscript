@@ -1,13 +1,13 @@
-// The kit's pure parts: placement, keyboard navigation, typeahead, shortcut display, number maths, the
+// The kit's pure parts: placement, keyboard navigation, typeahead, shortcut display, number math, the
 // virtual-list window, split clamping and the param schema.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { place } from '../src/ui/kit/position.js';
+import { placeClear, place, tabRun, toastSpot } from '../src/ui/kit/position.js';
 import { nextIndex, createTypeahead } from '../src/ui/kit/focus.js';
 import { formatShortcut, shortcutText, parseShortcut } from '../src/ui/kit/keys.js';
-import { snap, nudge, scrub, parseNumber, formatNumber, decimalsOf, windowRange, scrollToRow, clampSplit, fraction } from '../src/ui/kit/math.js';
+import { snap, nudge, scrub, parseNumber, formatNumber, decimalsOf, windowRange, scrollToRow, fraction } from '../src/ui/kit/math.js';
 import { coerce, defaultsOf, normalizeValues, groupsOf, stepOf, isDefault } from '../src/ui/kit/params.js';
-import { series, SERIES } from '../src/ui/kit/tokens.js';
+import { SERIES } from '../src/ui/kit/tokens.js';
 import { mayShowTip, keepTip, MAX_HOVER_MS } from '../src/ui/kit/tooltip.js';
 
 const VP = { width: 1000, height: 800 };
@@ -38,7 +38,7 @@ test('place: shifts along the cross axis to stay inside the viewport', () => {
   assert.equal(q.x, 8);
 });
 
-test('place: right side for submenus, flipping left at the edge; centred tooltips', () => {
+test('place: right side for submenus, flipping left at the edge; centered tooltips', () => {
   const sub = place({ anchor: box(850, 200, 140, 24), float: { width: 180, height: 200 }, viewport: VP, placement: 'right-start', offset: 0 });
   assert.equal(sub.side, 'left');
   assert.equal(sub.x, 850 - 180);
@@ -163,13 +163,6 @@ test('virtual window: only visible rows plus overscan, 100 000 rows', () => {
   assert.equal(scrollToRow(12, 240, 240, 24), 240);
 });
 
-test('split: both panes keep their minimums', () => {
-  assert.equal(clampSplit(50, { min: 120, total: 1000 }), 120);
-  assert.equal(clampSplit(950, { min: 120, minOther: 200, total: 1000 }), 800);
-  assert.equal(clampSplit(500, { min: 120, max: 400, total: 1000 }), 400);
-  assert.equal(clampSplit(100, { min: 120, minOther: 200, total: 250 }), 120, 'min wins when space runs out');
-});
-
 const SCHEMA = [
   { key: 'speed', label: 'Speed', type: 'float', default: 1.25, min: 0.25, max: 4, step: 0.05, unit: '×', group: 'Timing' },
   { key: 'count', label: 'Count', type: 'int', default: 4, min: 1, max: 16, group: 'Timing' },
@@ -194,7 +187,7 @@ test('params: coerce types, ranges and choices', () => {
   assert.equal(stepOf(count), 1);
 });
 
-test('params: defaults, normalisation keeps unknown keys, grouping in order', () => {
+test('params: defaults, normalization keeps unknown keys, grouping in order', () => {
   assert.deepEqual(defaultsOf(SCHEMA), { speed: 1.25, count: 4, invert: false, shape: 'sine', depth: 50 });
   assert.deepEqual(normalizeValues(SCHEMA, { count: 99, extra: 'kept' }), { speed: 1.25, count: 16, invert: false, shape: 'sine', depth: 50, extra: 'kept' });
   assert.deepEqual(groupsOf(SCHEMA).map((g) => [g.name, g.params.length]), [['Timing', 2], ['', 2], ['Shape', 1]]);
@@ -202,11 +195,8 @@ test('params: defaults, normalisation keeps unknown keys, grouping in order', ()
   assert.equal(isDefault(SCHEMA[0], 1.3), false);
 });
 
-test('series: eight solid, the rest dashed, cycling', () => {
+test('series: eight solid', () => {
   assert.equal(SERIES.slice(0, 8).every((s) => !s.dash), true);
-  assert.ok(series(8).dash && series(9).dash);
-  assert.ok(series(10).dash, 'the second lap is dashed');
-  assert.equal(series(10).key, SERIES[0].key);
 });
 
 test('tooltip: never for touch or a held button; kept only while connected, rendered and hovered/focused', () => {
@@ -229,4 +219,51 @@ test('tooltip: never for touch or a held button; kept only while connected, rend
   assert.equal(keepTip({ ...ok, idle: MAX_HOVER_MS - 1 }), true);
   assert.equal(keepTip({ ...ok, idle: MAX_HOVER_MS }), false, 'hard cap: no pointer move inside the trigger for MAX_HOVER_MS');
   assert.equal(keepTip({ ...ok, via: 'focus', hovered: false, focused: true, idle: 1e9 }), true, 'the cap is for hover tips only');
+});
+
+test('tabRun: whole tabs in order, the active one always among them, no room left unused', () => {
+  const w = [50, 60, 40, 70, 30];
+  assert.deepEqual(tabRun(w, 160, 0), [0, 2]);
+  assert.deepEqual(tabRun(w, 160, 3), [2, 4], 'moved right only as far as the active tab needs, then filled');
+  assert.deepEqual(tabRun(w, 160, 2, 2), [2, 4], 'a run that still holds the active tab stays put');
+  assert.deepEqual(tabRun(w, 160, 0, 2), [0, 2], 'back to the left');
+  assert.deepEqual(tabRun(w, 160, -1, 4), [2, 4], 'the end is filled from the left');
+  assert.deepEqual(tabRun(w, 45, 1), [1, 1], 'narrower than the active tab: that tab alone');
+  assert.deepEqual(tabRun(w, 250, 4), [0, 4]);
+  assert.deepEqual(tabRun([], 100, -1), [0, 0]);
+});
+
+test('toastSpot: over the picture, clear of the docks, transport and timeline; a small picture: above the timeline; else the default corner', () => {
+  const R = (x, y, w, h) => ({ left: x, top: y, right: x + w, bottom: y + h, width: w, height: h });
+  const at = { W: 1600, H: 900, stage: R(301, 34, 800, 384), transport: R(301, 418, 969, 30), timeline: R(0, 480, 1600, 398) };
+  assert.deepEqual(toastSpot(at), { right: 515, bottom: 498, room: 352, width: 360 });
+  assert.deepEqual(toastSpot({ ...at, stage: R(301, 34, 300, 384) }), { right: 1015, bottom: 498, room: 352, width: 268 }, 'a narrow picture: a narrower stack');
+  assert.deepEqual(toastSpot({ ...at, stage: R(301, 34, 260, 384) }), { right: 16, bottom: 490, room: 362, width: 360 }, 'too narrow for the stack: above the transport it reaches');
+  assert.deepEqual(toastSpot({ ...at, stage: null, transport: null }), { right: 16, bottom: 428, room: 424, width: 360 });
+  assert.equal(toastSpot({ ...at, stage: null, timeline: R(0, 100, 1600, 300) }), null, 'a timeline that is not at the bottom');
+  assert.equal(toastSpot({ W: 1600, H: 900, stage: null, timeline: null, transport: null }), null);
+  // a button on the picture (the empty / missing video card) is never under the stack: the lowest free stretch of the picture
+  const stage = R(301, 34, 1000, 400), under = (keep) => toastSpot({ ...at, stage, keep });   // the stack: x 925..1285, y 50..418
+  const plain = under([]);
+  assert.deepEqual(under([R(740, 250, 120, 28)]), plain, 'a button left of the stack changes nothing');
+  assert.deepEqual(under([R(900, 250, 120, 28)]), { ...plain, room: 418 - 286 }, 'a centered card: the stack stays under its button');
+  assert.deepEqual(under([R(1180, 396, 100, 24)]), { ...plain, bottom: 900 - 388, room: 388 - 50 }, "the missing bar's button at the bottom: the stack sits above it");
+  assert.deepEqual(under([R(900, 380, 120, 28)]), { ...plain, bottom: 900 - 372, room: 372 - 50 }, 'no room under it: over it');
+  assert.equal(under([R(900, 90, 120, 300)]).right, 16, 'no free stretch: above the timeline, as for a narrow picture');
+});
+
+test('placeClear: a tip covers no other control while a side is free', () => {
+  const rects = [], over = (a, b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  const covers = (r) => rects.reduce((n, q) => n + over(r, q), 0);
+  const put = (anchor, placement) => placeClear({ anchor, float: { width: 120, height: 20 }, viewport: VP, placement, offset: 6, padding: 4, covers });
+  assert.equal(put(box(40, 400, 22, 22), 'bottom').side, 'bottom', 'nothing around: the asked side');
+  rects.push(box(40, 424, 22, 22));
+  assert.equal(put(box(40, 400, 22, 22), 'bottom').side, 'top', 'a control below');
+  rects.push(box(40, 376, 22, 22));
+  assert.equal(put(box(40, 400, 22, 22), 'bottom').side, 'right', 'the middle of a stack at the left edge');
+  rects.push(box(66, 400, 22, 22));
+  assert.equal(put(box(40, 400, 22, 22), 'bottom').side, 'bottom', 'every side taken: the asked one');
+  rects.splice(0, 9, box(90, 424, 60, 22), box(90, 376, 60, 22));
+  assert.equal(put(box(150, 400, 22, 22), 'bottom').placement, 'bottom-start', 'the control below lies to the left: the tip starts at the trigger');
+  assert.equal(put({ x: 0, y: 0, width: VP.width, height: VP.height }, 'bottom').side, place({ anchor: { x: 0, y: 0, width: VP.width, height: VP.height }, float: { width: 120, height: 20 }, viewport: VP, placement: 'bottom', offset: 6, padding: 4 }).side, 'no room anywhere: as place()');
 });

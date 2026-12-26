@@ -1,9 +1,9 @@
 // crop-match.js -- "the same footage re-framed" (paw-3uyu), pure. Shot B is a crop / zoom of shot A when one of B's
-// frames is found inside one of A's under a scale (1 .. MAX_SCALE) and a translation: zero-mean normalised
-// cross-correlation of small grey prints, coarse to fine (a 3-level pyramid: every scale and offset at the coarsest,
+// frames is found inside one of A's under a scale (1 .. MAX_SCALE) and a translation: zero-mean normalized
+// cross-correlation of small gray prints, coarse to fine (a 3-level pyramid: every scale and offset at the coarsest,
 // the best few refined). Frame SETS, not first vs last: animation loops, so the best pair of any sampled frames counts.
-// A print = {w, h, d: Float32Array (luma 0..1, row major)} (grey(), from RGBA). mask (optional, everywhere): {w, h, d:
-// Uint8Array | boolean[]} a low-resolution grid over the picture in normalised coordinates, true = ignore (a logo, a
+// A print = {w, h, d: Float32Array (luma 0..1, row major)} (gray(), from RGBA). mask (optional, everywhere): {w, h, d:
+// Uint8Array | boolean[]} a low-resolution grid over the picture in normalized coordinates, true = ignore (a logo, a
 // caption: they sit at the same screen place in both shots and are no evidence); null = every pixel counts.
 // Cost (one direction, one frame pair, 128 x 72 prints): ~0.6 M multiply-adds at the coarsest level, ~0.4 M to refine.
 // ponytail: no mirrored flips (none found on the owner's footage, see experiments/cropscene/RESULTS.md); add a flipped
@@ -18,7 +18,7 @@ export const MAX_SCALE = 3;
 export const SAME_SCALE = 1.08;
 
 /** RGBA bytes of a w x h picture -> a print (luma 0..1). */
-export function grey(rgba, w, h) {
+export function gray(rgba, w, h) {
   const d = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) d[i] = (0.299 * rgba[4 * i] + 0.587 * rgba[4 * i + 1] + 0.114 * rgba[4 * i + 2]) / 255;
   return { w, h, d };
@@ -47,7 +47,7 @@ export function resize(p, nw, nh) {
   }
   return { w: nw, h: nh, d };
 }
-/** The mask sampled at a w x h pixel grid (pixel centres), as Uint8Array (1 = ignore), or null. */
+/** The mask sampled at a w x h pixel grid (pixel centers), as Uint8Array (1 = ignore), or null. */
 export function maskAt(mask, w, h) {
   if (!mask) return null;
   const out = new Uint8Array(w * h);
@@ -57,16 +57,13 @@ export function maskAt(mask, w, h) {
   }
   return out;
 }
-/** paw-o60v.1: a decoded picture f (a VideoFrame, closed here when `close`; an ImageBitmap / canvas) -> {rgba16 (its 16 x 16
- *  RGBA, scenes-continue.js grey16's input), pyr (the pyramid of its w x h print)}: what tracking's shot-link scan reads of a
- *  frame, drawn with OffscreenCanvas (a Worker can run it). */
+/** paw-o60v.1: a decoded picture f (a VideoFrame, closed here when `close`; an ImageBitmap / canvas) -> {pyr (the pyramid
+ *  of its w x h print)}: what tracking's shot-link scan reads of a frame, drawn with OffscreenCanvas (a Worker can run it). */
 export function framePrint(f, w, h, close = false) {
   try {
-    const g = new OffscreenCanvas(16, 16).getContext('2d', { willReadFrequently: true });
-    g.drawImage(f, 0, 0, 16, 16);
     const gb = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
     gb.imageSmoothingQuality = 'high'; gb.drawImage(f, 0, 0, w, h);
-    return { rgba16: g.getImageData(0, 0, 16, 16).data, pyr: pyramid(grey(gb.getImageData(0, 0, w, h).data, w, h)) };
+    return { pyr: pyramid(gray(gb.getImageData(0, 0, w, h).data, w, h)) };
   } finally { if (close) f.close?.(); }
 }
 /** [full, half, quarter] of a print. */
@@ -241,7 +238,7 @@ export function loopLinks(m, LA = [], LB = [], { minScore = CROP_MATCH.score - 0
 // evidence instead of one. The geometry comes from the passes' MEAN pictures (a crop of the mean is the mean of the crop,
 // whatever the phase), every shift is scored over all n pairs by their motion, the winner's transform is refined jointly over the cycle;
 // then a few seeded random frames of every other pass of both loops must agree with their predicted counterparts.
-// ponytail: same period only (no 2:1 / twos-vs-ones pairs: the neighbour-shot matcher still links those nearby).
+// ponytail: same period only (no 2:1 / twos-vs-ones pairs: the neighbor-shot matcher still links those nearby).
 /** score: the cycle's MOTION agreement (mean NCC of each frame minus its pass's mean picture: the background cancels);
  *  margin: over the next best shift; weak: below `strong` margin (the fill only offers it); frames: the pictures' own mean
  *  NCC at that shift; mean: the mean pictures' prune (and geometry); floor / agree: a spot check counts when its
@@ -384,8 +381,8 @@ export function loopStore(v) {
     .map(({ A, B, r }) => ({ A: { key: A.key, id: A.id, shot: { start_ms: A.shot.start_ms, end_ms: A.shot.end_ms } }, B: { key: B.key, id: B.id, shot: { start_ms: B.shot.start_ms, end_ms: B.shot.end_ms } }, r: { ...r } }));
   return { pairs, done: new Set((Array.isArray(v.done) ? v.done : []).filter(str)) };
 }
-/** The neighbour-shot links with the loop links laid over them: a pair found both ways takes the cycle's transform, score
- *  and `via` (and keeps the neighbour's other loop pairs); the rest of each as it is. */
+/** The neighbor-shot links with the loop links laid over them: a pair found both ways takes the cycle's transform, score
+ *  and `via` (and keeps the neighbor's other loop pairs); the rest of each as it is. */
 export function mergeLinks(near = [], far = []) {
   const key = (L) => `${L.a.start_ms}|${L.b.start_ms}`, fk = new Map(far.map((L) => [key(L), L]));
   const out = near.map((L) => {

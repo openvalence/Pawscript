@@ -4,13 +4,14 @@
 // fixed entry, visible share vis(t) = 0.6 + 0.3 cos (1 s strokes), stored channels only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { railContext, railAt, railPos, depthScale, shaftState, stateText, shaftDepth, stateIndex } from '../src/lib/shaft.js';
+import { railContext, railAt, railPos, depthScale, shaftState, stateText, shaftDepth, stateIndex, insertedAt, shaftOverlay } from '../src/lib/shaft.js';
 import { shaftScene, shaftChannel, shaftDisagrees, shaftChipText, periodicity, HINT } from '../src/lib/shaft-source.js';
 import { channelPatch, stitchPoints } from '../src/lib/runs-channel.js';
 import { canSource } from '../src/lib/signal-source.js';
 import { shaftBar, posOn, onTrimmed, barPoint, LOOK_DEFAULT } from '../src/features/video/posbar.js';
 import { deriveClean } from '../src/lib/rederive.js';
 import { channelOf } from '../src/lib/runs.js';
+import { fromScenes } from './timeline-fixtures.mjs';
 
 const A = 16 / 9, N = 120, T = Array.from({ length: N }, (_, i) => Math.round((i * 1000) / 30));
 const ANG = (-40 * Math.PI) / 180, U = [Math.cos(ANG), Math.sin(ANG)], LF = 0.3, E = [0.62 * A, 0.38];
@@ -127,9 +128,9 @@ test('through channelPatch: the trace is the diamond, the points sit on it, a fl
 test('stitching never carries a level into a shaft scene', () => {
   const two = { range: { start: 0, end: 4000 }, scenes: [{ start_ms: 0, end_ms: 2000 }, { start_ms: 2000, end_ms: 4000 }], channels: { x: { t: [0, 33], v: [0, 0] } } };
   const pts = { at: Float64Array.from([200, 700, 1200, 1700, 2200, 2700, 3200, 3700]), pos: Float64Array.from([10, 30, 10, 30, 70, 90, 70, 90]) };
-  const doc = [{ start_ms: 0, end_ms: 2000 }, { start_ms: 2000, end_ms: 4000, join: true }];
-  const carried = stitchPoints(pts, { ...two, sceneChannels: ['proj', 'proj'] }, [], {}, { scenes: doc }).points;
-  const kept = stitchPoints(pts, { ...two, sceneChannels: ['proj', 'shaft'] }, [], {}, { scenes: doc }).points;
+  const doc = fromScenes([{ start_ms: 0, end_ms: 2000 }, { start_ms: 2000, end_ms: 4000, join: true }]);
+  const carried = stitchPoints(pts, { ...two, sceneChannels: ['proj', 'proj'] }, [], {}, { T: doc }).points;
+  const kept = stitchPoints(pts, { ...two, sceneChannels: ['proj', 'shaft'] }, [], {}, { T: doc }).points;
   assert.ok(carried.pos.at(-1) < 60, `a plain scene carries the level (${Array.from(carried.pos).join(' ')})`);
   assert.equal(kept.pos.at(-1), 90, `the shaft scene keeps its own (${Array.from(kept.pos).join(' ')})`);
 });
@@ -162,7 +163,7 @@ test('two readings: the visible points are chosen first; the diamond draws the o
   assert.equal(s.reading, 'points', `chosen: ${s.reading} (other ${JSON.stringify(s.other)})`);
   assert.equal(s.other.reading, 'sam');
   assert.ok(s.q >= 0.5, `the points repeat with the strokes (q ${s.q})`);
-  // the points reading follows the stroke (count share, quantised in 1/12 steps): within a step of the truth
+  // the points reading follows the stroke (count share, quantized in 1/12 steps): within a step of the truth
   let worst = 0;
   for (let i = 0; i < s.t.length; i++) if (s.m[i]) worst = Math.max(worst, Math.abs(s.v[i] - Math.floor(12 * Math.min(1, (vis(s.t[i]) - 0.05) / 0.9 * 11 / 12 + 1 / 12) + 1e-9) / 12));
   const r = (() => { let a = 0, b = 0, c = 0, d = 0, e = 0, n = 0; for (let i = 0; i < s.t.length; i++) if (s.m[i]) { const x = s.v[i], y = vis(s.t[i]); n++; a += x; b += y; c += x * y; d += x * x; e += y * y; } return (c - (a * b) / n) / Math.sqrt((d - (a * a) / n) * (e - (b * b) / n)); })();
@@ -176,6 +177,16 @@ test('two readings: the visible points are chosen first; the diamond draws the o
   const rs = (() => { let a = 0, b = 0, c = 0, d = 0, e = 0, n = 0; for (let i = 0; i < sam.t.length; i++) if (sam.m[i]) { const x = sam.v[i], y = vis(sam.t[i]); n++; a += x; b += y; c += x * y; d += x * x; e += y * y; } return (c - (a * b) / n) / Math.sqrt((d - (a * a) / n) * (e - (b * b) / n)); })();
   assert.ok(rs < -0.9, `SAM reads it upside down here (r ${rs.toFixed(2)}): the reason it is not chosen on confidence`);
   assert.ok(periodicity(s.t, s.v).q >= 0.5);
+});
+
+test('paw-o23z: a mask-measured shaft (record from mask) is chosen over the points when both repeat with the strokes', () => {
+  const R = membersRun({ samInverted: false });
+  R.scenes[0].shaft.c2_penis = { ...R.scenes[0].shaft.c2_penis, from: 'mask' };
+  const s = shaftScene(R, 0, { aspect: A });
+  assert.equal(s.reading, 'sam', `chosen: ${s.reading} (other ${JSON.stringify(s.other)})`);
+  assert.equal(s.other.reading, 'points');
+  const old = membersRun({ samInverted: false });
+  assert.equal(shaftScene(old, 0, { aspect: A }).reading, 'points', 'the crop pass before it: the points first, as before');
 });
 
 test('picking Shaft clears an earlier flip (derive.unflip): the run scene plays unflipped, F after it flips again, other sources ignore it', () => {
@@ -272,4 +283,120 @@ test('paw-4c48.17: the sidecar\'s per-frame reason (v4.50): bound / hidden / los
   assert.ok(Number.isNaN(d.depth[25]) && Math.abs(d.depth[10] - (vis(T[10]) - 0.3) / 0.6) < 0.02, 'the depth chip: bound unread, the scale from the rest');
   // a run before v4.50 (no channel) reads as before
   { const s0 = shaftState(run(), 0, { aspect: A }); assert.equal(s0.state[stateIndex(s0, T[25])], 'seen'); }
+});
+
+// ---- paw-ptvb: one slow insertion (the owner's "this whole scene is just insertion"): out for 4 s with small wiggles, then in by steps
+// that hold (0.95 -> 0.5 -> 0.2 -> 0.05 visible). Fusion detrends its rows, so a level that stays reads as a pulse at every step. ----
+const T2 = Array.from({ length: 360 }, (_, i) => Math.round((i * 1000) / 30));
+const ramp = (t, t0, t1, a, b) => a + (b - a) * Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+const ins = (t) => (t < 4000 ? 0.95 + 0.03 * Math.sin((2 * Math.PI * t) / 900) : t < 7000 ? ramp(t, 4000, 4600, 0.95, 0.5) : t < 9500 ? ramp(t, 7000, 7600, 0.5, 0.2) : ramp(t, 9500, 10100, 0.2, 0.05));
+/** A one-scene mask-measured shot over times TT: the SAM reading len(t) (visible share, larger = out), fusion fz(t) (also 'proj'). */
+function shotRun(TT, len, fz, { mask = true, conf = () => 1 } = {}) {
+  const P = 'sem_c2_penis_', c = (f) => channelOf(TT.map((t) => [t, f(t)])), b = (t) => [E[0] - len(t) * LF * U[0], E[1] - len(t) * LF * U[1]], end = TT.at(-1) + 33;
+  return { id: 'r', range: { start: 0, end }, flips: [], scenes: [{ start_ms: 0, end_ms: end, sign: 1, shaft: { c2_penis: { source: 'sam', full: 'relative', l_full_w: 5, ...(mask ? { from: 'mask' } : {}) } } }],
+    points0: { at: Float64Array.from([0, end]), pos: Float64Array.from([50, 50]) },
+    channels: { [P + 'len']: c(len), [P + 'in']: c((t) => 1 - len(t)), [P + 'in_conf']: c(conf), [P + 'bx']: c((t) => b(t)[0] / A), [P + 'by']: c((t) => b(t)[1]),
+      [P + 'ex']: c(() => E[0] / A), [P + 'ey']: c(() => E[1]), [P + 'w']: c(() => 0.05), proj: c(fz), fused: c(fz) } };
+}
+// fusion's view of the insertion: the reading minus its own moving average over 1.6 s (fusion.js detrends its rows the same way), upside down
+const insFused = (t) => { let s = 0, k = 0; for (let u = t - 800; u <= t + 800; u += 33) { s += ins(u); k++; } return 0.5 - 3 * (ins(t) - s / k); };
+const insertionRun = (o = {}) => shotRun(T2, ins, insFused, o);
+const ptsOf = (p) => Array.from(p.points0.at, (at, j) => [at, p.points0.pos[j]]);
+const SHAFT = [{ smart: true, match: true, source: 'shaft' }];
+
+test('paw-ptvb: the depth scale of an insertion that stays in: a level the reading holds sets "hilted" where the reading is played as measured', () => {
+  const s = depthScale(T2, T2.map(ins), () => true, { holds: true });
+  assert.ok(Math.abs(s.a - 0.05) < 0.02, `hilted is the deepest held level, not the out stretch's wiggles: ${JSON.stringify(s)}`);
+  assert.ok(Math.abs(s.b - 0.98) < 0.02, `fully out: ${JSON.stringify(s)}`);
+  // fusion's view of it does not move with the reading (r 0.07 on the owner's shot): the holds still count
+  const m = depthScale(T2, T2.map(ins), () => true, { motion: insertionRun().channels.fused, holds: true });
+  assert.ok(Math.abs(m.a - 0.05) < 0.02, `with fusion as the motion: ${JSON.stringify(m)}`);
+  // without holds (what Fused's depth range reads: it plays as it did before paw-ptvb) the turns set it
+  assert.ok(depthScale(T2, T2.map(ins)).a > 0.5);
+});
+
+test('paw-ptvb: a 2 s collapse while the strokes go on never sets "hilted", whether fusion follows the reading or not (review BUG 3)', () => {
+  const TT = Array.from({ length: 300 }, (_, i) => Math.round((i * 1000) / 30)), wave = (t) => 0.55 + 0.35 * Math.cos((2 * Math.PI * t) / 900), coll = (t) => (t >= 4000 && t < 6000 ? 0.05 : wave(t));
+  for (const motion of [{ t: Float64Array.from(TT), v: Float64Array.from(TT, (t) => Math.cos((2 * Math.PI * t) / 900)) }, null]) {
+    const s = depthScale(TT, TT.map(coll), () => true, { motion, holds: true });
+    assert.ok(Math.abs(s.a - 0.2) < 0.02, `hilted from the recurring bottoms (0.2), not the collapse: ${JSON.stringify(s)}`);
+  }
+  for (const fz of [wave, () => 0.5, (t) => 0.5 + 0.4 * Math.cos((2 * Math.PI * t) / 1130)]) {
+    const q = ptsOf(channelPatch(shotRun(TT, coll, fz), 'proj', {}, [], { aspect: A, derives: SHAFT })).filter(([at]) => at < 3800 || at > 6500).map(([, y]) => y);
+    assert.ok(Math.min(...q) <= 5 && Math.max(...q) >= 95, `Shaft picked: the strokes outside the collapse play ${Math.min(...q)}..${Math.max(...q)}`);
+  }
+});
+
+test('paw-ptvb: Smart stroke never plays the shaft on its own; Shaft picked plays a mask-measured insertion as measured (steps and holds)', () => {
+  const R = insertionRun(), sm = [{ smart: true, match: true }];
+  const f = channelPatch(R, 'proj', {}, [], { aspect: A, derives: sm });
+  assert.deepEqual(f.sceneChannels, ['fused']);
+  assert.equal(f.shaftSrc, null, 'no shaft built without a pick');
+  assert.ok(shaftScene(R, 0, { aspect: A, fused: R.channels.fused }).t, 'a mask-measured reading is offered even where it does not repeat (an insertion has nothing to repeat)');
+  const p = channelPatch(R, 'proj', {}, [], { aspect: A, derives: SHAFT });
+  assert.deepEqual(p.sceneChannels, ['shaft']);
+  const P = ptsOf(p);
+  assert.ok(P[0][1] >= 85 && P.at(-1)[1] <= 10, `out at the start, in at the end: ${JSON.stringify(P)}`);
+  // the line the script draws follows the shaft's lane everywhere (it used to be one ramp from the last wiggle to the end: 42 pos off)
+  const lt = Array.from(p.lane.t), lv = Array.from(p.lane.v, (v) => 100 * v), drawn = (x) => { let j = 0; while (j + 2 < P.length && P[j + 1][0] <= x) j++; const [a, ya] = P[j], [b, yb] = P[j + 1]; return x <= a ? ya : x >= b ? yb : ya + ((yb - ya) * (x - a)) / (b - a); };
+  let worst = 0, wAt = 0;
+  lt.forEach((x, i) => { if (Number.isFinite(lv[i]) && Math.abs(drawn(x) - lv[i]) > worst) { worst = Math.abs(drawn(x) - lv[i]); wAt = x; } });
+  assert.ok(worst <= 2.5, `worst |script - shaft lane| ${worst.toFixed(1)} pos at ${wAt} ms: ${JSON.stringify(P)}`);
+  // the steps hold as holds: two points at the level, the hold's ends (the lane reads ~48 over 4.6..7 s, ~16 over 7.6..9.5 s)
+  for (const [lvl, t0, t1] of [[48, 4600, 7000], [16, 7600, 9500]]) {
+    const h = P.filter(([at, y]) => at >= t0 - 100 && at <= t1 + 100 && Math.abs(y - lvl) <= 3);
+    assert.ok(h.length >= 2 && h.at(-1)[0] - h[0][0] >= 0.8 * (t1 - t0), `a hold at ${lvl} over ${t0}..${t1} ms: ${JSON.stringify(P)}`);
+  }
+  // the owner's other picks win; the crop pass's record (no mask) still has to repeat
+  assert.deepEqual(channelPatch(R, 'proj', {}, [], { aspect: A, derives: [{ smart: true, source: 'proj', match: true }] }).sceneChannels, ['proj']);
+  assert.deepEqual(channelPatch(R, 'proj', {}, [], { aspect: A, derives: [{ smart: false }] }).sceneChannels, ['proj']);
+  const old = insertionRun({ mask: false });
+  assert.match(shaftScene(old, 0, { aspect: A }).why || '', /does not repeat with the strokes/);
+  assert.deepEqual(channelPatch(old, 'proj', {}, [], { aspect: A, derives: SHAFT }).sceneChannels, ['fused'], 'Shaft picked where it is not offered: Smart stroke\'s Fused');
+});
+
+test('paw-ptvb: a level held inside a positioning range never sets the shaft\'s scale: the script, "in N %" and the bar agree (review BUG 7)', () => {
+  const TT = Array.from({ length: 300 }, (_, i) => Math.round((i * 1000) / 30)), sh = (t) => 0.55 + 0.15 * Math.cos((2 * Math.PI * t) / 900);
+  const len = (t) => (t < 2500 ? 1.0 : sh(t)), fz = (t) => (t < 2500 ? 0.5 : sh(t)), mask = [[0, 2600]], R = shotRun(TT, len, fz);
+  const p = channelPatch(R, 'proj', {}, [], { aspect: A, derives: [{ source: 'shaft' }], mask });
+  const q = ptsOf(p).filter(([at]) => at > 3000).map(([, y]) => y);
+  assert.ok(Math.min(...q) <= 5 && Math.max(...q) >= 95, `the strokes after the positioning range play ${Math.min(...q)}..${Math.max(...q)}`);
+  // a stroke top (fully out) at 4500 ms: the Machine panel's "in" and the bar on the video read it the way the script plays it
+  const o = { aspect: A, motion: R.channels.fused, mask };
+  assert.ok(insertedAt(R, 4500, null, null, o).in <= 0.05, `in ${insertedAt(R, 4500, null, null, o).in.toFixed(2)} at a stroke top`);
+  assert.ok(shaftOverlay(R, 4500, null, o).in <= 0.05, `the bar: in ${shaftOverlay(R, 4500, null, o).in.toFixed(2)}`);
+  assert.ok(insertedAt(R, 4500, null, null, { aspect: A, motion: R.channels.fused }).in >= 0.3, 'without the mask the held level sets fully out (what BUG 7 was)');
+});
+
+// ---- paw-8wf5c: the owner's insertion shot read 0.95 inside up to 16.3 s, then SAM found no mask to the end (sem_<n>_why 5) and
+// the Shaft source filled that from fusion, which rose back out 0 -> 64. The sidecar now tells a shaft gone all the way in (why 7:
+// len 0, in 1, the entry at the base) from a lost one; such frames are a reading: hilted to the end. ----
+test('paw-8wf5c: a shaft gone all the way in (why inside) plays hilted to the end, with or without its points; lost frames are still filled', () => {
+  const TT = Array.from({ length: 300 }, (_, i) => Math.round((i * 1000) / 30)), IN0 = 8000;
+  const len = (t) => ramp(t, 2000, 7000, 0.95, 0.04), fz = (t) => (t < IN0 ? 1 - len(t) : 0.96 - (0.9 * (t - IN0)) / 2000);   // fusion rises back out in the gap
+  const shot = (inside, members) => {
+    const R = shotRun(TT, len, fz), P = 'sem_c2_penis_', c = (f) => channelOf(TT.map((t) => [t, f(t)])), gap = (t) => t >= IN0;
+    const b = (t) => [E[0] - len(Math.min(t, IN0 - 33)) * LF * U[0], E[1] - len(Math.min(t, IN0 - 33)) * LF * U[1]];
+    const old = R.channels;
+    R.channels = { ...old, [P + 'why']: c((t) => (gap(t) ? (inside ? 7 : 5) : 0)), [P + 'len']: c((t) => (gap(t) ? (inside ? 0 : null) : len(t))),
+      [P + 'in']: c((t) => (gap(t) ? (inside ? 1 : null) : 1 - len(t))), [P + 'in_conf']: c((t) => (gap(t) && !inside ? 0 : 1)),
+      [P + 'bx']: c((t) => (gap(t) && !inside ? null : b(t)[0] / A)), [P + 'by']: c((t) => (gap(t) && !inside ? null : b(t)[1])),
+      [P + 'ex']: c((t) => (!gap(t) ? E[0] / A : inside ? b(t)[0] / A : null)), [P + 'ey']: c((t) => (!gap(t) ? E[1] : inside ? b(t)[1] : null)) };
+    if (members) {   // the penis group's points: each visible while outside the entry (none once it is all in)
+      const id = 4, places = Array.from({ length: 12 }, (_, j) => 0.05 + (0.9 * j) / 11);
+      R.scenes[0].groups = { sem_c2_penis: { id } };
+      R.frames = { t: Float64Array.from(TT), ov: TT.map((t) => ({ pts: places.map((p) => { const q = b(t); return [(q[0] + p * LF * U[0]) / A, q[1] + p * LF * U[1], !gap(t) && p <= len(t) ? 1 : 0, 1, 0, id]; }) })) };
+    }
+    return R;
+  };
+  for (const members of [false, true]) {
+    const R = shot(true, members), s = shaftScene(R, 0, { aspect: A, fused: R.channels.fused, reading: 'sam' }), tail = s.t.map((t, i) => i).filter((i) => s.t[i] >= IN0);
+    assert.ok(tail.length > 50 && tail.every((i) => s.m[i] === 1), `${members ? 'members' : 'stored'}: the inside frames are measured (${tail.filter((i) => !s.m[i]).length} not)`);
+    assert.ok(Math.max(...tail.map((i) => s.v[i])) <= 0.02, `${members ? 'members' : 'stored'}: hilted to the end, never rising (max ${Math.max(...tail.map((i) => s.v[i])).toFixed(2)})`);
+    const st = shaftState(R, 0, { aspect: A }), q = stateIndex(st, 9000);
+    assert.ok(st.state[q] === 'seen' && st.vis[q] === 0, `the strip: all in (${st.state[q]} ${st.vis[q]})`);
+  }
+  // lost (why 5): still no reading there, filled from fusion as before (the sidecar decides which it is, the app never guesses)
+  const L = shot(false, false), s = shaftScene(L, 0, { aspect: A, fused: L.channels.fused });
+  assert.ok(s.t.every((t, i) => t < IN0 || s.m[i] === 0) && s.how === 'fusion');
 });

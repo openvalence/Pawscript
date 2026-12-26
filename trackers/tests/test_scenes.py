@@ -67,12 +67,63 @@ def test_fade_through_black(twos):
     fr += [shot(B, 18 + k) for k in range(60)]
     sc, found = run(fr, twos)
     assert [s["kind"] for s in sc] == [None, "blank", None]
-    a, b = sc[1]["start_ms"], sc[2]["start_ms"]
-    assert abs(a - ms(60)) <= DT * (1 + twos) and abs(b - ms(110)) <= DT * (1 + twos)
+    a, b = sc[1]["start_ms"], sc[2]["start_ms"]  # the ramps belong to their own pictures: the blank is the black only
+    assert abs(a - ms(77)) <= DT * (3 + twos) and abs(b - ms(93)) <= DT * (3 + twos)  # (+ the ramps' near-black ends)
     assert sc[0]["transition"]["out"] == "fade" and sc[1]["transition"]["in"] == "fade"
     assert sc[1]["transition"]["out"] == "fade" and sc[2]["transition"]["in"] == "fade"
     assert 300 <= sc[1]["transition"]["in_ms"] <= 650 and sc[0]["transition"]["out_ms"] == sc[1]["transition"]["in_ms"]
     assert found["blank"] == 1 and found["fade"] == 2
+
+
+@pytest.mark.parametrize("twos", [False, True])
+def test_fade_ramps_belong_to_their_shots(twos):
+    """Owner, paw-ef73.13 (reported twice): picture A -> linear fade to black over N frames -> K black frames -> fade in to
+    picture B. The blank is the black frames only; A ends at the black with a fade out of the ramp's length, B starts
+    after it with a fade in of the ramp's length; no hard cut inside either ramp."""
+    N, K, A0 = 15, 12, 60
+    fr = [shot(A, i) for i in range(A0)]
+    fr += [shot(A, A0 + k) * (1 - (k + 1) / (N + 1)) for k in range(N)]         # fade out: A0 .. A0+N-1
+    fr += [np.zeros((H, W, 3), np.float32)] * K                                 # black: A0+N .. A0+N+K-1
+    fr += [shot(B, k) * ((k + 1) / (N + 1)) for k in range(N)]                  # fade in: A0+N+K .. A0+2N+K-1
+    fr += [shot(B, N + k) for k in range(60)]
+    det = CutDetector(coerce(SCENE_PARAMS, {"cut_min_scene_ms": 0}))  # no min length: only the ramps keep cuts out
+    rng = np.random.default_rng(0)
+    for i, f in enumerate(fr):
+        f = fr[i - 1] if twos and i % 2 else f
+        det(round(i * DT), np.clip(f + rng.normal(0, 1, f.shape), 0, 255).astype(np.uint8))
+    end = round(len(fr) * DT)
+    sc = det.finish(0, end)
+    assert [s["kind"] for s in sc] == [None, "blank", None], sc
+    a, blank, z = sc
+    tol = DT * (3 + twos)  # the last / first ramp frames are already dark enough to count as blank
+    assert abs(blank["start_ms"] - ms(A0 + N)) <= tol and abs(blank["end_ms"] - ms(A0 + N + K)) <= tol, blank
+    assert a["end_ms"] == blank["start_ms"] and a["transition"]["out"] == "fade"
+    assert z["start_ms"] == blank["end_ms"] and z["transition"]["in"] == "fade"
+    for got in (a["transition"]["out_ms"], z["transition"]["in_ms"]):
+        assert abs(got - N * DT) <= 4 * DT, sc
+    assert blank["transition"] == {"in": "fade", "out": "fade", "in_ms": a["transition"]["out_ms"],
+                                   "out_ms": z["transition"]["in_ms"]}
+    assert det.found["blank"] == 1 and det.found["fade"] == 2
+    # a cut-sized step in the dark end of a ramp (hue noise in near-black frames) is the fade's own: never a hard cut
+    t = det.t
+    out_ramp = [k for k in range(len(t)) if a["end_ms"] - a["transition"]["out_ms"] <= t[k] < a["end_ms"]]
+    in_ramp = [k for k in range(len(t)) if z["start_ms"] <= t[k] < z["start_ms"] + z["transition"]["in_ms"]]
+    dark = [k for k in out_ramp[1:] + in_ramp if det.s[k] < 20]
+    assert len([k for k in dark if k in out_ramp]) >= 2 and len([k for k in dark if k in in_ramp]) >= 2
+    for k in dark:
+        det.raw[k] = True
+    assert det.finish(0, end) == sc
+
+
+def test_title_card_fading_out_stays_one_still():
+    """The owner's clip: a title card (a still) fades to black, then the next shot fades in. The card's fade out is its
+    own ramp, so the still is measured without it: one 'still' scene with a fade out, no ramp split off as a shot."""
+    fr = [shot(A, 0, moving=False)] * 90 + [shot(A, 0, moving=False) * (1 - (k + 1) / 16) for k in range(15)]
+    fr += [np.zeros((H, W, 3), np.float32)] * 12 + [shot(B, k) * ((k + 1) / 16) for k in range(15)]
+    fr += [shot(B, 15 + k) for k in range(60)]
+    sc, _ = run(fr)
+    assert [s["kind"] for s in sc] == ["still", "blank", None], sc
+    assert sc[0]["transition"]["out"] == "fade" and sc[2]["transition"]["in"] == "fade"
 
 
 def test_hard_cut_to_black_has_no_fade():
@@ -88,6 +139,37 @@ def test_short_black_is_not_blank():
     assert all(s["kind"] is None for s in sc) and found["blank"] == 0 and len(sc) == 2
 
 
+def test_blank_is_near_black_throughout():
+    """paw-ix6c: a blank frame is near-black everywhere. A dim frame with bright spots (a fade ramp's dark end, a night
+    scene: luma mean < 16 and std < 10, the old rule's blank) is a picture; black with compression noise and a stray hot
+    pixel is still blank."""
+    dim = np.full((H, W, 3), 6, np.float32)
+    dim[40:44, 20:24], dim[10:13, 120:123] = 90, 70
+    noisy = np.clip(np.random.default_rng(5).normal(3, 3, (H, W, 3)), 0, 255)
+    noisy[5, 5], noisy[80, 150] = 60, 45
+    head, tail = [shot(A, i) for i in range(60)], [shot(B, i) for i in range(60)]
+    sc, found = run(head + [dim] * 30 + tail)
+    assert [s["kind"] for s in sc] == [None, None, None] and found["blank"] == 0, sc
+    sc, found = run(head + [noisy] * 15 + tail)
+    assert [s["kind"] for s in sc] == [None, "blank", None] and found["blank"] == 1, sc
+    # white the same way round
+    sc, found = run(head + [255 - dim] * 30 + tail)
+    assert [s["kind"] for s in sc] == [None, None, None] and found["blank"] == 0, sc
+    sc, found = run(head + [255 - noisy] * 15 + tail)
+    assert [s["kind"] for s in sc] == [None, "blank", None] and found["blank"] == 1, sc
+
+
+def test_blank_holds_the_black_of_a_dim_run_only():
+    """paw-ix6c: a dark picture with a few bright spots, then black: the blank starts at the black, the dark picture stays the
+    scene before (its frames are no blank and no clean frames of a still either)."""
+    dim = np.full((H, W, 3), 6, np.float32)
+    dim[40:44, 20:24] = 90
+    fr = [shot(A, i) for i in range(60)] + [dim] * 20 + [np.zeros((H, W, 3), np.float32)] * 15 + [shot(B, i) for i in range(60)]
+    sc, found = run(fr)
+    assert [s["kind"] for s in sc] == [None, None, "blank", None], sc
+    assert sc[2]["start_ms"] == ms(80) and sc[3]["start_ms"] == ms(95), sc
+
+
 @pytest.mark.parametrize("twos", [False, True])
 def test_dissolve(twos):
     fr = [shot(A, i) for i in range(60)]
@@ -98,6 +180,35 @@ def test_dissolve(twos):
     assert abs(sc[1]["start_ms"] - ms(69)) <= 2 * DT
     assert sc[0]["transition"]["out"] == "dissolve" and sc[1]["transition"]["in"] == "dissolve"
     assert 400 <= sc[1]["transition"]["in_ms"] <= 800
+
+
+def stroking(bg, i, period=24, amp=22, ph=None, body=(235, 235, 250)):
+    """A close-up mid-stroke: a plain body that fills a third of the picture moves by 2 x amp px, a cycle every `period` frames."""
+    img = bg[20:20 + H, 30:30 + W].copy()
+    x = 80 + round(amp * np.sin(2 * np.pi * i / period if ph is None else ph))
+    cv2.rectangle(img, (x - 32, 0), (x + 32, H), body, -1)
+    return img
+
+
+@pytest.mark.parametrize("twos", [False, True])
+@pytest.mark.parametrize("ramp", [40, 75])
+def test_dissolve_under_strokes(ramp, twos):
+    """A slow dissolve between two views that both keep stroking: no single frame is a blend of the two ends (each has moved
+    on), their averages over a stroke are. Without a cut there one run scene, and one direction, spans both views."""
+    k = lambda j: min(1, max(0, (j - 120) / ramp))
+    fr = [stroking(A, j) * (1 - k(j)) + stroking(B, j, 30, body=(200, 190, 160)) * k(j) for j in range(240 + ramp)]
+    sc, found = run(fr, twos)
+    assert len(sc) == 2 and found["dissolve"] == 1, sc
+    assert abs(sc[1]["start_ms"] - ms(120 + ramp / 2)) <= 400
+    assert sc[0]["transition"]["out"] == "dissolve" and sc[1]["transition"]["in"] == "dissolve"
+
+
+def test_strokes_and_a_slow_drift_are_no_dissolve():
+    """The same strokes without a second view, steady, slowing down, or with the camera drifting across: one scene."""
+    slowing = np.cumsum([2 * np.pi / (24 + j / 5) for j in range(300)])
+    for f in (lambda j: stroking(A, j), lambda j: stroking(A, j, ph=slowing[j]), lambda j: stroking(A[:, j // 4:], j)):
+        sc, found = run([f(j) for j in range(300)])
+        assert len(sc) == 1 and found["dissolve"] == 0, sc
 
 
 def test_dissolve_off_is_today():

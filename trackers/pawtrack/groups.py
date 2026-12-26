@@ -3,7 +3,7 @@
 Points that keep similar trajectories are bucketed. Per sliding window (8 s, or 6 x the loop period; step 0.5 s):
 the camera (median displacement of the visible points) is removed from high-passed positions, the moving points are
 clustered by the correlation of their 2-D displacement series (average linkage, as experiments/zones), and a point
-that does not follow its 6 nearest moving neighbours (window-median positions; median correlation < 0.5) is
+that does not follow its 6 nearest moving neighbors (window-median positions; median correlation < 0.5) is
 unassigned. Ids (sticky: moving in sync is not evidence of being one body). Pass 1 clusters every window; the ids are
 seeded on the window with the most groups (ties: the lowest correlation between two groups) and carried forward to
 the scene's end, then backward to its start (offline: the whole scene is buffered). Each point remembers its last id.
@@ -51,7 +51,7 @@ from pawtrack.pipeline import rolling_axes
 
 MAX_G = 4        # moving groups g1..g4
 CORR_CUT = 0.6   # average-linkage cut on 1 - correlation (groups correlate >= 0.4 inside)
-K_NB, NB_MIN = 6, 0.5  # neighbour rule
+K_NB, NB_MIN = 6, 0.5  # neighbor rule
 ELIG = 0.6       # a point takes part in a window when visible on >= this share of its frames
 HYST = 0.3       # a point keeps its group unless its correlation with another beats it by more than this
 J_MIN = 0.2      # parts: a window's part keeps an id when its members overlap that id's last members by >= this Jaccard
@@ -91,7 +91,7 @@ def cluster(dd, vis, elig, pos):
     keep = [i for i, c in sorted(zip(ids, cnt), key=lambda a: -a[1]) if c >= max(4, 0.03 * len(k))][:MAX_G]
     for g, i in enumerate(keep, 1):
         lab[k[cl == i]] = g
-    nb = min(K_NB, len(k) - 1)  # neighbour rule: median correlation with the nearest moving neighbours
+    nb = min(K_NB, len(k) - 1)  # neighbor rule: median correlation with the nearest moving neighbors
     j = cKDTree(pos[k]).query(pos[k], nb + 1)[1][:, 1:]
     lab[k[np.median(np.take_along_axis(S, j, 1), 1) < NB_MIN]] = -1
     return lab
@@ -122,11 +122,13 @@ def _mergeable(j, k, out, d, w, pos, r):
     return med(np.r_[J, K]) <= MERGE_RES * max(med(J), med(K))
 
 
-def sticky(lab, d, w, pos, r, st, seeding, conf_w, merge_w, dorm_w):
+def sticky(lab, d, w, pos, r, st, seeding, conf_w, merge_w, dorm_w, live=slice(None)):
     """One window's ids from its clusters (module docstring): identity is sticky, sync is not sameness.
     lab = cluster's labels, d / w / pos the window's displacement / members / positions, r reference positions,
-    st the scene state (mem = each point's last id, updated by the caller). -> labels (N,) with ids."""
-    mem, wi = st["mem"], st["wi"]
+    st the scene state (mem = each point's last id, updated by the caller). live: which of the scene's points the window's arrays
+    hold (mem names them all). -> labels (N,) with ids."""
+    all_mem, wi = st["mem"], st["wi"]
+    mem = all_mem[live]
     out = np.where(lab > 0, -1, lab)
     alive = [k for k in range(1, MAX_G + 1) if st["used"][k - 1] and abs(wi - st["last"][k - 1]) <= dorm_w
              and ((lab > -2) & (mem == k)).any()]
@@ -166,7 +168,7 @@ def sticky(lab, d, w, pos, r, st, seeding, conf_w, merge_w, dorm_w):
                       key=lambda k: (k in alive, st["used"][k - 1], st["last"][k - 1]))
         if len(m) >= 4 and free:
             k = free[0]
-            mem[mem == k] = 0
+            mem[mem == k], all_mem[all_mem == k] = 0, 0
             out[m] = k
             st["used"][k - 1], st["est"][k - 1], st["born"][k - 1] = True, seeding, wi
     pres = [k for k in range(1, MAX_G + 1) if (out == k).any()]
@@ -183,21 +185,32 @@ def sticky(lab, d, w, pos, r, st, seeding, conf_w, merge_w, dorm_w):
             if j < k and st["sync"][j - 1, k - 1] >= merge_w and (out == j).any() and (out == k).any() \
                     and _mergeable(j, k, out, d, w, pos, r):
                 big, small = (j, k) if (out == j).sum() >= (out == k).sum() else (k, j)
-                out[out == small], mem[mem == small], st["used"][small - 1] = big, big, False
+                out[out == small], mem[mem == small], all_mem[all_mem == small], st["used"][small - 1] = big, big, big, False
                 st["sync"][small - 1], st["sync"][:, small - 1] = 0, 0
                 stats["merges"] += 1
     st["wi"] = wi + 1
     return out
 
 
-def centroid(xy, vis, idx):
-    """Seed-anchored centroid of members idx: mean member position + mean displacement of the visible ones."""
+def centroid(xy, vis, idx, anc=None, orig=None, home=None):
+    """Seed-anchored centroid of members idx: mean member position + mean displacement of the visible ones.
+    paw-2ydu anc (N, 2) (same units as xy): each point's anchor (points.anchors: the seed, a re-seed's birth place less its
+    group's displacement then); the center is the mean anchor of the original members (orig (N,) bool) + the visible
+    members' mean displacement from their anchors: on the seed frame exactly the seeds' center (home (2,): a painted
+    group's outline centroid instead, so the center passes through the painting itself), and no re-seed (born anywhere in
+    the scene) moves it. Without anc each member's anchor is its median position over the scene."""
     if len(idx) == 0:
         return np.full((len(xy), 2), np.nan)
     p = xy[:, idx]
-    ref = np.median(p, 0)
     v = vis[:, idx]
-    c = (np.where(v[..., None], p - ref, 0).sum(1) / np.maximum(v.sum(1), 1)[:, None]) + ref.mean(0)
+    if anc is None:
+        ref = np.median(p, 0)
+        home = ref.mean(0)
+    else:
+        ref = np.asarray(anc, float)[idx]
+        o = np.ones(len(idx), bool) if orig is None else np.asarray(orig, bool)[idx]
+        home = (ref[o].mean(0) if o.any() else ref.mean(0)) if home is None else np.asarray(home, float)
+    c = (np.where(v[..., None], p - ref, 0).sum(1) / np.maximum(v.sum(1), 1)[:, None]) + home
     c[v.sum(1) == 0] = np.nan
     return c
 
@@ -249,7 +262,7 @@ def blas_threads(n):
 
 
 def group_tracks(xy, vis, fps, period_frames=None, aspect=1.0, axis=None, new=None, pinned=None, conf=None, group_fit=False,
-                 threads=None, tick=None):
+                 threads=None, tick=None, anc=None, orig=None, homes=None):
     """xy (T,N,2) normalized tracks of one scene, vis (T,N) bool, axis: unit vector (aspect-scaled) for pair_dist,
     None = principal axis of the relative motion (per 4 s window, pipeline.rolling_axes, when it turns > 20 deg over the run). new (T,) bool, optional: animation on twos/threes, True on the
     frames that show a new drawing; the pass then runs on the drawings only (windows, high-pass and correlations
@@ -269,15 +282,16 @@ def group_tracks(xy, vis, fps, period_frames=None, aspect=1.0, axis=None, new=No
       part_scale (T,4,MAX_PARTS)  scale term of a similarity fitted to that residual: the part's own contraction
     pinned (N,) int, optional: pinned semantic group per point (points.box_seeds; 0 = free). Pinned points
     stay out of the clustering (labels -1, part 0; shares are of all points) and form fixed groups: sem_tracks' keys.
-    conf (T, N) / group_fit: v4.14, passed to sem_tracks.
+    conf (T, N) / group_fit: v4.14, passed to sem_tracks; anc / orig / homes {id: (x, y)} (paw-2ydu): its centers' anchors
+    (centroid).
     threads: the pass's thread pool (default_threads(): all logical cores; the owner waits on it, paw-v0oe), BLAS on one
     thread meanwhile, the caller's BLAS setting restored after. tick(frac 0..1): progress, called on the caller's thread.
     The output does not depend on threads."""
     with ThreadPoolExecutor(threads or default_threads()) as ex, blas_threads(1):
-        return _tracks(xy, vis, fps, period_frames, aspect, axis, new, pinned, conf, group_fit, ex, tick or (lambda f: None))
+        return _tracks(xy, vis, fps, period_frames, aspect, axis, new, pinned, conf, group_fit, ex, tick or (lambda f: None), anc, orig, homes)
 
 
-def _tracks(xy, vis, fps, period_frames, aspect, axis, new, pinned, conf, group_fit, ex, tick):
+def _tracks(xy, vis, fps, period_frames, aspect, axis, new, pinned, conf, group_fit, ex, tick, anc=None, orig=None, homes=None):
     xy, vis = np.asarray(xy, float), np.asarray(vis, bool)
     if pinned is not None:
         pinned = np.asarray(pinned, int)
@@ -286,7 +300,7 @@ def _tracks(xy, vis, fps, period_frames, aspect, axis, new, pinned, conf, group_
         lab, part = np.full(vis.shape, -1, np.int8), np.zeros(vis.shape, np.int8)
         lab[:, free], part[:, free] = g["labels"], g["part"]
         g["labels"], g["part"], g["share"], g["part_share"] = lab, part, g["share"] * free.mean(), g["part_share"] * free.mean()
-        g |= sem_tracks(xy, vis, fps, aspect, pinned, lab, part, g["cam"], conf, group_fit, ex)
+        g |= sem_tracks(xy, vis, fps, aspect, pinned, lab, part, g["cam"], conf, group_fit, ex, anc, orig, homes)
         tick(1.0)
         return g
     if new is not None and not np.all(new):
@@ -308,25 +322,28 @@ def _tracks(xy, vis, fps, period_frames, aspect, axis, new, pinned, conf, group_
         if starts[-1] + W < T:
             starts.append(T - W)
     hop = max(1, int(round(0.5 * fps)))
+    # paw-txgrc: a window works on the points seen in it. A long shot's re-seeded points add up (hundreds a minute, each seen for some
+    # seconds), and every window over all of them made the pass grow with the square of the shot's length. A point never seen in a
+    # window is not eligible there and enters no sum: the same numbers, bit for bit
+    lives = [np.flatnonzero(vis[a:a + W].any(0)) for a in starts]
 
-    def prep(a, cam=None, pos=None):
-        v = vis[a:a + W]
+    def prep(a, live, cam=None, pos=None):
+        v, x, q_ = vis[a:a + W][:, live], dd[a:a + W][:, live], q[a:a + W][:, live]
         elig = v.mean(0) >= ELIG
         w = v & elig
-        if cam is None:  # per frame the median displacement of the window's members (np.median of each frame's, vectorised)
-            x = dd[a:a + W]
+        if cam is None:  # per frame the median displacement of the window's members (np.median of each frame's, vectorized)
             cam = np.where(w.any(1)[:, None], _nanmed(np.where(w[..., None], x, np.nan), 1), 0.0)
             cam[(w[..., None] & np.isnan(x)).any(1)] = np.nan
-        return v, elig, w, dd[a:a + W] - cam[:, None], np.median(q[a:a + W], 0) if pos is None else pos, cam
+        return v, elig, w, x, q_, x - cam[:, None], np.median(q_, 0) if pos is None else pos, cam
 
-    def first(a):  # pass 1 for one window (independent of the others: the thread pool's unit)
-        v, elig, w, d, pos, cam = prep(a)
+    def first(a, live):  # pass 1 for one window (independent of the others: the thread pool's unit)
+        v, elig, w, x, q_, d, pos, cam = prep(a, live)
         lab = cluster(d, v, elig, pos)
-        amp0 = np.sqrt((v[..., None] * dd[a:a + W] ** 2).sum((0, 2)) / np.maximum(v.sum(0), 1))  # raw amp (docstring)
+        amp0 = np.sqrt((v[..., None] * x ** 2).sum((0, 2)) / np.maximum(v.sum(0), 1))  # raw amp (docstring)
         # ahead of pass 2 (sequential): the bodies' fits on these clusters' member sets, which sticky mostly keeps
-        return lab, _contrast(d, w, lab), (cam, pos, amp0), body_memo(dd[a:a + W], q[a:a + W], w, lab, MAX_G, pos)
+        return lab, _contrast(d, w, lab), (cam, pos, amp0), body_memo(x, q_, w, lab, MAX_G, pos)
     labs, score, keep, memos = [], [], [], []
-    for k, (lab, sc, kp, mo) in enumerate(ex.map(first, starts)):  # pass 1: cluster every window; the seed window =
+    for k, (lab, sc, kp, mo) in enumerate(ex.map(first, starts, lives)):  # pass 1: cluster every window; the seed window =
         labs.append(lab)                                           # the clearest motion contrast
         score.append(sc)
         keep.append(kp)
@@ -343,22 +360,23 @@ def _tracks(xy, vis, fps, period_frames, aspect, axis, new, pinned, conf, group_
             st = snap
         a = starts[wi]
         cam, pos, amp0 = keep[wi]
-        v, elig, w, d, pos, _ = prep(a, cam, pos)
+        live = lives[wi]
+        v, elig, w, x, q_, d, pos, _ = prep(a, live, cam, pos)
         tick(0.6 + 0.3 * n_done / len(starts))
-        out = sticky(labs[wi], d, w, pos, q[a:a + W] - dd[a:a + W], st, wi == s0, conf_w, merge_w, dorm_w)
-        out, prt, vc = window_parts(dd[a:a + W], q[a:a + W], v, w, out, MAX_G, memos[wi], pos)  # bodies -> parts
+        out = sticky(labs[wi], d, w, pos, q_ - x, st, wi == s0, conf_w, merge_w, dorm_w, live)
+        out, prt, vc = window_parts(x, q_, v, w, out, MAX_G, memos[wi], pos)  # bodies -> parts
         memos[wi] = None
-        st["mem"][out > 0] = out[out > 0]
-        pout = np.zeros(N, int)
+        st["mem"][live[out > 0]] = out[out > 0]
+        pout = np.zeros(len(live), int)
         for g in range(1, MAX_G + 1):
             loc = [j for j in range(1, MAX_PARTS + 1) if ((out == g) & (prt == j)).any()]
-            for j, k in zip(loc, carry([set(np.flatnonzero((out == g) & (prt == j))) for j in loc], st["pslots"][g - 1], st["plast"][g - 1], st["wi"], J_MIN)):
+            for j, k in zip(loc, carry([set(live[(out == g) & (prt == j)]) for j in loc], st["pslots"][g - 1], st["plast"][g - 1], st["wi"], J_MIN)):
                 pout[(out == g) & (prt == j)] = k + 1
 
-        def cents(a, v, vc, out, pout):  # the window's centroids: nothing in pass 2 reads them (the pool's)
-            pcs = [[centroid(q[a:a + W], v, np.flatnonzero((out == g) & (pout == j))) for j in range(1, MAX_PARTS + 1)] for g in range(1, MAX_G + 1)]
-            return [centroid(q[a:a + W], vc, np.flatnonzero(out == g)) for g in range(1, MAX_G + 1)], pcs
-        wins[wi] = (a, out, amp0, pout, ex.submit(cents, a, v, vc, out, pout))
+        def cents(q_, v, vc, out, pout):  # the window's centroids: nothing in pass 2 reads them (the pool's)
+            pcs = [[centroid(q_, v, np.flatnonzero((out == g) & (pout == j))) for j in range(1, MAX_PARTS + 1)] for g in range(1, MAX_G + 1)]
+            return [centroid(q_, vc, np.flatnonzero(out == g)) for g in range(1, MAX_G + 1)], pcs
+        wins[wi] = (a, out, amp0, pout, ex.submit(cents, q_, v, vc, out, pout))
         if wi == s0:
             snap = copy.deepcopy(st)
     for i in range(len(starts)):
@@ -369,37 +387,50 @@ def _tracks(xy, vis, fps, period_frames, aspect, axis, new, pinned, conf, group_
     A = np.array([w[0] for w in wins])
     t = np.arange(T)
     pick = np.argmin(np.where((A[None] <= t[:, None]) & (t[:, None] < A[None] + W), np.abs(t[:, None] - A[None] - W / 2), np.inf), 1)
-    amp0 = np.array([wins[k][3] for k in pick])
+    amp0 = np.zeros((len(starts), N))   # per window; a point not seen in it: 0
+    for k, live in enumerate(lives):
+        amp0[k, live] = wins[k][3]
     # labels and centroids: vote / cross-fade of the covering windows (triangular weights), so a window change does
     # not step them; a window votes only for the points eligible in it
     num, den = np.zeros((T, MAX_G, 2)), np.zeros((T, MAX_G, 1))
-    vote = np.zeros((T, N, MAX_G + 2), np.float32)
     pnum, pden = np.zeros((T, MAX_G, MAX_PARTS, 2)), np.zeros((T, MAX_G, MAX_PARTS, 1))
-    pvote = np.zeros((T, N, MAX_PARTS + 1), np.float32)
-    for a, o, cs, _, po, pcs in wins:
-        wt = (1 + 1e-3 - np.abs(np.arange(W) + 0.5 - W / 2) / (W / 2))[:, None, None]
-        e = np.flatnonzero(o > -2)
-        vote[a:a + W, e, o[e] + 1] += wt[:, :, 0]
+    wt = (1 + 1e-3 - np.abs(np.arange(W) + 0.5 - W / 2) / (W / 2))[:, None, None]
+    for a, _, cs, _, _, pcs in wins:
         c = np.stack(cs, 1)
         ok = np.isfinite(c[..., :1])
         num[a:a + W] += np.where(ok, c, 0) * wt
         den[a:a + W] += ok * wt
-        e = np.flatnonzero(o > 0)  # parts: voted by the windows where the point is in a body
-        pvote[a:a + W, e, po[e]] += wt[:, :, 0]
         c = np.array(pcs).transpose(2, 0, 1, 3)
         ok = np.isfinite(c[..., :1])
         pnum[a:a + W] += np.where(ok, c, 0) * wt[..., None]
         pden[a:a + W] += ok * wt[..., None]
     cent = np.where(den > 0, num / np.maximum(den, 1e-12), np.nan)
-    labels = np.where(vote.any(2), vote.argmax(2) - 1, -1).astype(np.int8)
-    # ponytail: a point that changed body keeps its part votes from the old one; parts are per body slot
-    part = np.where((labels > 0) & pvote.any(2), pvote.argmax(2), 0).astype(np.int8)
+    labels, part = np.full((T, N), -1, np.int8), np.zeros((T, N), np.int8)
+
+    def count(b0, b1):   # the votes of frames b0..b1, a stretch at a time: over the whole shot they were gigabytes
+        on = [k for k in range(len(wins)) if starts[k] < b1 and starts[k] + W > b0]
+        cols = np.unique(np.concatenate([lives[k] for k in on]))
+        vote = np.zeros((b1 - b0, len(cols), MAX_G + 2), np.float32)
+        pvote = np.zeros((b1 - b0, len(cols), MAX_PARTS + 1), np.float32)
+        for k in on:
+            a, o, _, _, po, _ = wins[k]
+            at = np.searchsorted(cols, lives[k])
+            lo, hi = max(a, b0), min(a + W, b1)
+            e = np.flatnonzero(o > -2)
+            vote[lo - b0:hi - b0, at[e], o[e] + 1] += wt[lo - a:hi - a, :, 0]
+            e = np.flatnonzero(o > 0)  # parts: voted by the windows where the point is in a body
+            pvote[lo - b0:hi - b0, at[e], po[e]] += wt[lo - a:hi - a, :, 0]
+        lab = np.where(vote.any(2), vote.argmax(2) - 1, -1).astype(np.int8)
+        # ponytail: a point that changed body keeps its part votes from the old one; parts are per body slot
+        labels[b0:b1, cols] = lab
+        part[b0:b1, cols] = np.where((lab > 0) & pvote.any(2), pvote.argmax(2), 0).astype(np.int8)
+    list(ex.map(lambda b: count(b, min(b + W, T)), range(0, T, W)))
     pcent = np.where(pden > 0, pnum / np.maximum(pden, 1e-12), np.nan)
     # camera: reference set per frame (module docstring)
     cam, cam_conf = np.zeros((T, 2)), np.zeros(T)
     co = vis[1:] & vis[:-1]
     for i in range(1, T):
-        c, a = co[i - 1], amp0[i]
+        c, a = co[i - 1], amp0[pick[i]]
         s, m = c & (labels[i] == 0), c & (labels[i] > 0)
         if not (s.sum() >= 3 and m.any() and np.median(a[s]) <= np.median(a[m])):
             s = c & (a < max(0.0025, 0.25 * np.percentile(a[c], 90))) if c.any() else c
@@ -466,17 +497,17 @@ def _wmed(x, w):
     return float(x[o][np.searchsorted(c, c[-1] / 2)])
 
 
-def robust_sim(R, Q, w, a0=1.0):
+def robust_sim(R, Q, w, a0=1.0, iters=FIT_ITERS):
     """Q ~ a R + b, complex points (x + i y, aspect-scaled), weights w > 0, by IRLS: start = a0 with b the weighted median
-    offset (outliers below half never drag it), then Tukey-biweighted least squares (cut FIT_K x the robust residual scale,
-    >= FIT_FLOOR). One point: a0 and the offset. -> (a, b, inlier (n,) bool)."""
+    offset (outliers below half never drag it), then `iters` rounds of Tukey-biweighted least squares (cut FIT_K x the robust
+    residual scale, >= FIT_FLOOR). One point: a0 and the offset. -> (a, b, inlier (n,) bool)."""
     R, Q, w = np.asarray(R, complex), np.asarray(Q, complex), np.asarray(w, float)
     a = complex(a0)
     e = Q - a * R
     b = complex(_wmed(e.real, w), _wmed(e.imag, w))
     if len(R) < 2:
         return a, b, np.ones(len(R), bool)
-    for _ in range(FIT_ITERS):
+    for _ in range(iters):
         r = np.abs(Q - a * R - b)
         u = np.minimum(r / (FIT_K * max(1.4826 * float(np.median(r)), FIT_FLOOR)), 1.0)
         ww = w * (1 - u ** 2) ** 2
@@ -498,7 +529,7 @@ def rigid_fit(q, vis, w=None):
     Reference: the frame with the most visible members (t0) gives each member visible there its reference position;
     frames are walked outward from t0 (forward, then backward), each fitted by robust_sim (started from the previous
     frame's a) on the visible members with a reference, weighted by w; a member first seen later (a re-seed) gets the fit
-    inverted at its first frame with >= 3 inliers and an inlier share >= FIT_GOOD as its reference. -> (centre (T, 2): the
+    inverted at its first frame with >= 3 inliers and an inlier share >= FIT_GOOD as its reference. -> (center (T, 2): the
     fit applied to the reference centroid, so a member dropping out or sliding off does not move it; size (T,) |a| (1 = as
     on t0); rot (T,) angle of a (radians, > 0 = clockwise on screen); fit (T,) inlier share of the visible members'
     weight); all NaN on frames without a visible member with a reference."""
@@ -531,7 +562,8 @@ def rigid_fit(q, vis, w=None):
     return out
 
 
-def sem_tracks(xy, vis, fps, aspect, pinned, labels, part, cam, conf=None, group_fit=False, ex=None):
+def sem_tracks(xy, vis, fps, aspect, pinned, labels, part, cam, conf=None, group_fit=False, ex=None, anc=None, orig=None,
+               homes=None):
     """Pinned semantic groups (fixed members, pinned == s, s = 1..max(N_SEM, pinned.max())) -> dict:
       sem_cent (T,S,2)   centroid of the visible members (seed-anchored, as the groups'), camera removed, normalized
       sem_share (T,S)    visible members / all points (0 = none visible: the group is absent on that frame)
@@ -563,7 +595,9 @@ def sem_tracks(xy, vis, fps, aspect, pinned, labels, part, cam, conf=None, group
         if not len(idx):
             continue
         w = vis & (pinned == s)
-        c = centroid(q, vis, idx)
+        hm = (homes or {}).get(s)
+        c = centroid(q, vis, idx, None if anc is None else np.asarray(anc, float) * [aspect, 1.0], orig,
+                     None if hm is None else np.asarray(hm, float) * [aspect, 1.0])
         if group_fit:
             c, *sr = rigid_fit(q[:, idx], vis[:, idx], None if conf is None else conf[:, idx])
             for k, x in zip(("sem_size", "sem_rot", "sem_fit"), sr):
@@ -610,19 +644,19 @@ def sem_tracks(xy, vis, fps, aspect, pinned, labels, part, cam, conf=None, group
     return out
 
 
-def who_cent(xy, vis, pinned, ids, cam, aspect):
-    """v4.12: one character's centre from its pinned groups (ids: their pts ids) -> (cent (T, 2) normalized, camera
+def who_cent(xy, vis, pinned, ids, cam, aspect, anc=None, orig=None):
+    """v4.12: one character's center from its pinned groups (ids: their pts ids) -> (cent (T, 2) normalized, camera
     removed: the seed-anchored centroid of all their members, as a group's, so a member or a whole group dropping out
     does not move it; share (T,) of all points visible in them)."""
     T, N = vis.shape
     idx = np.flatnonzero(np.isin(pinned, list(ids)))
     q = np.asarray(xy, float) * [aspect, 1.0]
-    c = centroid(q, vis, idx) - cam * [aspect, 1.0]
+    c = centroid(q, vis, idx, None if anc is None else np.asarray(anc, float) * [aspect, 1.0], orig) - cam * [aspect, 1.0]
     return c / [aspect, 1.0], vis[:, idx].sum(1) / max(N, 1)
 
 
 def axis_dist(a, b, aspect, axis=None):
-    """v4.12: a - b (two (T, 2) normalized centres) on the stroke axis (axis: unit vector, aspect-scaled; None = the
+    """v4.12: a - b (two (T, 2) normalized centers) on the stroke axis (axis: unit vector, aspect-scaled; None = the
     principal axis of their relative motion), frame heights, sign fixed so > 0 on average (like pair_dist: smaller =
     closer). NaN where either is absent; all NaN with < 2 shared frames."""
     r = (np.asarray(a, float) - np.asarray(b, float)) * [aspect, 1.0]

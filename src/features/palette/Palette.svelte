@@ -3,7 +3,8 @@
   // Enter closes first, then runs, so the command sees the app without us.
   import { ui, hide, modal, fence } from './state.svelte.js';
   import { segments } from './fuzzy.js';
-  import { groupByMenu, splitMode, parseTime, resolveTime, paletteContext, settingItems, panelItems, rankResults } from './logic.js';
+  import { menuPaths } from '../../app/menus.js';
+  import { groupByMenu, paletteOff, splitMode, parseTime, resolveTime, paletteContext, settingItems, panelItems, rankResults } from './logic.js';
   import { hereFor } from './here.js';
   import { schemaEntries } from '../../app/settings.svelte.js';
   import { openSettingAt, toggleSetting } from '../settings/logic.js';
@@ -11,8 +12,8 @@
   import { fmtMs } from '../../lib/video.js';
   import Icon from '../../ui/kit/Icon.svelte';
   import Keys from './Keys.svelte';
-  import { quickList } from './quick.js';
-  import { tooltip } from '../../ui/kit/tooltip.js';
+  import { slug } from '../help/md.js';
+  import { playheadFrameStart } from '../../lib/lane.js';
   import './palette.css';
 
   let { app } = $props();
@@ -33,33 +34,34 @@
     const { mode, text } = parsed;
     if (mode === 'time') {
       const p = text ? parseTime(text) : null;
-      if (!p) return [{ key: 'help', head: text ? `"${text}" is not a time` : 'Type a time: 1:23.5 · 83s · 500ms · +5 · -2s' }];
-      const t = resolveTime(p, app.player.timeMs, app.durationMs);
-      return [{ key: 'time', title: 'Go to ' + fmtMs(t), hits: [], hint: p.rel ? `${p.rel > 0 ? '+' : '−'}${fmtMs(p.ms)} from ${fmtMs(app.player.timeMs)}` : 'now ' + fmtMs(app.player.timeMs), icon: 'clock', run: () => seek(t) }];
+      if (!p) return [{ key: 'help', help: 'interface#the-command-palette/go-to-a-time', head: text ? `"${text}" is not a time` : 'Type a time: 1:23.5 · 83s · 500ms · +5 · -2s' }];
+      const at = playheadFrameStart(app.player), t = resolveTime(p, at, app.durationMs);
+      return [{ key: 'time', title: 'Go to ' + fmtMs(t), hits: [], hint: p.rel ? `${p.rel > 0 ? '+' : '−'}${fmtMs(p.ms)} from ${fmtMs(at)}` : 'now ' + fmtMs(at), icon: 'clock', run: () => seek(t) }];
     }
     const all = app.commands.list();
-    const list = all.filter((c) => !c.hidden);
-    const quick = new Set(quickList(app));   // a bolt on the rows in this tab's Quick menu (Shift+Q)
-    const row = (c, hits = [], hint = '') => { const why = c.enabled ? '' : app.commands.whyNot?.(c.id) || '';   // a disabled command's reason replaces the hint
-      return { key: c.id, id: c.id, title: c.title, hits, hint: why || hint, why, keys: c.keys.slice(0, 2), disabled: !c.enabled, quick: quick.has(c.id), run: () => app.commands.run(c.id) }; };
+    const list = all.filter((c) => !c.hidden && !paletteOff(c));
+    // a toggle says its state (On / Off), as its menu row's check does; a disabled command's reason replaces the hint
+    const row = (c, hits = [], hint = '') => { const why = c.enabled ? '' : app.commands.whyNot?.(c.id) || '', on = c.toggle ? app.commands.checkedOf(c.id) : undefined;
+      return { key: c.id, id: c.id, title: c.title, hits, hint: why || hint || (on === undefined ? '' : on ? 'On' : 'Off'), why, tip: c.tip || '', keys: c.keys.slice(0, 2), disabled: !c.enabled, run: () => app.commands.run(c.id) }; };
     if (!text) {
       // paw-m3b6: what applies here (F1's Here list for this tab) first, then the recent ones, then every menu
       const byId = new Map(all.map((c) => [c.id, c]));
       const here = (hereFor(app).items || []).flatMap((it) => (it.ids || []).filter((id) => byId.has(id)).map((id) => { const c = byId.get(id), what = c.title.toLowerCase().includes(it.what.toLowerCase()) ? '' : it.what;   // a hint that only repeats the title goes
         return { ...row(c, [], what), key: 'here-' + id, dup: true }; }));
       const recent = app.commands.recent.filter((id) => byId.has(id) && !byId.get(id).hidden && id !== 'palette.open').slice(0, 5);
-      const out = here.length ? [{ key: 'h-here', head: 'Here' }, ...here] : [];
-      if (recent.length) out.push({ key: 'h-recent', head: 'Recently used' }, ...recent.map((id) => ({ ...row(byId.get(id), [], byId.get(id).menu || ''), key: 'r-' + id, dup: true })));
-      for (const g of groupByMenu(list)) out.push({ key: 'h-' + g.menu, head: g.menu }, ...g.items.map((c) => row(c)));
+      const out = here.length ? [{ key: 'h-here', head: 'Here', help: 'interface#the-command-palette/here' }, ...here] : [];
+      if (recent.length) out.push({ key: 'h-recent', head: 'Recently used', help: 'interface#the-command-palette/recently-used' }, ...recent.map((id) => ({ ...row(byId.get(id), [], byId.get(id).menu || ''), key: 'r-' + id, dup: true })));
+      for (const g of groupByMenu(list)) out.push({ key: 'h-' + g.menu, head: g.menu, help: `commands#${slug(g.menu)}` }, ...g.items.map((c) => row(c)));
       return out;
     }
     // paw-m3b6: settings and panels are results too, under the commands at equal score
     app.settings.values;   // a setting's shown value follows a change
     const extra = [...settingItems(schemaEntries(), (k) => app.settings.get(k)), ...panelItems(app.panels || [])];
+    const where = menuPaths(all, { dev: true });   // 'Edit › Transform tools': the path the top bar draws
     const found = rankResults([...list, ...extra], text, { recent: app.commands.recent, ctx: ui.ctx ?? paletteContext(app) });
-    if (!found.length) return [{ key: 'none', head: `No command, setting or panel matches "${text}"` }];
-    return found.map(({ item: c, hits }) => (c.kind ? { key: c.id, title: c.title, hits: hits[0], hint: c.kind === 'setting' ? (c.toggle ? 'Enter toggles' : 'Settings') : 'show', icon: c.kind === 'setting' ? 'settings' : c.icon, run: () => (c.kind === 'panel' ? showPanel(c.panel) : openSetting(c)) }
-      : row(c, hits[0], c.menu || '')));
+    if (!found.length) return [{ key: 'none', help: 'interface#the-command-palette/the-search-field', head: `No command, setting or panel matches "${text}"` }];
+    return found.map(({ item: c, hits }) => (c.kind ? { key: c.id, prop: c.key, help: c.kind === 'panel' ? `interface#${slug(app.panels.find((p) => p.id === c.panel)?.title ?? '')}` : undefined, title: c.title, hits: hits[0], hint: c.kind === 'setting' ? (c.toggle ? 'Enter toggles' : 'Settings') : 'show', icon: c.kind === 'setting' ? 'settings' : c.icon, run: () => (c.kind === 'panel' ? showPanel(c.panel) : openSetting(c)) }
+      : row(c, hits[0], where.get(c.id) || c.menu || '')));
   });
 
   // a panel: brought into view (from the Projects page, the document's tab first, as Settings does)
@@ -117,13 +119,13 @@
       <ul class="list k-scroll" id="pp-list" role="listbox" aria-label="Commands" bind:this={listEl}>
         {#each rows as r, i (r.key)}
           {#if r.head}
-            <li class="sec k-caps" role="presentation">{r.head}</li>
+            <li class="sec k-caps" role="presentation" data-help={r.help}>{r.head}</li>
           {:else}
             <!-- svelte-ignore a11y_click_events_have_key_events (the combobox input drives the keyboard) -->
             <li id={'pp-o-' + i} class="k-item row" role="option" aria-selected={i === at} aria-disabled={r.disabled ? 'true' : undefined}
-                data-active={i === at || undefined} data-command={r.id} onpointermove={() => (active = i)} onclick={() => pick(r)}>
-              <span class="ico">{#if r.icon}<Icon name={r.icon} size={14} />{:else if r.quick}<span class="quick" {@attach tooltip('In the Quick menu (right-click to remove)')}><Icon name="bolt" size={12} /></span>{/if}</span>
-              <span class="k-item-label">{#each segments(r.title, r.hits) as s, j (j)}{#if s.on}<mark>{s.t}</mark>{:else}{s.t}{/if}{/each}{#if r.hint}<span class="hint">{r.hint}</span>{/if}</span>
+                data-active={i === at || undefined} data-command={r.id} data-prop={r.prop} data-help={r.help} aria-label={r.id && r.hint ? `${r.title}, ${r.hint}` : r.title} onpointermove={() => (active = i)} onclick={() => pick(r)}>
+              <span class="ico">{#if r.icon}<Icon name={r.icon} size={14} />{/if}</span>
+              <span class="k-item-label" aria-hidden="true">{#each segments(r.title, r.hits) as s, j (j)}{#if s.on}<mark>{s.t}</mark>{:else}{s.t}{/if}{/each}{#if r.hint}<span class="hint">{r.hint}</span>{/if}</span>
               <span class="k-item-keys">{#each r.keys || [] as k, i (k)}{#if i}<span class="pp-or">/</span>{/if}<Keys keys={k} />{/each}</span>
             </li>
           {/if}
@@ -133,7 +135,7 @@
         <span><Keys keys="ArrowUp" /><Keys keys="ArrowDown" /> select</span>
         <span><Keys keys="Enter" /> run</span>
         <span><Keys keys="Escape" /> close</span>
-        <span class="grow"></span>
+        <span class="grow tip">{rows[at]?.why || rows[at]?.tip || ''}</span>
         {#if parsed.mode === 'commands'}<span>{count} command{count === 1 ? '' : 's'}</span>{/if}
       </footer>
     </div>
@@ -152,7 +154,6 @@
   .sec:first-child { padding-top: var(--space-2); }
   .row { grid-template-columns: 16px minmax(0, 1fr) auto; min-height: 28px; padding: 0 var(--space-5) 0 var(--space-4); }
   .ico { color: var(--tx-mut); display: grid; place-items: center; }
-  .quick { display: grid; color: var(--accent-ink); }
   .k-item-label mark { background: none; color: var(--accent-ink); font-weight: 500; text-decoration: underline; text-decoration-color: rgba(var(--reality-rgb), .45); text-underline-offset: 2px; }
   .row[aria-disabled='true'] mark { color: inherit; text-decoration-color: currentColor; }
   .hint { margin-left: var(--space-4); color: var(--tx-mut); font-size: var(--fs-2); }
@@ -163,4 +164,5 @@
   .foot { display: flex; align-items: center; gap: var(--space-5); padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line-1); flex: none; }
   .foot span { display: inline-flex; align-items: center; gap: var(--space-2); }
   .grow { flex: 1; }
+  .tip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-content: flex-end; color: var(--tx-mut); }
 </style>

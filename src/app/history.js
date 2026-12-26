@@ -1,11 +1,11 @@
 // history.js -- undo/redo over immutable document values. Pure: no DOM, no runes (test/app-history.test.mjs).
 //
-// The document's undoable values (one Script per axis, chapters, bookmarks, loops, plan) are immutable, so an
+// The document's undoable values (one Script per axis, bookmarks, loops, ...) are immutable, so an
 // undo entry is just which values changed: {label, patches: [{path, before, after}], selBefore, selAfter}.
 // A group snapshots every undoable value when it opens and diffs by identity when it closes, so code inside a
 // group may change those values any way it likes (app.edit, or plain assignment) and still lands as ONE entry.
 //
-//   read()            -> { [path]: value }  every undoable value now ('axes.stroke', 'chapters', ...)
+//   read()            -> { [path]: value }  every undoable value now ('axes.stroke', 'shots', ...)
 //   write(path, v)    sets one (v === undefined removes it, e.g. an axis that did not exist before)
 //   readSel/writeSel  selection captured with each entry and restored by undo/redo
 
@@ -36,6 +36,11 @@ export class History {
   depth = 0;
   last = '';        // 'commit' | 'undo' | 'redo' -- coalescing only follows a commit
   gen = 0;          // bumped when open groups are force-closed (undo/redo mid-drag, reset): their handles go dead
+  #cut = 0;         // the gen of the last reset: a handle from before it is ignored
+  // Once undo/redo has force-closed a group: the state history accounts for ({before, selBefore}: as the last undo/redo left
+  // it, with every later entry's changes in). A drag goes on writing after the undo (its pointer is still down), so its dead
+  // handle's commit records what changed since as one entry, and its cancel puts that back.
+  #since = null;
 
   constructor({ read, write, readSel = () => null, writeSel = () => {}, now = Date.now, window = 1000, cap = 4_000_000, onChange = () => {}, onRecord = () => {} }) {
     Object.assign(this, { read, write, readSel, writeSel, now, window, cap, onChange, onRecord });
@@ -50,7 +55,7 @@ export class History {
   /** The current state is unsaved even with nothing to undo (a restored autosave): no position is clean. */
   markDirty() { this.savedId = -1; this.onChange(); }
   /** Forget everything (a new document). */
-  reset() { this.entries = []; this.index = 0; this.total = 0; this.savedId = this.topId; this.open = null; this.depth = 0; this.gen++; this.onChange(); }
+  reset() { this.entries = []; this.index = 0; this.total = 0; this.savedId = this.topId; this.open = null; this.depth = 0; this.#cut = ++this.gen; this.#since = null; this.onChange(); }
 
   /**
    * Opens a group. Every change until the matching commit() is one entry; cancel() puts back the values this
@@ -61,32 +66,54 @@ export class History {
     if (!this.open) this.open = { label, opts, before, selBefore };
     this.depth++;
     let done = false;
-    // A handle whose group was force-closed (undo/redo arrived mid-drag, or reset) is dead: its commit/cancel do
-    // nothing, so the depth can never go wrong and recording never stops.
+    // A handle whose group was force-closed (undo/redo arrived mid-drag, or reset) is dead: it never touches the depth, so
+    // recording never stops. After undo/redo its commit records what was written since (#since), its cancel puts that back;
+    // after a reset it does nothing.
     const finish = () => {
       if (done) return false;
       done = true;
-      if (gen !== this.gen) { console.warn('[history] group "' + label + '" was closed by undo/redo; its commit/cancel is ignored'); return false; }
-      this.depth = Math.max(0, this.depth - 1);
-      return true;
+      if (gen === this.gen) { this.depth = Math.max(0, this.depth - 1); return 'live'; }
+      if (gen >= this.#cut && this.#since) return 'dead';
+      console.warn('[history] group "' + label + '" was closed by a new document; its commit/cancel is ignored');
+      return false;
     };
     return {
       commit: () => {
-        if (!finish()) return;
-        if (!this.depth) { const o = this.open; this.open = null; this.#record(o); }
+        const f = finish();
+        if (!f) return;
+        if (f === 'dead') { this.#record({ label, opts, ...this.#since }); return; }
+        if (this.depth) return;
+        const o = this.open, seq = this.seq;
+        this.open = null;
+        this.#record(o);
+        if (this.seq === seq) this.onChange();   // nothing recorded (it ended where it began): still a gesture's end for the watchers
       },
       cancel: () => {
-        if (!finish()) return;
-        this.#restore(before);
-        this.writeSel(selBefore);
-        if (!this.depth) this.open = null;
+        const f = finish();
+        if (!f) return;
+        const s = f === 'dead' ? this.#since : { before, selBefore };
+        this.#restore(s.before);
+        this.writeSel(s.selBefore);
+        if (f === 'live' && !this.depth) this.open = null;
         this.onChange();
       },
     };
   }
 
-  /** Runs fn as one group. A throw (or rejected promise) rolls back and rethrows. Returns fn's result. */
+  /** Runs fn as one group. A throw (or rejected promise) rolls back and rethrows. Returns fn's result.
+   *  opts.apart: an async job's landing (Detect, the loop search, the repeats' loops, Describe, a re-track, a groups re-find). With a group open (the owner
+   *  mid-drag) it is still its own step, and the open group's snapshot takes its values: the drag's Esc does not revert
+   *  it, the drag's undo does not take it. fn must be sync. */
   transact(label, fn, opts = {}) {
+    if (opts.apart && this.open) {
+      const o = { label, opts, before: this.read(), selBefore: this.readSel() };
+      let out;
+      try { out = fn(); } catch (e) { this.#restore(o.before); this.writeSel(o.selBefore); throw e; }
+      const after = this.read();
+      for (const k of new Set([...Object.keys(o.before), ...Object.keys(after)])) if (o.before[k] !== after[k]) this.open.before[k] = after[k];
+      this.#record(o);
+      return out;
+    }
     const h = this.begin(label, opts);
     let out;
     try { out = fn(); } catch (e) { h.cancel(); throw e; }
@@ -96,23 +123,28 @@ export class History {
   }
 
   undo() {
-    this.#closeOpen();
-    if (!this.canUndo) return null;
-    const e = this.entries[--this.index];
-    for (let i = e.patches.length - 1; i >= 0; i--) this.write(e.patches[i].path, e.patches[i].before);
-    this.writeSel(e.selBefore);
-    this.last = 'undo';
-    this.onChange();
-    return e;
+    const closed = this.#closeOpen();
+    const e = this.canUndo ? this.entries[--this.index] : null;
+    if (e) {
+      for (let i = e.patches.length - 1; i >= 0; i--) this.write(e.patches[i].path, e.patches[i].before);
+      this.writeSel(e.selBefore);
+      this.last = 'undo';
+    }
+    return this.#moved(closed, e);
   }
   redo() {
-    this.#closeOpen();
-    if (!this.canRedo) return null;
-    const e = this.entries[this.index++];
-    for (const p of e.patches) this.write(p.path, p.after);
-    this.writeSel(e.selAfter);
-    this.last = 'redo';
-    this.onChange();
+    const closed = this.#closeOpen();
+    const e = this.canRedo ? this.entries[this.index++] : null;
+    if (e) {
+      for (const p of e.patches) this.write(p.path, p.after);
+      this.writeSel(e.selAfter);
+      this.last = 'redo';
+    }
+    return this.#moved(closed, e);
+  }
+  #moved(closed, e) {
+    if (closed || this.#since) this.#since = { before: this.read(), selBefore: this.readSel() };
+    if (e || closed) this.onChange();
     return e;
   }
   /** A value written outside history (paw-1ysd: the range a track or a fill takes) folded into every stored state of `path`:
@@ -120,12 +152,16 @@ export class History {
   rebase(path, fn) {
     for (const e of this.entries) for (const p of e.patches) if (p.path === path) { p.before = fn(p.before); p.after = fn(p.after); }
     if (this.open && path in this.open.before) this.open.before[path] = fn(this.open.before[path]);
+    if (this.#since && path in this.#since.before) this.#since.before[path] = fn(this.#since.before[path]);
   }
-  /** Undo or redo until `n` entries are applied. */
+  /** Undo or redo until `n` entries are applied. -> the entries walked, in order. A group left open is recorded first, which
+   *  drops the redo steps (as Ctrl+Y does): the walk forward then stops there. */
   goto(n) {
     n = Math.max(0, Math.min(this.entries.length, n));
-    while (this.index > n) this.undo();
-    while (this.index < n) this.redo();
+    const walked = [];
+    while (this.index > n) walked.push(this.undo());
+    for (let e; this.index < n && (e = this.redo());) walked.push(e);
+    return walked;
   }
   /** For a history panel: [{id, label, time, size, applied}], oldest first. */
   list() { return this.entries.map((e, i) => ({ id: e.id, label: e.label, time: e.time, size: e.size, applied: i < this.index })); }
@@ -133,10 +169,11 @@ export class History {
   // An undo while a group is open (a feature forgot to commit, or a key arrived mid-drag) first commits it,
   // so nothing is lost and undo never goes dead.
   #closeOpen() {
-    if (!this.open) return;
+    if (!this.open) return false;
     const o = this.open;
     this.open = null; this.depth = 0; this.gen++;
     this.#record(o);
+    return true;
   }
 
   #restore(before) {
@@ -151,9 +188,13 @@ export class History {
     }
     if (!patches.length) return;
     const t = this.now(), selAfter = this.readSel();
+    if (this.#since) { for (const p of patches) this.#since.before[p.path] = p.after; this.#since.selBefore = selAfter; }   // accounted for now
     const top = this.index ? this.entries[this.index - 1] : null;
-    if (o.opts.coalesce && top && top.coalesce && top.label === o.label && this.last === 'commit'
-      && this.index === this.entries.length && t - top.time <= this.window) {
+    // coalesce: the same label within the window; group: a later part of one action (Detect's loop finds) folds into its step
+    // while that step is still the top one
+    const fold = top && this.last === 'commit' && this.index === this.entries.length
+      && ((o.opts.coalesce && top.coalesce && top.label === o.label && t - top.time <= this.window) || (o.opts.group != null && top.group === o.opts.group));
+    if (fold) {
       for (const p of patches) {
         const q = top.patches.find((x) => x.path === p.path);
         if (q) q.after = p.after; else top.patches.push(p);
@@ -164,10 +205,12 @@ export class History {
       this.total += top.size;
       top.time = t; top.selAfter = selAfter; top.id = ++this.seq;   // a new id: an edit after a save is dirty
       if (!top.patches.length) { this.entries.pop(); this.index--; }   // nudged there and back: nothing left
+      // a group's later part (Detect's loop finds) is an edit of its own for the observers (the fix log); coalesced nudges stay one
+      if (!o.opts.coalesce) try { this.onRecord(o.label, patches); } catch { /* observers never break an edit */ }
     } else {
       for (const e of this.entries.splice(this.index)) this.total -= e.size;   // a new edit drops the redo branch
       const size = sizeOf(patches);
-      this.entries.push({ id: ++this.seq, label: o.label, time: t, patches, selBefore: o.selBefore, selAfter, coalesce: !!o.opts.coalesce, size });
+      this.entries.push({ id: ++this.seq, label: o.label, time: t, patches, selBefore: o.selBefore, selAfter, coalesce: !!o.opts.coalesce, group: o.opts.group ?? null, size });
       this.index++;
       this.total += size;
       try { this.onRecord(o.label, patches); } catch { /* observers never break an edit */ }

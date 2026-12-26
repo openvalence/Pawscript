@@ -1,6 +1,6 @@
 //! File identity for relinking moved videos. The quick fingerprint reads at most
 //! 3 MiB however large the file is: size + SHA-256 of the head, middle and tail
-//! MiB. Full SHA-256 is a separate, cancellable job.
+//! MiB. Full SHA-256 is a separate, cancelable job.
 
 use crate::error::{At, Error, Result};
 use crate::ffmpeg::Job;
@@ -41,6 +41,49 @@ pub fn quick(path: &Path) -> Result<Fingerprint> {
     }
   }
   Ok(Fingerprint { size, fingerprint: format!("q1-{size}-{}", &hex(&h.finalize())[..32]) })
+}
+
+/// Stash's oshash (v0.32.1 pkg/hash/oshash), the library's folder name: the size plus the little-endian u64 words of
+/// the first and last 64 KiB (they may overlap; under 64 KiB the chunk is the size rounded down to 8), wrapping, as 16
+/// lower-case hex. 8 bytes or fewer: `too_small`.
+pub fn oshash(path: &Path) -> Result<String> {
+  let mut f = File::open(path).at(path)?;
+  let size = f.metadata().at(path)?.len();
+  oshash_at(&mut f, 0, size, path)
+}
+
+/// The oshash of a pack's entry, read in place (the entry must be stored, as every Pawscript pack's are).
+pub fn oshash_entry(pack: &Path, name: &str) -> Result<String> {
+  let mut f = File::open(pack).at(pack)?;
+  let it = crate::pack::list(&mut f, pack)?.into_iter().find(|i| i.name == name);
+  let it = it.ok_or_else(|| Error::new("no_entry", format!("{}: has no entry {name}", pack.display())))?;
+  if it.method != 0 {
+    return Err(Error::new("compressed", format!("{}: {name} is compressed", pack.display())));
+  }
+  oshash_at(&mut f, it.data, it.size, pack)
+}
+
+fn oshash_at(f: &mut File, start: u64, size: u64, path: &Path) -> Result<String> {
+  if size <= 8 {
+    return Err(Error::new("too_small", format!("{}: {size} bytes is too small to identify", path.display())));
+  }
+  let mut buf = vec![0u8; oshash_chunk(size) as usize];
+  let mut sum = size;
+  for off in [0, size - buf.len() as u64] {
+    f.seek(SeekFrom::Start(start + off)).at(path)?;
+    f.read_exact(&mut buf).at(path)?;
+    sum = oshash_add(sum, &buf);
+  }
+  Ok(format!("{sum:016x}"))
+}
+
+/// The bytes the oshash of a file of `size` reads at each end.
+pub(crate) fn oshash_chunk(size: u64) -> u64 {
+  if size < 65536 { size / 8 * 8 } else { 65536 }
+}
+/// One end's words added to `sum`, which starts as the size.
+pub(crate) fn oshash_add(sum: u64, end: &[u8]) -> u64 {
+  end.chunks_exact(8).fold(sum, |s, w| s.wrapping_add(u64::from_le_bytes(w.try_into().unwrap())))
 }
 
 /// Full SHA-256 (lowercase hex), checking for cancel between 1 MiB reads.
@@ -144,7 +187,31 @@ mod tests {
     let h = sha256_file(&job, &p, &|_| {}).unwrap();
     assert_eq!(h, crate::files::sha256_hex(&fs::read(&p).unwrap()));
     job.cancel();
-    assert_eq!(sha256_file(&job, &p, &|_| {}).unwrap_err().code, "cancelled");
+    assert_eq!(sha256_file(&job, &p, &|_| {}).unwrap_err().code, "canceled");
+  }
+
+  /// Stash's oshash (pkg/hash/oshash): vectors computed independently from its algorithm.
+  #[test]
+  fn oshash_vectors() {
+    let t = tempfile::tempdir().unwrap();
+    for (len, want) in [(200003, "003f7fc000436d43"), (100000, "5f9fe02060a246a0"), (1000, "d894500bc783425e"), (9, "e0a26425e7a96b36")] {
+      assert_eq!(oshash(&file(t.path(), &format!("{len}.bin"), len, 7)).unwrap(), want, "{len}");
+    }
+    let ff = t.path().join("ff.bin");
+    fs::write(&ff, vec![0xffu8; 200003]).unwrap();
+    assert_eq!(oshash(&ff).unwrap(), "000000000002cd43"); // the sum wraps
+    assert_eq!(oshash(&file(t.path(), "8.bin", 8, 7)).unwrap_err().code, "too_small");
+  }
+
+  #[test]
+  fn oshash_entry_matches_file() {
+    let t = tempfile::tempdir().unwrap();
+    let video = file(t.path(), "clip.mp4", 200003, 7);
+    let pack = t.path().join("clip.paw");
+    let es = [crate::pack::Entry { name: "clip.mp4".into(), role: Some("video".into()), path: Some(video.clone()), text: None }];
+    crate::pack::write(&Job::default(), &pack, &serde_json::json!({ "format": crate::pack::FORMAT, "version": "1.0" }), &es, &|_| {}, false).unwrap();
+    assert_eq!(oshash_entry(&pack, "clip.mp4").unwrap(), oshash(&video).unwrap());
+    assert_eq!(oshash_entry(&pack, "other.mp4").unwrap_err().code, "no_entry");
   }
 
   #[test]

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SHAPES, SHAPE_NAMES, resolveShape, strokePoints, knotSlope } from '../src/lib/gen/shapes.js';
+import { SHAPES, SHAPE_NAMES, resolveShape, knotSlope } from '../src/lib/gen/shapes.js';
 
 const sorted = (k) => k.every((x, i) => i === 0 || x[0] > k[i - 1][0]);
 
@@ -99,11 +99,6 @@ test('hold-top only on out-strokes (pos rising), hold-bottom only on in-strokes'
   assert.ok(top.out.knots.length > 0);
   assert.equal(bot.out.knots.length, 0);
   assert.ok(bot.in.knots.length > 0);
-  // through strokePoints: rising stroke gets a point, falling none
-  assert.ok(strokePoints(0, 10, 1000, 90, 'hold-top').length > 0);
-  assert.equal(strokePoints(0, 90, 1000, 10, 'hold-top').length, 0);
-  assert.ok(strokePoints(0, 90, 1000, 10, 'hold-bottom').length > 0);
-  assert.equal(strokePoints(0, 10, 1000, 90, 'hold-bottom').length, 0);
 });
 
 test('hold-* dwell: the knot sits at the end value at 1-dwell; dwell 0 gives none', () => {
@@ -115,13 +110,6 @@ test('hold-* dwell: the knot sits at the end value at 1-dwell; dwell 0 gives non
   assert.equal(both.in.knots.length, 1);
   assert.equal(both.out.knots.length, 1);
   assert.equal(resolveShape({ name: 'hold-both', dwell: 0 }).in.knots.length, 0);
-});
-
-test("hold-* strokePoints: the dwell point equals the stroke's end position", () => {
-  const pts = strokePoints(0, 10, 1000, 90, { name: 'hold-top', dwell: 0.25 });
-  assert.equal(pts.length, 1);
-  assert.equal(pts[0].pos, 90);
-  assert.equal(pts[0].at, 750);
 });
 
 test('dir spec applies only to that direction', () => {
@@ -179,36 +167,15 @@ test('knotSlope ignores zero-width steps and does not mutate', () => {
   assert.equal(JSON.stringify(k), copy);
 });
 
-test('strokePoints: interior only, mapped to time and position (in and out)', () => {
-  const up = strokePoints(1000, 10, 2000, 90, 'sine');
-  assert.equal(up.length, 3);
-  for (const p of up) { assert.ok(p.at > 1000 && p.at < 2000); assert.ok(p.pos > 10 && p.pos < 90); }
-  assert.ok(Math.abs(up[1].at - 1500) < 1e-9 && Math.abs(up[1].pos - 50) < 1e-9);
-  const dn = strokePoints(1000, 90, 2000, 10, 'sine');
-  assert.equal(dn.length, 3);
-  assert.ok(Math.abs(dn[1].pos - 50) < 1e-9);
-  assert.ok(dn[0].pos < 90 && dn[0].pos > dn[1].pos);
-  assert.ok(dn.every((p, i) => i === 0 || p.at > dn[i - 1].at));
-});
-
-test('strokePoints: zero travel or linear -> none; direction picks the shape', () => {
-  assert.deepEqual(strokePoints(0, 50, 1000, 50, 'sine'), []);
-  assert.deepEqual(strokePoints(0, 10, 1000, 90, 'linear'), []);
-  assert.deepEqual(strokePoints(0, 10, 1000, 90), []);
-  assert.equal(strokePoints(0, 10, 1000, 90, { in: 'sine' }).length, 0);
-  assert.equal(strokePoints(0, 90, 1000, 10, { in: 'sine' }).length, 3);
-});
-
-test('strokePoints does not mutate a frozen spec', () => {
+test('a frozen spec is not mutated', () => {
   const spec = Object.freeze({ name: 'custom', knots: Object.freeze([[0.5, 0.2], [0.2, 0.1]]) });
-  assert.doesNotThrow(() => strokePoints(0, 0, 1000, 100, spec));
+  assert.doesNotThrow(() => resolveShape(spec));
 });
 
 test('unknown shape throws (string, object, nested)', () => {
   assert.throws(() => resolveShape('wobble'), /unknown shape/);
   assert.throws(() => resolveShape({ name: 'wobble' }), /unknown shape/);
   assert.throws(() => resolveShape({ in: 'sine', out: 'nope' }), /unknown shape/);
-  assert.throws(() => strokePoints(0, 0, 1000, 100, 'wobble'), /unknown shape/);
 });
 
 test('SHAPES schema entries are well formed', () => {

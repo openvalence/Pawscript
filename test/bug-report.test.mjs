@@ -6,7 +6,7 @@ import { scrub, reportText, privateNames, keepConsoleErrors, keptErrors, CONTACT
 import { Registry } from '../src/app/commands.js';
 
 const app = { doc: { media: { path: 'W:\\Videos\\My Secret Clip (2024).mp4', name: 'My Secret Clip (2024).mp4' }, project: { path: 'W:/Videos/My Secret Clip (2024).pawproj' },
-  scenes: [{ describe: { tags: [{ tag: 'knotted_penis', score: 0.9 }] } }] } };
+  shots: [{ describe: { tags: [{ tag: 'knotted_penis', score: 0.9 }] } }] } };
 
 test('the report: version, machine, errors and the sidecar error with no path, file, project or tag name left', () => {
   const con = { error: () => {} };
@@ -37,7 +37,7 @@ test('the report: version, machine, errors and the sidecar error with no path, f
 });
 
 test('privateNames covers every open tab and the parked ones, not only the shown document', () => {
-  const other = { doc: { media: { path: 'D:/x/Hidden Tab Clip.mp4' }, scenes: [{ tags: ['tag_in_hidden_tab'] }] } };
+  const other = { doc: { media: { path: 'D:/x/Hidden Tab Clip.mp4' }, shots: [{ tags: ['tag_in_hidden_tab'] }] } };
   const tabs = { apps: [app, other], parked: { doc3: { key: 'E:/y/Parked One.pawproj', name: 'Parked One.pawproj' } } };
   const names = privateNames({ ...app, tabs });
   for (const n of ['My Secret Clip (2024)', 'Hidden Tab Clip', 'tag_in_hidden_tab', 'Parked One']) assert.ok(names.includes(n), n);
@@ -46,6 +46,12 @@ test('privateNames covers every open tab and the parked ones, not only the shown
 test('scrub keeps ordinary words and apostrophes', () => {
   assert.equal(scrub("The webview can't play this file and it doesn't say why"), "The webview can't play this file and it doesn't say why");
   assert.equal(scrub("Cannot read properties of undefined (reading 'foo')"), 'Cannot read properties of undefined (reading "…")');
+});
+
+test('a user name of several words, or in another script, leaves no word behind', () => {
+  assert.equal(scrub('cannot open C:\\Users\\Maria de Souza\\AppData\\x.log: denied'), 'cannot open <path> denied');
+  assert.equal(scrub('cannot open C:\\Users\\Юзер ван Петров\\cache (os error 5)'), 'cannot open <path> (os error 5)');
+  assert.equal(scrub('ratio 16:9, C: is full, 3 / 4 done'), 'ratio 16:9, C: is full, 3 <path> 4 done');
 });
 
 test('paw-90gd: Ctrl+C with page text selected goes to the browser; with nothing selected the command runs', () => {
@@ -62,4 +68,12 @@ test('paw-90gd: Ctrl+C with page text selected goes to the browser; with nothing
     assert.equal(r.handleKey(key()), true);
     assert.equal(ran, 1);
   } finally { globalThis.getSelection = had; }
+});
+
+test('paw-kneo: privateNames carries a custom tag the user typed (on a mark, and in his tag list), label and slug', () => {
+  const d = { ...app.doc, marks: [{ id: 'm1', kind: 'base', tag: 'custom:lyra-the-otter', label: 'Lyra the Otter', family: 'oral', t0: 0, t1: 1 }] };
+  const settings = { get: (k, dflt) => (k === 'timeline.customTags' ? [{ id: 'custom:sable-fox', label: 'Sable Fox', family: 'anal' }] : dflt) };
+  const names = privateNames({ doc: d, settings });
+  for (const n of ['Lyra the Otter', 'lyra-the-otter', 'Sable Fox', 'sable-fox']) assert.ok(names.includes(n), n);
+  assert.equal(scrub('bad span on custom:lyra-the-otter (Lyra the Otter)', names), 'bad span on custom:<name> (<name>)');
 });

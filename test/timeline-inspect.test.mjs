@@ -1,21 +1,22 @@
 // The Inspector panel's selection -> body mapping (src/features/timeline/inspect.js): the last touched selection
-// wins while it is set, else priority effect > plan > loop > action region > scene > run; nothing set -> null (the hint).
+// wins while it is set, else priority effect > action > loop > cut > scene > run piece > range; nothing set -> null (the project).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ORDER, LANE_KIND, setKinds, touched, inspectKind } from '../src/features/timeline/inspect.js';
 
-const none = { fx: null, plan: [], loop: null, act: null, scene: -1, run: null };
-const all = { fx: 'fx1', plan: ['s1'], loop: 'lp1', act: 'ar1', scene: 2, run: 'r1' };   // act: paw-2lp7.5, an action region
+const none = { fx: null, loop: null, scene: -1, run: null };
+const all = { fx: 'fx1', mark: 'm1', loop: 'lp1', cut: 5000, scene: 2, run: 'r1', range: 1 };   // range: paw-z1b9; mark, cut: paw-igadz
 
 test('priority when several are set and nothing was touched', () => {
   assert.equal(inspectKind(none, null), null);
   assert.equal(inspectKind(all, null), 'fx');
-  assert.equal(inspectKind({ ...all, fx: null }, null), 'plan');
-  assert.equal(inspectKind({ ...all, fx: null, plan: [] }, null), 'loop');
+  assert.equal(inspectKind({ ...all, fx: null }, null), 'mark');
+  assert.equal(inspectKind({ ...all, fx: null, mark: null }, null), 'loop');
   assert.equal(inspectKind({ ...none, marker: 'bm1', scene: 0, run: 'r1' }, null), 'scene', 'paw-qbvj: no bookmark kind (bookmarks have no UI)');
   assert.equal(inspectKind({ ...none, scene: 0, run: 'r1' }, null), 'scene');
-  assert.equal(inspectKind({ ...none, act: 'ar1', scene: 0 }, null), 'act', 'a selected action region before a shot');
+  assert.equal(inspectKind({ ...none, act: 'ar1', scene: 0 }, null), 'scene', 'no action region kind any more (Task 2.1)');
   assert.equal(inspectKind({ ...none, run: 'r1' }, null), 'run');
+  assert.equal(inspectKind({ ...none, range: 1 }, null), 'range', 'paw-z1b9: the Range page when asked for and nothing else is set');
   assert.deepEqual(setKinds(all), ORDER);
   assert.deepEqual(setKinds({ ...none, scene: 0 }), ['scene'], 'scene 0 counts');
 });
@@ -32,7 +33,6 @@ test('touched: the kinds that changed to a set value, by priority', () => {
   assert.deepEqual(touched(a, { ...a }), [], 'same values, new object');
   assert.deepEqual(touched(a, { ...a, scene: 3 }), ['scene'], 'a scene click after an effect');
   assert.deepEqual(touched(a, { ...a, fx: null }), [], 'clearing is not a touch');
-  assert.deepEqual(touched({ ...a, plan: ['s1'] }, { ...a, plan: ['s1', 's2'] }), ['plan'], 'a grown plan selection');
   assert.deepEqual(touched(a, { ...a, scene: 2, fx: 'fx2' }), ['fx', 'scene'], 'same tick: priority');
 });
 

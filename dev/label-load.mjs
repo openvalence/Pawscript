@@ -1,4 +1,4 @@
-// dev/label-load.mjs -- paw-cbw2: how fast the labelling workspace loads images, in YOUR test instance (node dev/test-app.mjs start ...,
+// dev/label-load.mjs -- paw-cbw2: how fast the labeling workspace loads images, in YOUR test instance (node dev/test-app.mjs start ...,
 // then the CDP_* env it prints) on a folder of GENERATED images (e.g. 4000x3000 jpg / png). Measures where the time goes (bytes over IPC,
 // asset-protocol fetch, decode, draw), next-image latency (cold / after read-ahead), the longest main-thread block (long tasks) and a
 // fast run of 20 "next" presses; with a delay (arg 3, ms) every file read waits that long first (test builds only: globalThis.__labelReadDelay).
@@ -21,12 +21,12 @@ try {
   // ---- opening: until the first image is on screen ----
   const open = await ev(async (f) => {
     const t0 = performance.now();
-    await app.commands.run('labelling.open', { folder: f });
+    await app.commands.run('labeling.open', { folder: f });
     let tListed = null;
-    while (!(app.labelling?.on && app.labelling.ready)) await new Promise((r) => setTimeout(r, 5));
+    while (!(app.labeling?.on && app.labeling.ready)) await new Promise((r) => setTimeout(r, 5));
     const tReady = performance.now() - t0;
-    while (app.labelling.listing) await new Promise((r) => setTimeout(r, 5));
-    return { readyMs: Math.round(tReady), listedMs: Math.round(performance.now() - t0), n: app.labelling.images.length };
+    while (app.labeling.listing) await new Promise((r) => setTimeout(r, 5));
+    return { readyMs: Math.round(tReady), listedMs: Math.round(performance.now() - t0), n: app.labeling.images.length };
   }, folder);
   R.open = open; R.openLongestBlock = await longest();
   console.log('open', JSON.stringify(open), 'longest block', R.openLongestBlock);
@@ -34,31 +34,31 @@ try {
 
   // ---- where the time goes for one uncached picture (a late one, so nothing has touched it) ----
   R.cost = await ev(async () => {
-    const im = app.labelling.images[150], be = app.backend, o = {};
+    const im = app.labeling.images[150], be = app.backend, o = {};
     const lt = () => { const m = Math.max(0, ...window.__lt); window.__lt = []; return Math.round(m); };
     window.__lt = [];
     let t = performance.now(); const bytes = await be.readBytes(im.path); o.ipcReadMs = Math.round(performance.now() - t); o.bytesMB = +(bytes.byteLength / 1e6).toFixed(1); o.ipcLongest = lt();
     t = performance.now(); const b1 = await createImageBitmap(new Blob([bytes])); o.decodeMs = Math.round(performance.now() - t); o.decodeLongest = lt(); b1.close();
-    const im2 = app.labelling.images[151];
+    const im2 = app.labeling.images[151];
     t = performance.now(); const blob = await (await fetch(be.mediaUrl(im2.path))).blob(); o.assetFetchMs = Math.round(performance.now() - t); o.assetLongest = lt();
     t = performance.now(); const b2 = await createImageBitmap(blob); o.assetDecodeMs = Math.round(performance.now() - t);
     const cv = document.createElement('canvas'); cv.width = b2.width; cv.height = b2.height;
     t = performance.now(); cv.getContext('2d').drawImage(b2, 0, 0); o.drawMs = Math.round(performance.now() - t); o.drawLongest = lt(); b2.close();
-    t = performance.now(); await be.listDir(app.labelling.folder); o.listDirMs = Math.round(performance.now() - t);
+    t = performance.now(); await be.listDir(app.labeling.folder); o.listDirMs = Math.round(performance.now() - t);
     return o;
   });
   console.log('cost', JSON.stringify(R.cost));
 
   // ---- next-image latency ----
   const next = () => ev(async () => {
-    const ws = app.labelling, target = ws.index + 1, t0 = performance.now();
-    app.commands.run('labelling.next');
+    const ws = app.labeling, target = ws.index + 1, t0 = performance.now();
+    app.commands.run('labeling.next');
     while (!(ws.ready && ws.index === target)) await new Promise((r) => requestAnimationFrame(r));
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     return Math.round(performance.now() - t0);
   });
   const idle = (ms) => page.waitForTimeout(ms);
-  await ev(() => app.labelling.show(20)); await page.waitForFunction(() => app.labelling.ready && app.labelling.index === 20); await longest();
+  await ev(() => app.labeling.show(20)); await page.waitForFunction(() => app.labeling.ready && app.labeling.index === 20); await longest();
   R.coldNext = await next(); R.coldLongest = await longest();   // right after arriving: nothing ahead guaranteed loaded
   await idle(4000 + 4 * +delay);                                 // time for the read-ahead
   R.warmNext = []; for (let k = 0; k < 3; k++) { R.warmNext.push(await next()); await idle(2500 + 3 * +delay); }
@@ -67,8 +67,8 @@ try {
 
   // ---- 20 fast presses end on the right image, no stale picture ----
   const fast = await ev(async () => {
-    const ws = app.labelling, start = ws.index;
-    for (let k = 0; k < 20; k++) { app.commands.run('labelling.next'); await new Promise((r) => setTimeout(r, 25)); }
+    const ws = app.labeling, start = ws.index;
+    for (let k = 0; k < 20; k++) { app.commands.run('labeling.next'); await new Promise((r) => setTimeout(r, 25)); }
     const t0 = performance.now();
     while (!(ws.ready && ws.index === start + 20)) { await new Promise((r) => requestAnimationFrame(r)); if (performance.now() - t0 > 60000) break; }
     await new Promise((r) => setTimeout(r, 500));
@@ -81,10 +81,10 @@ try {
   ok(Math.max(...blocks) <= 50, 'the UI thread never blocked longer than 50 ms (longest event-loop gaps: ' + blocks.join(', ') + ')');
   ok(R.warmNext.every((n) => n <= 50), 'next image after read-ahead within ~3 frames: ' + R.warmNext.join(', ') + ' ms');
   await page.waitForTimeout(3000);
-  R.thumbs = await ev(async () => { const l = await app.backend.listDir(app.labelling.thumbsDir).catch(() => []); return { n: l.length, bytes: l.reduce((a, e) => a + e.size, 0), tilesWithImg: document.querySelectorAll('[data-testid="label-strip"] .th img').length, tiles: document.querySelectorAll('[data-testid="label-strip"] .th').length }; });
+  R.thumbs = await ev(async () => { const l = await app.backend.listDir(app.labeling.thumbsDir).catch(() => []); return { n: l.length, bytes: l.reduce((a, e) => a + e.size, 0), tilesWithImg: document.querySelectorAll('[data-testid="label-strip"] .th img').length, tiles: document.querySelectorAll('[data-testid="label-strip"] .th').length }; });
   console.log('thumbs', JSON.stringify(R.thumbs));
   ok(R.thumbs.n > 0 && R.thumbs.tilesWithImg > 0, 'thumbnails exist in the local cache and the strip shows them');
-  await ev(() => app.labelling.leave());
+  await ev(() => app.labeling.leave());
 } finally { await browser.close(); }
 writeFileSync(out, JSON.stringify(R, null, 1));
 console.log(fails ? `${fails} FAILED` : 'done');

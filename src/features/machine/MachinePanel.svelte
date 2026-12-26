@@ -22,8 +22,8 @@
   import { entries, toyFor, meshUrls } from './library.js';
   import { knotOf, maxRadius, radiusAt, withHilt } from './toys.js';
   import { restPath, pointAt, wallRadius, restRadius, pathLength, bendsAt, bodyBends, ANATOMY, SIDE } from './anatomy.js';
-  import { WARMUPS, warmStart, scriptDepth, readiness, PARAMS, TUNABLE, CALIBRATION, BODY_GIVE, EXPERIENCE, EXPERIENCE_LEVELS, EI_REF, paramsFor, MachineSim, simKey, setupKey, copyState, depthOf, summary, fmtDuration, knotStats, tubeState, depthSummary, stallText, prostateStats, pathInputs, restOf } from './physics.js';
-  import { solvePath, toyBend, toyCentreline, toyPoint, bulgeStations, bodyWall, baseOf, bulgeSample, bindColon, colonStations, wobbledC } from './centreline.js';
+  import { WARMUPS, PARAMS, TUNABLE, CALIBRATION, BODY_GIVE, EXPERIENCE, EXPERIENCE_LEVELS, EI_REF, paramsFor, MachineSim, simKey, copyState, depthOf, scriptDepth, summary, fmtDuration, knotStats, tubeState, depthSummary, stallText, prostateStats, pathInputs, restOf } from './physics.js';
+  import { solvePath, toyBend, toyCenterline, toyPoint, bulgeStations, bodyWall, baseOf, bulgeSample, bindColon, colonStations, wobbledC } from './centerline.js';
   import { createOffload, bulgePeak } from './offload.js';
   import { rearMesh, boneLine } from './body.js';
   import { followOf } from '../../lib/follow.svelte.js';   // the final script (baked + live runs, autorange + effects: lib/finish.js); in the Track tab with a running track's trace
@@ -33,7 +33,7 @@
   import { latticeBox, latticeField, latticeBytes, gutSweep, LATTICE } from './lattice.js';
   import { parseBody, bodyFrame, framedMesh, fitProfile, skeletonBone, mergeMeshes, refineWhere, framePoint, frameDir, levelTilt, pitchedBody } from './meshbody.js';
   import { layout, handles, drawFrame, drawStrip, readColors, strainColor } from './draw.js';
-  import { parseMesh, latheMesh, straighten, restCentre } from './mesh.js';
+  import { parseMesh, latheMesh, straighten, restCenter } from './mesh.js';
   import { toyPolar, openingSleeve } from './ring.js';
   import { MachineScene } from './scene3d.js';
   import { project, keepScene } from './gl3d.js';
@@ -47,7 +47,7 @@
   import StrokeWindow from './StrokeWindow.svelte';
   import StrokerView from './StrokerView.svelte';
   import Prop from '../../app/Prop.svelte';
-  import { MACHINES, machineOf, lbfToN, nToLbf, FORCE_RANGE_LBF } from './machines.js';
+  import { DEFAULT_FORCE_LBF, lbfToN, nToLbf, FORCE_RANGE_LBF } from './machines.js';
   import { trackingApi } from '../tracking/api.js';
   import { sampleTimes, videoTrack, videoAt, videoKnot, videoScript, compareDepth, diffText } from './video.js';
   import { publishKnots, laneEventsOn } from './lane-events.svelte.js';
@@ -63,10 +63,10 @@
   const preview = (k) => (v) => tune(k, v);
   const clearDraft = () => (draft = null);
 
-  // the panel's mode (paw-un2p): the Machine, or the Stroker (StrokerView: the penis fixed, a sleeve driven over it); the
+  // the panel's mode (paw-un2p): the Machine, or the Stroker (StrokerView: a plain rod, a soft sleeve driven over it); the
   // Machine's loop, knot events and video depth rest while the Stroker shows
   const mode = $derived(get('machine.mode', 'machine') === 'stroker' ? 'stroker' : 'machine');
-  const MODES = [{ value: 'machine', label: 'Machine', icon: 'machine', tip: 'Machine: a thrust machine drives the toy into the body' }, { value: 'stroker', label: 'Stroker', icon: 'hand', tip: 'Stroker: a sleeve driven over your size by the script' }];
+  const MODES = [{ value: 'machine', label: 'Machine', icon: 'machine', tip: 'Machine: a thrust machine drives the toy into the body' }, { value: 'stroker', label: 'Stroker', icon: 'hand', tip: 'Stroker: a soft sleeve moves over a rod of your size' }];
   const custom = $derived(get('machine.toys', []));
   const list = $derived(entries(custom));
   const toyKey = $derived(get('machine.toy') ?? list[0]?.key);
@@ -101,8 +101,7 @@
   // firm read as 3 / 5 / 8
   const firmOptions = $derived(toy.firmness || ALL_CODES);
   const firmness = $derived(((f) => (firmOptions.includes(f) ? f : firmOptions.includes('5') ? '5' : firmOptions[0]))(migrateFirmness(get('machine.firmness', {})[entry.key] || '5')));
-  const machine = $derived(machineOf(get('machine.machine', 'capstan')));
-  const forceLbf = $derived(get('machine.forceLbf', null) ?? machine.forceLbf ?? 60);
+  const forceLbf = $derived(get('machine.forceLbf', null) ?? DEFAULT_FORCE_LBF);
   const experience = $derived(EXPERIENCE[get('machine.experience', 'some')] ? get('machine.experience', 'some') : 'some');
   const bodyGive = $derived(get('machine.bodyGive', PARAMS.bodyGive));
   const units = $derived(get('machine.units', 'both'));
@@ -115,8 +114,8 @@
   const genitals = $derived(get('machine.genitals', 'male') === 'neutral' ? 'neutral' : 'male');
   const bodyProps = $derived({ ...char.body, scale: bodyScale, weight, genitals });
   let bodyBendsNow = $state.raw(null);
-  let prostateNow = $state.raw(null);   // a modelled body's prostate (paw-xdcy): {s, gap} for the physics, {c, r} for the glow
-  const prostateOn = $derived(get('machine.prostate', true) !== false);   // a modelled body's own bend positions (meshBodyNow), else the hand-set ones
+  let prostateNow = $state.raw(null);   // a modeled body's prostate (paw-xdcy): {s, gap} for the physics, {c, r} for the glow
+  const prostateOn = $derived(get('machine.prostate', true) !== false);   // a modeled body's own bend positions (meshBodyNow), else the hand-set ones
   // a warmed-up start (paw-9yqf; physics.js warmStart): none (cold, the default) / light / full
   const warmup = $derived(WARMUPS.includes(get('machine.warmup', 'none')) ? get('machine.warmup', 'none') : 'none');
   const P = $derived({ ...paramsFor(experience, overrides), firmness, bodyScale, weight, forceLimitN: lbfToN(forceLbf), bodyGive, side: char.body?.side ?? SIDE, toyRoll, ...(warmup !== 'none' ? { warmup } : {}), ...(bodyBendsNow && meshId ? { bends: bodyBendsNow } : {}), ...(prostateNow && prostateOn && meshId ? { prostate: { s: prostateNow.s, gap: prostateNow.gap } } : {}) });
@@ -134,7 +133,7 @@
   const dclock = new DisplayClock();
   let root = $state(), stage = $state(), cv = $state(), ov = $state(), strip = $state(), cw = $state(0), ch = $state(0), sw = $state(0), C = $state(null), themeTick = $state(0);
   let hover = $state(null), drag = null, importing = $state(false), img = $state(null), imgTick = $state(0);
-  let ro = $state({ label: 'No knot', tone: 'neutral', ready: null }), ttr = $state(null), events = $state.raw([]);
+  let ro = $state({ label: 'No knot', tone: 'neutral', ready: null }), ttr = $state(null), events = $state.raw(null);   // (events: null until a simulation lands, not [] = simulated, nothing happened)
   let scene = null, glFailed = $state(false), meshFailed = $state(false), why2D = $state(''), sceneTick = $state(0), meshTick = $state(0), visible = true;
   const use2D = $derived(glFailed || meshFailed);
   // camera: persisted turntable state; an eased move between presets; the cutaway's own close side view
@@ -148,7 +147,7 @@
   function saveRoll(r) { const all = { ...(get('machine.roll', {}) || {}) }; if (r == null) delete all[entry.key]; else all[entry.key] = +wrapRoll(r).toFixed(4); S.set('machine.roll', all); }
   let cam = $state(validCam(S.get('machine.cam'))), anim = null, roll = $state(-Math.PI / 2), cut = $state(false), camBeforeCut = null;
   let barW = $state(0);
-  let bulgeMm = $state(0), lastBulge = null, liveForce = $state({ F: 0, peak: 0, lag: 0 }), liveDepth = $state({ d: NaN, dc: NaN }), lastPath = null, lastToy = null, lastXb = 0, meshCentre = null, themeKey = '', fitKey = '', fitBase = 1000, raf = 0, dpr = 1, lastRo = 0, lastTtr = -1e9, ttrKey = '', prevD = null, lastView = null, hand = null, viewState = null, toyPolarTab = null;
+  let bulgeMm = $state(0), lastBulge = null, liveForce = $state({ F: 0, peak: 0, lag: 0 }), liveDepth = $state({ d: NaN, dc: NaN }), lastPath = null, lastToy = null, lastXb = 0, meshCenter = null, themeKey = '', fitKey = '', fitBase = 1000, raf = 0, dpr = 1, lastRo = 0, lastTtr = -1e9, ttrKey = '', ttrScript = null, prevD = null, lastView = null, hand = null, viewState = null, toyPolarTab = null;
 
   $effect(() => { themeTick; if (root) C = { ...readColors((n) => cssVar(n, root)), 'series-orange': cssVar('--series-orange', root) }; });
   $effect(() => { roll = toyRoll; });   // a new toy: its saved facing, else the default
@@ -186,19 +185,22 @@
     toyPolarTab = null;   // (until this toy's mesh is in: its outline's oval)
     let gone = false;
     (async () => {
-      for (let attempt = 0; ; attempt++) {
+      for (let attempt = 0; !gone; attempt++) {   // (a toy picked meanwhile: this load is over, nothing of it lands)
         try {
-          let mesh, nrm = null, tex = null;
+          let mesh, nrm = null, tex = null, center = null, polar = null;
           if (urls) {
             const res = await fetch(urls.bin);
             if (!res.ok) throw new Error(`mesh ${res.status}`);
-            mesh = parseMesh(await res.arrayBuffer());
-            meshCentre = restCentre(mesh); straighten(mesh, meshCentre);   // about its rest centreline: the view bends it
-            toyPolarTab = toyPolar(mesh);   // (its section by angle along it, once: the hole hugs it, ring.js)
+            const buf = await res.arrayBuffer();
+            if (gone) return;   // (passed over while its file came in: not parsed or straightened for nothing)
+            mesh = parseMesh(buf);
+            center = restCenter(mesh); straighten(mesh, center);   // about its rest centerline: the view bends it
+            polar = toyPolar(mesh);   // (its section by angle along it, once: the hole hugs it, ring.js)
             const image = (src) => new Promise((ok) => { if (!src) return ok(null); const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
             [nrm, tex] = await Promise.all([image(urls.nrm), image(urls.tex)]);
-          } else { mesh = latheMesh(t); meshCentre = null; toyPolarTab = null; }
+          } else mesh = latheMesh(t);
           if (gone || !scene) return;
+          meshCenter = center; toyPolarTab = polar;
           scene.setToy(mesh, nrm, tex);
           themeKey = '';
           untrack(() => meshTick++);   // a lathed toy gets here synchronously, inside the effect
@@ -215,7 +217,7 @@
   });
 
   // ---- an imported model's body: the asset once per model; framed (meshbody.js) for its landmarks, the owner's nudges
-  // and the height, and its profile fitted, memoised (a nudge or a height step refits it: tens of ms) ----
+  // and the height, and its profile fitted, memoized (a nudge or a height step refits it: tens of ms) ----
   let meshAsset = $state.raw(null), meshMemo = null;
   $effect(() => {
     const id = meshId, a = id ? bodyAsset(id) : null;
@@ -263,7 +265,7 @@
         // its own bend positions (the rectosigmoid junction where its rectum ends; the fixed descending colon): the
         // solver and, through P, the physics use them (paw-kkmv)
         if (prof.rest && a.info.rectosigmoid) prof.bends = bodyBends(prof.rest, framePoint(a.info.rectosigmoid, fr), bodyScale);
-        // its colon bound to that resting path, so the solved path carries it (the vertex shader; centreline.js bindColon)
+        // its colon bound to that resting path, so the solved path carries it (the vertex shader; centerline.js bindColon)
         if (prof.rest) for (const part of layers.find((l) => l.id === 'colon')?.parts || []) { const b = bindColon(part, prof.rest); part.bind = b.bind; part.nor = b.nor; }
         const fade = F ? [[...frameDir(F.normal, fr), F.width * fr.mm], [...framePoint(F.point, fr), F.neck[0] * fr.mm]] : null;
         // the skin drawn finer where the toy can push it out (the belly, the flanks, below; meshbody.js refineWhere)
@@ -325,20 +327,22 @@
   const vsum = $derived(vMode === 'script' ? null : compareDepth(vtrack, followOf(app).script, rig, usableLen, app.view.start, app.view.start + app.view.span));
 
   // ---- knot events over the whole script (the strip and the range summary), debounced ----
-  let evTimer = 0, evGen = 0, evStale = $state(false);
+  let evTimer = 0, evGen = 0, evAxis = '', evStale = $state(false);   // (evAxis: the axis the events are of)
   $effect(() => {
-    if (mode !== 'machine') { untrack(() => { if (events.length) events = []; }); return; }
-    const script = drivenOf(followOf(app).script), t = toy, r = rig, p = P;
+    if (mode !== 'machine') { untrack(() => { if (events) events = null; }); return; }
+    const script = drivenOf(followOf(app).script), t = toy, r = rig, p = P, ax = app.doc.activeAxis;
     clearTimeout(evTimer);
     untrack(() => { evStale = true; });
     // (on the worker, offload.js, paw-mnd8: the whole script's steps; the strip dimmed until the answer for these inputs lands)
-    evTimer = setTimeout(() => { const g = ++evGen; off.knots(script, t, r, p).then((ev) => { if (ev && g === evGen) { events = ev; evStale = false; } }, (e) => { console.warn('[machine]', e); if (g === evGen) { events = []; evStale = false; } }); }, 250);
+    evTimer = setTimeout(() => { const g = ++evGen; off.knots(script, t, r, p).then((ev) => { if (ev && g === evGen) { evAxis = ax; events = ev; evStale = false; } }, (e) => { console.warn('[machine]', e); if (g === evGen) { events = null; evStale = false; } }); }, 250);
     return () => clearTimeout(evTimer);
   });
   const stats = $derived(knotStats(events, app.view.start, app.view.start + app.view.span));
   // the timeline's knot overlay and the Knotting effect's fit / warning (lane-events.svelte.js): the events of the script
   // (not of the video), the setup they came from; withdrawn when the panel closes
-  $effect(() => { const ev = events, setup = { toy, rig, P }; untrack(() => publishKnots(app, vMode === 'video' ? null : ev, setup)); });
+  // (Stroker mode: withdrawn, as when the panel is closed; the events of another axis: none, the Knotting effects are on the stroke)
+  // (drive, paw-3fts: the fit simulates what the machine moves, as these events do)
+  $effect(() => { const ev = events, setup = mode === 'machine' ? { toy, rig, P, drive: (s, a, b) => app.devicePreview?.plannedSpan?.(s, rig.strokeMm, a, b) ?? s } : null; untrack(() => publishKnots(app, vMode === 'video' || !setup || evAxis !== 'stroke' ? null : ev, setup)); });
   $effect(() => () => publishKnots(app, null, null));
 
   const rgb = (s) => { try { return hexToRgb(s).map((v) => v / 255); } catch { const m = String(s).match(/\d+(\.\d+)?/g); return m ? m.slice(0, 3).map((v) => +v / 255) : [0.5, 0.5, 0.5]; } };
@@ -348,11 +352,11 @@
   /** "150 mm (5.9 in)" / "150 mm" / "5.9 in" by the units setting. */
   const fmtLen = (mm, u = 'both') => { const i = (mm / 25.4).toFixed(1).replace(/\.0$/, ''), m = `${Math.round(mm)} mm`; return u === 'mm' ? m : u === 'in' ? `${i} in` : `${m} (${i} in)`; };
   let bendMemo = { key: '', v: null }, straightMemo = null;
-  /** The toy's rest curvature table for its roll (memoised per toy and roll). */
+  /** The toy's rest curvature table for its roll (memoized per toy and roll). */
   const toyBendFor = (t, r) => { const key = `${t.id}|${r.toFixed(3)}`; if (bendMemo.key !== key) bendMemo = { key, v: toyBend(t, r) }; return bendMemo.v; };
   /** The bone line for the skin's gate, in world mm (the body moved by its recoil xb). */
   const boneLineFor = (sc, xb, mb = null) => { const l = mb ? Float32Array.from(mb.prof.boneLine) : boneLine(sc); for (let i = 0; i < l.length; i += 2) l[i] += xb; return l; };
-  /** A modelled body's colon carried by the solved path (paw-kkmv): its stations (centreline.js colonStations) against
+  /** A modeled body's colon carried by the solved path (paw-kkmv): its stations (centerline.js colonStations) against
    *  the same solve without a toy (cached per body and openness), the canal shown at 55 % or the colon layer's opacity. */
   let idleMemo = null;
   const heldMemo = new Map();   // the gut's slow return: solves at the envelopes' depths (a few, by key)
@@ -407,16 +411,22 @@
     if (!nextSim) return;
     if (nextSim.advance(catchT, 5)) kick(); else catchTimer = setTimeout(catchUp, 0);
   }
-  /** The preview state at t while the new history is laid, else null (sim is current, or swapped in now). */
+  // paw-86hj: a warmed start that is not cached (new params, toy, rig or script depth, at any playhead) is computed the same
+  // way, in nextSim's slices, while the frame draws the old sim as it was (previewOf returns sim itself), dimmed.
+  /** The preview state at t while the new history is laid (sim: draw the old sim), else null (sim is current, or swapped
+   *  in now). */
   function previewOf(script, t) {
-    const k = simKey(toy, rig, P);
+    const k = simKey(toy, rig, P), warm = P.warmup && P.warmup !== 'none';
     let pv = null;
-    if (k !== sim.key && sim.ctx && sim.script === script && sim.setup === setupKey(toy, rig) && t > CATCH_MS) {
-      (nextSim ??= new MachineSim()).configure(script, toy, rig, P);
+    if (sim.ctx && (k !== sim.key || (warm && script !== sim.script && Math.round(scriptDepth(script, rig, toy) / 5) !== sim.warmDepth))) {
+      (nextSim ??= new MachineSim()).configure(script, toy, rig, P, { lazy: true });
       catchT = t;
-      if (!nextSim.advance(t, 0)) pv = sim.previewAt(t, nextSim.ctx);
+      if (!nextSim.advance(t, 0)) {
+        if (nextSim.warming) pv = sim;
+        else if (t > CATCH_MS && sim.script === script && sim.setup === nextSim.setup) pv = sim.previewAt(t, nextSim.ctx);
+      }
       if (pv) { if (!catchTimer) catchTimer = setTimeout(catchUp, 0); }
-      else { sim = nextSim; nextSim = null; }   // caught up (or another state shape: integrated here, as before)
+      else { sim = nextSim; nextSim = null; }   // caught up (or another state shape, an early playhead: integrated here, as before)
     } else nextSim = null;
     if (simStale !== !!pv) simStale = !!pv;
     return pv;
@@ -433,8 +443,8 @@
     const script0 = followOf(app).script, script = drivenOf(script0);
     const scrubbing = scrubGate.tick(t, tNow, pl.playing);
     if (scrubbing) { clearTimeout(restTimer); restTimer = setTimeout(kick, scrubGate.ms + 10); }
-    const pv = previewOf(script, t);
-    if (!pv) sim.configure(script, toy, rig, P);
+    const pv0 = previewOf(script, t), pv = pv0 === sim ? null : pv0;
+    if (!pv0) sim.configure(script, toy, rig, P);
     fctx = pv ? nextSim.ctx : sim.ctx;
     const { state: s, trace: tr } = pv ? { state: pv } : sim.stateAt(t, scrubbing ? {} : { traceMs: 10000, every: 50 });
     const trace = tr || lastTrace;
@@ -459,7 +469,7 @@
       // the body stays level on its floor and the rail shows its angle against it (paw-3562): the scene drawn turned
       const view = tiltView(view0, mbv?.tilt || 0);
       const ctx = fctx, R = maxRadius(toy), comp = Math.max(0, dc - s.xb - d), scale = P.bodyScale, xb = s.xb;
-      // where the toy and the gut lie now (centreline.js): the toy against the tissue, the gut past it on its tethers
+      // where the toy and the gut lie now (centerline.js): the toy against the tissue, the gut past it on its tethers
       const bend = toyBendFor(toy, roll);
       // (the tissue's state for the solve, shared with the phone: physics.js pathInputs; the sigmoid's straightening and
       // the descending colon's opening included, paw-qin8)
@@ -482,7 +492,7 @@
       const rest = P.anatomy ? mb?.prof.rest || restPath(scale, { open: P.open, side }) : null;
       let moved = 0;
       if (path) for (let i = 0; i < path.n; i += 4) moved = Math.max(moved, Math.hypot(path.P[i * 3] - rest.P[i * 3], path.P[i * 3 + 1] - rest.P[i * 3 + 1], path.P[i * 3 + 2] - rest.P[i * 3 + 2]));
-      const tc = toyCentreline({ path: path || straightPath(), d, dc, xb, L, bend, base: meshCentre ? baseOf(meshCentre, L, roll) : null });
+      const tc = toyCenterline({ path: path || straightPath(), d, dc, xb, L, bend, base: meshCenter ? baseOf(meshCenter, L, roll) : null });
       lastToy = tc; lastPath = path; lastXb = xb;
       // the hole along the canal for the body's shader (ring.js openingSleeve): per sample the stations' apertures shaped
       // like the toy's own section there (its mesh's, else its outline's oval), plus a little tissue, and the rim's travel
@@ -506,7 +516,7 @@
       if (mb) scene.setBodyMesh(mb.layers || mb.mesh, mb.key, meshId ? meshAsset.img : null); else if (!meshId) scene.setBody(bodyProps, kick);
       const tk = JSON.stringify([theme?.name, toy.id]);
       if (tk !== themeKey) { themeKey = tk; scene.setTheme(theme, knot ? Math.min(0.95, knot.to_mm / L + 0.02) : 0.84); }
-      // a schematic look from the theme: cool neutral body, matte purple toy, strain-coloured lips, a faint grid
+      // a schematic look from the theme: cool neutral body, matte purple toy, strain-colored lips, a faint grid
       const tx = rgb(C.tx), bgc = rgb(C['bg-sunken']);
       const colors = { bg: bgc, grid: rgb(C['line-4']), rail: rgb(C['line-2']), tick: rgb(C['tx-mut']), carriage: mixc(rgb(C['line-4']), tx, 0.25),
         toy: mixc(rgb(C['series-violet']), [0.6, 0.58, 0.66], 0.3), ghost: tx, edge: mixc(tx, rgb(C.accent), 0.35),
@@ -525,11 +535,11 @@
         ring: globalThis.__machineRingOff ? null : { rel: restOf(P), scale },   // (the opening's marker, ring.js; the flag: checks only)
         stroke: [depthOf(rig, 100) - L, Math.min(depthOf(rig, 0), toy.usable_mm || L) - L], target: Math.abs(s.dt - s.dc) > 1 ? s.dt - L : null,
         path, junction: P.bends?.rs ?? ANATOMY.rsJunction * scale, tubeR, tubeW, ready, readyS, ghostPath: moved > 4 ? rest : null,
-        // the body wall drapes over the toy's own form where it runs deep (centreline.js bulgeAt)
+        // the body wall drapes over the toy's own form where it runs deep (centerline.js bulgeAt)
         ...(P.anatomy ? (() => { const wl = bodyWall(scale, weight), wallSt = bulgeStations(tc, toy, wl, scale), wall = [wl, 1.3 * R + wl, 60 * scale, 0.5 * (L * tc.scale) / 39]; lastBulge = { tc, wallSt, wall, xb };
           // the organs it pushes aside sink back with the sigmoid (physics.js TISSUE_RETURN): pushed by the toy where its
           // envelope still holds them
-          const hs = held?.[1], th = hs && hs.d > d + 3 ? toyCentreline({ path: hs.path, d: hs.d, dc: dc + hs.d - d, xb, L, bend, base: meshCentre ? baseOf(meshCentre, L, roll) : null }) : null;
+          const hs = held?.[1], th = hs && hs.d > d + 3 ? toyCenterline({ path: hs.path, d: hs.d, dc: dc + hs.d - d, xb, L, bend, base: meshCenter ? baseOf(meshCenter, L, roll) : null }) : null;
           const push = th ? { C: th.C, Q: th.Q, W: bulgeStations(th, toy, wl, scale) } : null;
           // the soft organs' lattice, pushed by the same toy (and kept under the skin where the toy bulges it; not
           // while the playhead is dragged)
@@ -557,7 +567,7 @@
       lastRo = now; ro = { ...summary(s, fctx), pros: P.prostate ? s.pros : null };
       // the window is toy vs opening: the body may have moved; v: the video's mm inside now, ds: the script's
       liveDepth = { d, dc: dc - s.xb, v: vNow, ds: script0.length ? Math.min(depthOf(rig, posAt(script0, t)), fctx.len) : NaN, mk: s.knot, vk: vMode !== 'script' ? videoKnot(vtrack, t) : null };
-      // the bulge's peak (the shader's push, centreline.js bulgeAt, over a cached sample of the belly's skin: a readout,
+      // the bulge's peak (the shader's push, centerline.js bulgeAt, over a cached sample of the belly's skin: a readout,
       // not a render; kept while the playhead is dragged)
       const mbn = meshId || pitchDeg ? meshBodyNow() : null;
       // (playing: on the worker, offload.js, the peak shown when it comes back; paused: here, now. paw-h83k: ~25 ms in one
@@ -566,24 +576,25 @@
         const { tc, wallSt, wall, xb: bxb } = lastBulge, m = mbn ? mbn.fit : rearMesh(bodyProps), g = pl.playing || pv ? bulgeGen : ++bulgeGen;
         const job = { mesh: m, ix: bulgeSample(m, P.bodyScale), tc: { C: tc.C, Q: tc.Q }, wallSt, roll, wall, o: { from: wall[2], cap: wall[1], h: wall[3] }, bl: boneLineFor(P.bodyScale, bxb, mbn), bxb };
         if (!pl.playing && !pv) bulgeMm = bulgePeak(job);
-        else off.bulge(job).then((bp) => { if (bp != null && g === bulgeGen) bulgeMm = bp; });
+        else off.bulge(job).then((bp) => { if (bp != null && g === bulgeGen) bulgeMm = bp; }, (e) => console.warn('[machine]', e));
       } else if (!scrubbing) { bulgeMm = 0; bulgeGen++; }
       const fv = trace?.forces, n = fv ? fv.length : 0;
       let peak = 0;
       for (let i = Math.max(0, n - 60); i < n; i++) peak = Math.max(peak, fv[i]);
       liveForce = { F: s.F, peak, lag: s.dt - s.dc };
     }
-    const key = `${sim.key}|${script.length}|${Math.round(s.t / 500)}`;
-    if (knot && key !== ttrKey && !pv) {
+    // (and the script asked about: a point moved changes the answer, not the count)
+    const key = `${sim.key}|${Math.round(s.t / 500)}`;
+    if (knot && (key !== ttrKey || script !== ttrScript) && !pv) {
       clearTimeout(ttrTimer);
       const st = copyState(s), ctx = fctx;
       // (on the worker, offload.js: a stroking that levels off runs the whole 10 min forward, 100-450 ms of steps, paw-h83k;
       // paused (paw-mnd8: also there, not in one main-thread task after a tuning change), an answer still coming for an
       // earlier ask is dropped)
       ttrTimer = setTimeout(() => {
-        ttrKey = key; lastTtr = performance.now();
+        ttrKey = key; ttrScript = script; lastTtr = performance.now();
         const g = app.player.playing ? ttrGen : ++ttrGen;
-        off.ready(st, script, st.t, ctx).then((r) => { if (r && g === ttrGen) ttr = r; });
+        off.ready(st, script, st.t, ctx).then((r) => { if (r && g === ttrGen) ttr = r; }, (e) => { console.warn('[machine]', e); if (g === ttrGen) ttr = null; });
       }, pl.playing ? Math.max(0, 500 - (now - lastTtr)) : 150);
     }
     if (!knot) { ttr = null; ttrGen++; }
@@ -660,7 +671,7 @@
       plate(at(J), fJ ? 'forcing the rectosigmoid junction' : `junction ${pct(jr)} ready · ${fmtLen(J, units)}`, fJ ? C.bad : C['tx-mut'], undefined, fJ ? null : jr);
       if (d > 8) plate(tipW, `tip · ${fmtLen(Math.round(d), units)}`, C['tx-mut'], C.mono || 'monospace');
       const mid = Math.round(100 * sc), vd = vMode === 'both' ? vNow : NaN;
-      if (Number.isFinite(vd) && vd > 2) {   // the video's depth: the toy's centreline as far as the video says it is in (it takes the mid mark's place)
+      if (Number.isFinite(vd) && vd > 2) {   // the video's depth: the toy's centerline as far as the video says it is in (it takes the mid mark's place)
         const vc = C['series-orange'] || C.warn;
         g.save(); g.strokeStyle = vc; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath();
         let first = true;
@@ -806,15 +817,6 @@
     { key: 'up', label: 'Opening height', min: -40, max: 40, fmt: (v) => `${v > 0 ? '+' : ''}${v} mm`, tip: (n) => `Where the toy enters ${n}: + toward the back, - the belly` },
     { key: 'fwd', label: 'Opening depth', min: -40, max: 40, fmt: (v) => `${v > 0 ? '+' : ''}${v} mm`, tip: (n) => `${n}'s opening along the canal: + deeper, - out` },
   ];
-  // the warm-up in the model's own terms: what the routine left for this toy, at this script's depth
-  const warmTip = $derived.by(() => {
-    const script = followOf(app).script, depth = scriptDepth(script, rig, toy), k = knotOf(toy);
-    const base = 'Warmed start: the script starts warmed up, the state the model reaches after slow strokes (2 s each) with this toy, working up from a third of the depth the script reaches to all of it. None: from cold. Light: at least 2 min, and for a knotted toy until the ring is half ready for its knot. Full: at least 5 min, until it is ready (the knot taken without the cold-start resistance; at most 15 min)';
-    if (warmup === 'none' || !(depth > 0)) return base;
-    const w = warmStart(toy, rig, P, warmup, depth);
-    if (!w) return base;
-    return `${base}. Now (${warmup}, ${Math.round(depth)} mm deep, ${Math.round(w.warmMs / 6000) / 10} min): ring relaxed ${Math.round(w.w * 100)} %${k ? `, ${Math.round(readiness(P, k, w.w) * 100)} % ready for the knot` : ''}, rectosigmoid junction ${Math.round(w.acc[1] * 100)} % ready${w.sig >= 0.01 ? `, sigmoid straightened ${Math.round(w.sig * 100)} %` : ''}${P.bends?.desc && w.acc[2] >= 0.005 ? `, descending colon's turn ${Math.round(w.acc[2] * 100)} % open` : ''}`;
-  });
   const ownTip = $derived(`${char.name} is imported: Build and Anatomy do not apply`);
   const VIEW_OPTIONS = [{ value: 'top', label: 'Top' }, { value: 'front', label: 'Front' }, { value: 'side', label: 'Side' }, { value: 'quarter', label: '3/4' }];
   // every preset, for the "..." menu (the two from below live only there: the view buttons stay one short row)
@@ -857,7 +859,7 @@
   const readyOf = (dp) => (!dp ? 0 : dp.rs.verdict === 'ready' ? 1 : Math.min(1, dp.acc[1] / Math.max(0.01, dp.need)));
   const depthReady = $derived(readyOf(ro.depth));
   /** The Experience control's tip (paw-hito: the bends' resistance is the person's, not fixed). */
-  const expTip = $derived(`How experienced the receiver is (now ${EXPERIENCE[experience].label}): sets the tissue values below (size, tone, warm-up, give, gape) and how much the rectosigmoid turn (~${fmtLen(Math.round(P.bends?.rs ?? ANATOMY.rsJunction * bodyScale), units)}) and the descending colon's turn${P.bends?.desc ? ` (~${fmtLen(Math.round(P.bends.desc), units)})` : ''} resist, where their readiness starts and how fast they ready over a session. New: the toy slows or stalls at each bend and the colon takes most of a session to lie along it up the middle of the belly; Very: little resistance at either, and the colon lies along the toy almost from the start. The sliders below override it`);
+  const expTip = 'Tissue preset: size, tone, warm-up, give and how much each bend resists';
   const bendName = (i) => (i === 2 ? 'descending colon' : i ? 'sigmoid' : 'first bend');
   const longBend = (i) => (i === 2 ? "descending colon's turn" : i ? 'rectosigmoid bend' : 'anorectal angle');
   /** Said wherever the slow states show (paw-qin8). */
@@ -903,7 +905,7 @@
     ro.depth.desc || ro.depth.sig >= 0.01 ? ESTIMATE : '',
   ].filter(Boolean).join(' '));
   const depthSince = $derived(ro.depth?.since != null ? `Depth last worked ${fmtDuration(ro.depth.since)} ago${ro.depth.lost > 0.01 ? `, ${pct(ro.depth.lost)} of its readiness lost` : ''}.` : '');
-  const readyText = $derived(ro.ready == null ? '' : ro.ready >= 1 ? (ro.readyFor === Infinity ? 'Ready.' : `Ready; stays ready ~${fmtDuration(ro.readyFor)} at rest.`) : ttrText ? `To take the knot again: ${ttrText}.` : 'Working out how long until the knot is ready...');
+  const readyText = $derived(ro.ready == null ? '' : ro.ready >= 1 ? (ro.readyFor === Infinity ? 'Ready.' : `Ready; stays ready ~${fmtDuration(ro.readyFor)} at rest.`) : ttrText ? `Knot again: ${ttrText}.` : 'Working out how long until the knot is ready...');
   const tiesText = $derived(ro.ties ? `${ro.ties} ${ro.ties === 1 ? 'tie' : 'ties'}${ro.since != null ? `; last ${fmtDuration(ro.since)} ago` : ''}${ro.lost > 0.005 ? `, ${pct(ro.lost)} readiness lost since` : ''}.` : '');
   /** The readout lines, always the same rows (blank when there is nothing to say), so the view keeps its size. */
   const op = $derived(ro.opening);
@@ -918,12 +920,12 @@
   const prosStats = $derived(P.prostate ? prostateStats(events, app.view.start, app.view.start + app.view.span) : null);
   const lines = $derived([
     { text: timing, tip: [timing, snapText].filter(Boolean).join(' ') },
-    { text: depthText, bad: !!ro.depth?.forced, tip: [depthLong, depthSince].filter(Boolean).join(' ') },
+    { text: depthText, rows: 2, bad: !!ro.depth?.forced, tip: [depthLong, depthSince].filter(Boolean).join(' ') },
     { text: [machineText, planNote.text, videoText].filter(Boolean).join(' · '), mut: true, tip: [machineText, planNote.tip, videoLong].filter(Boolean).join('. ') },
-    { text: openingText, mut: true, tip: openingText ? `${openingText}\nOpening: ring width now against its relaxed size\nRim: how far it is drawn in or out with the toy\nBody: how far the body has given\nBulge: belly skin over the toy at its peak` : '' },
+    { text: openingText, rows: 2, mut: true, tip: openingText ? `${openingText}\nOpening: ring width now against its relaxed size\nRim: how far it is drawn in or out with the toy\nBody: how far the body has given\nBulge: belly skin over the toy at its peak` : '' },
     { text: readyText, tip: [readyText, tiesText, 'Readiness: how warmed up the ring is for this knot'].filter(Boolean).join('\n') },
     { text: prosText, tip: 'Prostate stimulation: contact, pressure and slide speed\nEach spell is a bar on the timeline' },
-    { text: statsText + (prosStats?.spells ? ` · Prostate: ${prosStats.spells} spells, ${sec(prosStats.ms)}, peak ${Math.round(100 * prosStats.peak)} %, mean ${Math.round(100 * prosStats.mean)} %` : ''), mut: true },
+    { text: statsText + (prosStats?.spells ? ` · Prostate: ${prosStats.spells} spells, ${sec(prosStats.ms)}, peak ${Math.round(100 * prosStats.peak)} %, mean ${Math.round(100 * prosStats.mean)} %` : ''), rows: 4, mut: true },
   ]);
   const limitText = $derived(stats.limit?.count ? ` · force limit ${sec(stats.limit.ms)}, up to ${Math.round(stats.limit.peak)} mm behind` : '');
   // in view: knots, then only the bends something happened at, then time at the force limit
@@ -934,19 +936,20 @@
     : ro.depth?.fixedStop ? 'too stiff for the descending colon' : ro.depth?.blocked >= 0 ? `stalled at ${bendName(ro.depth.blocked)}` : ro.depth?.why === 0 || ro.depth?.why === 1 ? `blocked at ${bendName(ro.depth.why)}` : '');
   const roOpen = $derived(get('machine.readouts', true) !== false);
   let more = $state(false), moreAnchor = $state(null);
+  const MENU = 'playback#the-menu-of-the-machine-panel/';   // the entries' places in the guide (F1)
   const moreItems = $derived([
-    { label: 'View', items: VIEW_ALL.map((o) => ({ label: o.label, type: 'radio', checked: viewName === o.value, run: () => setView(o.value) })) },
+    { label: 'View', help: 'playback#the-machine-panel/view', items: VIEW_ALL.map((o) => ({ label: o.label, help: 'playback#the-machine-panel/view', type: 'radio', checked: viewName === o.value, run: () => setView(o.value) })) },
     // a layered model (the Human): its layers, and how opaque the skin stays over the inner ones
-    ...(layerList.length ? [{ label: 'Body layers…', icon: 'layers', run: () => { layersOpen = true; } }] : []),
+    ...(layerList.length ? [{ label: 'Body layers…', help: MENU + 'body-layers', icon: 'layers', run: () => { layersOpen = true; } }] : []),
     { separator: true },
-    { label: 'Turn the toy 90°', icon: 'refresh', run: () => saveRoll(toyRoll + Math.PI / 2) },
-    { label: 'Flip the toy 180°', icon: 'flip', run: () => saveRoll(toyRoll + Math.PI) },
-    ...(themes.length > 1 ? [{ separator: true }, { label: 'Colorway', items: themes.map((t) => ({ label: t.name, type: 'radio', checked: t.name === theme?.name, run: () => setTheme(t.name) })) }] : []),
+    { label: 'Turn the toy 90°', help: MENU + 'turn-the-toy-90-flip-the-toy-180', icon: 'refresh', run: () => saveRoll(toyRoll + Math.PI / 2) },
+    { label: 'Flip the toy 180°', help: MENU + 'turn-the-toy-90-flip-the-toy-180', icon: 'flip', run: () => saveRoll(toyRoll + Math.PI) },
+    ...(themes.length > 1 ? [{ separator: true }, { label: 'Colorway', help: MENU + 'colorway', items: themes.map((t) => ({ label: t.name, help: MENU + 'colorway', type: 'radio', checked: t.name === theme?.name, run: () => setTheme(t.name) })) }] : []),
     { separator: true },
-    { label: 'Import a toy from a picture…', icon: 'import', run: () => (importing = true) },
+    { label: 'Import a toy from a picture…', help: MENU + 'import-a-toy-from-a-picture', icon: 'import', run: () => (importing = true) },
     { separator: true },
-    { label: 'Knot events on the timeline', type: 'checkbox', checked: get('machine.laneEvents', false) === true, run: () => S.set('machine.laneEvents', !laneEventsOn(app)) },
-    ...(prostateNow ? [{ label: 'Track prostate stimulation', type: 'checkbox', checked: prostateOn, run: () => S.set('machine.prostate', !prostateOn) }] : []),
+    { label: 'Knot events on the timeline', help: MENU + 'knot-events-on-the-timeline', type: 'checkbox', checked: get('machine.laneEvents', false) === true, run: () => S.set('machine.laneEvents', !laneEventsOn(app)) },
+    ...(prostateNow ? [{ label: 'Track prostate stimulation', help: MENU + 'track-prostate-stimulation', type: 'checkbox', checked: prostateOn, run: () => S.set('machine.prostate', !prostateOn) }] : []),
   ]);
 </script>
 
@@ -960,15 +963,15 @@
 <div class="mc kit-root" bind:this={root}>
   <div class="bar" bind:clientWidth={barW}>
     {@render modeSwitch(barW > 0 && barW < 480)}
-    <Select size="sm" label="Character" options={charOptions} value={char.id} onchange={setChar} />
+    <Select size="sm" label="Character" options={charOptions} value={char.id} onchange={setChar} {@attach tooltip('Body the toy goes into')} />
     {#if entry.sizes.length}
-      <Select size="sm" label="Size" options={entry.sizes} value={sizeValue} onchange={(v) => S.set('machine.size', v)} />
+      <Select size="sm" label="Size" options={entry.sizes} value={sizeValue} onchange={(v) => S.set('machine.size', v)} {@attach tooltip('Size of the toy')} />
     {/if}
     <span class="tp" {@attach tooltip(`${toy.name}: ${Math.round(toy.length_mm)} mm${toy.usable_mm ? `, ${Math.round(toy.usable_mm)} mm usable` : ''}${knot ? `, knot ${Math.round(knot.radius * 2)} mm wide` : ''}`)}>
       <ToyPicker {list} current={entry} onpick={pick} onremove={removeCustom} />
     </span>
     <span class="grow"></span>
-    <IconButton size="sm" icon="more" label="View (also from below), toy: turn, flip (kept for this toy; double-click the toy for its default), colourway, import" aria-haspopup="menu"
+    <IconButton size="sm" icon="more" label="Toy, view and display options" aria-haspopup="menu"
       onclick={(e) => { moreAnchor = e.currentTarget; more = !more; }} />
     <Menu bind:open={more} anchor={moreAnchor} placement="bottom-end" items={moreItems} label="View and toy" />
     <!-- a layered model's layers: one row each, a click on the name switches it off or back to its last opacity -->
@@ -985,7 +988,7 @@
     </Popover>
   </div>
   <div class="viewrow">
-  <StrokeWindow {toy} {knot} {rig} over={P.overMax} d={liveDepth.d} dc={liveDepth.dc} src={vtrack ? vMode : null} v={liveDepth.v} onsrc={(x) => S.set('machine.depthSrc', x)} onhilt={saveHilt} onpreview={(r) => (dragRig = r)} onchange={(r) => { S.set('machine.rig', r); dragRig = null; }}
+  <StrokeWindow {app} {toy} {knot} {rig} over={P.overMax} d={liveDepth.d} dc={liveDepth.dc} src={vtrack ? vMode : null} v={liveDepth.v} onsrc={(x) => S.set('machine.depthSrc', x)} hiltOwn={hiltF != null} onhilt={saveHilt} onpreview={(r) => (dragRig = r)} onchange={(r) => { S.set('machine.rig', r); dragRig = null; }}
     onreset={() => { S.set('machine.rig', {}); dragRig = null; }} />
   <div class="stage" bind:this={stage} {@attach sized} {@attach onScreen}>
     {#if !use2D}
@@ -1033,7 +1036,7 @@
       </span>
       <span class="v k-num" class:okv={ro.depth?.rs.verdict === 'ready'} {@attach tooltip(ro.depth ? `Rectosigmoid junction at ${pct(depthReady)} of what this toy needs\n${depthLong}` : 'Depth readiness: the internal path is off')}>{ro.depth ? pct(depthReady) : '–'}</span>
     </div>
-    <div class="row" {@attach tooltip(`Axial force through the toy: ${Math.round(Math.abs(liveForce.F))} N now (${liveForce.F >= 0 ? 'push' : 'pull'}), peak ${Math.round(liveForce.peak)} N over the last 3 s; the ${machine.name} limit is ${forceLbf} lbf (${Math.round(lbfToN(forceLbf))} N)`)}>
+    <div class="row" {@attach tooltip(`Axial force through the toy: ${Math.round(Math.abs(liveForce.F))} N now (${liveForce.F >= 0 ? 'push' : 'pull'}), peak ${Math.round(liveForce.peak)} N over the last 3 s; the force limit is ${forceLbf} lbf (${Math.round(lbfToN(forceLbf))} N)`)}>
       <span class="k">force</span>
       <span class="fg" aria-hidden="true">
         <span class="fill" class:pull={liveForce.F < 0} class:cap={Math.abs(liveForce.lag) > 0.5} style:width="{Math.min(100, (Math.abs(liveForce.F) / lbfToN(forceLbf)) * 100)}%"></span>
@@ -1042,23 +1045,21 @@
       <span class="v k-num fv">{Math.round(nToLbf(Math.abs(liveForce.F)))}/{forceLbf} lbf</span>
     </div>
     {#each lines as l, i (i)}
-      <div class="line" class:mut={l.mut} class:forcing={l.bad} {@attach tooltip(l.tip || l.text || '')}>{l.text || ' '}</div>
+      <div class="line" style:--rows={l.rows} class:mut={l.mut} class:forcing={l.bad} {@attach tooltip(l.tip || l.text || '')}>{l.text || ' '}</div>
     {/each}
   </div>
   </Section>
   <Section title="Tuning" open={false}>
     <div class="tune">
-      <span class="tl" {@attach tooltip('Machine thrust limit: past it the carriage falls behind')}>Machine</span>
-      <Prop {app} key="machine.machine" full label="Machine" options={MACHINES.map((m) => ({ value: m.id, label: m.forceLbf ? `${m.name} (${m.forceLbf} lbf)` : m.name }))} value={machine.id} oncommit={() => S.set('machine.forceLbf', null)} />
-      <span class="tl" {@attach tooltip('Thrust limit: pounds-force, newtons alongside')}>Force limit</span>
-      <Prop {app} key="machine.forceLbf" slider full label="Force limit" min={FORCE_RANGE_LBF[0]} max={FORCE_RANGE_LBF[1]} value={forceLbf} default={machine.forceLbf ?? 60} format={(v) => `${v} lbf (${Math.round(lbfToN(v))} N)`}
-        store={(v) => (machine.forceLbf && Math.abs(v - machine.forceLbf) <= 2 ? null : Math.round(v))} onpreview={preview('machine.forceLbf')} oncommit={clearDraft} />
-      <span class="tl" {@attach tooltip('Toy firmness: softer toys compress and their knots lag more')}>Toy</span>
+      <span class="tl" {@attach tooltip('Thrust limit: past it the carriage falls behind')}>Force limit</span>
+      <Prop {app} key="machine.forceLbf" slider full label="Force limit" min={FORCE_RANGE_LBF[0]} max={FORCE_RANGE_LBF[1]} value={forceLbf} default={DEFAULT_FORCE_LBF} format={(v) => `${v} lbf (${Math.round(lbfToN(v))} N)`}
+        store={(v) => (Math.abs(v - DEFAULT_FORCE_LBF) <= 2 ? null : Math.round(v))} onpreview={preview('machine.forceLbf')} oncommit={clearDraft} />
+      <span class="tl" data-help="playback#tuning/toy-firmness" {@attach tooltip('Toy firmness: softer toys compress and their knots lag more')}>Toy</span>
       <Select size="sm" full label="Toy firmness" options={firmOptions.map((c) => ({ value: c, label: firmnessLabel(c) }))} value={firmness} onchange={setFirmness} />
       <span class="tl" {@attach tooltip(expTip)}>Experience</span>
-      <Prop {app} key="machine.experience" expand full label="Experience" tip={expTip} options={EXPERIENCE_LEVELS.map((k) => ({ value: k, label: EXPERIENCE[k].short }))} value={experience} />
-      <span class="tl" {@attach tooltip(warmTip)}>Warmed start</span>
-      <Prop {app} key="machine.warmup" expand full label="Warmed start" tip={warmTip} value={warmup} />
+      <Prop {app} key="machine.experience" expand full label="Experience" options={EXPERIENCE_LEVELS.map((k) => ({ value: k, label: EXPERIENCE[k].short }))} value={experience} />
+      <span class="tl" {@attach tooltip('How warmed up the body is when the script starts')}>Warmed start</span>
+      <Prop {app} key="machine.warmup" expand full label="Warmed start" value={warmup} />
       {#each TUNABLE as p (p.key)}
         <span class="tl" {@attach tooltip(p.tip)}>{p.label}</span>
         <Slider size="sm" full label={p.label} min={p.min} max={p.max} step={p.step} value={P[p.key]} default={preset[p.key]} showValue format={p.fmt} onchange={(v) => setParam(p.key, v)} oncommit={commit} />
@@ -1069,17 +1070,17 @@
       <span class="tl" {@attach tooltip(`Entry angle into ${char.name}: + toward the back, - the belly`)}>Entry angle</span>
       <span class="own" ondblclick={() => setFit('pitch', 0)} role="presentation"><Slider size="sm" full label="Entry angle" min={-25} max={25} step={0.5} value={pitchDeg} default={0} showValue format={(v) => `${v > 0 ? '+' : ''}${v}°`} onchange={(v) => setFit('pitch', v)} /></span>
       <span class="tl" {@attach tooltip(meshId ? ownTip : 'Body build, slim to chubby')}>Build</span>
-      <Prop {app} key="machine.weight" slider full label="Build" tip={meshId ? ownTip : 'Body build, slim to chubby'} value={weight} disabled={!!meshId} format={(v) => (meshId ? 'Model' : v < 0.15 ? 'Slim' : v < 0.4 ? 'Lean' : v < 0.7 ? 'Average' : 'Chubby')}
+      <Prop {app} key="machine.weight" slider full label="Build" value={weight} disabled={!!meshId} format={(v) => (meshId ? 'Model' : v < 0.15 ? 'Slim' : v < 0.4 ? 'Lean' : v < 0.7 ? 'Average' : 'Chubby')}
         onpreview={preview('machine.weight')} oncommit={clearDraft} />
       <span class="tl" {@attach tooltip(meshId ? ownTip : 'Between the thighs: schematic male genitals or smooth')}>Anatomy</span>
-      <Prop {app} key="machine.genitals" full label="Anatomy" tip={meshId ? ownTip : 'Between the thighs: schematic male genitals or smooth'} value={genitals} disabled={!!meshId} />
+      <Prop {app} key="machine.genitals" full label="Anatomy" value={genitals} disabled={!!meshId} />
       <span class="tl" {@attach tooltip(BODY_GIVE.tip)}>{BODY_GIVE.label}</span>
       <Prop {app} key="machine.bodyGive" slider full label={BODY_GIVE.label} min={BODY_GIVE.min} max={BODY_GIVE.max} step={BODY_GIVE.step} value={bodyGive} format={BODY_GIVE.fmt} onpreview={preview('machine.bodyGive')} oncommit={clearDraft} />
       <span class="tl" {@attach tooltip('Units for lengths in the view and the readouts')}>Units</span>
       <Prop {app} key="machine.units" full label="Units" value={units} />
     </div>
     <div class="acts">
-      <Button size="sm" icon="refresh" onclick={() => { S.set('machine.params', {}); S.set('machine.forceLbf', null); }} disabled={!Object.keys(overrides).length && get('machine.forceLbf', null) == null} tip="Back to the {EXPERIENCE[experience].label} preset and the {machine.name}'s force limit">Reset to preset</Button>
+      <Button size="sm" icon="refresh" onclick={() => { S.set('machine.params', {}); S.set('machine.forceLbf', null); }} disabled={!Object.keys(overrides).length && get('machine.forceLbf', null) == null} tip="Back to the {EXPERIENCE[experience].label} preset and {DEFAULT_FORCE_LBF} lbf">Reset to preset</Button>
     </div>
     <Section title="Calibration" open={false}>
       <div class="tune">
@@ -1107,8 +1108,9 @@
   .mc { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .bar { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); flex-wrap: nowrap; min-width: 0; overflow: hidden; }
   .bar > :global(*) { flex: none; }
-  /* the toy picker gives way first (its name ellipsises), the selects keep their width */
-  .bar > .tp { flex: 0 1 auto; min-width: 48px; display: flex; }
+  /* the toy picker gives way first (its name ellipsizes), then the selects: the menu button at the end always shows */
+  .bar > :global(.k-select) { flex: 0 1 auto; min-width: 44px; }
+  .bar > .tp { flex: 0 1000 auto; min-width: 48px; display: flex; }
   .bar > .tp > :global(*) { min-width: 0; max-width: 100%; }
   :global(.mc .ros) { flex: none; border-top: var(--bw) solid var(--line-1); }
   .rosum { display: flex; align-items: center; gap: var(--space-3); font-size: var(--fs-2); color: var(--tx-val); white-space: nowrap; overflow: hidden; min-width: 0; }
@@ -1120,7 +1122,7 @@
   .lyr .ln.off { color: var(--tx-mut); text-decoration: line-through; }
   .lyr .ln:focus-visible { outline: var(--focus-ring, 2px solid var(--accent)); }
   .viewrow { flex: 1; min-height: 180px; display: flex; }
-  .stage { flex: 1; min-width: 0; position: relative; }
+  .stage { flex: 1; min-width: 0; position: relative; container-type: inline-size; }
   .gl, .ov { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .ov { cursor: grab; }
   .ov[data-hover] { cursor: ns-resize; }
@@ -1129,6 +1131,7 @@
   .views { position: absolute; top: var(--space-2); left: var(--space-2); right: var(--space-2); display: flex; gap: var(--space-1); align-items: center; min-width: 0; pointer-events: none; }
   .views > :global(*) { pointer-events: auto; }
   .views > :global(.k-segmented-control) { min-width: 0; }
+  @container (max-width: 190px) { .views { --pad-x: 2px; gap: 0; left: 0; right: 0; } }   /* the narrowest dock: the four names whole */
   .evs { flex: none; }
   .evs canvas { display: block; width: 100%; }
   .evs.stale, .ro.stale { opacity: 0.55; }   /* paw-mnd8: from an approximate state / older inputs while the new ones are worked out */
@@ -1156,6 +1159,8 @@
   .k { color: var(--tx-mut); font-size: var(--fs-1); text-transform: uppercase; letter-spacing: var(--caps-track); }
   .v { color: var(--tx-val); min-width: 4ch; text-align: right; }
   .line { color: var(--tx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; line-height: 1.35; }
+  /* a narrow dock: a line of several numbers has the rows it needs (always, so nothing below it moves) */
+  @container (max-width: 420px) { .line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--rows, 1); white-space: normal; min-height: calc(var(--rows, 1) * 1.35em); } }
   .line.forcing { color: var(--bad-ink); }
   .ro { font-variant-numeric: tabular-nums; }
   .why2d { position: absolute; left: 8px; bottom: 8px; right: 8px; color: var(--warn-ink); font-size: var(--fs-1); pointer-events: none; }

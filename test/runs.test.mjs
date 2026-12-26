@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { makeRun, nextColor, PALETTE, newFrames, appendFrames, overlayAt, exportTarget, funscriptDoc, layerOf, channelOf, series, makeReference, cycleMarks, REF_COLOR, sceneAt, effSign, flipPatch, addSpan, spansForRequest, pointsList, SPAN_STATES } from '../src/lib/runs.js';
-import { parseFunscript } from '../src/lib/funscript.js';
+import { makeRun, nextColor, PALETTE, newFrames, appendFrames, overlayAt, exportTarget, funscriptDoc, layerOf, channelOf, series, cycleMarks, sceneAt, effSign, flipPatch, addSpan, spansForRequest, pointsList } from '../src/lib/runs.js';
+import { parseFunscript } from '../src/lib/io/funscript.js';
 import { channelPatch } from '../src/lib/runs-channel.js';
 
 const tr = { id: 'fake.box', name: 'Fake box' };
@@ -38,9 +38,9 @@ assert.equal(existing.actions.length, 1);   // input untouched
 assert.deepEqual(funscriptDoc({ inverted: true, actions: [] }, r1.points).actions, [{ at: 0, pos: 100 }, { at: 80, pos: 0 }]);
 // fresh doc round-trips through the reused parser
 const fresh = funscriptDoc(null, { at: [0, 500, 1000], pos: [0, 100.4, -3] });
-const p = parseFunscript(JSON.stringify(fresh));
-assert.deepEqual(Array.from(p.at), [0, 500, 1000]);
-assert.deepEqual(Array.from(p.pos, (x) => Math.round(x * 100)), [0, 100, 0]);
+const p = parseFunscript(fresh).script;
+assert.deepEqual(p.map((a) => a.at), [0, 500, 1000]);
+assert.deepEqual(p.map((a) => a.pos), [0, 100, 0]);
 
 // null samples are gaps, not zeros
 const g = series([[0, 0.5], [40, null], [80, 1]]);
@@ -54,9 +54,6 @@ const rc = makeRun({ n: 3, tracker: tr, params: {}, range: { start: 0, end: 120 
 assert.equal(layerOf(rc).pat.length, 0); rc.channel = 'area';
 assert.deepEqual(Array.from(layerOf(rc).v), [0, 1]); assert.equal(layerOf(rc).pat, undefined);
 assert.equal(rc.confidence.v[1], 0); assert.equal(rc.events.length, 1);
-// reference run: points from a parsed funscript, pinned style
-const ref = makeReference(parseFunscript(JSON.stringify({ actions: [{ at: 0, pos: 0 }, { at: 500, pos: 100 }] })), 'clip');
-assert.ok(ref.ref && ref.color === REF_COLOR); assert.deepEqual(Array.from(ref.points.pos), [0, 100]); assert.ok(layerOf(ref).ref);
 // loop cycle marks
 assert.deepEqual(cycleMarks([{ start_ms: 1000, end_ms: 4000 }], [{ loop: { period_ms: 1000, cycles: 3 } }]).map((m) => m.t), [1000, 2000, 3000]);
 assert.deepEqual(cycleMarks([{ start_ms: 0, end_ms: 1 }], [{ loop: { period_ms: null, cycles: 0 } }]), []);
@@ -86,5 +83,5 @@ assert.deepEqual(sp, [{ start_ms: 1000, end_ms: 2000, state: 'idle' }, { start_m
 sp = addSpan(sp, { start_ms: 500, end_ms: 2500, state: 'carry' });
 assert.deepEqual(sp.map((x) => [x.start_ms, x.end_ms, x.state]), [[500, 2500, 'carry'], [2500, 3000, 'climax'], [3000, 5000, 'idle']]);
 assert.deepEqual(spansForRequest(sp, 0, 500), []); assert.equal(spansForRequest(sp, 2400, 3100).length, 3);
-assert.ok(spansForRequest(sp, 0, 9999).every((x) => SPAN_STATES.includes(x.state) && Object.keys(x).length === 3));
+assert.ok(spansForRequest(sp, 0, 9999).every((x) => Object.keys(x).length === 3));
 console.log('runs ok');

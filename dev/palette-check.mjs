@@ -2,10 +2,9 @@
 // (node dev/test-app.mjs start ...; the CDP_* env it prints), real key presses over CDP, on what is painted:
 //  1. Refine, Ctrl+K with nothing typed: a "Here" section first, holding this tab's points keys, then the menus;
 //  2. Scenes, Ctrl+K: its own Here (the cut keys), a different first row;
-//  3. typed "nudge selected" with nothing selected: the row is greyed with its reason inline ("Select points first");
+//  3. typed "nudge selected" with nothing selected: the row is grayed with its reason inline ("Select points first");
 //  4. "snap to frames": a "Setting: Snap to frames (On)" row; Enter toggles it, the palette closes;
 //  5. "setting theme": Enter opens the Settings panel searched to Theme, its row on screen;
-//  6. "panel problems": Enter shows the Problems panel (the Review tab).
 // Screenshots: <out dir>/palette-refine.png, palette-scenes.png, palette-why.png, palette-settings.png. Every page exception and
 // console error fails it.
 //   node dev/palette-check.mjs <clip.mp4> <out dir>
@@ -59,8 +58,9 @@ try {
   await page.screenshot({ path: join(out, 'palette-refine.png') });
   ok(rows?.[0]?.head === 'Here', `Refine: the first section is Here (${rows?.find((r) => r.head)?.head})`);
   const hr = hereRows(rows || []);
-  // paw-qbvj: the selection keys (B box, C circle) are the timeline's commands, listed with the point keys
-  ok(hr.length >= 5 && hr.every((r) => r.id.startsWith('lanes.') || r.id.startsWith('tool.') || r.id.startsWith('timeline.select.')), `Refine Here: the point keys (${hr.map((r) => r.id).join(', ')})`);
+  // paw-qbvj: the selection keys (B box, C circle) are the timeline's commands, listed with the point keys; the timeline's own
+  // keys that work in Refine (add an action / spurt, the selected modifier's grab, scale, edit, delete) follow them
+  ok(hr.length >= 5 && hr.every((r) => /^(lanes|tool|timeline)\./.test(r.id)) && hr[0].id.startsWith('lanes.'), `Refine Here: the point keys, then the timeline's (${hr.map((r) => r.id).join(', ')})`);
   ok(['lanes.selectToggle', 'timeline.select.box', 'timeline.select.circle'].every((id) => hr.some((r) => r.id === id)), 'Refine Here: A (select all / none), B (box) and C (circle) are listed');
   ok(rows.some((r) => r.head === 'Edit'), 'the menus follow');
   await close();
@@ -79,7 +79,7 @@ try {
   rows = await open('nudge selected');
   await page.screenshot({ path: join(out, 'palette-why.png') });
   const n = rows.find((r) => r.id && /nudge/i.test(r.id));
-  ok(n?.off && /select points first/i.test(n.hint), `a greyed nudge row with its reason: ${JSON.stringify(n)}`);
+  ok(n?.off && /select points first/i.test(n.hint), `a grayed nudge row with its reason: ${JSON.stringify(n)}`);
   await close();
 
   // ---- 4. a boolean setting toggles from the palette ----
@@ -102,12 +102,6 @@ try {
   await page.screenshot({ path: join(out, 'palette-settings.png') });
   ok(sp.q === 'Theme' && sp.row, `the Settings panel searched to Theme, its row on screen (${JSON.stringify(sp)})`);
 
-  // ---- 6. a panel ----
-  rows = await open('panel problems');
-  ok(/^Panel: Problems/.test(rows.find((r) => !r.head)?.text || ''), `Panel: Problems first (${rows.find((r) => !r.head)?.text})`);
-  await page.keyboard.press('Enter');
-  await wait(800);
-  ok(await ev(() => app.mode === 'review' && app.layout.shows('review.problems')), 'Enter showed the Problems panel (Review tab)');
 } catch (e) { fails++; console.log('FAIL', e.message); }
 console.log(fails ? `${fails} FAILED` : 'all ok');
 await browser.close().catch(() => {});

@@ -1,14 +1,16 @@
 // snap.js -- the Groups brush edge snap (paw-ywby, reworked paw-2kdm; pure). The painted blob becomes one clean outline:
 // a smoothed signed-distance field of the blob; each outline point looks along its normal for a close, clear picture
 // edge (reach a fraction of the brush radius, the pull falling to nothing at the reach, scaled by the edge strength
-// against the local contrast); pulls are averaged over neighbouring outline points (one smooth displacement: no spikes,
+// against the local contrast); pulls are averaged over neighboring outline points (one smooth displacement: no spikes,
 // the outline stays a level set so it cannot self-intersect); then the outline is pulled a little inside so a seed point
 // placed inside never sits on or past the part edge (not where the shape is thin). Classical and local on purpose:
 // SAM / the tagger did not reach useful precision here (bd memory seeder-probe-2026-11-10).
 
-/** RGBA image ({w, h, data} or an ImageData) -> {w, h, e: colour gradient magnitude (0..~255), c: [r, g, b] float planes (3x3 box blur)}.
- *  place: where the image sits in mask px ({ox, oy, sx, sy}: its origin and its px per mask px; default: the whole frame). */
-export function edgeMap(img, place = null) {
+export const BG_EDGE = 100;   // the step a known background color's boundary adds to the edge evidence (central difference: an edge of 50)
+/** RGBA image ({w, h, data} or an ImageData) -> {w, h, e: color gradient magnitude (0..~255), c: [r, g, b] float planes (3x3 box blur)}.
+ *  place: where the image sits in mask px ({ox, oy, sx, sy}: its origin and its px per mask px; default: the whole frame).
+ *  isBg(r, g, b): a known background color (the labeling picture's background ranges): its boundary counts as an edge of BG_EDGE / 2. */
+export function edgeMap(img, place = null, isBg = null) {
   const w = img.w ?? img.width, h = img.h ?? img.height, data = img.data, n = w * h, c = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];   // ImageData: width / height
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let r = 0, g = 0, b = 0, k = 0;
@@ -22,27 +24,29 @@ export function edgeMap(img, place = null) {
     c[0][j] = r / k; c[1][j] = g / k; c[2][j] = b / k;
   }
   const e = new Float32Array(n), jxx = new Float32Array(n), jyy = new Float32Array(n), jxy = new Float32Array(n), at = (p, x, y) => p[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+  const planes = [...c];
+  if (isBg) { const b = new Float32Array(n); for (let j = 0; j < n; j++) b[j] = isBg(c[0][j], c[1][j], c[2][j]) ? BG_EDGE : 0; planes.push(b); }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let gx = 0, gy = 0, gxy = 0;
-    for (const p of c) { const u = (at(p, x + 1, y) - at(p, x - 1, y)) / 2, v = (at(p, x, y + 1) - at(p, x, y - 1)) / 2; gx += u * u; gy += v * v; gxy += u * v; }
+    for (const p of planes) { const u = (at(p, x + 1, y) - at(p, x - 1, y)) / 2, v = (at(p, x, y + 1) - at(p, x, y - 1)) / 2; gx += u * u; gy += v * v; gxy += u * v; }
     const j = y * w + x;
     e[j] = Math.sqrt(gx + gy); jxx[j] = gx; jyy[j] = gy; jxy[j] = gxy;   // the structure tensor: the edge's strength AND direction (either polarity)
   }
   return { w, h, e, jxx, jyy, jxy, c, ...(place || {}) };
 }
 
-const bil = (p, w, h, x, y) => {   // bilinear at image px (x, y) (pixel centres at +0.5)
+const bil = (p, w, h, x, y) => {   // bilinear at image px (x, y) (pixel centers at +0.5)
   const fx = Math.min(w - 1, Math.max(0, x - 0.5)), fy = Math.min(h - 1, Math.max(0, y - 0.5)), ix = Math.floor(fx), iy = Math.floor(fy);
   const u = fx - ix, v = fy - iy, X1 = Math.min(w - 1, ix + 1), Y1 = Math.min(h - 1, iy + 1);
   return (p[iy * w + ix] * (1 - u) + p[iy * w + X1] * u) * (1 - v) + (p[Y1 * w + ix] * (1 - u) + p[Y1 * w + X1] * u) * v;
 };
 
 
-export const SNAP_REACH = 0.3;      // the farthest an outline point moves, x the brush radius (was 0.6: it leapt)
+export const SNAP_REACH = 0.7;      // the farthest an outline point moves at the default strength, x the brush radius
 export const SNAP_STRENGTH = 3;     // edge strength / local contrast at which the pull is full (a ratio of 1 or less: none)
-export const EDGE_MIN = 10;         // colour gradient a snap needs at all (a hard edge of colour distance 20 of 441)
-// ---- the paint margin (paw-s63m): how far inside the part's edge a finished outline sits. ONE setting, 0..100 % (default MARGIN_DEFAULT),
-// shared by every aid (the magnet's snap, circle to fill, SAM grow, the sidecar's SAM-drawn suggestions). The painted shape should reach
+export const EDGE_MIN = 10;         // color gradient a snap needs at all (a hard edge of color distance 20 of 441)
+// ---- the paint margin (paw-s63m): how far inside the part's edge a finished outline sits. One setting per context, 0..100 % (scenes:
+// MARGIN_DEFAULT; label pictures: groups.svelte.js LABEL_MARGIN, 0), shared by every aid (the magnet's snap, circle to fill, SAM grow, the sidecar's SAM-drawn suggestions). The painted shape should reach
 // almost to the part's edge (the truth, and the edge contrast is what the seeder trains on); the safety inset for the trackers is applied
 // when seed points are placed (the sidecar's seed_inset), never to the painted shape. margin px = setting x min(MARGIN_MAX, MARGIN_FRAC x
 // the part's width): proportional to the PART (a small part loses proportionally little), never more than MARGIN_MAX mask px (mask px = 1/320 of the frame width).
@@ -120,7 +124,7 @@ export function boxBlur(f, w, h, r, passes = 2) {
  * edge(x, y): the picture's edge strength at mask px (x, y) (bilinear). Each outline pixel looks along its normal within
  * +-reach (falloff 1 - (t / reach)^2: an edge at the reach pulls nothing, full pull inside 0.7 x reach); its pull is t of the best edge times a
  * confidence (edge strength against the mean contrast within 2 x reach, and against EDGE_MIN). The pulls are averaged
- * over the neighbouring outline pixels (box blur of pull x confidence over that of the outline: pixels without an edge
+ * over the neighboring outline pixels (box blur of pull x confidence over that of the outline: pixels without an edge
  * count as zero pull, so a lone faint edge barely moves anything) and spread over the band around the outline.
  * -> {T (w x h; the new outline is where s < T), n: outline pixels looked at, moved: those whose smoothed pull >= 0.25}.
  */
@@ -212,19 +216,42 @@ export function snapParams(strength = STRENGTH_DEFAULT) {
   const s = clamp(strength, 0, 1);
   return { reachFrac: REACH_MAX * s ** REACH_EXP, edgeMin: EDGE_MIN * EDGE_MIN_RANGE ** (1 - 2 * s), wData: 0.4 + 1.2 * s };
 }
+/**
+ * The edges the magnet would catch within `rad` of (cx, cy) (em px) at threshold edgeMin (snapParams): px whose edge strength (the
+ * structure tensor's larger eigenvalue: either polarity, any direction) is over edgeMin, thinned to the ridge across the edge, each a
+ * short segment along the edge through its sub-pixel position. Reads the edge map only. -> [x0, y0, x1, y1, ...] (em px).
+ */
+export function edgePreview(em, cx, cy, rad, edgeMin) {
+  const { w, h, e, jxx, jyy, jxy } = em, out = [];
+  const X0 = Math.max(1, Math.floor(cx - rad)), X1 = Math.min(w - 2, Math.ceil(cx + rad)), Y0 = Math.max(1, Math.floor(cy - rad)), Y1 = Math.min(h - 2, Math.ceil(cy + rad));
+  for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+    const px = x + 0.5, py = y + 0.5;
+    if ((px - cx) ** 2 + (py - cy) ** 2 > rad * rad) continue;
+    const i = y * w + x, a = jxx[i], b = jxy[i], c = jyy[i];
+    if (!(Math.sqrt((a + c + Math.sqrt((a - c) ** 2 + 4 * b * b)) / 2) > edgeMin)) continue;
+    const th = 0.5 * Math.atan2(2 * b, a - c), gx = Math.cos(th), gy = Math.sin(th);   // across the edge
+    const e0 = e[i], ep = bil(e, w, h, px + gx, py + gy), en = bil(e, w, h, px - gx, py - gy);
+    if (e0 < ep || e0 <= en) continue;   // not the ridge (a two-px plateau keeps one)
+    const den = en - 2 * e0 + ep, o = den < 0 ? clamp((0.5 * (en - ep)) / den, -0.5, 0.5) : 0, qx = px + o * gx, qy = py + o * gy;
+    out.push(qx - 0.5 * gy, qy + 0.5 * gx, qx + 0.5 * gy, qy - 0.5 * gx);
+  }
+  return out;
+}
+
 // ---- the contour solve (the blob's shape is the prior)
 export const ALIGN_MIN = 0.5;       // an edge counts where cos^2 of the angle between its gradient and the outline's normal is at least this (crossing edges: none)
 export const CAND_STEP = 0.5;       // px between candidate offsets along the normal
-export const MOVE_COST = 0.35;      // cost of moving a full reach away from the painted outline (quadratic in the offset)
+export const MOVE_COST = 0.2;       // cost of moving a full reach away from the painted outline (quadratic in the offset)
 export const INWARD_PRIOR = 0.6;    // moving inward costs this much more (the blob is a soft convex shape; the silhouette is the outer edge)
-export const SMOOTH_COST = 0.6;     // per px^2 of offset difference between neighbouring outline points
-export const SLOPE_STEPS = 2;       // neighbouring points' offsets differ by at most this many candidate steps (1 px)
+export const SMOOTH_COST = 0.6;     // per px^2 of offset difference between neighboring outline points
+export const SLOPE_STEPS = 2;       // neighboring points' offsets differ by at most this many candidate steps (1 px)
 export const AREA_MIN = 0.4, AREA_MAX = 4;   // the snapped area stays within this ratio of the painted blob's
-export const PROBE_IN = 1.5, PROBE_OUT = 2.5;  // px inside / outside a candidate edge where the colour is compared with the blob's interior
-export const COLOUR_FLOOR = 0.15;   // an edge that does not separate the interior colour from something else keeps this share of its pull
+export const PROBE_IN = 1.5, PROBE_OUT = 2.5;  // px inside / outside a candidate edge where the color is compared with the blob's interior
+export const COLOR_FLOOR = 0.15;   // an edge that does not separate the interior color from something else keeps this share of its pull
 const STEP = 1;                     // outline resampling, px
+const PIN = 1000;                   // cost per candidate step off a settled point's offset (never left unless no path keeps it)
 
-/** Marching squares on s (< 0 inside) at pixel centres -> chains [{p: [[x, y]...] (px, centres at +0.5), closed}]; open chains run off the window. */
+/** Marching squares on s (< 0 inside) at pixel centers -> chains [{p: [[x, y]...] (px, centers at +0.5), closed}]; open chains run off the window. */
 export function contours(s, w, h) {
   const pos = new Map(), adj = new Map();
   const cross = (id, x0, y0, x1, y1, a, b) => { if (!pos.has(id)) { const t = a / (a - b); pos.set(id, [x0 + 0.5 + (x1 - x0) * t, y0 + 0.5 + (y1 - y0) * t]); } return id; };
@@ -251,6 +278,15 @@ export function contours(s, w, h) {
   for (const [id, nb] of adj) if (nb.length === 1 && !seen.has(id)) out.push({ ids: walk(id), closed: false });   // open chains first, from an end
   for (const [id] of adj) if (!seen.has(id)) out.push({ ids: walk(id), closed: true });
   return out.map(({ ids, closed }) => ({ p: ids.map((i) => pos.get(i)), closed }));
+}
+
+export const MOVED_PX = 1;   // mask px: an outline stretch the magnet moved more than this is drawn as moved
+/** The outline of mask a (w x h; its 0.5 level) for drawing, each point flagged where the snap moved it more than MOVED_PX
+ *  (T: a snapSession's offsets, or null). -> [{p: [[x, y]...] (px), moved: Uint8Array, closed}]. */
+export function snapOutline(a, w, h, T = null) {
+  const s = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) s[i] = 0.5 - a[i];
+  return contours(s, w, h).map(({ p, closed }) => ({ p, closed, moved: Uint8Array.from(p, ([x, y]) => (T && Math.abs(T[clamp(Math.floor(y), 0, h - 1) * w + clamp(Math.floor(x), 0, w - 1)]) > MOVED_PX ? 1 : 0)) }));
 }
 
 /** A polyline resampled about every `step` px (closed: the first point is not repeated at the end). */
@@ -294,19 +330,20 @@ function viterbi(n, K, U, at, ws, dt, fixA = -1, fixB = -1) {
  * its normal within +-reach; a candidate costs little on an edge that runs PARALLEL to the outline there (the structure
  * tensor: crossing edges and edges inside the part along the outline count nothing) whose inner side looks like the blob's
  * interior and whose outer side does not (Lab statistics from deep inside the blob: the part's silhouette beats a shading
- * line just inside it), and a little more the further it moves (more inward than outward); neighbouring points' offsets
+ * line just inside it), and a little more the further it moves (more inward than outward); neighboring points' offsets
  * must agree (a snake: one coherent edge chain, no notch from one stray edge pixel); the minimum around the ring is found by
  * dynamic programming (closed loops: a three-lap run fixes the first point, then one exact pass); the area stays within
- * AREA_MIN..AREA_MAX of the painted blob's. Points farther than `Z` from what the stroke changed stay put.
+ * AREA_MIN..AREA_MAX of the painted blob's. Points farther than `Z` from what the stroke changed stay put: at offset 0, or at
+ * fix(x, y) (px outward, the offset already settled there: a live stroke's earlier updates) so the new stretch joins it without a step.
  * em: edgeMap (jxx, jyy, jxy, c); map(x, y): window px -> em px; dChg: distance to what the stroke changed (w x h).
  * -> {T (the outward displacement per pixel near the outline: the new outline is where s < T), moved, n (points solved), mean (px of those moved), area (ratio)}.
  */
-export function solveContour(s, w, h, em, map, dChg, { reach, edgeMin, wData, Z, deep = 1.5 }) {
+export function solveContour(s, w, h, em, map, dChg, { reach, edgeMin, wData, Z, deep = 1.5, fix = null }) {
   const T = new Float32Array(w * h), res = { T, moved: 0, n: 0, mean: 0, area: 1 };
   if (!(reach >= 1)) return res;
   const half = Math.round(reach / CAND_STEP), K = 2 * half + 1, dt = CAND_STEP, ex = em.w, ey = em.h, P = labOf(em);
   const cidx = (x, y) => { const [u, v] = map(x, y); return clamp(Math.floor(v), 0, ey - 1) * ex + clamp(Math.floor(u), 0, ex - 1); };
-  // the blob's interior colour: the median of deep pixels, then the cluster round it
+  // the blob's interior color: the median of deep pixels, then the cluster round it
   const core = [], stride = Math.max(1, Math.floor((w * h) / 900));
   for (let i = 0; i < w * h; i += stride) if (s[i] < -deep) core.push(cidx((i % w) + 0.5, ((i / w) | 0) + 0.5));
   let sin = null;
@@ -340,14 +377,14 @@ export function solveContour(s, w, h, em, map, dChg, { reach, edgeMin, wData, Z,
     if (any) {
       const U = new Float32Array(n * K).fill(Infinity);
       for (let i = 0; i < n; i++) {
-        if (!act[i]) { U[i * K + half] = 0; continue; }
         const [nx, ny] = nrm[i], [px, py] = pts[i];
+        if (!act[i]) { const jp = fix ? clamp(half + Math.round(fix(px, py) / dt), 0, K - 1) : half; for (let j = 0; j < K; j++) U[i * K + j] = PIN * Math.abs(j - jp); continue; }
         for (let j = 0; j < K; j++) {
           const t = (j - half) * dt, x = px + nx * t, y = py + ny * t, [u, v] = map(x, y);
           const jxx = bil(em.jxx, ex, ey, u, v), jyy = bil(em.jyy, ex, ey, u, v), jxy = bil(em.jxy, ex, ey, u, v), tr = jxx + jyy, en2 = nx * nx * jxx + 2 * nx * ny * jxy + ny * ny * jyy;
           const E = tr > 1e-6 && en2 / tr >= ALIGN_MIN ? Math.sqrt(en2) : 0;
           let g = E > edgeMin ? 1 - Math.exp(-(E - edgeMin) / (2 * edgeMin)) : 0;
-          if (g > 0 && sin) g *= COLOUR_FLOOR + (1 - COLOUR_FLOOR) * pin(dist(P, cidx(x - nx * PROBE_IN, y - ny * PROBE_IN), sin)) * (1 - pin(dist(P, cidx(x + nx * PROBE_OUT, y + ny * PROBE_OUT), sin)));
+          if (g > 0 && sin) g *= COLOR_FLOOR + (1 - COLOR_FLOOR) * pin(dist(P, cidx(x - nx * PROBE_IN, y - ny * PROBE_IN), sin)) * (1 - pin(dist(P, cidx(x + nx * PROBE_OUT, y + ny * PROBE_OUT), sin)));
           U[i * K + j] = -wData * g + MOVE_COST * (t / reach) ** 2 * (t < 0 ? 1 + INWARD_PRIOR : 1);
         }
       }
@@ -368,7 +405,7 @@ export function solveContour(s, w, h, em, map, dChg, { reach, edgeMin, wData, Z,
   if (ratio > AREA_MAX) k = (AREA_MAX - 1) / (ratio - 1); else if (ratio < AREA_MIN) k = (1 - AREA_MIN) / (1 - ratio);
   let sum = 0;
   for (const c of solved) for (let i = 0; i < c.n; i++) {
-    const di = c.d[i] * k, x = clamp(Math.floor(c.pts[i][0]), 0, w - 1), y = clamp(Math.floor(c.pts[i][1]), 0, h - 1);
+    const di = c.act[i] ? c.d[i] * k : c.d[i], x = clamp(Math.floor(c.pts[i][0]), 0, w - 1), y = clamp(Math.floor(c.pts[i][1]), 0, h - 1);
     num[y * w + x] += di; den[y * w + x] += 1;
     if (c.act[i]) { nSolved++; if (Math.abs(di) >= 0.25) { res.moved++; sum += di; } }
   }
@@ -388,21 +425,50 @@ export function solveContour(s, w, h, em, map, dChg, { reach, edgeMin, wData, Z,
 /**
  * The mask m after a stroke (before: the same group's mask before it, or null) with the outline near the stroke made one
  * smooth outline, solved against the picture's edges (solveContour: the blob's shape is the prior) and pulled inside by the
- * paint margin. em:
+ * paint margin: one snapStep of a fresh snapSession. em:
  * edgeMap of the frame (any resolution; mask coords scale to it, or em.ox / oy / sx / sy place it). radius: the brush radius
  * in mask px (the reach scales with it). margin: the paint margin setting 0..1 (marginFor). strength: the magnet, 0..1 (snapParams). others: the other groups' masks
  * (never painted into). Only what is within reach + margin of what the stroke changed is rewritten (fading out over 3 px);
  * the rest of the mask is returned exactly as it was.
  * -> {mask, moved, near, mean (of the offsets that moved), reach, margin, area}.
  */
-export function snapMask(m, before, em, { radius, others = [], strength = STRENGTH_DEFAULT, margin: setting = MARGIN_DEFAULT / 100 } = {}) {
-  const { w, h, a } = m, b0 = before?.a, sp = snapParams(strength), reach = sp.reachFrac * radius, out = { w, h, a: a.slice() };
-  const margin = setting > 0 ? marginFor(signedDistance(a, w, h), setting) : 0;   // from the WHOLE part (the stroke's window may hold only a corner of it)
-  const res = { mask: out, moved: 0, near: 0, mean: 0, reach, margin, area: 1 };
-  if (!(em?.w > 0 && em.h > 0) || !(radius > 0)) return res;
+export function snapMask(m, before, em, opts = {}) {
+  const { w, h, a } = m, { radius, strength = STRENGTH_DEFAULT, margin: setting = MARGIN_DEFAULT / 100 } = opts;
+  if (!(em?.w > 0 && em.h > 0) || !(radius > 0)) return { mask: { w, h, a: a.slice() }, moved: 0, near: 0, mean: 0, reach: snapParams(strength).reachFrac * radius, margin: setting > 0 ? maskMargin(a, w, h, setting) : 0, area: 1 };
+  return snapStep(snapSession(before, w, h), m, em, opts);
+}
+
+/** A stroke's snap, kept up to date as the stroke goes (snapStep). before: the group's mask before the stroke, or null.
+ *  out: the mask shown and kept; T: the outward offset settled per px near the brushed outline; last: the paint at the last update. */
+export function snapSession(before, w, h) {
+  const b = before?.a || new Float32Array(w * h);
+  return { w, h, out: Float32Array.from(b), T: new Float32Array(w * h), last: Float32Array.from(b) };
+}
+
+export const MARGIN_GRID = 320;   // px: the part's width for the margin is measured on a grid at most this wide (block means)
+/** marginFor of mask a (w x h): exact up to MARGIN_GRID wide, wider masks measured on block means (the margin is at most MARGIN_MAX px). */
+function maskMargin(a, w, h, setting) {
+  const f = Math.ceil(w / MARGIN_GRID);
+  if (f <= 1) return marginFor(signedDistance(a, w, h), setting);
+  const W = Math.ceil(w / f), H = Math.ceil(h / f), g = new Float32Array(W * H), n = new Float32Array(W * H);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = ((y / f) | 0) * W + ((x / f) | 0); g[j] += a[y * w + x]; n[j]++; }
+  for (let j = 0; j < W * H; j++) g[j] /= n[j] || 1;
+  return marginPx(setting, f * partWidth(signedDistance(g, W, H)));
+}
+
+/**
+ * One update of a stroke's snap (st: snapSession) to the brushed paint m (options as snapMask): the outline is solved again only
+ * within reach + margin of what the paint changed since the last update, its ends held at the offsets already settled beside it
+ * (solveContour fix), and written into st.out fading out over 3 px; every other px stays exactly as the last update left it.
+ * em: required (no edge map: do not call; the paint waits as it is). -> as snapMask, mask = {w, h, a: st.out}; box: [x, y, w, h] the
+ * window it solved (null: nothing changed).
+ */
+export function snapStep(st, m, em, { radius, others = [], strength = STRENGTH_DEFAULT, margin: setting = MARGIN_DEFAULT / 100 } = {}) {
+  const { w, h, out, T, last } = st, a = m.a, sp = snapParams(strength), reach = sp.reachFrac * radius;
+  const res = { mask: { w, h, a: out }, moved: 0, near: 0, mean: 0, reach, margin: 0, area: 1, box: null };
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (let i = 0; i < w * h; i++) {
-    if (Math.abs(a[i] - (b0 ? b0[i] : 0)) <= 0.01) continue;
+    if (Math.abs(a[i] - last[i]) <= 0.01) continue;
     const x = i % w, y = (i - x) / w;
     if (x < x0) x0 = x;
     if (x > x1) x1 = x;
@@ -410,30 +476,37 @@ export function snapMask(m, before, em, { radius, others = [], strength = STRENG
     if (y > y1) y1 = y;
   }
   if (x1 < 0) return res;
+  const margin = setting > 0 ? maskMargin(a, w, h, setting) : 0;   // from the WHOLE part (the window may hold only a corner of it)
   const Z = reach + margin + 2, RAMP = 3, P = Math.ceil(Z + RAMP) + 6;   // the zone, and the band the fields need around it
   const bx = Math.max(0, x0 - P), by = Math.max(0, y0 - P), bw = Math.min(w, x1 + P + 1) - bx, bh = Math.min(h, y1 + P + 1) - by;
   const sub = new Float32Array(bw * bh), chg = new Float64Array(bw * bh);
   for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
     const i = (by + y) * w + bx + x;
     sub[y * bw + x] = a[i];
-    chg[y * bw + x] = Math.abs(a[i] - (b0 ? b0[i] : 0)) > 0.01 ? 0 : 1e8;
+    chg[y * bw + x] = Math.abs(a[i] - last[i]) > 0.01 ? 0 : 1e8;
   }
-  edt(chg, bw, bh);   // squared distance to what the stroke changed
+  edt(chg, bw, bh);   // squared distance to what changed since the last update
   const dChg = new Float32Array(bw * bh);
   for (let i = 0; i < bw * bh; i++) dChg[i] = Math.sqrt(chg[i]);
   const sx = em.sx ?? em.w / w, sy = em.sy ?? em.h / h, ox = em.ox ?? 0, oy = em.oy ?? 0;
   const s0 = boxBlur(signedDistance(sub, bw, bh), bw, bh, 1, 2);   // smooth: no brush scallops, no per-pixel jitter
-  const r = solveContour(s0, bw, bh, em, (x, y) => [(bx + x - ox) * sx, (by + y - oy) * sy], dChg, { reach, edgeMin: sp.edgeMin, wData: sp.wData, Z });
-  const s1 = new Float32Array(bw * bh);
-  for (let i = 0; i < bw * bh; i++) s1[i] = s0[i] - r.T[i];
+  const fix = (x, y) => T[clamp(Math.floor(by + y), 0, h - 1) * w + clamp(Math.floor(bx + x), 0, w - 1)];
+  const r = solveContour(s0, bw, bh, em, (x, y) => [(bx + x - ox) * sx, (by + y - oy) * sy], dChg, { reach, edgeMin: sp.edgeMin, wData: sp.wData, Z, fix });
+  const s1 = new Float32Array(bw * bh), wg = new Float32Array(bw * bh);
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+    const j = y * bw + x, i = (by + y) * w + bx + x, wgt = (wg[j] = clamp(1 - (dChg[j] - Z) / RAMP, 0, 1));
+    if (wgt > 0) T[i] += (r.T[j] - T[i]) * wgt;
+    s1[j] = s0[j] - T[i];
+  }
   const s2 = insetOutline(s1, bw, bh, margin), other = (i) => others.some((o) => o && o.a[i] >= 0.5);
   for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
-    const j = y * bw + x, wgt = clamp(1 - (dChg[j] - Z) / RAMP, 0, 1);
+    const j = y * bw + x, wgt = wg[j];
     if (wgt <= 0) continue;
     const i = (by + y) * w + bx + x, c = clamp(0.5 - s2[j], 0, 1);
-    let v = a[i] + (c - a[i]) * wgt;
+    let v = out[i] + (c - out[i]) * wgt;
     if (v > a[i] && other(i)) v = a[i];
-    out.a[i] = v;
+    out[i] = v;
+    if (dChg[j] === 0) last[i] = a[i];
   }
-  return { ...res, moved: r.moved, near: r.n, mean: r.mean, area: r.area };
+  return { ...res, margin, moved: r.moved, near: r.n, mean: r.mean, area: r.area, box: [bx, by, bw, bh] };
 }

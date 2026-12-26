@@ -1,11 +1,11 @@
-// The part palette (paw-kqpn): character = hue family, up / down from the crotch = lightness (lighter up, deeper down), side = hue leaning away from the centre; neighbours and L / R pairs stay apart,
-// also to a red-green colour-blind eye; repeats are lighter; the colours are legible on the dark panels.
+// The part palette (paw-kqpn): character = hue family, up / down from the crotch = lightness (lighter up, deeper down), side = hue leaning away from the center; neighbors and L / R pairs stay apart,
+// also to a red-green color-blind eye; repeats are lighter; the colors are legible on the dark panels.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { partHex, groupColor, semColor, deltaE, oklab, oklch, FAMILY, POS, L_CEIL, HUE_SPAN, L_FLOOR, MIN_DE, MIN_DE_SIDE, MIN_DE_CROTCH, CROTCH_C, WHO_BASE } from '../src/features/tracking/colors.js';
 import { PARTS, PAIRED, WHOS } from '../src/features/tracking/groups.js';
 
-// pairs of parts that sit on one another or touch on a body (groups.js ON_PART, plus the neighbours it leaves out)
+// pairs of parts that sit on one another or touch on a body (groups.js ON_PART, plus the neighbors it leaves out)
 export const ADJ = [['penis', 'knot'], ['penis', 'sheath'], ['penis', 'balls'], ['sheath', 'balls'], ['sheath', 'hips'], ['balls', 'hips'], ['penis', 'hips'], ['knot', 'sheath'],
   ['hips', 'thighs'], ['hips', 'anus'], ['hips', 'slit'], ['hips', 'torso'], ['hips', 'tail'], ['hips', 'hand'], ['thighs', 'paws'], ['thighs', 'balls'], ['thighs', 'tail'], ['thighs', 'penis'],
   ['torso', 'head'], ['torso', 'hand'], ['torso', 'stomachbulge'], ['torso', 'neckbulge'], ['torso', 'body'], ['head', 'tongue'], ['head', 'neckbulge'], ['hips', 'stomachbulge'], ['anus', 'slit'],
@@ -39,7 +39,7 @@ test('the left and right of one part differ by at least MIN_DE_SIDE, also to a p
   }
 });
 
-test('character stays the hue family: no part of one character is nearer another character\'s colour than its own family (also colour-blind)', () => {
+test('character stays the hue family: no part of one character is nearer another character\'s color than its own family (also color-blind)', () => {
   assert.equal(new Set(Object.values(WHO_BASE)).size, 3);
   for (const [k, m] of [['normal', null], ...Object.entries(CVD)]) {
     const c = (h) => (m ? sim(h, m) : h);
@@ -59,13 +59,13 @@ test('every part has a place (POS), the midline parts at u = 0, hands out furthe
   for (const p of ['penis', 'balls', 'sheath', 'knot', 'torso', 'head', 'tail', 'tongue', 'hips']) assert.ok(Math.abs(POS[p][0]) <= 0.5, `${p} near the midline`);
   assert.ok(POS.hand[0] > POS.paws[0] && POS.paws[0] > POS.thighs[0]);
   assert.ok(POS.head[1] > POS.torso[1] && POS.torso[1] > POS.hips[1] && POS.hips[1] > 0 && POS.thighs[1] < 0 && POS.paws[1] < POS.thighs[1]);
-  // paw-5r1: a limb is a chain: each segment between its neighbours up / down (lighter toward the shoulder, deeper toward the paws)
+  // paw-5r1: a limb is a chain: each segment between its neighbors up / down (lighter toward the shoulder, deeper toward the paws)
   assert.ok(POS.shoulder[1] > POS.forearm[1] && POS.forearm[1] > POS.hand[1] && POS.thighs[1] > POS.shin[1] && POS.shin[1] > POS.paws[1]);
 });
 
 test('side to side: further left (L) is further along the warm end of the family, further right the cool end, strictly, for every family', () => {
   const hue = (h) => { const [, a, b] = oklab(h); return (Math.atan2(b, a) * 180) / Math.PI; };
-  const dist = (h, ref) => ((hue(h) - hue(ref) + 540) % 360) - 180;   // signed hue offset from the part's midline colour
+  const dist = (h, ref) => ((hue(h) - hue(ref) + 540) % 360) - 180;   // signed hue offset from the part's midline color
   for (const w of WHOS) {
     const warm = FAMILY[w].warm, mid = hexOf(w, 'hips');
     const ladder = ['hand', 'paws', 'thighs'].map((p) => [POS[p][0], dist(hexOf(w, p, 'l'), mid) * warm, dist(hexOf(w, p, 'r'), mid) * warm]).sort((a, b) => a[0] - b[0]);
@@ -103,7 +103,7 @@ test('the crotch cluster: every overlapping pair at least MIN_DE_CROTCH apart (0
   for (const w of WHOS) for (const p of ['balls', 'sheath']) assert.ok(C(hexOf(w, p)) < C(hexOf(w, 'penis')) - 0.04, `${w} the ${p} around the shaft is muted`);
 });
 
-test('every colour reads on the dark lane: lightness >= L_FLOOR (clamped), and none paler than L_CEIL + 0.12 repeat steps', () => {
+test('every color reads on the dark lane: lightness >= L_FLOOR (clamped), and none paler than L_CEIL + 0.12 repeat steps', () => {
   for (const w of WHOS) for (const p of PARTS) for (const s of ['l', 'r']) {
     const l = oklab(hexOf(w, p, s))[0];
     assert.ok(l >= L_FLOOR - 0.005 && l <= L_CEIL + 0.121, `${w} ${p} ${s} lightness ${l.toFixed(2)}`);

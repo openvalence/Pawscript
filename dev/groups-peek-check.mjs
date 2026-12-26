@@ -22,7 +22,7 @@ try {
   for (let k = 0; k < 6; k++) { await wait(500); await ev(() => { if (app.dialog) app.dialog.resolve('restore'); }); }   // a previous run's autosave (the scenes are reset below)
   await page.waitForFunction(() => app.doc.media && (app.player.error || (app.player.ready && app.player.vw > 0)), null, { timeout: 60000 });
   await page.waitForFunction(() => window.__pawDev?.groupsFor, null, { timeout: 30000 });
-  await ev(() => { app.setMode('track'); app.doc.scenes = [{ start_ms: 0, end_ms: 4000 }]; app.player.pause(); app.player.seek(1000, { exact: true }); });
+  await ev(() => { app.setMode('track'); window.__pawDev.setScenes([{ start_ms: 0, end_ms: 4000 }]); app.player.pause(); app.player.seek(1000, { exact: true }); });
   await wait(1500);
   const on = () => ev(() => !!__pawDev.groupsFor(app).on), playing = () => ev(() => app.player.playing);
   { const V = await ev(() => { const r = document.querySelector('[data-testid="video-stage"] video').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await page.mouse.move(...V); }
@@ -56,12 +56,12 @@ try {
   const seed = await ev(() => __pawDev.groupsFor(app).t);
   ok(await ev(() => __pawDev.groupsFor(app).groups.length) === 1, 'one blob painted, seed frame ' + seed);
   await page.waitForFunction(() => { const g = __pawDev.groupsFor(app); return g.groups.some((x) => g.proposalFor(x)); }, null, { timeout: 15000 }).then(() => ok(true, 'PART 1: the proposal arrived on an unsaved video project'), () => ok(false, 'PART 1: no proposal arrived'));
-  // pixels of the overlay canvas: count of non-transparent pixels in the blob's box, and in the video the orange box's centre column
+  // pixels of the overlay canvas: count of non-transparent pixels in the blob's box, and in the video the orange box's center column
   const paint = () => ev(([bx]) => { const cv = document.querySelector('canvas.ov'); const c = cv.getContext('2d'), d = c.getImageData(0, 0, cv.width, cv.height).data; let n = 0, sx = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 20) { n++; sx += ((i - 3) / 4) % cv.width; } return { n, cx: n ? sx / n : -1 }; }, [0]);
   const shot = (tag) => page.screenshot({ path: `${out}/${tag}.png`, clip: { x: box.x, y: box.y, width: box.w, height: box.h } });
   const timeNow = () => ev(() => app.player.timeMs);
   const before = await paint(); await shot('seed');
-  const n0 = await ev(() => app._history.entries.length), scenes0 = await ev(() => app.doc.scenes.length);
+  const n0 = await ev(() => app._history.entries.length), scenes0 = await ev(() => app.doc.shots.length);
   // a Space press without movement in the tool: nothing (no play, no move)
   const x0 = box.x + box.w * 0.5, y0 = box.y + box.h * 0.15;
   await page.mouse.move(x0, y0);
@@ -74,9 +74,9 @@ try {
   const t1 = await timeNow(), fms = await ev(() => app.player.frameMs);
   ok(Math.abs(t1 - (seed + 20 * fms)) < 1.5, `moving the mouse (no button) scrubbed 20 frames (${seed} -> ${t1})`);
   const mid = await paint(); await shot('peek-right');
-  ok(mid.n > 800 && Math.abs(mid.cx - before.cx) < 10, `the groups stay drawn where painted, as outlines over the moving picture (px ${before.n} filled -> ${mid.n} outline, centre x ${before.cx.toFixed(0)} -> ${mid.cx.toFixed(0)})`);
+  ok(mid.n > 800 && Math.abs(mid.cx - before.cx) < 10, `the groups stay drawn where painted, as outlines over the moving picture (px ${before.n} filled -> ${mid.n} outline, center x ${before.cx.toFixed(0)} -> ${mid.cx.toFixed(0)})`);
   await page.mouse.down(); await page.mouse.move(x0 + 125, y0 + 30); await page.mouse.up(); await wait(300);   // a press and a small drag while peeking: nothing
-  ok(await ev(() => __pawDev.groupsFor(app).groups.length) === 1 && (await ev(() => app._history.entries.length)) === n0 && (await ev(() => app.doc.scenes.length)) === scenes0, 'no stroke landed (a press while peeking does nothing), no take split, no undo step');
+  ok(await ev(() => __pawDev.groupsFor(app).groups.length) === 1 && (await ev(() => app._history.entries.length)) === n0 && (await ev(() => app.doc.shots.length)) === scenes0, 'no stroke landed (a press while peeking does nothing), no take split, no undo step');
   await page.mouse.move(x0 + 120, y0); await wait(250);
   await page.keyboard.press('ArrowLeft'); await wait(250);
   ok(Math.abs((await timeNow()) - (t1 - fms)) < 1.5, 'Left: one frame back');

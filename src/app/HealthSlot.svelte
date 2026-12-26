@@ -4,6 +4,8 @@
   import StatusItem from '../ui/kit/StatusItem.svelte';
   import { healths } from './plugins.js';
   import { healthStep } from '../lib/health.js';
+  import { helpAt } from '../features/help/at.js';
+  import { messageHit } from '../features/help/messages.js';
 
   let { app } = $props();
   const core = [
@@ -37,6 +39,6 @@
 </script>
 
 {#if top}
-  <StatusItem icon={top.tone === 'bad' ? 'error' : 'warning'} tone={top.tone} {tip} data-testid="status-health" data-health={top.id}
+  <StatusItem icon={top.tone === 'bad' ? 'error' : 'warning'} tone={top.tone} {tip} data-testid="status-health" data-health={top.id} {@attach helpAt(() => messageHit(top.text))}
     onclick={top.action ? () => top.action.run() : undefined}>{top.text}{top.action ? ` · ${top.action.label}` : ''}{shown.length > 1 ? ` (+${shown.length - 1})` : ''}</StatusItem>
 {/if}

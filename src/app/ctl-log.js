@@ -1,6 +1,6 @@
 // ctl-log.js -- paw-r73w: which control was used, from which surface. An attachment on a surface's root logs every press inside it
-// as ui:ctl {c, s}: c = the control's data-ctl, else its aria-label (up to a ':'), else its words; a radio gets its group's label in
-// front; digits become '#' (names only: never a run's times, a file or a value). s = the nearest [data-surface] inside the root (the
+// as ui:ctl {c, on}: c = the control's data-ctl, else its aria-label (up to a ':'), else its words; a radio gets its group's label in
+// front; digits become '#' (names only: never a run's times, a file or a value). on = the nearest [data-surface] inside the root (the
 // Tracker panel's Adjust / Fusion parts), else the surface given. after(c) runs once logged (a popover's time to first action).
 const CTL = 'button, [role="slider"], [role="combobox"], input, select, textarea, summary', SLIDE = '[role="slider"], .k-slider-track';
 
@@ -21,7 +21,7 @@ export const ctlLog = (app, surface, after) => (root) => {
     const c = ctlName(sl?.matches('.k-slider-track') ? sl.querySelector('[role="slider"]') || sl : e.target);
     if (!c) return;
     const sub = e.target.closest('[data-surface]');
-    app.usage?.note?.('ui:ctl', { c, s: sub && root.contains(sub) ? sub.dataset.surface : surface });
+    app.usage?.note?.('ui:ctl', { c, on: sub && root.contains(sub) ? sub.dataset.surface : surface });
     after?.(c);
   };
   root.addEventListener('click', on, true);

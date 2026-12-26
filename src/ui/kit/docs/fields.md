@@ -1,6 +1,6 @@
 # Fields (`fields` family)
 
-`Checkbox` `Switch` `RadioGroup` `TextField` `NumberField` `Slider` `RangeSlider` `Field` `ColorSwatch`.
+`Checkbox` `Switch` `TextField` `NumberField` `Slider` `RangeSlider` `Field` `ColorSwatch`.
 Demo: `/dev/kit.html?demo=fields` (`&theme=light|contrast`, `&density=compact|comfortable`).
 Pure helpers: `fields.js` (tested in `test/kit-fields.test.mjs`); all numbers go through `math.js`.
 
@@ -45,21 +45,6 @@ Props: `checked` (bindable), `label` / children, `disabled`, `size`, `onchange(c
 <Switch bind:checked={loop} label="Loop playback" />
 ```
 
-## RadioGroup
-| Prop | Default | |
-|---|---|---|
-| `options` | `[]` | `Option[]` (`{ value, label, hint?, disabled? }`) |
-| `value` | | bindable |
-| `label` | | `aria-label` of the group (or pass `aria-labelledby`, e.g. from Field) |
-| `orientation` | `'vertical'` | or `'horizontal'` (wraps) |
-| `disabled`, `size`, `name` | | `name` is generated |
-| `onchange(value, e)` | | |
-
-Keys (native radios): Tab enters at the checked option, arrows move and select, skipping disabled ones, wrapping.
-```svelte
-<RadioGroup label="Interpolation" options={opts} bind:value={interp} orientation="horizontal" />
-```
-
 ## TextField
 | Prop | Default | |
 |---|---|---|
@@ -87,7 +72,8 @@ Keys: Enter commits (`onchange` + `onenter`); Escape clears a clearable field (s
 | `min`, `max` | `±Infinity` | clamp |
 | `step` | `1` | keyboard / scrub step and snap grid |
 | `decimals` | step's | display decimals (else the step's, one more after an Alt nudge) |
-| `unit` | | suffix in `--tx-mut` at the right edge (`ms`, `×`, `%`) |
+| `unit` | | suffix in the `.k-unit` style at the right edge, on the number's baseline (`ms`, `×`, `%`) |
+| `tip` | label, value, ends | the tooltip; the default stays away inside a Field or a host that has its own tip |
 | `scrub` | `true` | drag to scrub |
 | `pxPerStep` | `4` | scrub rate |
 | `size`, `full`, `disabled`, `readonly`, `invalid`, `label`, `inputEl` | | width fits the widest value of [min, max] |
@@ -95,7 +81,7 @@ Keys: Enter commits (`onchange` + `onenter`); Escape clears a clearable field (s
 | `onchange(value, e)` | | live (typing commits, nudges, scrubbing) |
 | `oncommit(value)` | | once per gesture |
 
-Pointer: at rest the field shows `ew-resize`. Press and drag sideways more than 3 px to scrub (`clientX`; no pointer lock, which the webview
+Pointer: at rest the field shows `ew-resize` and a small arrow at each end, clearer on hover, `--highlight` while it scrubs. Press and drag sideways more than 3 px to scrub (`clientX`; no pointer lock, which the webview
 announces with a "press Esc to show your cursor" banner), Shift ×0.1 fine, Ctrl snaps to round values, changing a
 modifier mid-drag continues from the current value; past `min`/`max` the end becomes the new start so turning back
 moves at once. One `oncommit` at release. A press without a drag focuses and selects the text. While focused, the
@@ -103,8 +89,9 @@ pointer edits text normally. The wheel does nothing (it belongs to timeline zoom
 
 Keys: ArrowUp/Down ±step (Shift ×0.1, Ctrl to the next round value), PageUp/PageDown ×10 — `onchange` per press, one `oncommit` when
 the key is released. Typing then Enter or blur commits: `parseNumber` (accepts `1,5`, `−2`, `40 ms`), clamp, snap to
-the step; unparseable text shows the invalid frame while typing and reverts. Enter keeps focus and selects the
-text. Escape reverts typed text and keeps focus (stopped); with nothing typed it passes through (a dialog closes).
+the step; unparseable text shows the invalid frame while typing and reverts. Enter and Escape (which reverts typed text)
+let go of the keyboard. In a popover, a dialog or a form the field keeps it and selects the text; Escape with nothing typed
+passes through there (it closes).
 `role="spinbutton"` with `aria-valuenow/min/max`.
 ```svelte
 <NumberField bind:value={speed} min={0.05} max={4} step={0.05} unit="×" label="Speed" oncommit={pushUndo} />
@@ -117,7 +104,8 @@ text. Escape reverts typed text and keeps focus (stopped); with nothing typed it
 | `min`, `max`, `step` | `0`, `100`, `1` | |
 | `ticks` | | `number[]` values, a count (n evenly spaced, ends included), or `true` (every step; ends only past 200) |
 | `label` | | thumb `aria-label` (or pass `aria-labelledby`) |
-| `format(v)` | `formatNumber` | readout and `aria-valuetext` |
+| `tip` | label, value, ends | as NumberField's |
+| `format(v)` | `formatNumber` | readout and `aria-valuetext`; a trailing unit (`35 %`) is drawn in the `.k-unit` style |
 | `showValue` | `false` | readout on the right, width reserved for the widest value; click it to type |
 | `default` | | the value Reset to default restores (right click); none = no property menu |
 | `size`, `full`, `disabled` | | 192 px wide by default |
@@ -139,7 +127,7 @@ changes nothing), Escape cancels (stopped). One `onchange` + `oncommit`. The whe
 As Slider, with `value = [lo, hi]` (bindable) and `minGap = 0`. Two thumbs, each `role="slider"` ("minimum" /
 "maximum", with `aria-valuemin/max` limited by the other thumb). Thumbs never cross and stay `minGap` apart. A press
 on the track moves the nearer thumb; a press where both thumbs overlap picks by the first move (left = low, right =
-high). `id` goes to the low thumb; `aria-labelledby` / `aria-describedby` to both. Readout: `lo – hi`.
+high). `id` goes to the low thumb; `aria-labelledby` / `aria-describedby` to both. Readout: `lo – hi`, a shared unit once.
 ```svelte
 <RangeSlider bind:value={range} min={0} max={100} minGap={5} label="Range" showValue ticks={11} />
 ```
@@ -173,8 +161,8 @@ Set the column on a container: `style="--field-label-w: 120px"`.
 |---|---|---|
 | `value` | | bindable series key (`'orange'`); store the key, never a hex |
 | `palette` | `SERIES` | `{ key, label }[]` |
-| `label` | `'Colour'` | names the button / grid |
-| `showName` | `false` | the button shows the colour's name + chevron (else a square swatch button) |
+| `label` | `'Color'` | names the button / grid |
+| `showName` | `false` | the button shows the color's name + chevron (else a square swatch button) |
 | `inline` | `false` | the grid itself, no popover |
 | `columns` | `5` | grid columns |
 | `size`, `disabled` | | |
@@ -185,6 +173,6 @@ Button: Enter / Space / click / ArrowDown opens the grid popover (`k-pop`, place
 Space / click picks (and closes), Escape closes and returns focus to the button, Tab closes and moves on, an outside
 press closes. Inline grid: roving tabindex, the same keys, picking keeps it open. Swatches are `role="radio"`.
 ```svelte
-<ColorSwatch bind:value={chapter.color} label="Chapter colour" showName />
-<ColorSwatch bind:value={lane.color} label="Lane colour" inline />
+<ColorSwatch bind:value={chapter.color} label="Chapter color" showName />
+<ColorSwatch bind:value={lane.color} label="Lane color" inline />
 ```

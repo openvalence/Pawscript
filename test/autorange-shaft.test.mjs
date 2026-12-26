@@ -3,21 +3,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rangePlan, rangePass, pieceMaps, envelope } from '../src/lib/autorange.js';
+import { fromScenes } from './timeline-fixtures.mjs';
 
 const strokes = (t0, t1, half = 400, lo = 30, hi = 70) => { const s = []; let k = 0; for (let t = t0; t < t1; t += half) s.push({ at: t, pos: k++ % 2 ? hi : lo }); return s; };
 const PEN = ['anal', 'penetration'];
 const one = (extra = {}, range = { lo: 0, hi: 100 }) => [{ start_ms: 0, end_ms: 20000, tags: PEN, range, ...extra }];
 const SHAFT = { derive: { strokes: { range: 'shaft' } } };
-const run = (sc, s, o = {}) => rangePass(s, rangePlan(sc, s, o), { scenes: sc });
+const run = (sc, s, o = {}) => rangePass(s, rangePlan(fromScenes(sc), s, o), { T: fromScenes(sc) });
 const inner = (s) => s.filter((p) => p.at > 600 && p.at < 19400);
 
 test('a shallow measured shot stays shallow; the same strokes without the shaft are stretched to the band', () => {
   const s = strokes(0, 20000), kept = inner(run(one(SHAFT), s)), plain = inner(run(one(), s));
   assert.deepEqual(kept.map((p) => p.pos), inner(s).map((p) => p.pos), 'measured: kept as it is');
   assert.ok(Math.min(...plain.map((p) => p.pos)) <= 2 && Math.max(...plain.map((p) => p.pos)) >= 98, 'not measured: stretched');
-  const sc = one(SHAFT), plan = rangePlan(sc, s), m = pieceMaps(s, plan, { scenes: sc })[0];
+  const sc = one(SHAFT), plan = rangePlan(fromScenes(sc), s), m = pieceMaps(s, plan, { T: fromScenes(sc) })[0];
   assert.equal(m.keep, 1); assert.ok(m.measured);
-  assert.match(envelope(plan, s, { scenes: sc }).pieces[0].why[0], /measured from the shaft/);
+  assert.match(envelope(plan, s, { T: fromScenes(sc) }).pieces[0].why[0], /measured from the shaft/);
 });
 
 test('a measured shot past its band is soft-clipped at the edges, never rescaled', () => {
@@ -47,6 +48,6 @@ test('the owner\'s strength still wins on top; non-shaft shots are unchanged by 
   const s = strokes(0, 20000, 400, 20, 80);
   assert.deepEqual(inner(run(one(SHAFT, { lo: 50, hi: 60, strength: 0 }), s)), inner(s), 'strength 0: the points');
   const sc = [...one(), { start_ms: 20000, end_ms: 40000, tags: PEN, join: true, ...SHAFT }], ss = strokes(0, 40000, 400, 20, 80);
-  const env = envelope(rangePlan(sc, ss), ss, { scenes: sc });
+  const env = envelope(rangePlan(fromScenes(sc), ss), ss, { T: fromScenes(sc) });
   assert.equal(env.pieces.length, 2, 'a measured shot is its own piece, never merged into an unmeasured one');
 });

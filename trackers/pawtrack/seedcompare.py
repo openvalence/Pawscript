@@ -34,8 +34,8 @@ def compare(req, emit=lambda e: None):
     act = next((x for x in datasets if x["id"] == active), None)
     if not d or not act:
         raise ValueError("seed_compare needs dir, active and datasets")
-    folders = req.get("folders") or []
-    frames, _ = seeder.gather(folders if act.get("projects") else [], [], act.get("labels"))
+    on = act.get("projects")
+    frames, _ = seeder.gather((req.get("folders") or []) if on else [], (req.get("projects") or []) if on else [], act.get("labels"))
     heads = {x["id"]: seeder.Head.load(x["dir"]) for x in datasets}
     heads = {k: h for k, h in heads.items() if h is not None}
     fp = hashlib.sha1(seeder.fingerprint(frames).encode())

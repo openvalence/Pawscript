@@ -4,31 +4,33 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { finalScript, layersOf, fxCtxOf } from '../src/lib/finish.js';
+import { finalScript, layersOf, fxCtxOf, CEILING } from '../src/lib/finish.js';
 import { rangePlan, rangePass } from '../src/lib/autorange.js';
-import { applyFx } from '../src/lib/fx.js';
+import { applyFx, fxParams } from '../src/lib/fx.js';
+import { joinsOf } from '../src/lib/join.js';
 import { appDocFrom, projectDoc } from '../src/app/project-logic.js';
 import { serialize, parse } from '../src/lib/io/project.js';
+import { docT, fromScenes } from './timeline-fixtures.mjs';
 
 const strokes = (t0, t1, half = 400, lo = 20, hi = 80) => { const s = []; let k = 0; for (let t = t0; t < t1; t += half) s.push({ at: t, pos: k++ % 2 ? hi : lo }); return s; };
 const sc = (a, b, tags, extra = {}) => ({ start_ms: a, end_ms: b, tags, ...extra });
 const PEN = ['anal', 'penetration'];
 const scenes = [sc(0, 20000, PEN), sc(20000, 40000, PEN), sc(40000, 60000, PEN)];
 const base = strokes(0, 60000);
+// the Fleshlight Launch profile is gone (paw-fdryc): a custom profile with its old figures stands in
+const SLOW = { id: 'slow', name: 'Slow stroker', maxSpeed: 200, minIntervalMs: 100, range: [0, 100], latencyMs: 150 };
 const spurt = { id: 's1', kind: 'spurt', t0: 50000, t1: 50000 };
-const doc = (o = {}) => ({ axes: { stroke: base }, scenes, fx: [], finish: null, ...o });
+const doc = (o = {}) => ({ axes: { stroke: base }, scenes, timeline: fromScenes(scenes), fx: [], finish: null, ...o });   // the timeline: what the plan reads
 
-test('paw-xu4v: the modifiers get the device profile limits, never the lanes speed color top', async () => {
+// owner Dec 18 ("the script is for a realistic ceiling, not for a device, the player handles that"): paw-xu4v's device limits
+// are gone from the editor; every profile gets the one ceiling (test/realistic-ceiling.test.mjs)
+test('the modifiers get the realistic ceiling, never the device profile nor the lanes speed color top', async () => {
   const { getProfile } = await import('../src/lib/analyze/profiles.js');
-  const ctx = (id) => fxCtxOf({ profile: getProfile(id), maxSpeed: 400 });
-  assert.deepEqual([ctx('handy').maxSpeed, ctx('handy').minGapMs], [360, 60]);
-  assert.deepEqual([ctx('launch').maxSpeed, ctx('launch').minGapMs], [200, 100]);
-  assert.deepEqual([ctx('generic').maxSpeed, ctx('generic').minGapMs], [250, 80]);
-  assert.equal(ctx('nucleus-capstan').maxSpeed, 600, 'a kinematic profile: from its vMax over the stroke');
-  assert.equal(fxCtxOf({ maxSpeed: 400 }).maxSpeed, 400, 'no profile: the env value');
-  // a spurt under a Launch plays at most 200 pos/s
-  const out = finalScript(doc({ fx: [spurt] }), 'stroke', { profile: getProfile('launch'), maxSpeed: 400 });
-  for (let i = 1; i < out.length; i++) if (out[i].at > 49000 && out[i].at < 51000) assert.ok((Math.abs(out[i].pos - out[i - 1].pos) * 1000) / (out[i].at - out[i - 1].at) <= 200);
+  for (const p of [getProfile('handy'), SLOW, getProfile('generic'), getProfile('nucleus-capstan'), undefined]) assert.deepEqual([fxCtxOf({ profile: p, maxSpeed: 400 }).maxSpeed, fxCtxOf({ profile: p }).minGapMs], [CEILING.maxSpeed, CEILING.minGapMs]);
+  // a spurt under a slow device plays at most the ceiling, and as it would with no device at all
+  const out = finalScript(doc({ fx: [spurt] }), 'stroke', { profile: SLOW, maxSpeed: 400 });
+  assert.deepEqual(out, finalScript(doc({ fx: [spurt] }), 'stroke', {}));
+  for (let i = 1; i < out.length; i++) if (out[i].at > 49000 && out[i].at < 51000) assert.ok((Math.abs(out[i].pos - out[i - 1].pos) * 1000) / (out[i].at - out[i - 1].at) <= CEILING.maxSpeed + 1);
 });
 
 test('no layer: the final IS the points (same array); other axes never have layers', () => {
@@ -38,44 +40,44 @@ test('no layer: the final IS the points (same array); other axes never have laye
   assert.deepEqual(layersOf(d), { autorange: false, effects: 0 });
 });
 
-test('order: base -> autorange -> effects; memoised on the inputs, recomputed when one changes', () => {
-  const d = doc({ fx: [spurt], finish: { autorange: true } });
-  const plan = rangePlan(scenes, base, { fx: [spurt] }), want = applyFx(rangePass(base, plan), [spurt]);
+test('order: base -> autorange -> joins -> effects; memoized on the inputs, recomputed when one changes', () => {
+  const d = doc({ fx: [spurt], finish: { autorange: true, joins: {} } });
+  const plan = rangePlan(d.timeline, base, { fx: [spurt], maxSpeed: CEILING.maxSpeed }), want = applyFx(rangePass(base, plan), joinsOf(scenes, {}), fxCtxOf({}), [spurt]);   // paw-1292.9: a Join on each cut
   const out = finalScript(d);
   assert.deepEqual(out, want);
   assert.equal(finalScript(d), out, 'same inputs: the same array');
   assert.notEqual(finalScript({ ...d, finish: { autorange: false } }), out);
-  assert.deepEqual(finalScript({ ...d, finish: { autorange: false } }), applyFx(base, [spurt]), 'off: the effects on the raw points');
+  assert.deepEqual(finalScript({ ...d, finish: { autorange: false } }), applyFx(base, [spurt], fxCtxOf({})), 'off: the effects on the raw points');
   // an edited point re-evaluates (the pass is never stale)
   const moved = base.map((p) => (p.at === 10000 ? { ...p, pos: 50 } : p));
   assert.notDeepEqual(finalScript({ ...d, axes: { stroke: moved } }), out);
 });
 
 test('modifiers in the pass: an Orgasm modifier is the orgasm band where it is (mods.js withMods), muted too; the curve only when live', () => {
-  const PEN3 = [sc(0, 20000, PEN), sc(20000, 40000, PEN), sc(40000, 60000, PEN)];
+  const PEN3 = [sc(0, 20000, PEN), sc(20000, 40000, PEN), sc(40000, 60000, PEN)], timeline = fromScenes(PEN3);
   const org = { id: 'o', kind: 'orgasm', t0: 40000, t1: 60000, params: {}, muted: true };
-  const off = finalScript({ axes: { stroke: base }, scenes: PEN3, fx: [], finish: { autorange: true } });
-  const on = finalScript({ axes: { stroke: base }, scenes: PEN3, fx: [org], finish: { autorange: true } });
+  const off = finalScript({ axes: { stroke: base }, scenes: PEN3, timeline, fx: [], finish: { autorange: true } });
+  const on = finalScript({ axes: { stroke: base }, scenes: PEN3, timeline, fx: [org], finish: { autorange: true } });
   const deepest = (s) => Math.min(...s.filter((p) => p.at >= 41000 && p.at < 59000).map((p) => p.pos));
   assert.ok(deepest(on) < deepest(off), 'the orgasm band goes deeper over the modifier');
   assert.deepEqual(on.filter((p) => p.at < 39000), off.filter((p) => p.at < 39000), 'nothing changes before it');
-  const live = finalScript({ axes: { stroke: base }, scenes: PEN3, fx: [{ ...org, muted: false }], finish: { autorange: false } });
+  const live = finalScript({ axes: { stroke: base }, scenes: PEN3, timeline, fx: [{ ...org, muted: false }], finish: { autorange: false } });
   assert.notDeepEqual(live, base, 'live: its curve acts on the points');
-  assert.equal(finalScript({ axes: { stroke: base }, scenes: PEN3, fx: [org], finish: { autorange: false } }), base, 'muted, pass off: the points');
+  assert.equal(finalScript({ axes: { stroke: base }, scenes: PEN3, timeline, fx: [org], finish: { autorange: false } }), base, 'muted, pass off: the points');
 });
 
-test('save / load round trip: modifiers are the `modifiers` block (format 3) and come back as they were; scenes never carry them', () => {
-  const mods = [{ id: 'k', kind: 'knotting', t0: 30000, t1: 34000, params: { mode: 'single' } }, { id: 'o', kind: 'orgasm', t0: 41000, t1: 59000, params: {}, muted: true }, spurt];
-  const d = { media: null, axes: { stroke: base }, chapters: [], bookmarks: [], loops: [], plan: [], ghosts: [], scenes: [sc(0, 60000, PEN)], fx: mods, finish: { autorange: false } };
+test('save / load round trip: modifiers are the `modifiers` block (format 3) and come back as they were; shots and marks never carry them', () => {
+  const mods = [{ id: 'k', kind: 'knotting', t0: 30000, t1: 34000, params: {} }, { id: 'o', kind: 'orgasm', t0: 41000, t1: 59000, params: {}, muted: true }, spurt];
+  const d = { media: null, axes: { stroke: base }, bookmarks: [], loops: [], plan: [], ghosts: [], ...docT([sc(0, 60000, PEN)]), fx: mods, finish: { autorange: false } };
   const text = serialize(projectDoc(d)), raw = JSON.parse(text);
-  assert.equal(raw.version, 4);
+  assert.equal(raw.version, 5);
   assert.deepEqual(raw.modifiers, mods);
   assert.equal(raw.fx, undefined);
   const back = appDocFrom(parse(text).doc ?? parse(text));
   assert.deepEqual(back.fx, mods);
   assert.equal(back.project.converted, undefined, 'a format-3 project is not converted');
   const again = JSON.parse(serialize(projectDoc({ ...d, ...back })));
-  assert.deepEqual([again.modifiers, again.scenes], [raw.modifiers, raw.scenes], 'saves back the same');
+  assert.deepEqual([again.modifiers, again.shots, again.marks], [raw.modifiers, raw.shots, raw.marks], 'saves back the same');
 });
 
 test('an older project (format 2): its effects and modifier spans become modifiers once; the scenes lose the spans and the insertion tag', () => {
@@ -85,31 +87,32 @@ test('an older project (format 2): its effects and modifier spans become modifie
     fx: [{ id: 'k1', kind: 'knotting', t0: 11000, t1: 15000, params: { mode: 'single' } }, { id: 's1', kind: 'spurt', t0: 21000, t1: 21000 }, { id: 't1', kind: 'throb', t0: 27000, t1: 27000 }] };
   const d = appDocFrom(parse(JSON.stringify(v2)).doc ?? parse(JSON.stringify(v2)));
   const by = (k) => d.fx.filter((e) => e.kind === k);
-  assert.deepEqual(by('knotting').filter((e) => e.params.mode !== 'none').map((e) => [e.id, e.t0, e.t1]), [['k1', 11000, 15000]], 'a span with its tied effect IS that modifier (one, not two)');
+  assert.deepEqual(by('knotting').map((e) => [e.id, e.t0, e.t1]), [['k1', 11460, 14460]], 'a span with its tied effect IS that modifier (one, not two); a One knot is a 3 s Tie at its pop');
   assert.deepEqual(by('orgasm').map((e) => [e.t0, e.t1, !!e.muted]), [[20000, 25000, true]], 'a span with no effect: a muted modifier (it plays as before)');
-  assert.deepEqual(by('knotting').filter((e) => e.params.mode === 'none').map((e) => [e.t0, e.t1, !!e.muted, e.params.to]), [[0, 10000, false, 0]], 'the insertion tag: a push (knotting, no pop) over its span');
+  assert.deepEqual(by('insertion').map((e) => [e.t0, e.t1, !!e.muted, fxParams(e).to]), [[0, 10000, false, 0]], 'the insertion tag: a Push in over its span');
   assert.equal(by('spurt').length, 1);
   assert.ok(by('throbbing').some((e) => e.t1 > e.t0 && e.t1 - e.t0 < 1000), 'a throb one-shot: a throbbing range one beat long');
   assert.ok(by('throbbing').some((e) => e.t0 === 26000 && e.muted), 'the throbbing span: a muted modifier');
-  const tags = d.scenes.flatMap((s) => s.tags || []);
+  const tags = d.shots.flatMap((s) => s.tags || []);   // Task 2.3: an old file's scene data is dropped; its shots carry no tag
   assert.ok(!tags.some((t) => typeof t === 'object' || t === 'insertion'), JSON.stringify(tags));
   assert.ok(!tags.includes('-orgasm'), "the detection's removal goes: the detection is a suggestion now, never a tag (paw-8b4h)");
-  assert.match(d.project.converted, /older version/);
+  assert.match(d.project.converted, /its 6 effects and modifier spans are effects now/i);
 });
 
-test('paw-ajvq an older project (format 3) with the gone kinds opens: Insertion / Pull-out become knotting pushes (their timing kept), Climax run-in is dropped, a note says so', () => {
+test('an older project (format 3) opens: Insertion / Pull-out are Push in / Pull out (their timing kept), Climax run-in is dropped, a note says so', () => {
   const v3 = { format: 'pawproj', version: 3, axes: { stroke: [[0, 50], [40000, 50]] }, modifiers: [
     { id: 'i', kind: 'insertion', t0: 1000, t1: 5000, params: { to: 12, arrive: 0.7, easeIn: 0.3 } },
     { id: 'p', kind: 'pullout', t0: 6000, t1: 9000 },
     { id: 'c', kind: 'climax', t0: 10000, t1: 20000, params: { lo: 10 } },
     { id: 'o', kind: 'orgasm', t0: 21000, t1: 30000, params: { rampIn: 0.4, edgeMs: 2000 } }] };
   const d = appDocFrom(parse(JSON.stringify(v3)));
-  assert.deepEqual(d.fx.map((e) => [e.id, e.kind]), [['i', 'knotting'], ['p', 'knotting'], ['o', 'orgasm']]);
-  assert.deepEqual(d.fx[0].params, { mode: 'none', to: 12, popAt: 0.7 }, 'its own depth and arrival; the eases are gone');
-  assert.deepEqual(d.fx[1].params, { mode: 'none', to: 100 });
-  assert.match(d.project.converted, /2 insertion \/ pull-out modifiers are knotting pushes now; 1 Climax run-in modifier dropped/);
+  assert.deepEqual(d.fx.map((e) => [e.id, e.kind]), [['i', 'insertion'], ['p', 'pullout'], ['o', 'orgasm']]);
+  assert.deepEqual(d.fx[0].params, { to: 12, popAt: 0.7 }, 'its own depth and arrival; the eases are gone');
+  assert.equal(fxParams(d.fx[1]).to, 100);
+  assert.deepEqual(d.marks.filter((m) => m.kind === 'mod').map((m) => [m.tag, d.fx.find((e) => e.on === m.id)?.id]), [['insertion', 'i'], ['pullout', 'p'], ['orgasm', 'o']], 'on the Actions row');
+  assert.match(d.project.converted, /1 Climax run-in modifier dropped/);
   assert.ok(isFinite(applyFx(d.axes.stroke, d.fx).length), 'it plays');
-  assert.equal(JSON.parse(serialize(d, { savedAt: '2026-11-19T00:00:00.000Z' })).version, 4, 'saved as format 4');
+  assert.equal(JSON.parse(serialize(d, { savedAt: '2026-11-19T00:00:00.000Z' })).version, 5, 'saved as format 5');
 });
 
 // ---- the app half: Accept writes the base only, the toggle and Flatten are single undo steps ----
@@ -123,8 +126,9 @@ before(async () => {
   T = await server.ssrLoadModule('/src/features/timeline/state.svelte.js');
 });
 after(() => server?.close());
-const mkApp = (d = {}) => {
-  const app = M.createMockApp({ doc: { axes: { stroke: base }, scenes, fx: [spurt], ...d }, keys: false });
+const mkApp = ({ scenes: sc0 = scenes, ...d } = {}) => {
+  // the three scenes are the same action kept apart: one base mark each (Task 2.4: test/timeline-fixtures.mjs docT)
+  const app = M.createMockApp({ doc: { axes: { stroke: base }, ...docT(sc0), fx: [spurt], ...d }, keys: false });
   app.toast = () => {};
   T.bindApp(app);
   return app;
@@ -150,7 +154,7 @@ test('a band drag edits scene data only (the pass follows); steering a band turn
   R.writeSceneRange(app, 0, { lo: 50, hi: 60 });
   g.commit();
   assert.equal(app.doc.finish.autorange, true);
-  assert.deepEqual(app.doc.scenes[0].range, { lo: 50, hi: 60, lo1: 50, hi1: 60 });
+  assert.deepEqual(app.doc.marks.find((m) => m.kind === 'base').range, { lo: 50, hi: 60, lo1: 50, hi1: 60 }, 'on the base mark under shot 1');
   assert.equal(app.doc.axes.stroke, base);
   const out = finalScript(app.doc, 'stroke', app.finishEnv()).filter((p) => p.at > 500 && p.at < 19000);
   assert.ok(out.every((p) => p.pos >= 50 && p.pos <= 60), 'S1 inside its band');
@@ -171,16 +175,32 @@ test('Flatten (everything): the final into the points, layers cleared, what play
   assert.equal(app.doc.finish.autorange, true);
 });
 
+test('Flatten with Make loop on: the end joined to the start is in the points now, and is not joined a second time', () => {
+  for (const range of [null, { t0: 45000, t1: 50000 }]) {
+    const app = mkApp({ fx: [], finish: { autorange: true, loop: true } }), end = () => finalScript(app.doc, 'stroke', app.finishEnv()).filter((p) => p.at > 41000);
+    const want = end();
+    R.flatten(app, range);
+    assert.deepEqual(end(), want, 'the end plays the same');
+    assert.ok(!app.doc.finish.loop);
+    app.undo();
+    assert.equal(app.doc.finish.loop, true);
+  }
+  const app = mkApp({ fx: [], finish: { autorange: true, loop: true } });
+  R.flatten(app, { t0: 25000, t1: 30000 });
+  assert.equal(app.doc.finish.loop, true, 'a stretch before the end leaves it on');
+});
+
 test('Flatten a range: snapped to whole scenes, that stretch left as it is, the rest still live', () => {
   const app = mkApp({ fx: [], finish: { autorange: true } });
   const want = finalScript(app.doc, 'stroke', app.finishEnv());
   R.flatten(app, { t0: 25000, t1: 30000 });
-  assert.deepEqual(app.doc.finish.bands.map((b) => [b.t0, b.t1, !!b.off]), [[20000, 39999, true]], 'paw-2ud: a hand piece the pass leaves alone');
+  assert.deepEqual([app.doc.finish.bands, app.doc.finish.baked.map((b) => [b.t0, b.t1])], [[], [[20000, 40000]]], 'paw-vz02u: the pass leaves the stretch alone, the bands stay as they were');
   assert.equal(app.doc.finish.autorange, true);
   const now = finalScript(app.doc, 'stroke', app.finishEnv());
-  // exact except the neighbour's first EASE_MS: it no longer eases toward a map inside the flattened stretch (known, paw-gsj)
-  const edge = (p) => (p.at > 19600 && p.at < 20400) || (p.at >= 40000 && p.at < 40400);
-  assert.deepEqual(now.filter((p) => !edge(p)), want.filter((p) => !edge(p)), 'what plays is unchanged');
+  // paw-1292.9: the Joins on the two edge cuts stay live (owner: parametric until baked) and act once: the span got the points
+  // as they were before them
+  assert.deepEqual(app.doc.finish.joins?.baked ?? [], [], 'the edge joins are not baked');
+  assert.deepEqual(now, want, 'what plays is unchanged');
   assert.deepEqual(app.doc.axes.stroke.filter((p) => p.at < 20000), base.filter((p) => p.at < 20000), 'S1 points untouched (still ranged live)');
 });
 
@@ -198,7 +218,7 @@ test('paw-2ud in the app: split at the playhead, merge back, reset; each one und
   // a hand piece in a scene that goes away
   R.splitBand(app, 50000);
   const toasts = []; app.toast = (m, k, o) => toasts.push({ m, o });
-  app.transact('delete scene', () => { app.doc.scenes = app.doc.scenes.slice(0, 2); });
+  app.transact('delete scene', () => { app.doc.shots = app.doc.shots.slice(0, 2); });
   assert.equal(R.dropOrphans(app), 2);
   assert.deepEqual(app.doc.finish.bands, []);
   assert.match(toasts[0].m, /2 hand-made/);
@@ -209,10 +229,11 @@ test('paw-2ud in the app: split at the playhead, merge back, reset; each one und
 test('paw-2lp7.4: an old fill on an off-screen shot is the bridge now (not a fill); paw-x7w7: it plays live, and Flatten writes it with what plays', async () => {
   const TS = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
   const gapped = base.filter((p) => p.at < 20000 || p.at >= 26000);
-  const app = mkApp({ axes: { stroke: gapped }, scenes: [sc(0, 20000, PEN), sc(20000, 26000, ['offscreen'], { fill: 'both' }), sc(26000, 60000, PEN)], fx: [], finish: { autorange: true } });
+  // Task 2.4: the off-screen shot is a cutaway (shotlist.js shotsFromSaved) with the action marked across it, so it carries on
+  const app = mkApp({ axes: { stroke: gapped }, scenes: [sc(0, 20000, PEN), sc(20000, 26000, [...PEN, 'offscreen'], { fill: 'both', join: true }), sc(26000, 60000, PEN, { join: true })], fx: [], finish: { autorange: true } });
   const tr = TS.trackingFor(app);
   app.tracking = tr;
-  assert.equal(app.doc.scenes[1].fill, undefined, 'the old fill is read as what it was for: the off-screen bridge');
+  assert.deepEqual([app.doc.shots[1].cutaway, app.doc.shots[1].fill], ['scene', undefined], 'the old fill is read as what it was for: the off-screen bridge (a cutaway)');
   assert.deepEqual(tr.fillsOn('stroke'), []);
   const b = tr.bridges.find((x) => x.t0 === 20000);
   assert.ok(b?.script.length >= 8 && b.mode === 'carry', 'the bridge waits, carried from both sides');

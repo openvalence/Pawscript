@@ -1,33 +1,26 @@
 // Lane editor keyboard checks in a real browser (Playwright + Edge) on /dev/shell.html with the synthetic clips in
-// dev/assets (real frame clock and seek latency). Starts its own Vite dev server (HMR off) on a port in 5400-5499.
-// Skipped unless LANES_E2E=1 so `npm run check` stays fast:  LANES_E2E=1 node --test test/lanes-e2e.test.mjs
+// dev/assets (real frame clock and seek latency). Makes the clips when they are not there.
+// Skipped unless E2E=1 so `npm run check` stays fast:  E2E=1 node --test test/lanes-e2e.test.mjs
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { SKIP, serve, clip } from './e2e.mjs';
 
-const ON = process.env.LANES_E2E === '1';
-const root = fileURLToPath(new URL('..', import.meta.url));
-
-describe('lanes e2e', { skip: !ON && 'set LANES_E2E=1 to run the browser checks' }, () => {
-  let server, browser, base;
+describe('lanes e2e', { skip: SKIP }, () => {
+  let web;
   before(async () => {
-    const { createServer } = await import('vite');
-    server = await createServer({ root, logLevel: 'error', server: { port: 5400 + Math.floor(Math.random() * 100), strictPort: false, hmr: false, ws: false } });
-    await server.listen();
-    base = server.resolvedUrls.local[0];
-    const { chromium } = await import('playwright');
-    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    clip(30); clip(24);
+    web = await serve('dev/shell.html');
   });
-  after(async () => { await browser?.close(); await server?.close(); });
+  after(() => web?.close());
 
-  /** A page with `clip` loaded at `fps` and the given stroke points; focus on the video area. */
-  async function open(clip, fps, stroke, { w = 1400, h = 900 } = {}) {
-    const p = await browser.newPage({ viewport: { width: w, height: h } });
+  /** A page with the clip `name` loaded at `fps` and the given stroke points; focus on the video area. */
+  async function open(name, fps, stroke, { w = 1400, h = 900 } = {}) {
+    const p = await web.browser.newPage({ viewport: { width: w, height: h } });
     p.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    await p.goto(`${base}dev/shell.html`);
+    await p.goto(`${web.base}dev/shell.html?mode=refine`);
     await p.waitForFunction(() => window.app?.load);   // (window.app is the #app element until the shell sets it)
-    await p.evaluate(({ clip, fps, stroke }) => app.load({ axes: { stroke }, activeAxis: 'stroke',
-      media: { path: `/dev/assets/${clip}.mp4`, name: clip, durationMs: 10000, fps, isVfr: false, width: 640, height: 360 } }), { clip, fps, stroke });
+    await p.evaluate(({ name, fps, stroke }) => app.load({ axes: { stroke }, activeAxis: 'stroke',
+      media: { path: `/dev/assets/${name}.mp4`, name, durationMs: 10000, fps, isVfr: false, width: 640, height: 360 } }), { name, fps, stroke });
     await p.waitForFunction(() => app.player.ready, null, { timeout: 15000 });
     await p.mouse.click(300, 150);
     return p;
@@ -54,6 +47,50 @@ describe('lanes e2e', { skip: !ON && 'set LANES_E2E=1 to run the browser checks'
     };
     assert.deepEqual(await walk(2500, 'Shift+w'), [2000, 1333, 1292, 500]);
     assert.deepEqual(await walk(800, 'w'), [1292, 1333, 2000, 3000]);
+    await p.close();
+  });
+
+  test('a click on the end of a loop\'s tiles moves nothing; a drag does', async () => {
+    const pts = []; for (let t = 0; t <= 9600; t += 200) pts.push({ at: t, pos: (t / 200) % 2 ? 90 : 10 });
+    const p = await open('cfr30', 30, pts), box = await p.locator('[data-tl-lane="scenes"]').boundingBox();
+    await p.evaluate(() => { app.setView({ start: 0, span: 10000 }); app.doc.loops = [{ id: 'l', t0: 1000, t1: 2000, tiledTo: 4600, tiledHand: true }]; });   // 3.6 passes: dragged there with Shift
+    const x = await p.evaluate((b) => b.x + (4600 / app.view.span) * b.width, box);
+    let y = null;
+    for (let q = box.y + 2; q < box.y + box.height && y == null; q += 2) {
+      await p.mouse.move(x, q); await p.waitForTimeout(40);
+      if (await p.evaluate(([x, q]) => getComputedStyle(document.elementFromPoint(x, q)).cursor === 'ew-resize', [x, q])) y = q;
+    }
+    assert.ok(y, 'the end is under the pointer');
+    const n = (await labels(p)).length, end = () => p.evaluate(() => app.doc.loops[0].tiledTo);
+    await p.mouse.down(); await p.mouse.up();
+    assert.deepEqual([await end(), (await labels(p)).length, (await ats(p)).length], [4600, n, pts.length]);
+    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + box.width * 0.1, y, { steps: 5 }); await p.mouse.up();
+    assert.equal(await end(), 6000);
+    assert.equal(await p.locator('.readout').count(), 0, 'the drag\'s readout goes with it');
+    await p.close();
+  });
+
+  test('a double-click on a collapsed lane opens it and leaves it open; on an open one it collapses', async () => {
+    const p = await open('cfr30', 30, [{ at: 1000, pos: 0 }, { at: 2000, pos: 100 }]);
+    const strip = p.locator('.strip[data-axis="stroke"]'), name = p.locator('.gutter[data-axis="stroke"] .name');
+    await name.dblclick(); await strip.waitFor({ timeout: 2000 });
+    const b = await strip.locator('.name').boundingBox();
+    await p.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await p.waitForTimeout(300);
+    assert.equal(await strip.count(), 0);
+    await p.waitForTimeout(600); await name.dblclick(); await p.waitForTimeout(300);
+    assert.equal(await strip.count(), 1);
+    await p.close();
+  });
+
+  test('Edit point: a time past the end of the video stops there, one before the neighbor stops after it', async () => {
+    const p = await open('cfr30', 30, [{ at: 1000, pos: 0 }, { at: 2000, pos: 100 }]);
+    for (const [ms, want] of [[99999, 10000], [5, 1001]]) {
+      await p.evaluate(() => { app.select([app.script[1].at], 'stroke'); app.commands.run('lanes.editPoint'); });
+      const f = p.locator('form[aria-label="Edit point on stroke"] input').first();
+      await f.fill(String(ms)); await f.press('Enter');
+      await p.locator('form[aria-label="Edit point on stroke"] button[type=submit]').click({ timeout: 2000 }).catch(() => {});
+      assert.deepEqual(await p.evaluate(() => app.script.map((a) => [a.at, a.pos])), [[1000, 0], [want, 100]]);
+    }
     await p.close();
   });
 
@@ -89,8 +126,8 @@ describe('lanes e2e', { skip: !ON && 'set LANES_E2E=1 to run the browser checks'
   });
 
   test('keys on the Welcome screen create no document', async () => {
-    const p = await browser.newPage({ viewport: { width: 1400, height: 900 } });
-    await p.goto(`${base}dev/shell.html?empty`);
+    const p = await web.browser.newPage({ viewport: { width: 1400, height: 900 } });
+    await p.goto(`${web.base}dev/shell.html?empty`);
     await p.waitForFunction(() => window.app?.load);
     await p.mouse.click(700, 450);
     for (const k of ['5', '9', 'ArrowRight', '0', 'Shift+0', 'q', 'a']) await p.keyboard.press(k);
@@ -99,8 +136,8 @@ describe('lanes e2e', { skip: !ON && 'set LANES_E2E=1 to run the browser checks'
   });
 
   test('at 1100x700 the whole lane stack fits (last lane not clipped)', async () => {
-    const p = await browser.newPage({ viewport: { width: 1100, height: 700 } });
-    await p.goto(`${base}dev/shell.html`);
+    const p = await web.browser.newPage({ viewport: { width: 1100, height: 700 } });
+    await p.goto(`${web.base}dev/shell.html?mode=refine`);
     await p.waitForFunction(() => window.app?.load);
     await p.waitForTimeout(800);
     const m = await p.evaluate(() => { const s = document.querySelector('.stack.kit-root'); return { ch: s.clientHeight, sh: s.scrollHeight }; });
@@ -108,18 +145,19 @@ describe('lanes e2e', { skip: !ON && 'set LANES_E2E=1 to run the browser checks'
     await p.close();
   });
 
-  test('Ctrl+Enter on a tracker run seen through a modifier marks the modifier baked (no second pass in the live stroke ghost)', async () => {
+  // since "nothing bakes" (ae3b1572, paw-j6e) the copy takes the run's own points; the modifier stays live on top of them
+  test('Ctrl+Enter on a tracker run seen through a modifier copies the run\'s own points; the modifier plays on them once', async () => {
     const p = await open('cfr30', 30, []);
     const r = await p.evaluate(async () => {
-      const FX = await import('/src/lib/fx.js'), { tl } = await import('/src/features/timeline/state.svelte.js');
+      const FX = await import('/src/lib/fx.js'), { finalOf, fxCtxOf } = await import('/src/lib/finish.js');
       const run = []; for (let t = 100, i = 0; t < 9900; t += 200, i++) run.push({ at: t, pos: i % 2 ? 90 : 5 });
       app.doc.ghosts = [{ id: 'run1', name: 'Run 1', script: run, visible: true, source: { kind: 'tracker', tracker: 'flow' } }];
-      app.commands.run('timeline.mod.toggle.orgasm', { t0: 2000, t1: 8000 });
-      const id = tl.fx;
+      const mark = (await import('/src/features/timeline/commands-add.js')).addModifierOver(app, 'orgasm', { t0: 2000, t1: 8000 });
       app.commands.run('lanes.acceptGhost', { ghostId: 'run1' });
-      return { flutter: app.doc.axes.stroke.length > run.length, baked: !!app.doc.fx.find((e) => e.id === id)?.baked, again: !!FX.fxAxisGhost(app.doc.axes.stroke, app.doc.fx) };
+      const plain = (s) => JSON.stringify(s.map((x) => [x.at, x.pos])), final = finalOf(app);
+      return { own: plain(app.doc.axes.stroke) === plain(run), baked: !!app.doc.fx.find((e) => e.on === mark).baked, acts: plain(final) !== plain(run), once: plain(final) === plain(FX.applyFx(run, [], fxCtxOf(app.finishEnv()), app.doc.fx)) };
     });
-    assert.deepEqual(r, { flutter: true, baked: true, again: false }, 'the run went in with the modifier, which is baked now');
+    assert.deepEqual(r, { own: true, baked: false, acts: true, once: true });
     await p.close();
   });
   // ---- Blender logic (paw-85y): click / Shift+click / box, G S X Shift+D modal transforms ----
@@ -155,7 +193,13 @@ describe('lanes e2e', { skip: !ON && 'set LANES_E2E=1 to run the browser checks'
     assert.deepEqual((await sel(p)).sort((a, b) => a - b), [2000, 3000]);
     await p.keyboard.press('Alt+a');
     assert.deepEqual(await sel(p), []);
-    await p.keyboard.press('a');
+    // paw-9p7vu: with Scrub on hover (the default) the playhead is under the pointer: a drag is still a box, a segment still a click
+    await p.mouse.move(bx0, by0); await p.mouse.down(); await p.mouse.move(bx1, by1, { steps: 5 }); await p.mouse.up();
+    assert.deepEqual(await sel(p), [3000, 4000], 'a plain drag on empty space boxes');
+    const [mx, my] = await xy(p, 5500, 50);
+    await p.mouse.move(mx - 30, my); await p.mouse.click(mx, my);
+    assert.deepEqual(await sel(p), [5000, 6000], 'a click on a segment takes its two ends');
+    await p.keyboard.press('Alt+a'); await p.keyboard.press('a');
     assert.equal((await sel(p)).length, 6);
     await p.keyboard.press('Control+i');
     assert.deepEqual(await sel(p), []);
@@ -234,30 +278,79 @@ describe('lanes e2e', { skip: !ON && 'set LANES_E2E=1 to run the browser checks'
     assert.deepEqual((await labels(p)).slice(-3), ['Scale points', 'Duplicate 2 points', 'Delete points']);
     await p.close();
   });
-  test('Modifiers row: Alt+drag on empty box-selects (Shift adds), A selects all, G 5 0 0 Enter moves them, X deletes', async () => {
+  test('Hand edits row: Alt+drag on empty box-selects (Shift adds), A selects all, G 5 0 0 Enter moves them, X deletes', async () => {
     const p = await blenderPage();
-    await p.evaluate(() => { app.commands.run('timeline.mod.toggle.orgasm', { t0: 1000, t1: 2000 }); app.commands.run('timeline.mod.toggle.orgasm', { t0: 4000, t1: 5000 }); });
+    await p.evaluate(() => app.transact('Edit', () => { app.doc.fx = [{ id: 'A', kind: 'patch', t0: 1000, t1: 2000, params: { pts: [] } }, { id: 'B', kind: 'patch', t0: 4000, t1: 5000, params: { pts: [] } }]; }));
     await p.waitForTimeout(150);
     const row = await p.evaluate(() => { const r = document.querySelector('[data-tl-lane="fx"] canvas').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; });
     const X = (t) => p.evaluate((t) => { const c = document.querySelector('[data-tl-lane="fx"] canvas').getBoundingClientRect(); return c.left + ((t - app.view.start) / app.view.span) * c.width; }, t);
     const fx = () => p.evaluate(async () => { const { tl } = await import('/src/features/timeline/state.svelte.js'); return { sel: [...tl.fxSel], list: app.doc.fx.map((e) => [e.t0, e.t1]) }; });
     const y = row.t + row.h / 2;
     await p.keyboard.down('Alt'); await p.mouse.move(await X(500), y); await p.mouse.down(); await p.mouse.move(await X(2500), y, { steps: 5 }); await p.mouse.up(); await p.keyboard.up('Alt');
-    assert.equal((await fx()).sel.length, 1, 'box over the first (a plain drag would mark a modifier)');
+    assert.equal((await fx()).sel.length, 1, 'box over the first');
     await p.keyboard.down('Shift'); await p.mouse.move(await X(3500), y); await p.mouse.down(); await p.mouse.move(await X(5500), y, { steps: 5 }); await p.mouse.up(); await p.keyboard.up('Shift');
     assert.equal((await fx()).sel.length, 2, 'Shift+drag adds the second');
     await p.keyboard.press('Alt+a');
     assert.equal((await fx()).sel.length, 0);
     await p.keyboard.press('a');
-    assert.equal((await fx()).sel.length, 2, 'A: every modifier (the row has the keyboard)');
+    assert.equal((await fx()).sel.length, 2, 'A: every hand edit (the row has the keyboard)');
     assert.equal((await sel(p)).length, 0, 'the axis selection was not touched');
     for (const k of ['g', '5', '0', '0']) await p.keyboard.press(k);
     assert.match(await status(p), /^Grab: dt \+500 ms  \[500\]/);
     await p.keyboard.press('Enter');
     assert.deepEqual((await fx()).list, [[1500, 2500], [4500, 5500]]);
-    assert.equal((await labels(p)).at(-1), 'Move modifiers');
+    assert.equal((await labels(p)).at(-1), 'Move hand edits');
     await p.keyboard.press('x');
     assert.deepEqual((await fx()).list, []);
+    await p.close();
+  });
+  test('Hand edits row drag (paw-700l): an edit that lands mid-drag stays; the dragged one snaps from where it is now', async () => {
+    const p = await open('cfr30', 30, []);   // no points: no turns to snap to
+    await p.evaluate(() => {
+      app.setMode('refine'); app.setView({ start: 0, span: 7000 });
+      app.transact('Add effects', () => { app.doc.fx = [{ id: 'A', kind: 'patch', t0: 1000, t1: 2000 }, { id: 'C', kind: 'patch', t0: 5500, t1: 6500 }]; });
+    });
+    await p.waitForTimeout(150);
+    const X = (t) => p.evaluate((t) => { const c = document.querySelector('[data-tl-lane="fx"] canvas').getBoundingClientRect(); return c.left + ((t - app.view.start) / app.view.span) * c.width; }, t);
+    const y = await p.evaluate(() => { const r = document.querySelector('[data-tl-lane="fx"] canvas').getBoundingClientRect(); return r.top + r.height / 4; });
+    await p.mouse.move(await X(1500), y); await p.mouse.down(); await p.mouse.move(await X(1700), y, { steps: 3 });
+    // mid-drag: A moved by something else and B added
+    await p.evaluate(() => app.transact('Elsewhere', () => { app.doc.fx = [{ id: 'A', kind: 'patch', t0: 2500, t1: 3100 }, { id: 'C', kind: 'patch', t0: 5500, t1: 6500 }, { id: 'B', kind: 'patch', t0: 8000, t1: 9000 }]; }));
+    await p.mouse.move(await X(4470), y, { steps: 5 });   // +2970 from the press: A's start (as it is now) 30 ms short of C's
+    await p.mouse.up();
+    const spans = () => p.evaluate(() => app.doc.fx.map((e) => [e.id, e.t0, e.t1]));
+    assert.deepEqual(await spans(), [['A', 5500, 6100], ['C', 5500, 6500], ['B', 8000, 9000]], "B stays; A's start lands on C's");
+    await p.keyboard.press('Control+z');
+    assert.deepEqual(await spans(), [['A', 2500, 3100], ['C', 5500, 6500], ['B', 8000, 9000]], 'undo takes back the drag only');
+    await p.close();
+  });
+
+  test('paw-8cr0: the lane playhead line follows an exact seek inside the frame on screen, and a pause', async () => {
+    const p = await open('cfr30', 30, [{ at: 0, pos: 0 }, { at: 9000, pos: 100 }]);
+    if (!(await p.evaluate(() => document.querySelectorAll('canvas.over').length))) await p.evaluate(() => app.setMode('refine'));
+    await p.waitForSelector('canvas.over');
+    const frames = (n = 6) => p.evaluate((n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
+    /** The playhead painted on the first lane's overlay (its top row) -> ms, and the playhead's own time. */
+    const read = () => p.evaluate(async () => {
+      const c = document.querySelector('canvas.over'), row = c.getContext('2d').getImageData(0, 3, c.width, 1).data, cols = [];
+      for (let i = 0; i < c.width; i++) if (row[i * 4 + 3] > 40) cols.push(i);
+      const { headMs } = await import('/src/lib/lane.js');
+      const v = app.view, px = cols.length ? cols.reduce((a, b) => a + b, 0) / cols.length / (c.width / c.clientWidth) + 0.5 : null;
+      return { painted: px == null ? null : v.start + (px / c.clientWidth) * v.span, head: headMs(app.player), msPerPx: v.span / c.clientWidth };
+    });
+    const near = (r, what) => assert.ok(Math.abs(r.painted - r.head) <= 2 * r.msPerPx, `${what}: the line is painted at ${r.painted}, the playhead is ${r.head}`);
+    await p.evaluate(() => app.player.seekFrame(150));
+    await p.evaluate(() => app.setView({ start: 4900, span: 300 }));
+    await p.waitForFunction(() => !app.player.seeking); await frames();
+    near(await read(), 'on frame 150');
+    await p.evaluate(() => app.player.seek(5020, { exact: true }));   // Overview / FxLane / ScenesLane clicks: only restMs changes
+    await p.waitForFunction(() => !app.player.seeking); await frames();
+    near(await read(), 'an exact seek inside the frame');
+    await p.evaluate(() => app.player.play());
+    await p.waitForTimeout(400);
+    await p.evaluate(() => { app.setView({ start: Math.max(0, app.player.timeMs - 150), span: 300 }); app.player.pause(); });
+    await p.waitForFunction(() => !app.player.playing && !app.player.seeking); await frames();
+    near(await read(), 'after a pause');
     await p.close();
   });
 });

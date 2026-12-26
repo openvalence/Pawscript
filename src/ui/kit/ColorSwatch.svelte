@@ -1,9 +1,9 @@
 <!--
-  ColorSwatch: pick a series colour by key (stored in documents; the colour follows the theme).
-  <ColorSwatch bind:value label="Chapter colour" />            a swatch button that opens a grid popover
-  <ColorSwatch bind:value label="Chapter colour" showName />   the button also names the colour
-  <ColorSwatch bind:value label="Lane colour" inline />        the grid itself, no popover
-  A palette entry { key, label, color? }: color (any CSS colour) instead of the theme's series colour for key.
+  ColorSwatch: pick a series color by key (stored in documents; the color follows the theme).
+  <ColorSwatch bind:value label="Chapter color" />            a swatch button that opens a grid popover
+  <ColorSwatch bind:value label="Chapter color" showName />   the button also names the color
+  <ColorSwatch bind:value label="Lane color" inline />        the grid itself, no popover
+  A palette entry { key, label, color? }: color (any CSS color) instead of the theme's series color for key.
   Grid keys: arrows move in 2D, Home/End within the row, Enter/Space pick, Escape closes and returns focus.
 -->
 <script>
@@ -15,7 +15,7 @@
   import { gridMove, listen } from './fields.js';
 
   let {
-    value = $bindable(), palette = SERIES, label = 'Colour', inline = false, showName = false, size = 'md',
+    value = $bindable(), palette = SERIES, label = 'Color', inline = false, showName = false, size = 'md',
     columns = 5, disabled = false, onchange, class: cls = '', ...rest
   } = $props();
 

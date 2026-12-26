@@ -1,7 +1,7 @@
-// frame-cursor.js -- the grey frame cursor (paw-ef73.22, owner: "the grey cursor should always be visible, pink stays
-// smooth, the grey snaps"): the frame that contains the playhead, drawn at that frame's start, with the frame's width as a
+// frame-cursor.js -- the gray frame cursor (paw-ef73.22, owner: "the gray cursor should always be visible, pink stays
+// smooth, the gray snaps"): the frame that contains the playhead, drawn at that frame's start, with the frame's width as a
 // faint block (and its number) on the ruler. Pure: the one time -> x mapping (draw.js X / frameAt / frameTime), nothing
-// else; CanvasLane draws it. Setting timeline.frameCursor: off | ruler | full (View menu: Timeline: frame cursor).
+// else; CanvasLane draws it. Setting timeline.frameCursor: off | ruler | full (View › Time and frames › Frame cursor).
 import { X, frameAt, frameTime } from './draw.js';
 import { frameLen } from '../../lib/lane.js';
 
@@ -9,8 +9,6 @@ export const FRAME_CURSOR_MODES = ['off', 'ruler', 'full'];
 export const FRAME_CURSOR_DEFAULT = 'full';
 export const BLOCK_MIN_PX = 6;   // the faint frame-wide block (and the number) only where a frame is at least this wide
 export const frameCursorMode = (v) => (FRAME_CURSOR_MODES.includes(v) ? v : FRAME_CURSOR_DEFAULT);
-/** The next mode in the View menu's cycle: full -> ruler -> off -> full. */
-export const nextFrameCursorMode = (m) => FRAME_CURSOR_MODES[(FRAME_CURSOR_MODES.indexOf(frameCursorMode(m)) + 2) % 3];
 
 /** The frame containing time t: {n, t0 (its start ms), x (its start px, unrounded), w (its width px), wide}. */
 export function frameBoxAt(view, laneW, t, frameMs) {

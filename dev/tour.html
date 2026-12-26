@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="color-scheme" content="dark"><title>Pawscript tour (mock)</title></head>
+<body><div id="app"></div>
+<script type="module">
+// dev/tour.html -- the guided tour (src/features/onboard/tour) in a plain browser: the whole app on the in-memory backend, an empty
+// profile, the sample's video played from a blob, and a fake tracker that answers from dev/sample/truth.json, so the line follows the
+// picture. ?gpu=0: no point tracker (no supported card). ?back=1: Flow track reads the middle shot backward. ?slow=ms: per progress step.
+// ?fail=<tracker id>: its tracks fail for want of memory. ?storage: settings in localStorage; &live: someone who scripts live action. ?there=<path>: a file that is there from the start.
+// test/tour-e2e.test.mjs walks it.
+import '../src/ui/kit/theme.css';
+import '../src/style.css';
+import { mount } from 'svelte';
+import Shell from '../src/app/Shell.svelte';
+import { bootApp } from '../src/app/boot.js';
+import { mockBackend } from './mock-app.js';
+import truth from './sample/truth.json';
+
+const q = new URLSearchParams(location.search), HOME = 'C:\\Users\\demo';
+const ms = (f) => Math.round((f * 1000) / truth.fps), DUR = ms(truth.frames), cuts = [0, ...truth.cuts.map(ms), DUR];
+const media = { duration_ms: DUR, fps: truth.fps, is_vfr: false, width: truth.width, height: truth.height, frame_count: truth.frames };
+const P = (key, label, type, def, min = null, max = null, choices = null) => ({ key, label, type, default: def, min, max, choices });
+const shared = [P('pipe_min_gap_ms', 'Min point gap (ms)', 'int', 120, 20, 1000), P('cut_enabled', 'Detect cuts', 'bool', true)];
+const trackers = [
+  { id: 'flow_field', name: 'Flow field', roi: 'none', channels: [], params: shared },
+  { id: 'lk_box', name: 'Optical flow (box)', roi: 'box', channels: [], params: shared },
+  ...(q.get('gpu') === '0' ? [] : [{ id: 'tapnext_points', name: 'TAPNext++', roi: 'box', channels: [], params: [P('box_points', 'Points in the box', 'int', 64, 4, 4096), P('box_seed', 'Seed', 'choice', 'grid', null, null, ['grid', 'roi']), P('group_points', 'Points per group', 'int', 0, 0, 256), P('sem_groups', 'Pin painted groups', 'bool', true), ...shared] },
+    { id: 'sam2_mask', name: 'SAM 2.1 mask', roi: 'box_or_points', channels: [], params: [P('model', 'Model size', 'choice', 'small', null, null, ['tiny', 'small', 'base_plus', 'large']), ...shared] }]),
+];
+const sleep = (n) => new Promise((r) => setTimeout(r, n)), step = +(q.get('slow') || 25);
+let stop = 0;
+async function track(req, onEvent, onFrames) {
+  const flow = req.tracker === 'flow_field', samples = [], confidence = [], me = stop;
+  const a = Math.round((req.start_ms * truth.fps) / 1000), b = Math.min(truth.frames, Math.round((req.end_ms * truth.fps) / 1000));
+  const back = (t) => flow && q.has('back') && t >= cuts[1] && t < cuts[2];
+  let batch = [];
+  for (let f = a; f < b; f++) {
+    const t = ms(f), v = (back(t) ? 100 - truth.pos[f] : truth.pos[f]) / 100;
+    samples.push([t, +v.toFixed(4)]); confidence.push([t, 0.95]);
+    batch.push({ type: 'frame', t_ms: t, value: v, overlay: { points: [[0.5, 0.75 - 0.4 * v]], boxes: [] } });
+    if (batch.length >= 30) { onFrames(batch); batch = []; onEvent({ type: 'progress', done: f - a, total: b - a }); await sleep(step); if (me !== stop) return { canceled: true }; }
+  }
+  if (batch.length) onFrames(batch);   // as createBatcher: never an empty one
+  const points = truth.turns.filter(([t]) => t >= req.start_ms && t < req.end_ms).map(([at, pos]) => ({ at, pos: Math.round(back(at) ? 100 - pos : pos) }));
+  const scenes = cuts.slice(0, -1).map((s, i) => ({ start_ms: Math.max(s, req.start_ms), end_ms: Math.min(cuts[i + 1], req.end_ms), sign: 1 })).filter((s) => s.end_ms > s.start_ms);
+  // painted parts: what Fusion reads, the Top's part moving toward a Bottom's that stands still. Its own depth centers the small strokes; the pair's and the pick's do not
+  const channels = {}, put = (k, v) => { channels[k] = samples.map(([t, y]) => [t, +v(y).toFixed(4)]); }, gs = flow ? [] : req.groups || [];
+  for (const g of gs) {
+    const top = g.who === 'c2', name = [g.who, g.part, g.side].filter(Boolean).join('_'), y = (v) => (top ? 0.6 - 0.35 * v : 0.75);
+    for (const k of [`sem_${name}`, `who_${g.who}`]) { put(k + '_x', () => 0.5); put(k + '_y', y); put(k + '_n', () => 0.1); put(k + '_proj', (v) => (top ? v : 0.5)); }
+  }
+  if (gs.length > 1) { put('who_pair_proj', (v) => v); put('proj_cam', (v) => v); put('who_pair_dist', (v) => 0.15 + 0.35 * v); put('cam_x', () => 0); put('cam_y', () => 0); put('centroid_x', () => 0.5); put('centroid_y', (v) => 0.6 - 0.1 * v); }
+  return { result: { type: 'result', samples, points, events: [], media, scenes, confidence, channels, notes: gs.length ? [{ code: 'primary', message: 'proj_cam', scene_index: 0, data: { chosen: 'proj_cam' } }] : [] } };
+}
+const be = mockBackend(), urls = new Map();
+Object.assign(be, {
+  async appPaths() { return { data_dir: HOME + '\\AppData\\Roaming\\app.pawscript', config_dir: HOME + '\\AppData\\Roaming\\app.pawscript' }; },
+  mediaUrl: (p) => {
+    const k = [...be.files.keys()].find((x) => x.replaceAll('\\', '/') === p.replaceAll('\\', '/')), b = be.files.get(k);
+    if (b instanceof Uint8Array && !urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([b], { type: 'video/mp4' })));
+    return urls.get(k) || p;
+  },
+  async mediaProbe() { return { duration_ms: DUR, has_audio: false, video: { fps: truth.fps, is_vfr: false, display_width: truth.width, display_height: truth.height, frame_count: truth.frames, fps_rational: { num: truth.fps, den: 1 } } }; },
+  async cancelSidecar() { stop++; },
+  async sidecar(req, { onEvent = () => {}, onFrames = () => {}, onStart } = {}) {
+    onStart?.();
+    (window.__requests ||= []).push(structuredClone(req));
+    const done = (r) => ({ result: null, error: null, canceled: false, stderr: '', ...r });
+    await sleep(60);
+    if (req.cmd === 'list') return done({ result: { type: 'result', trackers, scene_params: [], loop_params: [], describe_params: [] } });
+    if (req.cmd === 'probe') return done({ result: { type: 'result', media } });
+    if (req.cmd === 'scenes') { await sleep(step * 10); return done({ result: { type: 'result', media, scenes: cuts.slice(0, -1).map((s, i) => ({ start_ms: s, end_ms: cuts[i + 1] })) } }); }
+    if (req.cmd === 'track' && q.get('fail') === req.tracker) return done({ error: 'This needs about 4 GB of graphics memory and only 0.7 GB is free. Set the tracker\'s Model input size to 256.\n  a traceback' });
+    if (req.cmd === 'track') return done(await track(req, onEvent, onFrames));
+    return done({ error: 'not in the fake: ' + req.cmd });
+  },
+});
+window.__TAURI_INTERNALS__ = { convertFileSrc: (p) => be.mediaUrl(p) };   // the player asks Tauri itself for the address of a file
+be.files.set(HOME + '\\Videos\\desktop.ini', '');   // so the Videos folder is there
+for (const p of q.getAll('there')) be.files.set(p, '');
+
+if (q.has('live')) localStorage.setItem('pawscript.settings', JSON.stringify({ 'onboard.scripts': 'live', 'onboard.welcome': false }));
+const app = bootApp({ backend: be, storage: q.has('storage') ? localStorage : null });
+mount(Shell, { target: document.getElementById('app'), props: { app } });
+Object.defineProperty(window, 'app', { get: () => app.tabs.current, configurable: true });
+Object.assign(window, { be, truth });
+</script></body></html>

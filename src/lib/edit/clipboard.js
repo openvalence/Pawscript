@@ -1,5 +1,5 @@
 // Clipboard. A snippet is { origin, duration, actions: [{at relative to origin, pos}] } - a plain value, safe to keep and re-paste.
-import { selInfo, mergeWin, sortDedupe, tile, rnd, O } from './util.js';
+import { selInfo, mergeWin, sortDedupe, rnd, O } from './util.js';
 import { deletePoints } from './points.js';
 import { rippleDelete } from './time.js';
 
@@ -36,15 +36,6 @@ export function paste(script, snippet, at, opts) {
   return { script: place(script, pts, mode, rnd(at), rnd(at) + dur, dur), ats: pts.map((a) => a.at) };
 }
 
-/** Paste with the snippet's time axis scaled so it spans exactly [t0, t1]. */
-export function pasteScaled(script, snippet, opts) {
-  const { t0 = 0, t1 = 1000, mode = 'replace' } = O(opts);
-  if (!snippet || !snippet.actions.length) return { script, ats: [] };
-  const f = snippet.duration > 0 ? (t1 - t0) / snippet.duration : 1;
-  const pts = sortDedupe(snippet.actions.map((a) => ({ at: Math.max(0, rnd(t0 + a.at * f)), pos: a.pos })));
-  return { script: place(script, pts, mode, rnd(t0), rnd(t1), rnd(t1 - t0)), ats: pts.map((a) => a.at) };
-}
-
 /** Duplicate the selection `count` times, each copy starting gapMs after the previous end (default: the selection's own average
  *  point spacing, so the rhythm carries on). ats = the new copies' actions. */
 export function duplicate(script, sel, opts) {
@@ -59,18 +50,6 @@ export function duplicate(script, sel, opts) {
     cur = r.script; ats.push(...r.ats); end += gap + snip.duration;
   }
   return { script: cur, ats };
-}
-
-/** Fill the destination range (sel: {t0,t1}, or the span of selected actions) with the snippet repeated back to back (period default: the
- *  snippet duration), cutting the last copy at t1. Source: opts.snippet, or opts.source = {t0,t1} taken from the script. Replaces the range. */
-export function patternFill(script, sel, opts) {
-  const { snippet, source, period, seam = 'next' } = O(opts), info = selInfo(script, sel);
-  const snip = snippet || (source ? copy(script, { t0: source.t0, t1: source.t1 }) : null);
-  if (!snip || !snip.actions.length || info.t0 == null) return { script, ats: [] };
-  const per = period > 0 ? period : snip.duration;
-  const pts = tile(snip.actions, per, info.t0, info.t1, { seam });
-  if (!pts.length) return { script, ats: [] };
-  return { script: place(script, pts, 'replace', info.t0, info.t1, 0), ats: pts.map((a) => a.at) };
 }
 
 export { place };

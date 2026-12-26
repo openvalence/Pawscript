@@ -1,5 +1,5 @@
 <!--
-  Splitter: the separator between two panes, for custom layouts (SplitPane uses it).
+  Splitter: the separator between two panes, for custom layouts.
   `value` is the size in px of the pane it resizes; `reverse` when that pane comes after the splitter
   (a right sidebar, a bottom panel), so dragging toward it shrinks it.
   <Splitter orientation="vertical" bind:value={w} min={120} max={480} label="Resize sidebar"

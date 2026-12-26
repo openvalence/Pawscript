@@ -10,6 +10,7 @@ now plus what this process holds, less MARGIN_GB (nothing may spill into shared 
 either env var the cap is that budget itself, as before (gpu_lock reserved it; PAWTRACK_VRAM_GB is a manual override).
 """
 import gc
+import subprocess
 import re
 import sys
 import time
@@ -20,6 +21,7 @@ GB = 2 ** 30
 MARGIN_GB = 1.0  # left free on the card for the desktop and whatever starts next
 RESIDENT = {}    # name -> {"gb": weights measured on load, "drop": callable that forgets the model, "t": last use}
 JOB = {}         # name -> GB the running job asked for (measured peak incl. the weights + headroom)
+SIDE = 0.0       # GB of the job's budget another process of it has (sam_side)
 BOOST = 1.0      # this job's needs are scaled by it: raised for the retry when the first try ran out under its own cap
 BOOST_MAX = 4.0
 REFUSE_X = 1.5   # paw-ldfs: a job whose need is over this x the budget is refused up front, in words (LOWER)
@@ -33,6 +35,16 @@ class OutOfVram(RuntimeError):
     relayed = True  # serve / cli pass the message on as is
 
 
+def card_gb():
+    """Total VRAM of GPU 0 in GB, or None (no nvidia-smi)."""
+    try:
+        out = subprocess.check_output(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                                      text=True, timeout=10)
+        return float(out.strip().splitlines()[0]) / 1024
+    except Exception:
+        return None
+
+
 def _cuda():
     try:
         import torch
@@ -41,15 +53,51 @@ def _cuda():
     return torch if torch.cuda.is_available() else None
 
 
+def _wddm_used_gb():
+    """GB every program together uses on the busiest card, by Windows' own counter (~50 ms) | None: it has no answer.
+    ponytail: the largest over all adapters is taken for the discrete card's, as gpu_lock.py does."""
+    import ctypes as C
+
+    class Item(C.Structure):   # PDH_FMT_COUNTERVALUE_ITEM_W
+        _fields_ = [("name", C.c_wchar_p), ("status", C.c_ulong), ("value", C.c_longlong)]
+    try:
+        pdh = C.WinDLL("pdh")
+        q, c, size, n = C.c_void_p(), C.c_void_p(), C.c_ulong(0), C.c_ulong(0)
+        if pdh.PdhOpenQueryW(None, None, C.byref(q)):
+            return None
+        try:
+            if pdh.PdhAddEnglishCounterW(q, r"\GPU Adapter Memory(*)\Dedicated Usage", None, C.byref(c)) or pdh.PdhCollectQueryData(q):
+                return None
+            pdh.PdhGetFormattedCounterArrayW(c, 0x400, C.byref(size), C.byref(n), None)   # PDH_FMT_LARGE; how big
+            buf = (C.c_byte * max(size.value, 1))()
+            if pdh.PdhGetFormattedCounterArrayW(c, 0x400, C.byref(size), C.byref(n), buf) or not n.value:
+                return None
+            return max(x.value for x in (Item * n.value).from_buffer(buf)) / GB
+        finally:
+            pdh.PdhCloseQuery(q)
+    except OSError:
+        return None
+
+
+def free_gb(torch):
+    """What is free on the card, GB. paw-txgrc: ROCm on Windows counts only this process as using it (15.6 GB "free" of 16 with 6 GB
+    in another's hands: the run spilled 6 GB into shared memory), so there Windows is asked too."""
+    free, total = (x / GB for x in torch.cuda.mem_get_info())
+    if sys.platform == "win32" and getattr(getattr(torch, "version", None), "hip", None):
+        used = _wddm_used_gb()
+        if used is not None:
+            free = min(free, max(total - used, 0.0))
+    return free
+
+
 def budget_gb(torch):
     """-> (budget GB, fixed): fixed when an env var sets it (then it is also the cap)."""
     total = torch.cuda.get_device_properties(torch.cuda.current_device()).total_memory / GB
     if os.environ.get("PAWSCRIPT_GPU_FRACTION"):
-        return float(os.environ["PAWSCRIPT_GPU_FRACTION"]) * total, True
+        return float(os.environ["PAWSCRIPT_GPU_FRACTION"]) * total - SIDE, True
     if os.environ.get("PAWTRACK_VRAM_GB"):
-        return float(os.environ["PAWTRACK_VRAM_GB"]), True
-    free, _ = torch.cuda.mem_get_info()
-    return (free + torch.cuda.memory_reserved()) / GB - MARGIN_GB, False
+        return float(os.environ["PAWTRACK_VRAM_GB"]) - SIDE, True   # (below: what it took is not free any more)
+    return free_gb(torch) + torch.cuda.memory_reserved() / GB - MARGIN_GB, False
 
 
 def others_gb():
@@ -165,7 +213,7 @@ def explain():
     loaded = ", ".join(f"{n} {r['gb']:.1f} GB" for n, r in RESIDENT.items()) or "nothing"
     asked = ", ".join(f"{n} {g / BOOST:.1f} GB" for n, g in JOB.items()) or "nothing measured"   # as asked, not as boosted for the retry
     torch = _cuda()
-    free = f"; {torch.cuda.mem_get_info()[0] / GB:.1f} GB free on the card" if torch else ""
+    free = f"; {free_gb(torch):.1f} GB free on the card" if torch else ""
     return (f"Not enough GPU memory for this job, even after unloading the other models. Loaded: {loaded}. "
             f"This job needs: {asked}{free}. Close other GPU programs, or use a smaller model or fewer points.")
 

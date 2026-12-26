@@ -1,9 +1,10 @@
 // Speed and device limits (fixing, not reporting: reports live in lib/analyze).
 import { selInfo, compose, O, fin } from './util.js';
+import { CEILING } from '../ceiling.js';
 import { thinMinGap } from './density.js';
 
 /** Walk the script from the first selected action. need(prev, a) = minimum dt (ms) between prev and a. Selected actions are delayed
- *  to honour it. ripple true: every later action (selected or not) slides by the accumulated delay, so nothing after is overrun;
+ *  to honor it. ripple true: every later action (selected or not) slides by the accumulated delay, so nothing after is overrun;
  *  false: only selected actions move (an unselected action that gets overrun is replaced or passed). */
 export function cascadeRetime(script, sel, need, ripple) {
   const info = selInfo(script, sel);
@@ -42,7 +43,7 @@ const needMs = (prev, a, max) => Math.ceil((Math.abs(a.pos - prev.pos) * 1000) /
  *  'retime': positions kept, points delayed (ripple: slide the rest of the script along). Only selected actions change; with 'pull'
  *  the action after the selection is not re-checked. */
 export function capSpeed(script, sel, opts) {
-  const { maxSpeed = 400, method = 'pull', ripple = false } = O(opts), max = Math.max(1e-6, fin(maxSpeed, 400));
+  const { maxSpeed = CEILING.maxSpeed, method = 'pull', ripple = false } = O(opts), max = Math.max(1e-6, fin(maxSpeed, CEILING.maxSpeed));
   if (method === 'retime') return cascadeRetime(script, sel, (p, a) => needMs(p, a, max), ripple);
   const info = selInfo(script, sel);
   if (!info.n) return { script, ats: [] };

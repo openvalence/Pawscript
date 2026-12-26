@@ -1,0 +1,7 @@
+{"size":[744,1256],"regions":[
+{"n":1,"label":"Search looks","box":[0.1909,0.0175,0.5968,0.0318]},
+{"n":2,"label":"Where a click adds the look","box":[0.1183,0.0578,0.6237,0.0277]},
+{"n":3,"label":"Overwrite, Save as a new look","box":[0.7527,0.0541,0.129,0.035]},
+{"n":4,"label":"A look of your own","box":[0.1183,0.1417,0.3669,0.1354]},
+{"n":5,"label":"A look used last","box":[0.1183,0.336,0.3669,0.1354]}
+]}

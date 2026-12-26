@@ -14,8 +14,8 @@ const out = process.argv[2] || tmpdir();
 const body = Buffer.from(Array.from({ length: 300_000 }, (_, i) => (i * 31) % 251));
 const sha = createHash('sha256').update(body).digest('hex');
 const manifest = { kind: 'pawscript.models/1', version: 1, models: [
-  { id: 'test-tiny', title: 'Test tiny', for: 'window check', required: false, licence: 'CC0', licenceUrl: 'https://example.com/licence', files: [{ path: '.cache/test/tiny.bin', bytes: body.length, sha256: sha, url: 'test/tiny.bin' }] },
-  { id: 'test-bad', title: 'Test bad hash', for: 'window check', required: false, licence: 'CC0', files: [{ path: '.cache/test/bad.bin', bytes: body.length, sha256: '0'.repeat(64), url: 'test/tiny.bin' }] },
+  { id: 'test-tiny', title: 'Test tiny', for: 'window check', required: false, license: 'CC0', licenseUrl: 'https://example.com/licence', files: [{ path: '.cache/test/tiny.bin', bytes: body.length, sha256: sha, url: 'test/tiny.bin' }] },
+  { id: 'test-bad', title: 'Test bad hash', for: 'window check', required: false, license: 'CC0', files: [{ path: '.cache/test/bad.bin', bytes: body.length, sha256: '0'.repeat(64), url: 'test/tiny.bin' }] },
 ] };
 const seen = [];
 const server = createServer((req, res) => {

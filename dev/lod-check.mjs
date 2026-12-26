@@ -1,10 +1,12 @@
 // dev/lod-check.mjs -- paw-tog0 (owner: "you have to zoom in far to get to handles and names and markers to appear"): at an
-// ordinary zoom the Actions and shots row draws every boundary's grip and every shot's number, and each grip is hittable where
-// it is drawn; zoomed out (the whole clip, a 300-shot 20-minute project) no label overlaps another; the row's paint time.
+// ordinary zoom the Shots row draws every shot's number, and each boundary's grip is hittable and drawn under the pointer
+// (86326d29: a grip shows only where a press takes it); zoomed out (the whole clip, a 300-shot 20-minute project) no label overlaps another; the row's paint time.
 // In YOUR test instance (node dev/test-app.mjs start ...; the CDP_* env it prints), on generated clips:
 //   node dev/lod-check.mjs <clip ~140 s> <clip 20 min> <shots dir> <tag: before | after>
 // Writes <shots dir>/lod-<tag>.png (20 px/s) and, for 'after', lod-zoomed-out.png (the 300-shot project, whole video); prints
 // JSON; exits 1 when a check fails.
+// Task 2.1: actions-strip.js is gone; the shot band is the whole Shots row now (no header strip, no action bands).
+const stripLayout = () => ({ sh: -1, y1: 0, main: { y0: 0, y1: 0 }, layers: [] });
 import { connectTestApp } from './cdp-connect.mjs';
 const [clip, clip20, shotsDir, tag = 'after'] = process.argv.slice(2);
 const { browser: b, page } = await connectTestApp();
@@ -26,42 +28,41 @@ async function open(p) {
   await ev(() => { app.player.pause(); app.setMode('track'); });
   await wait(300);
 }
-/** n shots over the video (frame starts), durations varied; tiny: shot indices 0.2 s long; moves: boundaries that are camera moves. */
-async function setProject({ n, tiny = [], moves = [], fx = [], acts = [] }) {
-  await ev(([n, tiny, moves, fx, acts]) => {
+/** n shots over the video (frame starts), durations varied; tiny: shot indices 0.2 s long (Task 6.3: every boundary is a cut). */
+async function setProject({ n, tiny = [], fx = [] }) {
+  await ev(([n, tiny, fx]) => {
     const fm = app.player.frameMs, D = app.durationMs, w = Array.from({ length: n }, (_, i) => (tiny.includes(i) ? 0 : 3 + ((i * 7) % 6)));
     const tinyMs = 6 * fm, free = D - tiny.length * tinyMs, sum = w.reduce((a, b) => a + b, 0);
     let t = 0;
     const list = w.map((x, i) => {
       const len = tiny.includes(i) ? tinyMs : (free * x) / sum, s = { start_ms: Math.round(t / fm) * Math.round(fm), end_ms: 0 };
       t += len; s.end_ms = i === n - 1 ? D : Math.round(t / fm) * Math.round(fm);
-      if (i > 0) { s.join = i % 5 !== 0; if (moves.includes(i)) { s.join = true; s.split = 'camera'; } }
+      if (i > 0) s.join = i % 5 !== 0;
       return s;
     });
     for (let i = 1; i < list.length; i++) list[i].start_ms = list[i - 1].end_ms;
-    app.transact('lod check', () => { app.doc.scenes = list; app.doc.fx = fx; app.doc.acts = acts; });
-  }, [n, tiny, moves, fx, acts]);
+    app.transact('lod check', () => { window.__pawDev.setScenes(list); app.doc.fx = fx; });
+  }, [n, tiny, fx]);
   await wait(400);
 }
 const laneOf = (id) => ev((id) => { const e = document.querySelector(`[data-tl-lane="${id}"]`); if (!e) return null; const c = e.querySelector('canvas'), r = c.getBoundingClientRect(); return { x: r.left, y: r.top, w: c.clientWidth, h: c.clientHeight, view: { ...app.view } }; }, id);
 const setView = async (start, span) => { await ev(([s, p]) => app.setView({ start: s, span: p }), [start, span]); await wait(150); await frames(); };
-/** The row's strips (actions-strip.js stripLayout with n secondary bands). */
+/** The row's strips (Task 2.1: no header strip; the local stripLayout stand-in gives the shot band as the whole row). */
 function strips(H, n) {
-  const l0 = !n ? 0 : H - n * 13 >= 40 ? 13 : Math.max(7, Math.floor((H - 40) / n));
-  const sh = Math.max(20, Math.round((H - n * l0) * 0.58)) + n * l0;
-  return { sh, y1: sh + 1 };
+  const { sh, y1 } = stripLayout(H, n);
+  return { sh, y1 };
 }
-/** Luminance grid of a lane from one screenshot (what is painted); grey: coloured pixels (a picture, a kind's colour) read 0,
+/** Luminance grid of a lane from one screenshot (what is painted); gray: colored pixels (a picture, a kind's color) read 0,
  *  so only the grips' and labels' neutral inks count. -> (x, y) => lum | -1 */
-async function grab(L, grey = false) {
+async function grab(L, gray = false) {
   const png = (await page.screenshot({ clip: { x: Math.floor(L.x), y: Math.floor(L.y), width: Math.floor(L.w), height: Math.floor(L.h) }, scale: 'css' })).toString('base64');
-  const g = await ev(async ([png, grey]) => {
+  const g = await ev(async ([png, gray]) => {
     const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
     const c = new OffscreenCanvas(bmp.width, bmp.height), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0);
     const d = x.getImageData(0, 0, bmp.width, bmp.height).data, lum = [];
-    for (let i = 0; i < d.length; i += 4) lum.push(grey && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 30 ? 0 : Math.round((d[i] + d[i + 1] + d[i + 2]) / 3));
+    for (let i = 0; i < d.length; i += 4) lum.push(gray && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 30 ? 0 : Math.round((d[i] + d[i + 1] + d[i + 2]) / 3));
     return { w: bmp.width, h: bmp.height, lum };
-  }, [png, grey]);
+  }, [png, gray]);
   return (x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= g.w || y >= g.h ? -1 : g.lum[y * g.w + x]; };
 }
 const count = (P, x0, x1, y0, y1, min) => { let n = 0; for (let x = Math.round(x0); x <= x1; x++) for (let y = Math.round(y0); y <= y1; y++) if (P(x, y) > min) n++; return n; };
@@ -89,46 +90,45 @@ async function texts(id) {
   return ev(() => { const t = window.__lodTexts; window.__lodTexts = null; return t; });
 }
 const overlaps = (T) => { const o = []; for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i], c = T[j]; if (Math.min(a.x1, c.x1) - Math.max(a.x0, c.x0) > 0.5 && Math.min(a.y1, c.y1) - Math.max(a.y0, c.y0) > 1) o.push(`${a.t}@${a.x0.toFixed(0)} / ${c.t}@${c.x0.toFixed(0)}`); } return o; };
-/** The row's paint time: clearRect(0, 0, ..) to the 'SHOTS' plate word (the last text paint draws), over n repaints. -> median ms */
+/** The row's paint time: clearRect(0, 0, ..) to its last text paint (ea45c45e: no 'SHOTS' plate word to end on), over n repaints. -> median ms */
 async function paintMs(n = 40) {
   return ev(async (n) => {
     const ctx = document.querySelector('[data-tl-lane="scenes"] canvas').getContext('2d'), ms = [];
-    let t0 = 0;
-    const cr = ctx.clearRect, ft = ctx.fillText;
-    ctx.clearRect = function (...a) { if (a[0] === 0 && a[1] === 0) t0 = performance.now(); return cr.apply(this, a); };
-    ctx.fillText = function (t, ...a) { const r = ft.call(this, t, ...a); if (t === 'SHOTS' && t0) { ms.push(performance.now() - t0); t0 = 0; } return r; };
+    let t0 = 0, last = 0;
+    const cr = ctx.clearRect, ft = ctx.fillText, flush = () => { if (t0 && last) ms.push(last - t0); t0 = last = 0; };
+    ctx.clearRect = function (...a) { if (a[0] === 0 && a[1] === 0) { flush(); t0 = performance.now(); } return cr.apply(this, a); };
+    ctx.fillText = function (t, ...a) { const r = ft.call(this, t, ...a); if (t0) last = performance.now(); return r; };
     const v = { ...app.view };
     for (let k = 0; k < n; k++) { app.setView({ start: v.start + (k % 2 ? 0.5 : 0), span: v.span }); await new Promise((r) => requestAnimationFrame(r)); }
-    ctx.clearRect = cr; ctx.fillText = ft;
+    flush(); ctx.clearRect = cr; ctx.fillText = ft;
     app.setView(v);
     ms.sort((a, b) => a - b);
     return { n: ms.length, median: +ms[Math.floor(ms.length / 2)].toFixed(3), p90: +ms[Math.floor(ms.length * 0.9)].toFixed(3) };
   }, n);
 }
 
-// ---- 1. the owner's zoom: a 140 s clip, 32 shots (one of them 6 frames, two camera moves), ~20 px/s ----
+// ---- 1. the owner's zoom: a 140 s clip, 32 shots (one of them 6 frames), ~20 px/s ----
 await open(clip);
 const D = await ev(() => app.durationMs);
+// paw-bmlb6.3: the row holds hand edits only (a modifier is a mark on the Actions row): patches
 const FX = [
-  { id: 'f1', kind: 'orgasm', t0: 60000, t1: 70000, params: {} },
+  { id: 'f1', kind: 'patch', t0: 60000, t1: 70000, params: {} },
   ...[61000, 62500, 64000, 65500, 67000].map((t, k) => ({ id: 's' + k, kind: 'spurt', t0: t, t1: t, params: {} })),
-  { id: 'f2', kind: 'knotting', t0: 76000, t1: 82000, params: { mode: 'single' } },
-  { id: 'f3', kind: 'throbbing', t0: 85000, t1: 87500, params: {} },
+  { id: 'f2', kind: 'patch', t0: 76000, t1: 82000, params: {} },
+  { id: 'f3', kind: 'patch', t0: 85000, t1: 87500, params: {} },
 ];
-const ACTS = [{ id: 'r1', kind: 'act', t0: 30000, t1: 90000, layer: 0, tags: [] }];
-await setProject({ n: 32, tiny: [27], moves: [7, 15], fx: FX, acts: ACTS });
+await setProject({ n: 32, tiny: [27], fx: FX });
 let L = await laneOf('scenes');
 const pxs = 20, span = (L.w / pxs) * 1000, start = 24000;
 await setView(start, span);
 L = await laneOf('scenes');
-const sc = await ev(() => app.doc.scenes.map((s) => ({ t: s.start_ms, mv: s.join === true && s.split === 'camera' })));
-const nBands = ACTS.some((r) => r.t1 > start && r.t0 < start + span) ? 1 : 0, S = strips(L.h, nBands), ym = (S.y1 + L.h) / 2;
+const sc = await ev(() => app.doc.shots.map((s) => ({ t: s.start_ms, mv: false })));   // Task 6.3: no camera moves among the boundaries
+const S = strips(L.h, 0), ym = (S.y1 + L.h) / 2;
 const X = (t) => ((t - start) / span) * L.w;
 let P = await grab(L, true);
 const bounds = sc.slice(1).map((s, k) => ({ i: k + 1, x: X(s.t), mv: s.mv })).filter((c) => c.x > 6 && c.x < L.w - 80);
 const noGrip = [], noNum = [], noHit = [];
 for (const c of bounds) {
-  if (count(P, Math.round(c.x + 1.5), Math.round(c.x + 1.5) + 1, ym - 3, ym + 3, 60) < 3) noGrip.push(c.i);   // a pill's right half (filled) or rim (hollow), clear of the cut's 1 px line
   if (count(P, c.x + 4, c.x + 14, ym - 4, ym + 4, 110) < 4) noNum.push(c.i);
 }
 for (const c of bounds) {
@@ -136,13 +136,15 @@ for (const c of bounds) {
   await frames();
   const cur = await ev(() => document.querySelector('[data-tl-lane="scenes"] canvas').style.cursor);
   if (cur !== 'col-resize') noHit.push(`${c.i}:${cur}`);
+  const PH = await grab(L, true);   // 86326d29: the grip is drawn where a press takes it (hovered, near, selected)
+  if (count(PH, Math.round(c.x + 1.5), Math.round(c.x + 1.5) + 1, ym - 3, ym + 3, 60) < 3) noGrip.push(c.i);   // a pill's right half (filled) or rim (hollow), clear of the cut's 1 px line
 }
 await page.mouse.move(L.x + 5, L.y + 2); await frames();
 out.owner = { laneW: L.w, pxPerSec: pxs, boundaries: bounds.length, moves: bounds.filter((c) => c.mv).length, noGrip, noNum, noHit };
-if (noGrip.length) fail(`20 px/s: ${noGrip.length} of ${bounds.length} boundaries have no grip painted: ${noGrip.join(',')}`);
+if (noGrip.length) fail(`20 px/s: ${noGrip.length} of ${bounds.length} boundaries have no grip painted under the pointer: ${noGrip.join(',')}`);
 if (noNum.length) fail(`20 px/s: ${noNum.length} of ${bounds.length} shots have no number painted: ${noNum.join(',')}`);
 if (noHit.length) fail(`20 px/s: ${noHit.length} grips not hittable where drawn: ${noHit.join(',')}`);
-// the Modifiers row (Refine: spurts are edited there): each block's edge handles and (>= 40 px) name, each spurt's marker; hittable where drawn
+// the Hand edits row (Refine: spurts are edited there): each block's edge handles and (>= 40 px) name, each spurt's marker; hittable where drawn
 await ev(() => app.setMode('refine')); await wait(400); await setView(start, span);
 const F = await laneOf('fx'), PF = await grab(F), fxRows = 2, rh = F.h / fxRows, fxMiss = [];
 const fxBg = PF(3, 3);
@@ -161,14 +163,14 @@ for (const e of FX) {
 }
 await page.mouse.move(L.x + 5, L.y + 2); await frames();
 out.fx = fxMiss;
-if (fxMiss.length) fail(`20 px/s, Modifiers: ${fxMiss.join('; ')}`);
+if (fxMiss.length) fail(`20 px/s, Hand edits: ${fxMiss.join('; ')}`);
 // the filmstrip (Scenes tab): every cut's grip
 await ev(() => app.setMode('scenes')); await wait(400); await setView(start, span);
 const FS = await laneOf('filmstrip');
 if (FS) {
   const PS = await grab(FS, true), gy = FS.h / 2, miss = [];
   const PC = await grab(FS), dark = (x0, x1, y0, y1) => { let n = 0; for (let x = x0; x <= x1; x++) for (let y = Math.round(y0); y <= y1; y++) if (PC(x, y) >= 0 && PC(x, y) < 25) n++; return n; };
-  // a cut: its filled pill's light grey; a camera move: its hollow pill's dark inside over the picture (its 1 px rim blends into it)
+  // a cut: its filled pill's light gray; a camera move: its hollow pill's dark inside over the picture (its 1 px rim blends into it)
   for (const c of bounds) { const x = ((sc[c.i].t - start) / span) * FS.w; if (c.mv ? dark(Math.round(x) - 1, Math.round(x) + 1, gy - 5, gy + 5) < 20 : count(PS, Math.round(x + 1.5), Math.round(x + 1.5) + 1, gy - 3, gy + 3, 60) < 3) miss.push(c.i); }
   out.filmstrip = { boundaries: bounds.length, noGrip: miss };
   if (miss.length) { const x = FS.x + ((sc[miss[0]].t - start) / span) * FS.w; await page.screenshot({ path: `${shotsDir}/lod-film-miss-${tag}.png`, clip: { x: Math.max(0, x - 40), y: FS.y, width: 80, height: FS.h } }); }
@@ -187,7 +189,7 @@ out.paint.whole = await paintMs();
 // ---- 3. a 300-shot 20-minute project, whole video ----
 await open(clip20);
 const D20 = await ev(() => app.durationMs);
-await setProject({ n: 300, tiny: [40, 41, 150], moves: Array.from({ length: 30 }, (_, k) => 5 + k * 10), fx: [], acts: [{ id: 'r1', kind: 'act', t0: 0, t1: D20 / 2, layer: 0, tags: [] }] });
+await setProject({ n: 300, tiny: [40, 41, 150], fx: [] });
 await setView(0, D20);
 T = await texts('scenes'); ov = overlaps(T);
 out.big = { texts: T.length, numbers: T.filter((t) => /^\d+$/.test(t.t)).length, overlaps: ov };

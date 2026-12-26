@@ -1,6 +1,6 @@
 // paw-zhn4: an exact loop holding several strokes (an owner clip, shot 44: 51 frames x 5 passes, 4 quick thrusts a pass). On an
 // exact loop every row repeats at the loop length, so rhythm read there (rhythmOf) is ~1 for every row, clean or jagged, and
-// the act tag's gain hands the mix to a jagged row (the penis mostly hidden each thrust: its visible points' centre jumps).
+// the act tag's gain hands the mix to a jagged row (the penis mostly hidden each thrust: its visible points' center jumps).
 // With the loop known (fusedChannel loops: the period per run scene) the rows' rhythm is read at loop / k, k from the rows'
 // own motion: the clean row wins for every k; one stroke per loop (k = 1) is today's result bit for bit.
 import { test } from 'node:test';
@@ -15,12 +15,12 @@ const strokeOf = (k) => (i) => {
   const ph = (i % LF) / LF, u = ph * k, j = Math.floor(u), f = u - j, size = [1, 0.75, 0.9, 0.65, 0.85, 0.7][j % 6];
   return size * Math.sin(2 * Math.PI * (f + 0.08 * Math.sin(2 * Math.PI * f)));
 };
-/** The scene: the Top torso carries the stroke (clean), the Top penis rides it but its visible centre jumps (several jumps a
+/** The scene: the Top torso carries the stroke (clean), the Top penis rides it but its visible center jumps (several jumps a
  *  stroke, the same every pass: an exact loop), the Bottom hips / thighs nearly still; tagged penetration (x3 on Top penis
  *  <-> Bottom hips / thighs). Every pass identical, tracker jitter included (the frames repeat, so do the tracks). */
 function loopScene(k) {
   const s = strokeOf(k), r = rng(7 + k), jit = Array.from({ length: LF }, () => [0.0015 * (r() - 0.5), 0.0015 * (r() - 0.5)]);
-  const steps = Array.from({ length: Math.ceil(LF / 3) }, () => 0.08 * (r() - 0.5)), jumps = Array.from({ length: LF }, (_, q) => steps[Math.floor(q / 3)]);   // a new visible centre every 3 frames
+  const steps = Array.from({ length: Math.ceil(LF / 3) }, () => 0.08 * (r() - 0.5)), jumps = Array.from({ length: LF }, (_, q) => steps[Math.floor(q / 3)]);   // a new visible center every 3 frames
   const parts = {
     c2_torso: (i) => [0.6, 0.4 + 0.04 * s(i)],
     c2_penis: (i) => [0.5 + 0.4 * jumps[i % LF], 0.5 + 0.012 * s(i) + jumps[i % LF]],
@@ -43,7 +43,7 @@ test('an exact loop: every row\'s rhythm read at the loop length is ~1 (why the 
   const { run } = loopScene(4), f = fusedChannel(run, { aspect: 16 / 9, derives: D });
   const rel = f.info[0].relations;
   assert.ok(rel.filter((x) => x.present > 0.5).every((x) => x.rhythm > 0.6), `rhythm at the loop for all: ${rel.map((x) => x.rhythm).join(' ')}`);
-  assert.ok(Math.abs(f.info[0].periodMs - LOOP) < 80, `today's period is the loop (${f.info[0].periodMs} ms)`);
+  assert.ok(Math.abs(f.info[0].periodMs - LOOP / 4) > 0.2 * (LOOP / 4), `without the loop known the period is not the stroke (${f.info[0].periodMs} ms)`);
   assert.ok(rhythmOf([1, 2], 33).r === 0);
 });
 

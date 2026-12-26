@@ -1,5 +1,5 @@
 /**
- * index.js -- the kit's public surface. Exports listed here are frozen (add, never rename or remove).
+ * index.js -- the kit's public surface. An export nothing imports is deleted.
  * See README.md for the API and conventions. Importing this module loads theme.css.
  */
 import './theme.css';
@@ -19,11 +19,10 @@ export { default as Chip } from './Chip.svelte';
 export { default as Kbd } from './Kbd.svelte';
 export { default as Spinner } from './Spinner.svelte';
 export { default as ProgressBar } from './ProgressBar.svelte';
-export { default as Skeleton } from './Skeleton.svelte';
+export { default as Dither } from './Dither.svelte';
 // fields
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as Switch } from './Switch.svelte';
-export { default as RadioGroup } from './RadioGroup.svelte';
 export { default as TextField } from './TextField.svelte';
 export { default as NumberField } from './NumberField.svelte';
 export { default as Slider } from './Slider.svelte';
@@ -36,23 +35,19 @@ export { default as CurveEditor } from './CurveEditor.svelte';
 export { default as Select } from './Select.svelte';
 export { default as ComboBox } from './ComboBox.svelte';
 export { default as Menu } from './Menu.svelte';
-export { default as ContextMenu } from './ContextMenu.svelte';
 export { default as MenuBar } from './MenuBar.svelte';
 // overlays
 export { default as Popover } from './Popover.svelte';
 export { default as Dialog } from './Dialog.svelte';
 export { default as ToastHost } from './ToastHost.svelte';
 // layout and data
-export { default as SplitPane } from './SplitPane.svelte';
 export { default as Splitter } from './Splitter.svelte';
 export { default as ScrollArea } from './ScrollArea.svelte';
 export { default as VirtualList } from './VirtualList.svelte';
-export { default as Tree } from './Tree.svelte';
 export { default as DataTable } from './DataTable.svelte';
 // chrome
 export { default as Tabs } from './Tabs.svelte';
 export { default as Section } from './Section.svelte';
-export { default as PanelHeader } from './PanelHeader.svelte';
 export { default as Toolbar } from './Toolbar.svelte';
 export { default as StatusBar } from './StatusBar.svelte';
 export { default as StatusItem } from './StatusItem.svelte';
@@ -60,12 +55,11 @@ export { default as EmptyState } from './EmptyState.svelte';
 
 // ---- imperative helpers ----
 export { contextMenu, showContextMenu } from './contextmenu.js';
-export { confirm } from './dialog.js';
 export { toast, dismissToast, dismissAll, toasts, pauseToasts } from './toast.svelte.js';
 export { controlOf } from './paramform.js';
 
-export { THEMES, DENSITIES, SERIES, series, seriesVar, seriesColor, setTheme, setDensity, onThemeChange } from './tokens.js';
-export { contrast, cssVar } from './color.js';
+export { THEMES, DENSITIES, SERIES, seriesVar, setTheme, setDensity, onThemeChange, redrawRestored } from './tokens.js';
+export { cssVar } from './color.js';
 export { place, float, dismiss } from './position.js';
 export { nextIndex, createTypeahead, trapFocus, tabbables, nextId } from './focus.js';
 export { formatShortcut, shortcutText, parseShortcut, isMac } from './keys.js';

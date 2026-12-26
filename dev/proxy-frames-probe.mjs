@@ -98,7 +98,7 @@ for (const { name, src, args, read } of list) {
     const ok = p.times.length === s.times.length && pi.length === si.length && !off && !idx;
     if (!ok) bad++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} -> ${h}p (${secs.toFixed(1)} s): frames ${s.times.length} / proxy ${p.times.length} (app frame table: source ${s.app}, proxy ${p.app}); source start ${s.start.toFixed(1)} ms, first frame ${s.times[0].toFixed(1)} ms; `
-      + `worst time difference ${worst.toFixed(3)} ms, frames nearer a neighbour ${off}${untimed ? `, source frames with no timestamp ${untimed}` : ''}; painted index differs ${idx} (decoded ${si.length} / ${pi.length}); proxy first ${pi.slice(0, 3)} last ${pi.slice(-2)}; sound vs first picture: source ${fmt(avStart(src, s.times[0]))}, proxy ${fmt(avStart(px, p.times[0]))}`);
+      + `worst time difference ${worst.toFixed(3)} ms, frames nearer a neighbor ${off}${untimed ? `, source frames with no timestamp ${untimed}` : ''}; painted index differs ${idx} (decoded ${si.length} / ${pi.length}); proxy first ${pi.slice(0, 3)} last ${pi.slice(-2)}; sound vs first picture: source ${fmt(avStart(src, s.times[0]))}, proxy ${fmt(avStart(px, p.times[0]))}`);
   }
 }
 process.exit(bad ? 1 : 0);

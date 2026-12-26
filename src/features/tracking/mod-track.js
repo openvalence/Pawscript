@@ -1,23 +1,34 @@
 // mod-track.js -- a modifier's own runs, the actions (paw-ef73.26; the pure parts: timeline/mod-runs.js). One modifier:
-//   paintSeed(app, id, tracker)   the playhead to the frame to paint on (the best frame inside it, else its middle; the owner
-//                                 scrubs to choose), the Groups tool open in its modifier mode with the reacting part armed
+//   trackMod(app, id, tracker, {replace})   its Track (paw-ck1m, owner: "random seed frame rather than using existing
+//                                 data"): what is already there first, painting last. With no seed of its own:
+//                                   1. an existing run over it that carries its part (mods-tracked.js runSource) is
+//                                      assigned (its src), no new run; already assigned to that run: on to 2
+//                                   2. else the scene's own painted groups of its parts (mod-runs.js sceneSeed: the frame
+//                                      the owner painted, inside it or nearest) become its seed and it is tracked from
+//                                      there in the same action
+//                                   3. else paintSeed
+//                                 With its seed: an EXTRA run over its range (reaching its seed frame), both ways from the
+//                                 seed, through the sidecar's normal job path; assigned (its src), selected (its masks on
+//                                 the video); replace = a run of it the new one replaces (re-track; shelved: an undo brings it back)
+//   paintSeed(app, id, tracker)   the playhead to the frame to paint on (its seed frame, else mod-runs.js paintFrameFor:
+//                                 the playhead when inside it, else its middle in a shot that shows the act; the toast
+//                                 says which), the Groups tool open in its modifier mode with the reacting part armed
 //                                 (all the painting aids: brush, circle, SAM grow, magnet); T then tracks it
-//   trackMod(app, id, tracker, {replace})   an EXTRA run over just its range, both ways from its seed frame, through the
-//                                 sidecar's normal job path; assigned to the modifier (its src), selected (its masks on
-//                                 the video); replace = a run of it to drop once the new one is made (re-track)
 //   correctHere(app, runId)       a correction of a SAM run on the frame on screen: a new seed entry of its modifier,
 //                                 started from the run's tracked masks there, painted with the same tools; T re-tracks
-//   setSource(app, id, src)       the after-the-fact assignment ({run, ch} | 'none' | null = the default), one undo step
 import { trackingFor } from './tracking.svelte.js';
 import { groupsFor } from './groups.svelte.js';
-import { ARM, SAM, modTrackPlan, seedFrameFor, seedsOf, seedAt, trackerWord, maskAt, ownRuns, hasSeed } from '../timeline/mod-runs.js';
-import { sourcesOf } from '../timeline/mods-tracked.js';
+import { ARM, armOf, SAM, modTrackPlan, measureOf, paintFrameFor, sceneSeed, seedsOf, seedAt, trackerWord, maskAt, ownRuns, hasSeed } from '../timeline/mod-runs.js';
+import { sourcesOf, runSource, runSourceText } from '../timeline/mods-tracked.js';
 import { modLabel } from '../timeline/mods.js';
+import { autoPulses, trackedOf } from '../timeline/commands-fx.js';
 import { sceneAtPlayhead } from '../timeline/scenes.js';
-import { scenesOf } from '../timeline/state.svelte.js';
+import { timelineOf } from '../timeline/state.svelte.js';
 import { partLabel, rasterPoly, encodeMask, maskSize } from './groups.js';
+import { playheadFrameStart } from '../../lib/lane.js';
 
 const modOf = (app, id) => (app.doc.fx || []).find((e) => e.id === id) ?? null;
+const sec = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
 const putMod = (app, label, id, patch) => app.transact(label, () => { app.doc.fx = (app.doc.fx || []).map((e) => (e.id === id ? patch(e) : e)); });
 
 /** The tracker the modifier's T uses: the one it was opened for, else its last run's, else SAM. */
@@ -35,7 +46,7 @@ function openTool(app, m, k, tracker, seek) {
   g.mod = { id: m.id, k, tracker };
   g.toggle(true);
   if (!g.on) return false;
-  const [who, part] = (ARM[m.kind] || [])[0] || [];
+  const [who, part] = (armOf(m, timelineOf(app)) || [])[0] || [];
   if (part && !g.groups.length) { g.setWho(who); g.pickPart(part); }
   return true;
 }
@@ -44,22 +55,37 @@ export function paintSeed(app, id, tracker = null) {
   const m = modOf(app, id);
   if (!m) return false;
   if (!app.doc.media) { app.toast('Open the video first: the part is painted on its frame', 'quiet'); return false; }
-  const seed = seedsOf(m)[0], l = scenesOf(app);
-  const t = seed ? seed.t_ms : seedFrameFor(m, l, sceneAtPlayhead(l, app.player), (x) => (app.player.snap ? app.player.snap(x) : x));
-  if (t == null) { app.toast(`No shot inside this ${modLabel(m.kind).toLowerCase()} shows the act: nothing to paint on`, 'quiet'); return false; }
+  const seed = seedsOf(m)[0], T = timelineOf(app);
+  const at = seed ? { t: seed.t_ms, why: 'its painted frame' } : paintFrameFor(m, T, sceneAtPlayhead(T.shots, app.player), playheadFrameStart(app.player), (x) => (app.player.snap ? app.player.snap(x) : x));
+  if (!at) { app.toast(`No shot inside this ${modLabel(m.kind).toLowerCase()} shows the act: nothing to paint on`, 'quiet'); return false; }
   const tk = tracker || trackerFor(app, m);
-  if (!openTool(app, m, 0, tk, t)) return false;
-  const rest = (ARM[m.kind] || []).slice(1).map(([w, p]) => `${w === 'c1' ? 'Bottom' : 'Top'} ${p}`).join(', ');
-  app.toast(`${modLabel(m.kind)}: paint its ${partLabel((ARM[m.kind] || [])[0]?.join('_') || 'other')}${rest ? ` and ${rest}` : ''} on a frame inside it, then T tracks it (${trackerWord(tk)})`, 'info');
-  app.usage?.note?.('mods:paintSeed', { kind: m.kind, tracker: tk });
+  if (!openTool(app, m, 0, tk, at.t)) return false;
+  const parts = (armOf(m, T) || []).map(([w, p]) => partLabel(`${w}_${p}`)).join(' and ') || (m.kind === 'winking' ? 'hole' : 'part');
+  app.toast(`${modLabel(m.kind)}: paint the ${parts} at ${sec(at.t)} (${at.why}), ${ARM[m.kind] ? `then {track.gridFrame} tracks it (${trackerWord(tk)})` : "then SAM's mask starts from it"}`, 'info');
+  app.usage?.note?.('mods:paintSeed', { kind: m.kind, tracker: tk, why: at.why });
   return true;
 }
 
 export async function trackMod(app, id, tracker = null, { replace = null } = {}) {
-  const tr = trackingFor(app), m = modOf(app, id);
+  const tr = trackingFor(app);
+  let m = modOf(app, id), fromScene = null;
   if (!m) return null;
   const tk = tracker || trackerFor(app, m);
-  if (!hasSeed(m)) return paintSeed(app, id, tk) && null;
+  if (!hasSeed(m)) {
+    // paw-ck1m 1: an existing run that carries its part (already its source: on to its own run)
+    const pick = ARM[m.kind] && runSource(m, tr.runs, tr.runRanges || []);
+    if (pick && !(m.src?.run === pick.run && m.src?.ch === pick.ch)) {
+      putMod(app, `Modifier: ${modLabel(m.kind)} uses run #${pick.n ?? '?'}`, id, (e) => autoPulses(app, e, { ...e, src: { run: pick.run, ch: pick.ch } }));
+      app.toast(runSourceText(modLabel(m.kind), pick), 'quiet', { timeout: 4000 });
+      app.usage?.note?.('mods:useRun', { kind: m.kind, fits: pick.fits });
+      return null;
+    }
+    // 2: the scene's own painted parts on their seed frame: its seed, tracked from there now; 3: paint
+    const ss = sceneSeed(m, timelineOf(app), Math.max(20, (app.player.frameMs || 33) * 0.75));
+    if (!ss) return paintSeed(app, id, tk) && null;
+    putMod(app, `Modifier: ${modLabel(m.kind)} seed from the action's painted parts`, id, (e) => ({ ...e, seeds: [ss] }));
+    m = modOf(app, id); fromScene = ss.t_ms;
+  }
   if (!tr.listed) await tr.list();
   const t = tr.trackers.find((x) => x.id === tk);
   if (!t) { app.toast(`${tk} is not installed`, 'warn'); return null; }
@@ -68,19 +94,29 @@ export async function trackMod(app, id, tracker = null, { replace = null } = {})
   const g = groupsFor(app);
   if (g.on && g.mod?.id === id) g.toggle(false);
   app.usage?.note?.('mods:track', { kind: m.kind, tracker: tk, seeds: plan.seeds.length, replace: !!replace });
-  const res = await tr.runTrack(t, plan.range, t.id === SAM ? { model: 'small' } : {}, plan.roi, [], { tag: 'mod', check: false, scenes: 'one', groups: plan.groups, name: `${modLabel(m.kind)} · ${trackerWord(t)}`,
+  // paw-14ueq: the document's cuts only ('hand': protocol.js trackCuts), none when it has none: the sidecar's own cut detector would
+  // prompt SAM again from the seed inside the range, on a cut the project does not have
+  const scenes = tr.scenesMode === 'one' || !(app.doc.shots?.length > 1) ? 'one' : 'hand';
+  const res = await tr.runTrack(t, plan.range, t.id === SAM ? { model: 'small' } : {}, plan.roi, [], { tag: 'mod', check: false, scenes, groups: plan.groups, name: `${modLabel(m.kind)} · ${trackerWord(t)}`,
     mod: { mod: id, seeds: plan.seeds, modGroups: plan.groups.map((q) => q.name) } });
-  if (res.cancelled) { app.toast('Modifier track canceled', 'quiet'); return null; }
+  if (res.canceled) { app.toast('Modifier track canceled', 'quiet'); return null; }
   if (res.error || !res.run) { app.toast(`Modifier track failed: ${String(res.error || 'no run').split('\n')[0]}`, 'error'); return null; }
   const run = res.run;
-  if (replace && replace !== run.id && tr.run(replace)) tr.remove(replace);
   const now = modOf(app, id);
   if (now) {
     const src = sourcesOf(now, [run], null)[0];
-    putMod(app, `Modifier: ${modLabel(now.kind)} tracked by its own run`, id, (e) => ({ ...e, src: { run: run.id, ...(src ? { ch: src.ch } : {}) } }));
+    putMod(app, `Modifier: ${modLabel(now.kind)} tracked by its own run`, id, (e) => autoPulses(app, e, { ...e, src: { run: run.id, ...(src ? { ch: src.ch } : {}) } }));   // call 2: Auto pulses read it
   }
+  // the re-tracked run is shelved, not discarded: an undo of that src step brings it back (paw-xwnl)
+  if (replace && replace !== run.id && tr.run(replace)) tr.retire(replace, run.id);
   tr.select(run.id);
-  app.toast(`${modLabel(m.kind)}: its own ${trackerWord(t)} run over ${((plan.range.end - plan.range.start) / 1000).toFixed(1)} s${run.channels && sourcesOf(m, [run], null).length ? '' : ' (no signal of its part came back: it stays generated)'}`, 'ok');
+  const none = run.channels && sourcesOf(m, [run], null).length ? '' : ' (nothing in it times the modifier, so its own curve plays)';
+  // paw-dv5b3: a shot baked before it: the depth waits for an Unbake, the curve plays meanwhile
+  const at = modOf(app, id), r = at && { t0: at.t0, t1: at.t1 };
+  if (measureOf(at, run) && !trackedOf(app).by.get(id)?.measured && tr.scenes.some((_, k) => tr.bakeState(k).pieces.some((p) => p.state === 'baked' && p.t0 < r.t1 && p.t1 > r.t0))) {
+    app.toast(`${modLabel(m.kind)} tracked. The shot is baked, so its curve plays; unbake the shot to play the tracked depth`, 'info', { action: { label: 'Unbake', run: () => tr.unbake({ range: r }) } });
+  } else if (fromScene != null) app.toast(`${modLabel(m.kind)} tracked from your painted frame at ${sec(fromScene)}${none}`, 'quiet', { timeout: 4000 });
+  else app.toast(`${modLabel(m.kind)}: its own ${trackerWord(t)} run over ${((plan.range.end - plan.range.start) / 1000).toFixed(1)} s${none}`, 'ok');
   return run;
 }
 
@@ -89,7 +125,7 @@ export async function trackMod(app, id, tracker = null, { replace = null } = {})
 export function correctHere(app, runId) {
   const tr = trackingFor(app), run = tr.run(runId), m = run && modOf(app, run.mod);
   if (!m) { app.toast('Select a modifier\'s own run first', 'quiet'); return false; }
-  const t = Math.round(app.player.snap ? app.player.snap(app.player.timeMs) : app.player.timeMs);
+  const t = playheadFrameStart(app.player);
   if (t < m.t0 || t >= m.t1) { app.toast('The playhead is outside the modifier: correct a frame inside it', 'quiet'); return false; }
   let k = seedAt(m, t, Math.max(20, (app.player.frameMs || 33) * 0.75));
   if (k < 0) {
@@ -101,8 +137,8 @@ export function correctHere(app, runId) {
   }
   if (!openTool(app, modOf(app, m.id), k, run.tracker, null)) return false;
   groupsFor(app).mod = { ...groupsFor(app).mod, rerun: runId };
-  app.toast('Correct the mask (brush, Shift erases, E grows with SAM, Alt + wheel loosens), then T re-tracks the run from every seed', 'info');
-  app.usage?.note?.('mods:correct', { kind: m.kind, k });
+  app.toast('Correct the mask (brush, Shift erases, {tracking.groupsGrow} grows with SAM, Alt + wheel loosens), then {track.gridFrame} re-tracks the run from every seed', 'info');
+  app.usage?.note?.('mods:correct', { kind: m.kind, seed: k });
   return true;
 }
 
@@ -114,14 +150,4 @@ export function modTrackKey(app) {
   const { id, tracker, rerun } = g.mod;
   trackMod(app, id, tracker, { replace: rerun || null });
   return true;
-}
-
-export function setSource(app, id, src) {
-  const m = modOf(app, id);
-  if (!m) return;
-  putMod(app, src === 'none' ? `Modifier: ${modLabel(m.kind)} generated` : src ? `Modifier: ${modLabel(m.kind)} source` : `Modifier: ${modLabel(m.kind)} source back to the default`, id, (e) => {
-    const { src: _s, ...rest } = e;   // eslint-disable-line no-unused-vars
-    return src ? { ...rest, src } : rest;
-  });
-  app.usage?.note?.('mods:source', { kind: m.kind, src: src === 'none' ? 'none' : src ? (src.own ? 'own' : 'shot') : 'default' });
 }

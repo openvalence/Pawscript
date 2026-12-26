@@ -2,7 +2,7 @@
 // the seed-frame candidates, the seed library, the retrain key, the requests.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isSuggested, confidenceOf, isTentative, acceptGroup, seedCandidates, seedFolders, paintedKey, suggestedGroups, CONFIDENT, SEED_SPAN } from '../src/features/tracking/groups.js';
+import { isSuggested, confidenceOf, isTentative, acceptGroup, seedCandidates, seedFolders, seedProjects, paintedKey, suggestedGroups, CONFIDENT, SEED_SPAN } from '../src/features/tracking/groups.js';
 import { suggestGroupsRequest, seedTrainRequest } from '../src/lib/protocol.js';
 
 const sq = [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]];
@@ -46,6 +46,13 @@ test('seed library: the setting, else the recent projects\' folders, each once',
   assert.deepEqual(seedFolders([], recent), ['W:\\Videos', '/home/u/v']);
   assert.deepEqual(seedFolders(['E:\\lib', 'e:\\LIB'], recent), ['E:\\lib']);
   assert.deepEqual(seedFolders(undefined, undefined), []);
+});
+
+test('seed library: every project the app knows is learned from, wherever it is (paw-lz3ac)', () => {
+  const recent = [{ path: 'W:\\Videos\\a.webm' }, { path: 'E:\\far\\b.pawproj' }, { path: 'D:\\x\\gone.pawproj', missing: true }];
+  const items = [{ path: 'e:\\far\\B.pawproj' }, { path: 'F:\\old\\c.pawproj' }, { path: 'F:\\old\\d.mp4' }];
+  assert.deepEqual(seedProjects('C:\\open.pawproj', recent, { items }), ['F:\\old\\c.pawproj', 'E:\\far\\b.pawproj', 'C:\\open.pawproj'], 'newest last: its groups win where two projects painted the same frame');
+  assert.deepEqual(seedProjects('', undefined, undefined), []);
 });
 
 test('paintedKey changes with painted groups only', () => {

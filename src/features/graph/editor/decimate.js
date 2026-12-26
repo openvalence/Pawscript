@@ -4,7 +4,7 @@
 import { lowerBound } from '../../../lib/core/script.js';
 
 /**
- * Script -> { pts: [[t, pos], ...] } when few actions are visible (with one neighbour beyond each edge so the
+ * Script -> { pts: [[t, pos], ...] } when few actions are visible (with one neighbor beyond each edge so the
  * line runs off the plot), else { min, max, first, last } Float32Arrays per column (NaN where empty).
  */
 export function scriptColumns(script, t0, t1, cols) {
@@ -35,7 +35,7 @@ export function sigAt(sig, t) {
   return u === 0 ? a : a + (b - a) * u;
 }
 
-/** Signal -> { min, max } per column; columns narrower than a sample are interpolated at their centre. */
+/** Signal -> { min, max } per column; columns narrower than a sample are interpolated at their center. */
 export function signalColumns(sig, t0, t1, cols) {
   const min = new Float32Array(cols).fill(NaN), max = new Float32Array(cols).fill(NaN);
   const span = Math.max(1, t1 - t0), colMs = span / cols;

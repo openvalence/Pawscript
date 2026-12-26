@@ -1,11 +1,17 @@
 // Compare state: active axis vs a ghost. Instant in-browser numbers (analyze `compare`) plus, when the sidecar is
-// there, the full `score` result with its per-scene breakdown. Difference markers go to reviewMarkers.diff.
+// there, the full `score` result over the window (paw-5fxv: no per-scene table, no spans sent). Difference markers go
+// to reviewMarkers.diff.
 import { rooted } from '../../lib/rooted.svelte.js';
 import { untrack } from 'svelte';
 import { compare } from '../../lib/analyze/index.js';
 import { scoreRequest } from '../../lib/protocol.js';
-import { replaceRange, slice } from '../../lib/core/script.js';
-import { shapeScore, shapeScenes, disagreements, mismatches, compareAsText } from './logic/compare.js';
+import { slice } from '../../lib/core/script.js';
+import { finalOf, CEILING } from '../../lib/finish.js';
+import { scriptOf } from '../../lib/script-of.js';
+import { spliceRange } from './logic/splice.js';
+import { ghostAxis } from '../lanes/render.js';
+import { undoAction } from './undo.js';
+import { shapeScore, disagreements, mismatches, compareAsText } from './logic/compare.js';
 import { reviewMarkers } from './markers.svelte.js';
 import { trackingApi } from '../tracking/api.js';
 
@@ -14,36 +20,37 @@ export const getCompare = (app, review) => { let c = instances.get(app); if (!c)
 
 class Compare {
   ghostId = $state(null);
-  scope = $state('all');                // 'all' | 'range' (no chapters: paw-1w0x)
+  scope = $state('all');                // 'all' | 'range'
   quick = $state.raw(null);             // analyze compare() result
   regions = $state.raw([]);             // worst-disagreement windows [{t0,t1,err,peak}]
   misses = $state.raw([]);              // unmatched turning points [{id,at,t0,t1,what}]
-  score = $state.raw(null);             // sidecar { overall, scenes }
+  score = $state.raw(null);             // sidecar { overall }
   scoreErr = $state('');
   scoreBusy = $state(false);
   busy = $state(false);
-  #app; #timer = 0; #refs = 0; #stop;
+  #app; #timer = 0; #refs = 0;
+  #ran = null;                          // what the numbers are of, as #scored
+  #scored = null;                       // what score is of: [ghost id, ghost script, script, t0, t1]
 
   constructor(app) {
     this.#app = app;
-    this.#stop = $effect.root(() => {
-      $effect(() => {                   // recompute (debounced) while a compare view is mounted
-        const g = this.ghost, s = app.script, r = this.window;
-        void g?.script; void s; void r;
-        if (!this.#refs) return;
-        untrack(() => this.schedule());
-      });
-    });
   }
 
-  /** Panels call mount() / unmount() so nothing is computed while no compare view is open. */
-  mount() { this.#refs++; this.schedule(true); return () => { this.#refs = Math.max(0, this.#refs - 1); }; }
+  /** The panel's effect: recompute (debounced) when the ghost, the script or the window changes. The panel owns it, not this store:
+   *  an effect in the store's own root stopped running once its project was closed, and the numbers stood still in the next one. */
+  watch() { if (!this.#same(this.#ran)) untrack(() => this.schedule()); }
 
-  get ghosts() { return this.#app.doc.ghosts; }
+  /** Panels call mount() / unmount() so nothing is computed while no compare view is open. */
+  mount() { this.#refs++; this.schedule(true); return () => { this.#refs = Math.max(0, this.#refs - 1); if (!this.#refs) { clearTimeout(this.#timer); this.clearMarkers(); } }; }
+
+  /** What is compared: the final of the active axis (what plays, as the lane's agreement strips diff it). */
+  get script() { return finalOf(this.#app, this.#app.doc.activeAxis); }
+  /** The ghosts of the active axis only: a roll lane is never compared with a stroke reference. */
+  get ghosts() { const axis = this.#app.doc.activeAxis; return this.#app.doc.ghosts.filter((g) => ghostAxis(g) === axis && g.script?.length); }
   get ghost() { const gs = this.ghosts; return gs.find((g) => g.id === this.ghostId) ?? gs[0] ?? null; }
   /** [t0,t1] the comparison covers. */
   get window() {
-    const app = this.#app, s = app.script, g = this.ghost, d = app.doc;
+    const app = this.#app, s = this.script, g = this.ghost, d = app.doc;
     const lo = Math.min(s[0]?.at ?? Infinity, g?.script?.[0]?.at ?? Infinity), hi = Math.max(s.at(-1)?.at ?? 0, g?.script?.at(-1)?.at ?? 0);
     if (this.scope === 'range' && d.range) return [d.range.t0, d.range.t1];
     return [Number.isFinite(lo) ? lo : 0, hi];
@@ -55,9 +62,13 @@ class Compare {
     this.busy = true;
     this.#timer = setTimeout(() => this.run(), 220);
   }
+  #key() { const g = this.ghost; return [g?.id, g?.script, this.script, ...this.window]; }
+  #same(k) { const n = this.#key(); return !!k && k.every((x, i) => x === n[i]); }
   run() {
     clearTimeout(this.#timer);
-    const g = this.ghost, s = this.#app.script;
+    this.#ran = this.#key();
+    if (this.score && !this.#same(this.#scored)) this.score = null;   // a score is of one ghost, script and window
+    const g = this.ghost, s = this.script;
     if (!g?.script?.length || !s.length) { this.quick = null; this.regions = []; this.misses = []; this.busy = false; this.#publish(); return; }
     const [t0, t1] = this.window;
     const q = compare(s, g.script, { t0, t1 });
@@ -76,14 +87,13 @@ class Compare {
 
   get rows() { return shapeScore(this.quick); }
   get scoreRows() { return shapeScore(this.score?.overall); }
-  get scenes() { return shapeScenes(this.score?.scenes); }
   /** Sidecar available: Tauri host, or a backend that provides `score` (tests, the dev harness). */
   get sidecarReady() { return !!this.#app.backend?.score || (!!this.#app.backend?.isTauri && !!this.#app.backend?.sidecar && this.#app.sidecar !== 'off'); }
 
   async runScore() {
-    const app = this.#app, g = this.ghost, s = app.script;
+    const app = this.#app, g = this.ghost, s = this.script;
     if (!g?.script?.length || !s.length || this.scoreBusy) return;
-    const [t0, t1] = this.window;
+    const [t0, t1] = this.window, k = this.#key();
     const req = scoreRequest({ candidate: s, reference: g.script, start_ms: t0, end_ms: t1, fps: app.doc.media?.fps });
     this.scoreBusy = true; this.scoreErr = ''; this.score = null;
     const task = app.task('Scoring against reference');
@@ -92,22 +102,24 @@ class Compare {
       // the app: through tracking's job queue (one sidecar process at a time, a dying one is waited for)
       res = app.backend.isTauri ? await trackingApi(app).score(req) : app.backend.score ? await app.backend.score(req) : await app.backend.sidecar(req);
       const r = res?.result ?? res;
-      if (res?.error || !r?.overall) this.scoreErr = res?.error || 'The sidecar returned no score';
-      else this.score = { overall: r.overall, scenes: r.scenes ?? [] };
+      if (!this.#same(k)) this.scoreErr = 'The script, ghost or range changed while scoring. Run it again';   // queued behind a Track: its live trace changed the script
+      else if (res?.error || !r?.overall) this.scoreErr = res?.error || 'The tracker returned no score';
+      else { this.#scored = k; this.score = { overall: r.overall }; }
     } catch (e) { this.scoreErr = String(e?.message || e); }
     finally { task.end(); this.scoreBusy = false; }
   }
 
-  /** Take the ghost's content over [t0,t1] into the script: a direct replace (one undo step). (There is no Accept any more:
-   *  paw-sl5a dropped the lookup of a track(ing).accept command, gone since 2e31f7a.) */
+  /** Take the ghost's content over [t0,t1] into the points: spliced in with clean seams under the ceiling, one
+   *  undo step. Refuses a span the ghost has no points in (it would delete yours and put nothing). */
   adopt(t0, t1) {
     const app = this.#app, g = this.ghost;
     if (!g?.script) return false;
-    const s = app.script;
-    app.edit('Adopt from ghost', app.doc.activeAxis, replaceRange(s, t0, t1, slice(g.script, t0, t1)));
-    app.toast(`Adopted ${g.name} over ${((t1 - t0) / 1000).toFixed(1)} s`, 'ok');
+    const axis = app.doc.activeAxis, base = scriptOf(app, axis), part = slice(g.script, t0, t1);
+    if (!part.length) { app.toast('The ghost has no points there', 'quiet'); return false; }
+    app.edit('Adopt from ghost', axis, spliceRange(base, t0, t1, part, { minGapMs: CEILING.minGapMs }));
+    app.toast(`Adopted ${g.name} over ${((t1 - t0) / 1000).toFixed(1)} s`, 'ok', { action: undoAction(app) });
     return true;
   }
-  asText() { return compareAsText(`${this.#app.doc.activeAxis} vs ${this.ghost?.name ?? ''}`, this.score ? this.scoreRows : this.rows, this.scenes); }
-  destroy() { this.#stop?.(); clearTimeout(this.#timer); }
+  asText() { return compareAsText(`${this.#app.doc.activeAxis} vs ${this.ghost?.name ?? ''}`, this.score ? this.scoreRows : this.rows); }
+  destroy() { clearTimeout(this.#timer); this.clearMarkers(); }
 }

@@ -1,0 +1,310 @@
+{
+ "layout.v": 8,
+ "ui.theme": "contrast",
+ "ui.density": "comfortable",
+ "ui.toastErrorS": 10,
+ "usage.log": false,
+ "edit.posStep": 6,
+ "view.seekStepMs": 1100,
+ "player.follow": false,
+ "player.rate": 1.05,
+ "view.machinePreview": true,
+ "review.profile": "x",
+ "playback.scrub": false,
+ "playback.invert": true,
+ "playback.offsetMs": 5,
+ "playback.device": "x",
+ "video.volume": 0.95,
+ "video.muted": true,
+ "playback.valence.host": "x",
+ "playback.valence.port": 83,
+ "playback.valence.instanceId": "x",
+ "review.heatmapScale": "grey",
+ "review.heatmapMax": 10,
+ "review.scope": "all",
+ "media.cacheGb": 2.5,
+ "media.cacheDir": "x",
+ "video.scrubCache": false,
+ "video.proxyHeight": 480,
+ "tracking.lastTracker": "x",
+ "tracking.model": "512",
+ "tracking.boxPoints": 68,
+ "tracking.gridPoints": 528,
+ "tracking.smartStroke": false,
+ "tracking.retrackKeep": true,
+ "tracking.direction": "backward",
+ "tracking.scenes": "one",
+ "tracking.trails": "off",
+ "tracking.stallTimeoutS": 630,
+ "tracking.shaftData": true,
+ "tracking.seeder.features": "hydra",
+ "tracking.seeder.sam": false,
+ "tracking.groups.collapsed": true,
+ "tracking.groups.brush": 0.045,
+ "tracking.groups.barOpacity": 50,
+ "tracking.groups.askAfter": true,
+ "tracking.groups.tabPointer": false,
+ "tracking.groups.autoFromRepeats": false,
+ "tracking.groups.circle": true,
+ "tracking.groups.grow": true,
+ "tracking.groups.snap": true,
+ "tracking.groups.snapStrength": 55,
+ "tracking.groups.margin": 20,
+ "tracking.groups.pulse": false,
+ "tracking.groups.labels": "none",
+ "tracking.groups.ditherCell": 5,
+ "tracking.groups.ditherDot": 95,
+ "tracking.groups.ditherOpacity": 94,
+ "tracking.groups.fill": "flat",
+ "tracking.suggest.confidence": 0.8500000000000001,
+ "tracking.laneGroups": false,
+ "tracking.dock.collapsed": true,
+ "tracking.blobs.follow": "playhead",
+ "tracking.blobs.opacity": 95,
+ "tracking.blobs.heat": false,
+ "tracking.blobs.heatOpacity": 75,
+ "tracking.blobs.heatSize": 1.7000000000000002,
+ "tracking.blobs.heatShows": "speed",
+ "tracking.blobs.points": false,
+ "tracking.blobs.pointsOpacity": 95,
+ "tracking.blobs.seeded": false,
+ "tracking.blobs.seededOpacity": 95,
+ "tracking.blobs.bodies": false,
+ "tracking.blobs.bodiesOpacity": 95,
+ "tracking.blobs.camera": false,
+ "tracking.blobs.cameraOpacity": 85,
+ "tracking.blobs.primary": false,
+ "tracking.blobs.axis": false,
+ "tracking.blobs.labels": "full",
+ "tracking.blobs.trails": false,
+ "tracking.blobs.hulls": true,
+ "tracking.blobs.hullsOpacity": 45,
+ "tracking.blobs.occluded": true,
+ "tracking.blobs.extra": false,
+ "tracking.blobs.decimate": "1 in 9",
+ "tracking.blobs.smooth": "1 s",
+ "tracking.blobs.fusion": false,
+ "tracking.blobs.hud": true,
+ "tracking.blobs.spark": false,
+ "timeline.frameCursor": "ruler",
+ "timeline.repeats": false,
+ "timeline.transitions": false,
+ "timeline.sceneGuides": false,
+ "timeline.overviewMetric": "peak",
+ "timeline.planPreview": false,
+ "timeline.fxInputs": true,
+ "lanes.selectMode": "cycle",
+ "lanes.pivot": "individual",
+ "lanes.dragAction": "pan",
+ "timeline.circleRadius": 25,
+ "lanes.dblClick": "fit",
+ "edit.snapFrames": false,
+ "lanes.snapCuts": false,
+ "lanes.snapGhosts": true,
+ "lanes.speedColors": false,
+ "lanes.speedMax": 410,
+ "lanes.ghosts": false,
+ "lanes.dragScrub": false,
+ "lanes.hoverScrub": true,
+ "lanes.hoverThumb": false,
+ "lanes.latencyMs": 5,
+ "lanes.recEps": 5,
+ "lanes.simplifyTol": 2.5,
+ "edit.cleanMicro": false,
+ "edit.cleanMicroMs": 65,
+ "edit.cleanMicroPos": 7,
+ "history.coalesceMs": 1100,
+ "history.capActions": 4100000,
+ "machine.units": "in",
+ "stroker.units": "in",
+ "machine.laneEvents": true,
+ "machine.prostate": false,
+ "machine.mode": "stroker",
+ "machine.machine": "custom",
+ "machine.experience": "very",
+ "machine.warmup": "full",
+ "machine.weight": 0.3,
+ "machine.genitals": "neutral",
+ "machine.bodyGive": 0.35,
+ "machine.depthSrc": "both",
+ "machine.char": "x",
+ "machine.charV": 1,
+ "machine.size": "x",
+ "machine.readouts": false,
+ "stroker.style": "realistic",
+ "stroker.heatOverlay": true,
+ "stroker.grip": 0.05,
+ "stroker.skinTone": 0.31,
+ "stroker.sleeveTint": "smoke",
+ "stroker.orientation": "side",
+ "stroker.case": false,
+ "stroker.scrotum": false,
+ "stroker.cut2d": true,
+ "stroker.sleeve": "x",
+ "stroker.readouts": false,
+ "project.newIn": "appData",
+ "tabs.reopen": false,
+ "tabs.memoryMB": 1300,
+ "project.checkpoints": 21,
+ "project.unchangedSave": "toast",
+ "project.commitAsk": false,
+ "autosave.seconds": 35,
+ "backup.keep": 11,
+ "mode": "x",
+ "content.furry": false,
+ "content.taggerTags": false,
+ "tracking.startTimeoutS": 210,
+ "tracking.describeTimeoutS": 210,
+ "graph.cacheMB": 72,
+ "feedback.markers": false,
+ "labelling.folder": "x",
+ "labelling.shuffle": false,
+ "labelling.duos": true,
+ "models.dir": "x",
+ "models.baseUrl": "x",
+ "models.runtime": "runtime-rocm",
+ "models.setupDone": true,
+ "updates.checkAtStart": true,
+ "keys.preset": "blender",
+ "keys.overrides": {
+  "fx.spurtAtPlayhead": [
+   "Ctrl+Alt+U"
+  ],
+  "edit.undo": [
+   "Ctrl+Alt+Z"
+  ],
+  "labelling.next": [
+   "J"
+  ],
+  "draft.run": [
+   "F9"
+  ],
+  "timeline.plan.split": []
+ },
+ "palette.recent": [
+  "fx.spurtAtPlayhead",
+  "tool.humanise",
+  "edit.undo"
+ ],
+ "layout": {
+  "track": {
+   "tree": {
+    "dir": "col",
+    "pin": 1,
+    "size": 200,
+    "kids": [
+     {
+      "dir": "col",
+      "pin": 1,
+      "size": 333,
+      "kids": [
+       {
+        "dir": "row",
+        "pin": 0,
+        "size": 300,
+        "kids": [
+         {
+          "id": "left",
+          "home": "left",
+          "tabs": []
+         },
+         {
+          "dir": "row",
+          "pin": 1,
+          "size": 330,
+          "kids": [
+           {
+            "id": "video",
+            "kind": "video"
+           },
+           {
+            "id": "right",
+            "home": "right",
+            "tabs": [],
+            "tab": "timeline.inspector"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "timeline",
+        "kind": "timeline"
+       }
+      ]
+     },
+     {
+      "id": "bottom",
+      "home": "bottom",
+      "tabs": [],
+      "collapsed": true,
+      "sizes": {}
+     }
+    ]
+   },
+   "rows": {
+    "tracking": {
+     "height": 210,
+     "collapsed": false
+    }
+   }
+  },
+  "refine": {
+   "tree": {
+    "dir": "col",
+    "pin": 1,
+    "size": 200,
+    "kids": [
+     {
+      "dir": "col",
+      "pin": 1,
+      "size": 444,
+      "kids": [
+       {
+        "dir": "row",
+        "pin": 0,
+        "size": 300,
+        "kids": [
+         {
+          "id": "left",
+          "tabs": [],
+          "collapsed": false,
+          "home": "left"
+         },
+         {
+          "dir": "row",
+          "pin": 1,
+          "size": 411,
+          "kids": [
+           {
+            "id": "video",
+            "kind": "video"
+           },
+           {
+            "id": "right",
+            "tabs": [],
+            "tab": "timeline.inspector",
+            "home": "right"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "timeline",
+        "kind": "timeline"
+       }
+      ]
+     },
+     {
+      "id": "bottom",
+      "tabs": [],
+      "collapsed": true,
+      "home": "bottom",
+      "sizes": {}
+     }
+    ]
+   }
+  }
+ }
+}

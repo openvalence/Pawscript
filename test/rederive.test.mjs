@@ -1,9 +1,10 @@
-// src/lib/rederive.js: a finished run's projected channels recomputed from its stored centres / camera / point tracks (paw-a3n).
+// src/lib/rederive.js: a finished run's projected channels recomputed from its stored centers / camera / point tracks (paw-a3n).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { deriveChannels, deriveClean, deriveBlock, cameraPath, strokeProj, cameraAtT, hasPts } from '../src/lib/rederive.js';
+import { deriveChannels, deriveClean, deriveBlock, cameraPath, strokeProj, hasPts } from '../src/lib/rederive.js';
 import { channelOf } from '../src/lib/runs.js';
+import { T } from './timeline-fixtures.mjs';
 
 const fx = JSON.parse(readFileSync(new URL('./fixtures/rederive-run.json', import.meta.url)));
 const runOf = (variant) => ({ id: 'run1', params: fx[variant].params, scenes: fx.scenes, frames: null,
@@ -80,7 +81,7 @@ test('camera strength: 0 = the image centroid (raw), 100 = the sidecar camera re
   assert.ok(sc0(s50.proj).some((v, i) => Math.abs(v - sc0(full.proj)[i]) > 1e-3 && Math.abs(v - sc0(s0.proj)[i]) > 1e-3), 'half way differs from both');
 });
 
-// a zoom about the frame centre over a fixed background grid; the body strokes in the world
+// a zoom about the frame center over a fixed background grid; the body strokes in the world
 function zoomRun(n = 240) {
   const a = 16 / 9, cx = 0.5, cy = 0.5, t = [], C = [[], []], z = [], world = [], frames = { t: [], v: [], ov: [] };
   const bg = [];
@@ -111,9 +112,6 @@ test('zoom removal: the background grid gives the scale; the body comes back to 
   close(zoomed, want, 1e-3, 'zoom-removed stroke');
   // half strength: the scale is the square root
   assert.ok(Math.abs(cameraPath(run, Array.from(idx), { mode: 'zoom', strength: 50 }, a).s[239] - Math.sqrt(path.s[239])) < 1e-9);
-  // the stabilised preview's camera at t
-  const c = cameraAtT(run, { cam: { mode: 'zoom' } }, run.channels.centroid_x.t[239], a);
-  assert.ok(Math.abs(c.s - path.s[239]) < 1e-9 && Math.abs(c.th) < 1e-9);
 });
 
 test('smoothing: the camera path is a moving average before removal', () => {
@@ -124,10 +122,12 @@ test('smoothing: the camera path is a moving average before removal', () => {
   assert.ok(p1.s[0] > p0.s[0], 'the edge averages forward');
 });
 
-test('old runs say why they cannot be re-derived (re-track)', () => {
-  assert.match(deriveBlock({ restored: true, channels: {} }), /re-track/);
-  assert.match(deriveBlock({ channels: { proj: channelOf([[0, 1]]) } }), /re-track/);
-  assert.match(deriveBlock(runOf('auto'), { needPts: true }), /re-track/);
+test('a run that cannot be re-derived says why, and which track can', () => {
+  assert.match(deriveBlock({ restored: true, channels: {} }), /track the shot again to adjust it$/);
+  const c = channelOf([[0, 1]]), only = /^Only a Fusion track can be adjusted here/;
+  assert.match(deriveBlock({ channels: { proj: c } }), only, 'a Flow run');
+  assert.match(deriveBlock({ channels: { centroid_x: c, centroid_y: c } }), only, 'a SAM mask: a center, no camera path');
+  assert.match(deriveBlock(runOf('auto'), { needPts: true }), /track it again, or set the camera to Auto or Off$/);
   assert.equal(deriveBlock(runOf('auto')), '');
   const r = deriveChannels({ restored: true, channels: runOf('auto').channels }, [{ axis: { mode: 'vertical' } }], {});
   assert.deepEqual(r.changed, []);
@@ -148,7 +148,7 @@ test('channelPatch: a shot derive re-derives that run scene from the sidecar pic
     points0Primary: { at: Float64Array.from([0, 7000, 9000, 13000]), pos: Float64Array.from([0, 100, 0, 100]) } };
   run.points0 = run.points0Primary;
   const shots = [{ start_ms: 0, end_ms: 8000, derive: { axis: { mode: 'horizontal' } } }, { start_ms: 8000, end_ms: 14000 }];
-  const dv = runDerives(run, shots);
+  const dv = runDerives(run, T({ shots }));
   assert.equal(dv.length, 2); assert.ok(dv[0].axis && !dv[1].axis && dv[1].detail, 'scene 2: no derive, only the Detail over its time');
   const p = channelPatch(run, 'primary', {}, [], { aspect: fx.aspect, derives: dv });
   assert.equal(p.channels, undefined, 'derived channels are never handed back as the run\'s channels');
@@ -157,28 +157,37 @@ test('channelPatch: a shot derive re-derives that run scene from the sidecar pic
   assert.deepEqual(s1, [9000, 13000], 'scene 2 keeps the sidecar points');
   assert.ok([...p.points0.at].filter((t) => t < 8000).length > 6, 'scene 1 points from the re-derived proj');
   assert.ok(p.lane, 'the lane draws the re-derived trace');
-  const none = channelPatch(run, 'primary', {}, [], { aspect: fx.aspect, derives: runDerives(run, [{ start_ms: 0, end_ms: 14000 }]) });
+  const none = channelPatch(run, 'primary', {}, [], { aspect: fx.aspect, derives: runDerives(run, T({ shots: [{ start_ms: 0, end_ms: 14000 }] })) });
   assert.equal(none.points0, run.points0Primary);
   // a drag preview wins over the stored shot derive
-  const pv = runDerives(run, shots, { t0: 0, t1: 8000, derive: null });
+  const pv = runDerives(run, T({ shots }), { t0: 0, t1: 8000, derive: null });
   assert.deepEqual(pv.map((d) => Object.keys(d)), [['detail'], ['detail']]);
 });
 
-test('stabilised preview matrix: translation = shifted; a zoom is taken out about the frame centre', async () => {
-  const { stabilised, shifted, apply } = await import('../src/features/video/view.js');
-  const m = { a: 0.5, b: 0, c: 0, d: 0.5, e: 10, f: 20, s: 0.5 };
-  assert.deepEqual(stabilised(m, { x: 0.1, y: -0.05 }, 1920, 1080), shifted(m, -192, 54));
-  assert.equal(stabilised(m, null, 1920, 1080), m);
-  // camera zoomed 2x about the centre and moved right 0.1: a picture point P shows at c + 2 (P - c) + d; the stabilised
-  // matrix maps that image point back to where P was
-  const st = { x: 0.1, y: 0, s: 2, th: 0.3 }, W = 1920, H = 1080, P = [700, 300], c = [W / 2, H / 2];
-  const co = Math.cos(0.3), si = Math.sin(0.3), q = [P[0] - c[0], P[1] - c[1]];
-  const img = [c[0] + 2 * (co * q[0] - si * q[1]) + 0.1 * W, c[1] + 2 * (si * q[0] + co * q[1])];
-  const a = apply(stabilised(m, st, W, H), ...img), b = apply(m, ...P);
-  assert.ok(Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6, `${a} vs ${b}`);
+test('paw-woz5: a shot\'s compress range and its two handles are kept, clamped', () => {
+  assert.deepEqual(deriveClean({ strokes: { range: 'compress', amount: 2, centerMs: 50 } }).strokes, { range: 'compress', amount: 0.9, centerMs: 1000 });
+  assert.deepEqual(deriveClean({ strokes: { range: 'squash', amount: 0.5 } }).strokes, { amount: 0.5 });
+  assert.deepEqual(deriveClean({ strokes: { detail: 4, minMs: 80 } }).strokes, { minMs: 80 }, 'Task 5.9: a pre-v5 strokes.detail is dropped (the Detail is doc.detail)');
 });
 
-test('paw-woz5: a shot\'s compress range and its two handles are kept, clamped', () => {
-  assert.deepEqual(deriveClean({ strokes: { range: 'compress', amount: 2, centreMs: 50 } }).strokes, { range: 'compress', amount: 0.9, centreMs: 1000 });
-  assert.deepEqual(deriveClean({ strokes: { range: 'squash', amount: 0.5 } }).strokes, { amount: 0.5 });
+test('paw-719pb: fusion reads the base action over the whole scene; an Ignore, Blend or Override secondary adds no act there (the last two act in their span)', async () => {
+  const { runDerives } = await import('../src/lib/rederive.js');
+  const { shots, base, second } = await import('./timeline-fixtures.mjs');
+  const { pathOfAct } = await import('../src/features/timeline/paths.js');
+  const run = { id: 'r1', range: { start: 0, end: 8000 }, scenes: [{ start_ms: 0, end_ms: 4000 }, { start_ms: 4000, end_ms: 8000 }] };
+  const acts = (mode) => runDerives(run, T({ shots: shots([4000, 4000]), marks: [base('AN1', 0, { path: pathOfAct('AN1') }), second('HA1', 1000, 3000, mode, { path: pathOfAct('HA1') })] })).map((d) => d.acts);
+  assert.deepEqual(acts('ignore'), [['anal', 'penetration'], ['anal', 'penetration']]);
+  assert.deepEqual(acts('blend'), [['anal', 'penetration'], ['anal', 'penetration']]);
+  assert.deepEqual(acts('override'), [['anal', 'penetration'], ['anal', 'penetration']]);
+  // his picks keep the secondary out of a scene (secondary-spans.js secondaryOff): there its tags stay in fusion's acts, as before
+  const picked = (d) => runDerives(run, T({ shots: shots([4000, 4000]).map((s, i) => (i ? s : { ...s, derives: { r1: d } })), marks: [base('AN1', 0, { path: pathOfAct('AN1') }), second('HA1', 1000, 3000, 'override', { path: pathOfAct('HA1') })] }))[0].acts;
+  assert.deepEqual(picked({ source: 'proj' }), ['anal', 'penetration', 'handjob']);
+  assert.deepEqual(picked({ source: 'fused' }), ['anal', 'penetration'], 'paw-g4lel: Fused (Smart stroke\'s own) is no pick against it');
+  assert.deepEqual(picked({ smart: false }), ['anal', 'penetration', 'handjob']);
+  assert.deepEqual(picked({ strokes: { minMs: 90 } }), ['anal', 'penetration'], 'a stroke setting is no pick');
+  // two overlapping Blends are one span with both acts (runs-channel splices that): one act turned off keeps the whole span out,
+  // so both tags stay
+  const two = (d) => runDerives(run, T({ shots: shots([4000, 4000]).map((s, i) => (i ? s : { ...s, derives: { r1: d } })), marks: [base('AN1', 0, { path: pathOfAct('AN1') }), second('HA1', 1000, 3000, 'blend', { path: pathOfAct('HA1') }), second('MO1', 2000, 3500, 'blend', { path: pathOfAct('MO1') })] }))[0].acts;
+  assert.deepEqual(two({ smart: true }), ['anal', 'penetration']);
+  assert.deepEqual(two({ fuse: { actsOff: ['handjob'] } }), ['anal', 'oral', 'penetration', 'handjob']);
 });

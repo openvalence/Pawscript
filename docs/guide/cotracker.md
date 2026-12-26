@@ -1,14 +1,18 @@
 # CoTracker3 (not included)
 
-CoTracker3 is a point tracker by Meta AI. It is not part of Pawscript: its code and its weights are licensed [CC BY-NC 4.0](https://github.com/facebookresearch/co-tracker/blob/main/LICENSE.md), for non-commercial use only, and that license cannot ship inside Pawscript, which is GPL-3.0. This version of Pawscript cannot use it.
+CoTracker3 is a point tracker by Meta that Pawscript does not contain and cannot use.
 
-Support for CoTracker3 as a separate add-on may come later.
+Its code and its weights are licensed under [CC BY-NC 4.0](https://github.com/facebookresearch/co-tracker/blob/main/LICENSE.md), which allows non-commercial use only. Pawscript is licensed under GPL-3.0-or-later, which allows every use. The two cannot be combined in one program.
 
-You do not need it: **TAPNext++** is the point tracker, and it did as well or better in our tests.
+Pawscript follows points with **TAPNext++** instead. It is one of the [needed models](requirements.md#downloads), and [Fusion track](tracking.md) uses it.
 
-- A project or setting that used CoTracker3 tracks with TAPNext++ instead (one note says so), or with Optical flow (box) on a PC without an NVIDIA card.
-- Runs already tracked with CoTracker3 still load and play.
+## Projects that name CoTracker3
 
-## License
+- A project that asks for CoTracker3 is tracked with TAPNext++, and a message says so.
+- A run that was made with CoTracker3 still loads and plays. Its source, direction and depth can be changed as in any other run.
 
-If you add CoTracker3 yourself (a developer's own venv, `--extra cotracker`), Pawscript lists it as a tracker marked **Non-commercial only**, and shows a note when you pick it. Its code and weights are [CC BY-NC 4.0](https://github.com/facebookresearch/co-tracker/blob/main/LICENSE.md): scripts made with CoTracker cannot be used commercially. Installing it and keeping to its license is your part.
+## In the source code
+
+The public source does not contain the module that calls CoTracker3, so installing the `cotracker` package alone does nothing. The program still knows the name. If a developer adds a tracker module of that name, it is listed with the mark **Non-commercial only**, because scripts made with it cannot be used commercially.
+
+> **See also:** [Tracking reference](tracking-reference.md), [Install and requirements](requirements.md)

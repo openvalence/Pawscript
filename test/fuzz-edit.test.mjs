@@ -1,4 +1,4 @@
-// Property/fuzz tests for the edit ops: contract (normalised, input frozen/untouched), locality (FOLD/EDIT halo),
+// Property/fuzz tests for the edit ops: contract (normalized, input frozen/untouched), locality (FOLD/EDIT halo),
 // idempotence and inverse pairs. Seeded (mulberry32) so a failure prints a reproducible seed + shrunk input.
 // FUZZ_SEEDS=n scales the number of seeds.
 import { test } from 'node:test';
@@ -6,7 +6,25 @@ import assert from 'node:assert/strict';
 import { isValid } from '../src/lib/core/script.js';
 import { mulberry32, hashSeed } from '../src/lib/gen/util.js';
 import { OPS } from '../src/lib/edit/index.js';
-import { FOLD_HALO, EDIT_HALO, TIME_SHIFT_OPS } from '../src/lib/graph/nodes/index.js';
+
+// Ops that move actions in time (no finite halo); the halos: ms of context an op reads on each side of the selection (unlisted =
+// global). Were the node graph's preview windows (lib/graph/nodes/edit.js, removed with the script graph 2026-12-13); kept here
+// as the locality property the edit ops promise.
+const TIME_SHIFT_OPS = ['move', 'nudgeTime', 'shift', 'stretch', 'fitDuration', 'fitToRange', 'reverse', 'rippleInsert', 'rippleDelete',
+  'quantize', 'equalizeSpacing', 'doubleTime', 'halfTime', 'changeStrokeRate', 'repeatLastStroke', 'repeatSelection', 'duplicate', 'jitter', 'humanize'];
+const frame = (p, k = 'frameMs') => (p[k] > 0 ? p[k] : 100);
+const EDIT_HALO = {
+  offset: () => 0, invert: () => 0, setPos: () => 0, nudgePos: () => 0, limitRange: () => 0, delete: () => 0, addMidpoints: () => 0, subdivide: () => 0,
+  scale: (p) => (p.pivot === 'center' || p.pivot === 'custom' ? 0 : Infinity),
+  keepExtremes: (p) => (p.minProminence > 0 ? Infinity : 0),
+  extremes: (p) => (p.minProminence > 0 ? Infinity : 0),
+  alignExtremes: (p) => (p.minProminence > 0 || p.to !== 'value' ? Infinity : 0),
+  quantize: (p) => frame(p) + 1,
+};
+const FOLD_HALO = {
+  smooth: () => 0, simplify: () => 0, thinMinGap: () => 0, removeMicroReversals: () => 0, remapRange: () => 0, normalize: () => 0, envelope: () => 0,
+  scale: () => 0, reverse: () => 0, equalizeSpacing: () => 0, doubleTime: () => 0, halfTime: () => 0, jitter: () => 0, humanize: () => 0,
+};
 
 const SEEDS = Number(process.env.FUZZ_SEEDS) || 300;
 const J = (x) => JSON.stringify(x);
@@ -58,7 +76,7 @@ const isSelOp = (o) => o.group === 'select' || o.selection;
 const edits = OPS.filter((o) => !isSelOp(o));
 
 for (const op of OPS) {
-  test(`fuzz ${op.id}: output normalised, input untouched, no throw`, () => {
+  test(`fuzz ${op.id}: output normalized, input untouched, no throw`, () => {
     for (let seed = 0; seed < SEEDS; seed++) {
       const rng = mulberry32(hashSeed('edit', op.id, seed));
       const s = randScript(rng), sel = randSel(s, rng), params = randParams(op, rng);
@@ -118,7 +136,7 @@ const IDEMPOTENT = {
   minSpacing: (r) => ({ minGapMs: 20 + Math.floor(r() * 300), method: 'drop' }),
   keepExtremes: () => ({}),
   removeMicroReversals: (r) => ({ threshold: 1 + Math.floor(r() * 10) }),
-  normalise: () => ({}),
+  normalize: () => ({}),
   remapRange: (r) => ({ lo: Math.floor(r() * 40), hi: 60 + Math.floor(r() * 41) }),
 };
 for (const [id, mk] of Object.entries(IDEMPOTENT)) {

@@ -1,0 +1,43 @@
+runtime-rocm-2026-12-22.zip: the AMD runtime for Pawscript 0.3.0. The same torch as runtime-rocm-2026-11-19.zip (still AMD's newest
+Windows build); rebuilt because the old one's longest path (194 characters) left 64 for the folder it is unpacked in, less
+than a packaged app's folder under %LOCALAPPDATA% has. Git-ignored; this file is its record. Manifest entry: runtime-rocm
+in src/features/models/manifest.json.
+
+  size     3609749076 bytes (3.36 GiB; one file on R2, no parts)
+  sha256   e83ff67806984599f0b6ba97231c445b0c0604a0acf1ed460b043891c5524c18
+  bucket   pawscript/v1/runtime/runtime-rocm-2026-12-22-e83ff678.zip
+
+Contents (zip root)
+  runtime-rocm.stamp   "runtime-rocm 2026-12-22 python3.12.16 torch2.15.0+rocm10.2.0 ffmpeg8.1.1"
+  python-rocm\         16616 files, 7705551677 bytes unpacked
+  python-rocm\hbl, \rbl      hipBLASLt's and rocBLAS' kernel files, moved out of _rocm_sdk_libraries\bin (their names are the
+                       longest); Lib\site-packages\rocm-libs.pth points the two libraries there at every Python start
+                       (HIPBLASLT_TENSILE_LIBPATH, HIPBLASLT_EXT_OP_LIBRARY_PATH, ROCBLAS_TENSILE_LIBPATH)
+  python-rocm\torch-licenses   the PyTorch wheel's license files
+  python-rocm\gpu-archs.json   as in 2026-11-19: gfx1100 gfx1101 gfx1102 gfx1103 gfx1200 gfx1201
+  ffmpeg.exe, ffprobe.exe      the CUDA runtime's files
+  Left out: torch\include.
+  Longest path inside: 130 characters, so the folder may have 128.
+
+GPUs and driver: as in runtime-rocm-2026-11-19.txt (RX 9000 / RX 7000; Adrenalin 26.11.2 or newer).
+
+Packages: trackers/requirements-rocm.txt + sam-2 (git 2b90b9f5) + tapnet (git ceedd60b): torch 2.15.0+rocm10.2.0, torchvision
+  0.29.2+rocm10.2.0, every other pin the CUDA runtime's (runtime-2026-12-22.txt) (no triton-windows in either: SAM runs
+  uncompiled), without pytest, pluggy, iniconfig, pygments. Python 3.12.16, pip 26.3.
+
+How it was made (2026-12-22, on the AMD PC, 221 s with a warm uv cache)
+  powershell -NoProfile -ExecutionPolicy Bypass -File dev/share/make-runtime-rocm.ps1 -Python <cpython-3.12.16 folder>
+      -Ffmpeg <folder with the CUDA runtime's ffmpeg.exe / ffprobe.exe> -Date 2026-12-22
+
+Checked (the AMD test PC, RX 9070 XT gfx1201), each request in its own process with nothing but Windows on PATH, on
+sample\Pawscript sample.mp4 (36 s, 1080 frames), unpacked with Windows' tar.exe in a folder of 120 characters with spaces
+and accents, by a python.exe that does not take long paths:
+  start probe (list) 12 s, gpu ok; flow field 69 s from an empty MIOpen cache, 21 s after; TAPNext++ 256 (512 points) 399 s
+  from an empty cache with two test suites running on that PC, 105 s after; SAM 2.1 tiny on 13 s 74 s, then 34 s; Hydra 16 s.
+  Matrix products (fp32, fp16, bf16) give the same errors as on the 2026-11-19 runtime; no hipBLASLt or rocBLAS load errors.
+  Under a folder with an accent this needs pawtrack/gpu.py's short_dir (2026-12-22): before it MIOpen could not open its
+  database there and every convolution failed.
+  MIOpen still prints its warnings about missing files (gfx120140.HIP.fdb.txt, lgbm_*): AMD's wheels do not ship them.
+  Not checked: RX 7000 cards, a machine without the ROCm-capable driver.
+
+Licenses: dev/share/LICENSES-SUMMARY.txt ("AMD RUNTIME"), dev/share/LICENSES/AMD-ROCm-NOTE.txt.

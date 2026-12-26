@@ -12,11 +12,11 @@ const errs = []; page.on('console', (m) => { if (m.type() === 'error') errs.push
 try {
   await page.waitForFunction(() => window.app?.commands, null, { timeout: 60000 });
   await ev(() => app.settings.set('tracking.suggest.confidence', 0.8));
-  await ev((f) => app.commands.run('labelling.open', { folder: f }), folder);
-  await page.waitForFunction(() => app.labelling?.on && app.labelling.ready, null, { timeout: 30000 });
+  await ev((f) => app.commands.run('labeling.open', { folder: f }), folder);
+  await page.waitForFunction(() => app.labeling?.on && app.labeling.ready, null, { timeout: 30000 });
   await page.getByTestId('groups-tools').getByRole('button', { name: 'Suggest', exact: true }).click();
-  await page.waitForFunction(() => app.labelling.suggestionCount > 0, null, { timeout: 20000 });
-  const n0 = await ev(() => app.labelling.suggestionCount), held0 = await ev(() => app.labelling.G.heldCount);
+  await page.waitForFunction(() => app.labeling.suggestionCount > 0, null, { timeout: 20000 });
+  const n0 = await ev(() => app.labeling.suggestionCount), held0 = await ev(() => app.labeling.G.heldCount);
   // the shown-confidence control and the count line live in the Groups list popover since 6543984 (paw-i5qx: the slim bar)
   await page.getByTestId('groups-list-open').first().click();
   await page.locator('[data-testid="groups-conf-v"]').waitFor({ timeout: 5000 });
@@ -30,21 +30,19 @@ try {
   const box = await page.locator('[data-testid="groups-conf"]').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 60, { steps: 8 }); await page.mouse.up(); await wait(300);
-  const n1 = await ev(() => app.labelling.suggestionCount);
+  const n1 = await ev(() => app.labeling.suggestionCount);
   ok(n1 > n0 && Number(await v()) < 80, `dragged down to ${await v()} %: ${n1} shown (was ${n0})`);
   await page.screenshot({ path: out + '/c2-lower.png' });
   await page.locator('[data-testid="groups-conf"]').hover(); await page.mouse.wheel(0, -300); await wait(300);
-  const n2 = await ev(() => app.labelling.suggestionCount);
+  const n2 = await ev(() => app.labeling.suggestionCount);
   ok(n2 < n1, `scrolled up to ${await v()} %: ${n2} shown`);
-  await page.keyboard.press('Shift+BracketLeft'); await wait(200);   // {
-  ok(Number(await v()) < Number(await ev(() => Math.round(app.labelling.G.suggestConf * 100 + 5))), 'the { key steps it down (a registered key)');
   // Accept all applies only to what is shown
-  await ev(() => app.settings.set('tracking.suggest.confidence', 0.8)); await ev(() => app.labelling.G.setSuggestConf(0.8)); await wait(200);
-  const shown = await ev(() => app.labelling.suggestionCount), held = await ev(() => app.labelling.G.heldCount);
+  await ev(() => app.settings.set('tracking.suggest.confidence', 0.8)); await ev(() => app.labeling.G.setSuggestConf(0.8)); await wait(200);
+  const shown = await ev(() => app.labeling.suggestionCount), held = await ev(() => app.labeling.G.heldCount);
   await page.getByRole('button', { name: 'Accept all' }).first().click(); await wait(500);
-  ok((await ev(() => app.labelling.painted.length)) === shown && (await ev(() => app.labelling.G.heldCount)) === held, `Accept all took the ${shown} shown, the ${held} held ones stay held`);
+  ok((await ev(() => app.labeling.painted.length)) === shown && (await ev(() => app.labeling.G.heldCount)) === held, `Accept all took the ${shown} shown, the ${held} held ones stay held`);
   await page.screenshot({ path: out + '/c3-accepted.png' });
-  await ev(() => app.labelling.leave());
+  await ev(() => app.labeling.leave());
   ok(!errs.length, `no console errors (${errs.slice(0, 2).join(' | ')})`);
 } finally { await browser.close(); }
 console.log(fails ? `${fails} FAILED` : 'all ok');

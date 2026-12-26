@@ -1,7 +1,7 @@
 // ring.js -- the opening (pure, no DOM; paw-j7em): the hole's outline along the canal, hugging the toy's own section,
 // and its marker: the outside rim's green carried inward as a glow.
 //  - toyPolar: once per toy, from its straightened mesh, the section's radius by angle round its axis at stations along
-//    it, regularised (empty bins filled, only the lowest POLAR.harmonics kept round the circle, a light smoothing
+//    it, regularized (empty bins filled, only the lowest POLAR.harmonics kept round the circle, a light smoothing
 //    along it): the gross shape and the larger features (an oval or lobed section, ridges, a knot), not surface noise.
 //  - openingSleeve: per frame, per sample along the canal (the body shader's uSleeve), the hole: the physics aperture
 //    there shaped like the toy's section at the station in it (rolled as the toy is drawn) plus a little tissue, as an
@@ -22,7 +22,7 @@ export const HOLE = Object.freeze({ tissue: 0.6, angles: 64, rows: 16, grip: [0.
  *  gut opened per vertex to the toy's own profile, not interpolated between its stations): texel k (row-major, angles
  *  per row) holds the radius at u = k x PROFILE.mm / (texels - 1) mm, 0..PROFILE.max mm in 16 bits. */
 export const PROFILE = Object.freeze({ mm: 512, max: 128 });
-/** The radius profileAt reads back from a rim texture at u mm from the toy's tip (texel centres, linear between: as
+/** The radius profileAt reads back from a rim texture at u mm from the toy's tip (texel centers, linear between: as
  *  the shader does). */
 export function profileAt(rim, u) {
   const N = HOLE.angles * HOLE.rows, x = Math.max(0, Math.min(N - 1, (u / PROFILE.mm) * (N - 1))), k = Math.min(N - 2, Math.floor(x)), f = x - k;
@@ -55,7 +55,7 @@ const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a
 const TAU = Math.PI * 2;
 
 /** The section table of a straightened toy mesh (mesh.js straighten: x, s (0 tip .. 1 base), z in units of its length):
- *  Float32Array(stations x angles), radius in units of the length, angle = atan2(z, x) at bin centres (j + 0.5) / angles. */
+ *  Float32Array(stations x angles), radius in units of the length, angle = atan2(z, x) at bin centers (j + 0.5) / angles. */
 export function toyPolar(mesh) {
   const { angles: NA, stations: NU, harmonics: H, along } = POLAR, R = new Float32Array(NU * NA), P = mesh.pos;
   for (let i = 0; i < P.length; i += 3) {
@@ -64,7 +64,7 @@ export function toyPolar(mesh) {
     const iu = Math.min(NU - 1, Math.round(s * (NU - 1))), ia = Math.floor((((Math.atan2(P[i + 2], P[i]) / TAU) % 1) + 1) % 1 * NA) % NA, r = Math.hypot(P[i], P[i + 2]);
     if (r > R[iu * NA + ia]) R[iu * NA + ia] = r;
   }
-  // empty bins: round the circle from the nearest filled ones; empty stations from their neighbours along
+  // empty bins: round the circle from the nearest filled ones; empty stations from their neighbors along
   const full = new Uint8Array(NU);
   for (let u = 0; u < NU; u++) {
     const row = R.subarray(u * NA, u * NA + NA), got = [];

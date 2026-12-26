@@ -1,5 +1,5 @@
 <script>
-  // Tiny canvas preview of a snippet (pos 100 at the top, like the lanes). Colours are kit tokens, re-read on a
+  // Tiny canvas preview of a snippet (pos 100 at the top, like the lanes). Colors are kit tokens, re-read on a
   // theme / density change.
   import { cssVar } from '../../ui/kit/color.js';
   import { onThemeChange } from '../../ui/kit/tokens.js';

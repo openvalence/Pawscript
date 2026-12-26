@@ -17,7 +17,16 @@ const write = (st, o) => { try { st?.setItem(KEY, JSON.stringify(o)); } catch { 
 const unmark = (st, k) => { const o = read(st); if (k in o) { delete o[k]; write(st, o); } };
 
 /** paw-wra0: the app closes cleanly (writing.svelte.js closeApp): no open was cut short by a crash, every mark goes. */
-export const clearOpening = (st) => { try { st?.removeItem(KEY); } catch { /* blocked: the marks stay */ } };
+export const clearOpening = (st) => write(st, {});   // setItem: the Tauri settings adapter (start.js) has no removeItem
+
+/** A reload or close fires pagehide, a renderer crash does not: only a crash leaves the marks (a dev reload within STABLE_MS
+ *  of a reopen was refused at the next start). -> the remover (app.destroy runs it). */
+export function clearOnHide(win, st) {
+  if (!win?.addEventListener) return () => {};
+  const f = () => clearOpening(st);
+  win.addEventListener('pagehide', f);
+  return () => win.removeEventListener('pagehide', f);
+}
 
 /** Was a reopen of `path` still unfinished when the app last stopped? */
 export const wasOpening = (st, path) => pathKey(path) in read(st);

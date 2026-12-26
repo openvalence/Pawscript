@@ -44,14 +44,14 @@ try {
     while (cFrames < 25) await new Promise((res) => setTimeout(res, 20));
     B.cancel();
     const rc = await pc;
-    return { runs, atCancel, bFrames, ra: { error: ra.error, cancelled: ra.cancelled, result: !!ra.result }, rb: { error: rb.error, cancelled: rb.cancelled, result: !!rb.result },
-      rc: { cancelled: rc.cancelled, error: rc.error }, cRun: calls.filter((c) => c.cmd === 'sidecar_run').at(-1).run, cancels: calls.filter((c) => c.cmd === 'sidecar_cancel'), aBusy: A.busy };
+    return { runs, atCancel, bFrames, ra: { error: ra.error, canceled: ra.canceled, result: !!ra.result }, rb: { error: rb.error, canceled: rb.canceled, result: !!rb.result },
+      rc: { canceled: rc.canceled, error: rc.error }, cRun: calls.filter((c) => c.cmd === 'sidecar_run').at(-1).run, cancels: calls.filter((c) => c.cmd === 'sidecar_cancel'), aBusy: A.busy };
   }, clips);
   console.log(JSON.stringify(r));
   ok(r.runs.length >= 2 && new Set(r.runs).size === r.runs.length && r.runs.every(Boolean), `every run sent its own id (${r.runs.length} runs)`);
-  ok(!r.ra.error && !r.ra.cancelled && r.ra.result, 'A tracked to its result');
-  ok(r.rb.result && !r.rb.cancelled && !r.rb.error, `a cancel naming A's run, sent while B ran (B at ${r.atCancel} frames), left B alone: B tracked on to its result (${r.bFrames} frames)`);
-  ok(r.rc.cancelled, "B's own cancel (with B's id) stopped B's next track");
+  ok(!r.ra.error && !r.ra.canceled && r.ra.result, 'A tracked to its result');
+  ok(r.rb.result && !r.rb.canceled && !r.rb.error, `a cancel naming A's run, sent while B ran (B at ${r.atCancel} frames), left B alone: B tracked on to its result (${r.bFrames} frames)`);
+  ok(r.rc.canceled, "B's own cancel (with B's id) stopped B's next track");
   ok(r.cancels.at(-1)?.run === r.cRun, "that cancel named B's run");
 } catch (e) { fails++; console.log('FAIL', e.message); }
 await browser.close().catch(() => {});

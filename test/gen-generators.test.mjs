@@ -362,7 +362,7 @@ test('smooth: stays in band, rate, seed variation, amp', () => {
   near(turnsIn(G('smooth', 0, 30000, { lo: 40, hi: 90, spm: 60 }, { seed: 3 }), 1, 29999) / 30, 2, 0.35, 'spm alias');
 });
 
-test('smooth: intensity (anchor mid) shrinks about the band centre', () => {
+test('smooth: intensity (anchor mid) shrinks about the band center', () => {
   const p = { lo: 40, hi: 90, amp: 20, variation: 0 };
   const full = range(G('smooth', 0, 30000, p, { seed: 1 })), half = range(G('smooth', 0, 30000, { ...p, intensity: 0.5 }, { seed: 1 }));
   assert.ok(half[1] - half[0] < (full[1] - full[0]) * 0.65, `${half} vs ${full}`);

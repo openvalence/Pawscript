@@ -5,6 +5,8 @@
 // the nearest script turn of the same kind (deepest / out) within `win` frames. Position: |script - truth| on every frame
 // (the script interpolated linearly, as a device plays it).
 
+import { createHash } from 'node:crypto';
+
 /** [[ms, pos], ...] -> [{at, pos, kind: 'in' | 'out'}] (in = a local minimum: deepest; out = a maximum). */
 export function turnsOf(pts, eps = 1) {
   const p = [];
@@ -52,4 +54,12 @@ export function score(truth, pts, { win = 8, skip = [] } = {}) {
     signedFrames: r(median(d)),
     pos: { mae: r(errs.reduce((s, x) => s + x, 0) / (errs.length || 1)), p90: r(errs[Math.floor(errs.length * 0.9)] ?? NaN) },
   };
+}
+
+/** file_fingerprint (src-tauri/src/ident.rs quick): sha256("pawfp1", size u64 le, the head / middle / tail MiB). */
+export function quick(bytes) {
+  const C = 1 << 20, n = bytes.length, h = createHash('sha256').update('pawfp1'), sz = Buffer.alloc(8);
+  sz.writeBigUInt64LE(BigInt(n)); h.update(sz);
+  if (n <= 3 * C) h.update(bytes); else for (const o of [0, Math.floor(n / 2) - C / 2, n - C]) h.update(bytes.subarray(o, o + C));
+  return { size: n, fingerprint: `q1-${n}-${h.digest('hex').slice(0, 32)}` };
 }

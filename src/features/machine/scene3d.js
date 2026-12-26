@@ -1,16 +1,16 @@
 // scene3d.js -- the Machine view as a 3D scene (raw WebGL through gl3d.js). World in mm: the opening (at rest) at the
 // origin, y = depth into the body, x across (+x the receiver's right), z up. The rail and carriage run along -y under
-// the toy; the toy mesh hangs on the carriage and rides its solved centreline (centreline.js) into the body, deformed
+// the toy; the toy mesh hangs on the carriage and rides its solved centerline (centerline.js) into the body, deformed
 // by the silicone model; a translucent ghost shows where a rigid toy would be. The body is one procedural rear
-// (body.js), moved by its recoil, whose canal opens to the canal sleeve in the vertex shader (the rim travelling with
-// the toy, the skin around it following), its rim coloured by strain; the internal path is a tube along the solved
+// (body.js), moved by its recoil, whose canal opens to the canal sleeve in the vertex shader (the rim traveling with
+// the toy, the skin around it following), its rim colored by strain; the internal path is a tube along the solved
 // path (solid to the rectosigmoid junction, fainter and dashed past it). The cutaway clips on the camera's side.
 import { createGL, upload, drop, draw, trs, basis, mul, normalMat, box, texture, pathTube, dataTexture, rimTexture } from './gl3d.js';
 import { rearMesh, rearReady, CANAL_R } from './body.js';
 import { ringMesh } from './ring.js';
 
 /** The canal's lining (the body shader's uInner, past the rim): a mucosa tone, lit like the other cut faces. It was a
- *  near-black "lumen" colour, which in the cutaway read as a flat dark block inside the opening. */
+ *  near-black "lumen" color, which in the cutaway read as a flat dark block inside the opening. */
 export const LINING = [0.7, 0.47, 0.46];
 const ID3 = Float32Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1), I4 = trs([0, 0, 0], [1, 1, 1]);
 
@@ -23,7 +23,7 @@ export class MachineScene {
     this.lost = false;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
   }
-  /** The toy mesh ({pos, nor, uv, idx}, about its rest centreline) and its optional normal-map and colour-map images. */
+  /** The toy mesh ({pos, nor, uv, idx}, about its rest centerline) and its optional normal-map and color-map images. */
   setToy(mesh, nrmImage, texImage) {
     const G = this.G;
     drop(G, this.toy); this.toy = mesh ? upload(G, mesh) : null;
@@ -31,7 +31,7 @@ export class MachineScene {
     this.nrm = nrmImage ? texture(G, nrmImage) : null;
     this.tex = texImage ? texture(G, texImage) : null;
   }
-  /** The colourway: {body, base: {m, s: [[t, 'rrggbb']]}} (library themes) and where the base starts (0..1 from the tip). */
+  /** The colorway: {body, base: {m, s: [[t, 'rrggbb']]}} (library themes) and where the base starts (0..1 from the tip). */
   setTheme(theme, baseLine = 0.85) {
     const pack = (r) => {
       const out = new Float32Array(24), st = r?.s?.length ? r.s : [[0, 'b0a0d8'], [1, 'b0a0d8']];
@@ -71,16 +71,16 @@ export class MachineScene {
   }
   dropLayers() { for (const l of this.layers || []) for (const b of l.parts) drop(this.G, b); this.layers = null; }
   /** One frame. f: {w, h, dpr, view (camera.js viewOf), L, R, dc (carriage), roll, bulge, squash, toyP ([L, d, axial
-   *  scale, radial scale]), toyC / toyQ (the toy's centreline, centreline.js toyCentreline), ghostC / ghostQ (a rigid
+   *  scale, radial scale]), toyC / toyQ (the toy's centerline, centerline.js toyCenterline), ghostC / ghostQ (a rigid
    *  toy's), sleeve (Float32Array(48): per sample x / z half-widths, axial travel), sleeveY ([y0, dy]), hole ([rim
    *  travel, glute follow, skin falloff, canal length]), xb (body recoil), cut, ghost, xray (body opacity), colors (rgb
    *  0..1), railFrom, stroke, target, path (solved, body frame), junction (arc of the rectosigmoid junction), tubeR(s) /
-   *  tubeW(s), ready / readyS (the tube's readiness tint: 40 samples 0..1 from arc readyS[0] every readyS[1] mm), ghostPath (the relaxed path, or null), prostate ({c, r, i}: its centre and radius, mm, and its stimulation 0..1: the genitals layer glows there; or null), lattice ({box, bytes, range}: lattice.js, the soft organs' control points; or null: pushed per vertex), push ({C, Q, W}: the toy that pushes the organs aside, when the gut's slow return holds them deeper than the toy is; or null), wallSt / wall (the toy's envelope for the body wall: centreline.js
+   *  tubeW(s), ready / readyS (the tube's readiness tint: 40 samples 0..1 from arc readyS[0] every readyS[1] mm), ghostPath (the relaxed path, or null), prostate ({c, r, i}: its center and radius, mm, and its stimulation 0..1: the genitals layer glows there; or null), lattice ({box, bytes, range}: lattice.js, the soft organs' control points; or null: pushed per vertex), push ({C, Q, W}: the toy that pushes the organs aside, when the gut's slow return holds them deeper than the toy is; or null), wallSt / wall (the toy's envelope for the body wall: centerline.js
    *  bulgeStations, [wall, cap, from depth, half the sample spacing]; wall null = no bulge), contour ([spacing, wall past
    *  the slimmest]: the relief map on the skin), canalR (the canal radius in the body mesh; huge: no canal to open);
    *  a layered model's: layers ({id: opacity 0..1, 0 hidden}; xray is the skin's), fade ([[nx, ny, nz, width], [cx, cy, cz, neck radius]]: the head's cut,
    *  world mm), flagA (the colon under the drawn path: its opacity, -1 none), colon (the carried colon: {C, Q, step, alpha
-   *  (its path part's opacity), tip}, centreline.js colonStations; then no path tube), rim (ring.js openingSleeve: the
+   *  (its path part's opacity), tip}, centerline.js colonStations; then no path tube), rim (ring.js openingSleeve: the
    *  hole's ratio to the sleeve's oval per angle, or null: the oval), ring ({rel (the relaxed aperture, mm), scale,
    *  lite}: the opening's marker, ring.js ringMesh; a layered model's `opening` layer is its intensity; null none)}. */
   render(f) {
@@ -120,7 +120,7 @@ export class MachineScene {
     solid(this.unitBox, trs([0, yb - 14, zr + 4], [40, 26, 14]), f.colors.carriage);
     solid(this.unitBox, trs([0, yb - 9, (zr + 4) / 2], [12, 12, Math.abs(zr)]), f.colors.carriage);
 
-    // the toy on its centreline, bulging where compressed, squashed at the opening
+    // the toy on its centerline, bulging where compressed, squashed at the opening
     const roll = [Math.cos(f.roll), Math.sin(f.roll)];
     const toyU0 = () => ({ ...common, uModel: I4, uNorM: ID3, uToy: 1, uToyP: f.toyP, uToyC: f.toyC, uToyQ: f.toyQ, uRoll: roll, uBulge: [f.bulge || 0, f.squash || 0, f.baseSquash || 0],
       uColor: f.colors.toy, uNrmOn: this.nrm ? 1 : 0, uTexOn: this.tex ? 1 : 0, ...(this.theme || { uColOn: 0 }), uShine: 0.05 });
@@ -130,7 +130,7 @@ export class MachineScene {
       draw(G, this.toy, toyU0());
     }
     // the body: one rear, x-ray translucent (a depth pre-pass keeps only its nearest surface), moved by its recoil, its
-    // canal opened to the sleeve, the rim (lips) opaque in the strain colour
+    // canal opened to the sleeve, the rim (lips) opaque in the strain color
     const skinParts = this.layers ? (this.layers.find((l) => l.id === 'skin')?.parts || []) : this.body ? [this.body] : [];
     // (a carried colon, f.colon: the colon layer shows its path part (flag 4) as the canal whatever the layer's own opacity)
     const carried = !!(f.colon && this.G.colon && this.layers?.some((l) => l.id === 'colon' && l.parts.some((b) => b.bind)));
@@ -139,7 +139,7 @@ export class MachineScene {
     const rim = f.rim && this.G.rim ? f.rim : null;
     if (rim) this.rimTex = rimTexture(G, rim, this.rimTex);   // (the hole's shape, and the toy's profile for the carried colon)
     const drawBody = () => {
-      // a layered model's inner layers first, in their own colours (the neck's fade and the faint colon blend), each at its
+      // a layered model's inner layers first, in their own colors (the neck's fade and the faint colon blend), each at its
       // own opacity (paw-mr7f): the opaque ones, then the see-through ones, the organs before the skeleton, each by its
       // nearest surface (a depth pre-pass, then blended over what is behind), as the skin is
       const lay = { uSkin: 1, uClipOn: f.cut ? 1 : 0, uFlagA: f.flagA ?? -1, uColonOn: 0, uPush: 0, ...fade };
@@ -194,7 +194,7 @@ export class MachineScene {
       gl.depthMask(true);
       if (f.ghostPath) { this.ghostTube = upload(G, pathTube(f.ghostPath, () => 1.2, () => 0, 8), this.ghostTube); solid(this.ghostTube, bodyM, f.colors.edge, { uTube: 1, uAlpha: 0.55, uReady: f.colors.edge }); }
     }
-    // the rigid-toy ghost (where the carriage would put an unyielding toy), translucent; in a modelled body only its
+    // the rigid-toy ghost (where the carriage would put an unyielding toy), translucent; in a modeled body only its
     // part outside the opening (paw-ani1: drawn straight up the tilted rail it ran through the whole torso, a pale sleeve)
     if (this.toy && f.ghost) {
       gl.depthMask(false);
@@ -204,7 +204,7 @@ export class MachineScene {
     }
     if (!f.cut) drawBody();
     toyThrough();
-    // the opening's marker (ring.js ringMesh: the hole's outline carried inward, in the rim's strain colour; a layered
+    // the opening's marker (ring.js ringMesh: the hole's outline carried inward, in the rim's strain color; a layered
     // model's "opening" layer is its intensity): a light, added over everything, faintly where the body is in front of
     // it, fully where nothing is, never where the toy is (the owner: "the part behind the toy gets composited behind");
     // never written to depth (Lite: only the faint pass, at its own strength)

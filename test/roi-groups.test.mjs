@@ -1,4 +1,4 @@
-// Blobs view helpers (features/video/roi.js): convex hull, point-in-hull (the centres are blobs.js anchoredPath).
+// Blobs view helpers (features/video/roi.js): convex hull, point-in-hull (the centers are blobs.js anchoredPath).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { hull, inHull } from '../src/features/video/roi.js';

@@ -18,7 +18,7 @@ const wait = async (cond, ms = 3000, what = '') => {
   const t0 = Date.now();
   while (!cond()) { if (Date.now() - t0 > ms) throw new Error('timed out ' + what); await new Promise((r) => setTimeout(r, 5)); }
 };
-const script = Array.from({ length: 40 }, (_, i) => ({ at: i * 100, pos: i % 2 ? 80 : 20 }));
+const script = Array.from({ length: 400 }, (_, i) => ({ at: i * 100, pos: i % 2 ? 80 : 20 }));
 function mockApp(values) {
   const v = { ...values }, toasts = [];
   const player = { timeMs: 0, playing: false, rate: 1, t0: 0,

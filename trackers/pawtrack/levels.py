@@ -7,8 +7,8 @@ brightness change as motion), so coordinates and overlays are untouched. Mild, g
          linearly; gain capped at MAX_GAIN. Then a gamma that moves the median into [MID_LO, MID_HI] (nothing inside
          it), clamped to GAMMA_RANGE and so that no midtone is lifted by more than MAX_GAIN overall (noise and
          compression blocks in very dark footage are not blown up into texture). One 256-entry LUT on all channels.
-  colour HSV saturation x k (hue exact, nothing clips past full saturation) so the sample's median saturation reaches
-         SAT_TARGET; k <= MAX_SAT; skipped for near-greyscale footage and when the sample is already saturated enough.
+  color HSV saturation x k (hue exact, nothing clips past full saturation) so the sample's median saturation reaches
+         SAT_TARGET; k <= MAX_SAT; skipped for near-grayscale footage and when the sample is already saturated enough.
   A result within TOLERANCE levels of the identity is dropped (the frames pass through untouched).
 """
 import cv2
@@ -29,8 +29,8 @@ BLACK_MARGIN, WHITE_MARGIN = 40, 30    # levels beyond the percentiles left unto
 MAX_GAIN = 4.0
 GAMMA_RANGE = (0.5, 2.0)
 MID_LO, MID_HI = 0.30, 0.55            # the median (after the stretch, 0..1) is moved only as far as this band
-SAT_TARGET, MAX_SAT = 0.20, 2.0        # HSV saturation 0..1 of the sample's median colourful pixel
-SAT_OK, GREY_P90 = 0.15, 0.06          # above SAT_OK: nothing to do; p90 below GREY_P90: greyscale footage
+SAT_TARGET, MAX_SAT = 0.20, 2.0        # HSV saturation 0..1 of the sample's median colorful pixel
+SAT_OK, GRAY_P90 = 0.15, 0.06          # above SAT_OK: nothing to do; p90 below GRAY_P90: grayscale footage
 TOLERANCE = 10                         # max |LUT - identity| (levels) that still counts as unchanged
 BAR_MAX = 12                           # an edge row / column that never exceeds this in the sample is a bar
 DEAD_MEDIAN = 2.0                      # a frame whose mean luma is below this is a pure-black frame
@@ -94,7 +94,7 @@ def auto_levels(frames):
     sat = 1.0
     hsv = np.concatenate([cv2.cvtColor(cv2.LUT(f[y0:y1, x0:x1][::2, ::2], lut), cv2.COLOR_BGR2HSV).reshape(-1, 3) for f in frames])
     s = hsv[hsv[:, 2] >= 40, 1] / 255.0
-    if s.size >= 100 and np.percentile(s, 90) >= GREY_P90 and np.median(s) < SAT_OK:
+    if s.size >= 100 and np.percentile(s, 90) >= GRAY_P90 and np.median(s) < SAT_OK:
         sat = SAT_TARGET / max(float(np.median(s)), 1e-3)
         if sat > MAX_SAT:
             sat = MAX_SAT
@@ -115,14 +115,14 @@ def apply_levels(img, adj):
     if adj is None:
         return img
     out = cv2.LUT(img, adj["lut"])
-    if adj["sat"] != 1.0:
-        hsv = cv2.cvtColor(out, cv2.COLOR_BGR2HSV)
-        s = cv2.LUT(hsv[..., 1], np.clip(np.arange(256) * adj["sat"], 0, 255).astype(np.uint8))
-        out = cv2.cvtColor(np.dstack([hsv[..., 0], s, hsv[..., 2]]), cv2.COLOR_HSV2BGR)
+    if adj["sat"] != 1.0:   # paw-ky19b: one 3-channel LUT (H and V unchanged) in place of split + dstack: the same pixels, ~40% less time
+        i = np.arange(256)
+        hsv = cv2.LUT(cv2.cvtColor(out, cv2.COLOR_BGR2HSV), np.stack([i, np.clip(i * adj["sat"], 0, 255), i], -1).astype(np.uint8)[None])
+        out = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
     return out
 
 
-def levelled(frames, adj):
+def leveled(frames, adj):
     """A (t_ms, BGR) stream with the scene's adjustment applied to every frame."""
     for t, img in frames:
         yield t, apply_levels(img, adj)

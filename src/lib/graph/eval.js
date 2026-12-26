@@ -1,19 +1,16 @@
 // Evaluation of the node graph (contract §5, src/lib/graph/README.md): compile (topological order, resolved types,
 // adapters, static diagnostics), Merkle cache keys, a byte-budget LRU cache with pinned latest values, and a
-// pull-based, memoised, optionally windowed evaluation with fault isolation, mute, cooperative yielding and abort.
+// pull-based, memoized, optionally windowed evaluation with fault isolation, mute, cooperative yielding and abort.
 // Pure: no DOM, no app. Values are never mutated.
 //
-// PROVENANCE: the topological sort generalises Phosphor's `topo` (OpenValence/Phosphor src/model/graph.js l.595,
+// PROVENANCE: the topological sort generalizes Phosphor's `topo` (OpenValence/Phosphor src/model/graph.js l.595,
 // Apache-2.0, same owner) to every node, with deterministic ties by node id. Phosphor's step snapshot/restore
 // pattern (src/plugins/graph.js l.462-542) became the immutable Program + Result values here.
 
 import { coerce, normalizeValues } from '../../ui/kit/params.js';
 import { normalize } from '../core/script.js';
 import { mulberry32, hashSeed } from '../gen/util.js';
-import {
-  compat, compatParam, checkValue, normSpans, bytesOf, adapt, gridFor, signalAt, flattenSpans, snapRate,
-  typeOfValue, summarize, clipScript, sliceSignal,
-} from './types.js';
+import { compat, compatParam, checkValue, normSpans, bytesOf, adapt, gridFor, signalAt, flattenSpans, snapRate, typeOfValue, clipScript, sliceSignal } from './types.js';
 
 /** The Error instance a node throws (or the engine records) to abort cooperatively. */
 export const ABORT = new Error('graph evaluation aborted');
@@ -351,8 +348,6 @@ export function compile(graph, reg) {
   };
 }
 
-export const validate = (graph, reg) => compile(graph, reg).diags;
-
 /** The same Program with a new graph whose structure is unchanged (param, mute, label, position edits). */
 export function withGraph(program, graph) {
   if (graph === program.graph) return program;
@@ -375,6 +370,8 @@ function coerceKnown(def, o) {
   return out;
 }
 
+/** The evaluation as steps: a generator yielding between nodes (every run.yieldMs; 0: before each node), returning the result. */
+export { core as evaluateSteps };
 function* core(program, run, opts = {}) {
   const started = now();
   const { graph, nodes, order } = program;
@@ -682,8 +679,7 @@ function* core(program, run, opts = {}) {
     res.status.set(id, 'ok');
     const ms = now() - t0;
     res.stats.set(id, { ms, bytes, hit: false });
-    // ponytail: visibility only; the real fix for long tasks is evaluating in a Worker (controller) or chunked nodes
-    if (ms >= SLOW_NODE_MS) addDiag({ id: diagId('slow', id), node: id, severity: 'info', code: 'slow', message: `took ${Math.round(ms)} ms in one piece, the editor may stutter while it runs` });
+    if (ms >= SLOW_NODE_MS) addDiag({ id: diagId('slow', id), node: id, severity: 'info', code: 'slow', message: `took ${Math.round(ms)} ms in one piece` });
   }
 }
 
@@ -691,7 +687,7 @@ const NOTE_CODES = new Set(['note', 'source-missing', 'empty', 'gaps']);
 /** A node that runs this long in one synchronous piece gets an info 'slow' diagnostic (an addition to the contract). */
 export const SLOW_NODE_MS = 50;
 
-function yieldToLoop() {
+export function yieldToLoop() {
   if (globalThis.scheduler && typeof globalThis.scheduler.yield === 'function') return globalThis.scheduler.yield();
   if (typeof MessageChannel === 'function' && typeof window !== 'undefined') {
     return new Promise((resolve) => {
@@ -717,22 +713,4 @@ export async function evaluate(program, run, opts) {
 export function evaluateSync(program, run, opts) {
   const it = core(program, run, opts);
   for (;;) { const r = it.next(); if (r.done) return r.value; }
-}
-
-// ---------------------------------------------------------------- previews (additions to the contract)
-
-/** A node's card status line: def.summary(outs, p) or summarize() of its first output with a value. */
-export function nodeSummary(program, result, nodeId) {
-  const e = program.nodes.get(nodeId);
-  if (!e) return '';
-  const outs = {};
-  for (const op of e.ports.outs) { const v = result.values.get(`${nodeId}:${op.name}`); if (v !== undefined) outs[op.name] = v; }
-  if (e.def?.summary && Object.keys(outs).length) {
-    try { return String(e.def.summary(outs, e.def ? normalizeValues(e.def.params, e.node.params || {}) : {})); } catch { /* fall through */ }
-  }
-  const op = e.ports.outs.find((o) => outs[o.name] !== undefined);
-  if (!op) return '';
-  let T = program.types.get(`${nodeId}:${op.name}`) || op.type;
-  if (T === 'any') T = typeOfValue(outs[op.name]) || 'any';
-  return summarize(T, outs[op.name]);
 }

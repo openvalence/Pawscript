@@ -26,12 +26,6 @@ export function readClip(text) {
   return { ...g, nodes, links, frames: Array.isArray(g.frames) ? g.frames : [] };
 }
 
-/** Top-left of a fragment (paste anchors it at the pointer). */
-export function fragmentOrigin(frag) {
-  const xs = [...frag.nodes, ...(frag.frames || [])].map((n) => +n.x || 0), ys = [...frag.nodes, ...(frag.frames || [])].map((n) => +n.y || 0);
-  return xs.length ? { x: Math.min(...xs), y: Math.min(...ys) } : { x: 0, y: 0 };
-}
-
 /**
  * Where a paste anchored at (x, y) lands. Repeating a paste at the same anchor steps each copy `step` further
  * down-right (like duplicate), so copies never hide each other exactly. state: the previous call's state or null.

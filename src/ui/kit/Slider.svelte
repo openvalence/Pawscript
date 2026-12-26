@@ -1,24 +1,28 @@
 <!--
   Slider: one value on a hairline track. Custom (not a native range) so it matches RangeSlider exactly.
   <Slider bind:value min={0} max={1} step={0.01} label="Smoothing" showValue oncommit={pushUndo} />
-  Keys: arrows ±step (Shift ×10, Alt ×0.1), PageUp/Down ×10, Home/End. One `oncommit` per drag or key hold.
+  Keys: arrows ±step (Shift ×0.1, Ctrl to the next round value), PageUp/Down ×10, Home/End. One `oncommit` per drag or key hold.
   showValue: the readout types: click it (or Enter on the thumb) and type; Enter or leaving commits (parsed, clamped,
-  snapped), Escape cancels. `default`: right click offers Reset to default, Copy value, Paste value (contextmenu.js).
+  snapped), Escape cancels. Without `tip` the tooltip names it: label, value, ends. `default`: right click offers Reset to default, Copy value, Paste value (contextmenu.js).
 -->
 <script>
+  import { tooltip } from './tooltip.js';
   import { tick } from 'svelte';
   import SliderTrack from './SliderTrack.svelte';
   import { formatNumber, parseNumber, snap } from './math.js';
-  import { numberChars, typedValue } from './fields.js';
+  import { numberChars, typedValue, valueParts, valueTip } from './fields.js';
   import { property } from './contextmenu.js';
 
   let {
-    value = $bindable(0), min = 0, max = 100, step = 1, ticks, label = '', format, showValue = false, disabled = false,
+    tip, value = $bindable(0), min = 0, max = 100, step = 1, ticks, label = '', format, showValue = false, disabled = false,
     size = 'md', full = false, default: dflt, onchange, oncommit, class: cls = '', ...rest
   } = $props();
 
   const fmt = $derived(format || ((v) => formatNumber(v, { step })));
   const chars = $derived(numberChars({ min, max, step, format: fmt }));
+
+  const parts = $derived(valueParts(fmt(value)));
+  const selfTip = () => valueTip({ label, value: fmt(value), min, max, format: fmt });
 
   /** One whole gesture to v (typed, reset, paste): clamped and snapped, onchange then oncommit. */
   function gesture(v) {
@@ -50,12 +54,12 @@
   }
   const thumbKey = (e) => { if (e.key === 'Enter' && showValue) { e.preventDefault(); startTyping(); } };
 
-  const asProperty = (node) => (dflt === undefined ? undefined : property(() => ({
+  const asProperty = (node) => property(() => ({
     value, default: dflt, disabled, set: gesture, parse: parseNumber, format: (v) => (Number.isFinite(v) ? fmt(v) : String(v)),
-  }))(node));
+  }))(node);
 </script>
 
-<div class="k-slider {cls}" data-size={size} class:kit-slider-full={full} {@attach asProperty}>
+<div class="k-slider {cls}" data-size={size} class:kit-slider-full={full} {@attach asProperty} {@attach tooltip(tip || { text: selfTip, quiet: true })}>
   <SliderTrack
     bind:values={() => [value], (vs) => (value = vs[0])}
     {min} {max} {step} {ticks} {disabled} {size}
@@ -72,7 +76,7 @@
       <!-- the readout is a pointer target only: the keyboard types from the thumb (Enter) -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
       <output class="k-num kit-slider-value" class:kit-slider-disabled={disabled} class:kit-slider-typeable={!disabled} style:--chars={chars}
-        onclick={startTyping}>{fmt(value)}</output>
+        onclick={startTyping}>{parts[0]}{#if parts[1]}<span class="k-unit">{parts[1]}</span>{/if}</output>
     {/if}
   {/if}
 </div>

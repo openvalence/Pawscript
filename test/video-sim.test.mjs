@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { simGeometry, posToY, yToPos, timeToX, simInto, planInto, missAt, LANE_PAD, clampSimWidth, axisKind, axisAngle, axisValue, axesGrid,
   makeSimState, drawGraph, drawAxes, readColors, simDebug, rampIndex, rampOf, SIM_MIN_W, SIM_MAX_W,
   clampLead, SIM_LEAD, meteorSpeed, turnInto, pulseOf, PULSE_MS } from '../src/features/video/simdraw.js';
-import { simAt } from '../src/features/video/sim.js';
 import { posAt } from '../src/lib/core/script.js';
 import { PAD } from '../src/features/lanes/geom.js';
 
@@ -51,7 +50,7 @@ test('geometry (paw-gwmd): the rail docked beside the video, the next lead ms co
   const l = simGeometry({}, 168, 400, 1000, 'left');   // the panel left of the video: mirrored
   close(l.nowX, l.right - l.hw); close(timeToX(l, 0, 1000), l.left);
   assert.ok(timeToX(l, 100, 500) > timeToX(l, 0, 500), 'mirrored: it moves rightward');
-  const z = simGeometry({}, 40, 400, 0, 'right');   // folded: the rail centred, no trace
+  const z = simGeometry({}, 40, 400, 0, 'right');   // folded: the rail centered, no trace
   close(z.nowX, 20); assert.equal(z.ppm, 0);
   assert.equal(clampLead(undefined), SIM_LEAD); assert.equal(clampLead(50), 400); assert.equal(clampLead(1e6), 6000); assert.equal(clampLead(1234), 1250);
 });
@@ -82,13 +81,15 @@ test('reversals: the turn is where the motion arrives before going back, a hold 
   assert.equal(pulseOf(0, 1), 1); close(pulseOf(PULSE_MS / 2, 1), 0.25); assert.equal(pulseOf(PULSE_MS, 1), 0); assert.equal(pulseOf(-1, 1), 0);
 });
 
-test('simInto equals simAt (sim.js) everywhere, without allocating a result', () => {
+test('simInto: position is exactly posAt, speed and direction per segment, without allocating a result', () => {
   const out = { pos: 0, speed: 0, dir: 0 };
-  for (let t = 0; t <= 3500; t += 7.3) {
-    const r = simAt(script, t), o = simInto(out, script, t);
-    assert.equal(o, out);
-    close(o.pos, r.pos); close(o.speed, r.speed); assert.equal(o.dir, r.dir);
-  }
+  for (let t = 0; t <= 3500; t += 7.3) { const o = simInto(out, script, t); assert.equal(o, out); close(o.pos, posAt(script, t)); }
+  const s = [{ at: 0, pos: 0 }, { at: 500, pos: 100 }, { at: 1000, pos: 20 }, { at: 1200, pos: 20 }];
+  for (const t of [-10, 0, 1, 250, 499, 500, 777, 1100, 5000]) close(simInto(out, s, t).pos, posAt(s, t));
+  simInto(out, s, 250); assert.equal(out.speed, 200); assert.equal(out.dir, 1);
+  simInto(out, s, 750); assert.equal(out.speed, 160); assert.equal(out.dir, -1);
+  assert.equal(simInto(out, s, 1100).speed, 0);
+  assert.equal(simInto(out, s, 5000).speed, 0);
   assert.ok(Number.isNaN(simInto(out, [], 5).pos));
 });
 
@@ -104,7 +105,7 @@ test('axis kinds, angles and readouts: 50 is neutral, roll/pitch +-30 deg, twist
   assert.equal(axesGrid(5, 168).rows, 2);
 });
 
-test('the meteor head is centred exactly on posAt(script, t), wider than the rail; its glow grows with speed', () => {
+test('the meteor head is centered exactly on posAt(script, t), wider than the rail; its glow grows with speed', () => {
   const S = makeSimState(); S.script = script; S.w = 168; S.h = 420; S.glow = { sprite: 1 };
   for (const t of [0, 1000, 1123.4, 1399.99, 1450, 2999.5, 3005, 5000]) {
     S.t = t;

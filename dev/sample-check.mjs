@@ -25,7 +25,7 @@ try {
   const t0 = Date.now();
   await btn.click();
   await page.waitForFunction((n) => window.app?.doc?.media?.path?.endsWith(n + '.mp4') && app.player.ready, NAME, { timeout: 60000 });
-  const st = await ev(() => ({ path: app.doc.media.path, proj: app.project.path, mode: app.mode, shots: app.doc.scenes.length, runs: window.__pawDev.trackingFor(app).runs.length,
+  const st = await ev(() => ({ path: app.doc.media.path, proj: app.project.path, mode: app.mode, shots: app.doc.shots.length, runs: window.__pawDev.trackingFor(app).runs.length,
     script: app.script.length, toasts: window.__toasts.map((x) => x[1] + ': ' + x[0]) }));
   console.log(JSON.stringify(st));
   ok(st.path === join(DIR, NAME + '.mp4') && st.proj === join(DIR, NAME + '.pawproj'), `the copy opened (${((Date.now() - t0) / 1000).toFixed(1)} s): ${st.proj}`);

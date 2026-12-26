@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { isValid } from '../src/lib/core/script.js';
 import { mulberry32, hashSeed } from '../src/lib/gen/util.js';
 import { GENERATORS } from '../src/lib/gen/generators.js';
-import { parse, serialize, getBlock, setBlock, ProjectError } from '../src/lib/io/index.js';
+import { parse, serialize, ProjectError } from '../src/lib/io/index.js';
 
 const SEEDS = Number(process.env.FUZZ_SEEDS) || 150;
 const J = (x) => JSON.stringify(x);
@@ -29,9 +29,8 @@ function randDoc(rng) {
   const doc = {
     media: rng() < 0.8 ? { path: pick(rng, STRINGS) || 'x.mp4', name: pick(rng, STRINGS), size: rng() < 0.5 ? Math.floor(rng() * 1e10) : null, hash: null, durationMs: 1e5, fps: 29.97, isVfr: rng() < 0.5, width: 1920, height: 1080 } : null,
     axes, activeAxis: pick(rng, Object.keys(axes)),
-    chapters: Array.from({ length: Math.floor(rng() * 4) }, (_, i) => ({ id: 'c' + i, t0: i * 100, t1: i * 100 + 90, name: pick(rng, STRINGS), color: null, ...(rng() < 0.3 ? { future: randValue(rng) } : {}) })),
     bookmarks: Array.from({ length: Math.floor(rng() * 3) }, (_, i) => ({ id: 'b' + i, at: i * 77, note: pick(rng, STRINGS) })),
-    loops: [], plan: Array.from({ length: Math.floor(rng() * 3) }, (_, i) => ({ id: 'p' + i, t0: i * 1000, t1: i * 1000 + 900, kind: 'oral', recipe: 'oral', params: randObj(rng) })),
+    loops: [],
     ghosts: [], settings: randObj(rng), view: rng() < 0.5 ? { start: 0, span: 60000 } : null,
     profileId: rng() < 0.5 ? 'handy' : null, playheadMs: rng() < 0.5 ? Math.floor(rng() * 1e5) : null,
     meta: { app: { name: 'Pawscript', version: '1.2.3' }, createdAt: AT, savedAt: AT }, extra: {},
@@ -51,8 +50,6 @@ test('fuzz io: save -> load -> save is byte-identical (three generations); axes 
     assert.equal(t3, t1, `seed ${seed}: third save differs`);
     for (const s of Object.values(d2.axes)) assert.ok(isValid(s), `seed ${seed}`);
     assert.deepEqual(d2.extra, doc.extra, `seed ${seed}: extra blocks changed`);
-    assert.deepEqual(d2.chapters, doc.chapters, `seed ${seed}: chapters (incl. unknown nested keys) changed`);
-    assert.deepEqual(d2.plan, doc.plan, `seed ${seed}: plan changed`);
     assert.deepEqual(d2.axes, doc.axes, `seed ${seed}: axes changed`);
   }
 });
@@ -65,10 +62,6 @@ test('fuzz io: unknown top-level blocks (as written by a newer/other build) surv
     Object.assign(o, unknown);
     const back = JSON.parse(serialize(parse(J(o)), OPTS));
     for (const [k, v] of Object.entries(unknown)) assert.deepEqual(back[k], v, `seed ${seed} block ${k}`);
-    // setBlock / getBlock round trip
-    const v = randValue(rng), d = setBlock(parse(J(o)), 'myfeature', v), again = parse(serialize(d, OPTS));
-    assert.deepEqual(getBlock(again, 'myfeature'), v, `seed ${seed} setBlock`);
-    assert.equal(getBlock(setBlock(again, 'myfeature', undefined), 'myfeature', 'gone'), 'gone');
   }
 });
 
@@ -98,7 +91,8 @@ test('fuzz io: corrupt text (truncated, flipped, spliced, garbage) gives a clean
 });
 
 test('fuzz io: structurally wrong field types give ProjectError (or a valid doc), never a TypeError', () => {
-  const PATHS = [['axes'], ['axes', 'stroke'], ['media'], ['chapters'], ['bookmarks'], ['loops'], ['plan'], ['ghosts'], ['settings'], ['view'], ['version'], ['playheadMs'], ['activeAxis'], ['profileId'], ['axes', 'stroke', 0], ['chapters', 0], ['plan', 0], ['media', 'durationMs'], ['view', 'span']];
+  const PATHS = [['axes'], ['axes', 'stroke'], ['media'], ['chapters'],   // an old file's chapters are still parsed (project-logic.js converts them)
+    ['bookmarks'], ['loops'], ['plan'], ['ghosts'], ['settings'], ['view'], ['version'], ['playheadMs'], ['activeAxis'], ['profileId'], ['axes', 'stroke', 0], ['chapters', 0], ['plan', 0], ['media', 'durationMs'], ['view', 'span']];
   const WRONG = [null, 0, -1, 'x', true, [], {}, [[1]], [['a', 'b']], [[1, 2, 3]], 'Infinity', [[-5, 200]], [[5, 1], [3, 1]], { a: 1 }, [null], [1, 2]];
   for (let seed = 0; seed < SEEDS * 4; seed++) {
     const rng = mulberry32(hashSeed('types', seed)), o = JSON.parse(serialize(randDoc(rng), OPTS));

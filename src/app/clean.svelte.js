@@ -77,6 +77,8 @@ export async function cleanProject(app, { runs = false } = {}) {
   const be = app.backend, P = app.project, player = app.player, video = app.doc.media?.path || null;
   if (typeof be.mediaCacheRemoveOf !== 'function') { app.toast('Clean project needs a newer app version: restart or update Pawscript', 'warn'); return false; }
   if (P.busy) { app.toast('Busy: ' + P.busy, 'quiet'); return false; }
+  // paw-49la: the other window holds the project, its runs file and the caches it plays from
+  if (P.readOnly) { app.toast(`Not cleaned: ${P.name || 'the project'} is ${P.readOnly}`, 'warn'); return false; }
   P.busy = 'clean';
   const freed = [], kept = [], notes = [];
   try {

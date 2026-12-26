@@ -17,7 +17,7 @@
 //  3. Track tab: it follows the run (live in the script since paw-x7w7);
 //  4. it never takes the pointer over the video (what is under the rail is the stage, not the bar); hovered, its handles show;
 //     with the Groups tool on they do not; the flip chip flips this shot (0 at the tip), takes no focus; the width chip drag
-//     changes the width; double-click on the ruler resets the look; the magnet again = the hand-placed bar.
+//     changes the width; the ruler's right-click menu resets the look; the magnet again = the hand-placed bar.
 // Every page exception and console error fails it.
 //   node dev/posbar-shaft-check.mjs <clip.mp4> <out dir>
 import { existsSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
@@ -55,7 +55,7 @@ try {
     app.devicePreview.toggle(false);
     app.player.setUi({ posBar: false });
     app.setMode('refine'); app.player.pause();
-    app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 8000, tags: ['anal', 'penetration'], groups: g }]; });
+    app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 8000, tags: ['anal', 'penetration'], groups: g }]); });
   }, [grp('c2', 'penis', 0.3, 0.45, { shaft: true }), grp('c1', 'hips', 0.6, 0.45)]);
   await ev((S) => { app.doc.axes = { ...app.doc.axes, stroke: S }; app.player.seek(1500, { exact: true }); }, script());
   await wait(400);
@@ -76,7 +76,7 @@ try {
   await wait(600);
 
   // what is painted / read at t: the rail's ends (from the drawn bar: the store's rail through the same math), the members, pos / meas
-  // what is painted / read at t: the shaft bar's ends (canvas dataset, normalised), the members (normalised), pos / meas; angles in
+  // what is painted / read at t: the shaft bar's ends (canvas dataset, normalized), the members (normalized), pos / meas; angles in
   // square units (x times the aspect: the default fit view maps them to the screen unrotated)
   const look = (t) => ev(async (t) => {
     app.player.seek(t, { exact: true });
@@ -179,7 +179,7 @@ try {
   const wb = await page.locator('.sh-chips button[aria-label="Width"]').boundingBox();
   await page.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2); await page.mouse.down();
   await page.mouse.move(wb.x + wb.width / 2 + 60, wb.y + wb.height / 2, { steps: 5 }); await page.mouse.up(); await wait(400);
-  const w1 = await ev(() => app.settings.get('video.posbar.shaft:' + app.doc.media.path).width);
+  const w1 = await ev(() => app.settings.get('video.posbar.look')?.width);
   ok(w1 > 12, `the width chip drag: width ${w1}`);
   // the Groups tool: display only
   await ev(() => app.setMode('track')); await wait(300);
@@ -190,10 +190,10 @@ try {
   ok(!tool || (await chips.count()) === 0, `with the ${tool || 'no'} tool active: no handles (${await chips.count()})`);
   await page.keyboard.press('Escape'); await wait(300);
   await ev(() => app.setMode('refine')); await wait(300);
-  // reset (double-click the ruler): the look back, the mode kept; the magnet again: the hand-placed bar
-  await page.locator('button[aria-label="Position bar"]').dblclick(); await wait(500);
+  // reset (the ruler's right-click menu): the look back, the mode kept; the magnet again: the hand-placed bar
+  await page.locator('button[aria-label="Position bar"]').click({ button: 'right' }); await page.getByRole('menuitem', { name: 'Back to its default place' }).click(); await wait(500);
   const lk = await ev(() => app.settings.get('video.posbar.shaft:' + app.doc.media.path));
-  ok(lk?.on === true && !lk.width && !(lk.flips || []).length, `double-click the ruler: the look reset, the mode kept (${JSON.stringify(lk)})`);
+  ok(lk?.on === true && !lk.width && !(lk.flips || []).length, `Back to its default place: the look reset, the mode kept (${JSON.stringify(lk)})`);
   await ev(() => app.player.setUi({ posBar: true })); await wait(300);
   await toggle.click(); await wait(500);
   ok(await mode() === 'hand', `the magnet again: the hand-placed bar (${await mode()})`);

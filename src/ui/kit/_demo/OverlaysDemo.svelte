@@ -10,7 +10,6 @@
   import Popover from '../Popover.svelte';
   import Dialog from '../Dialog.svelte';
   import ToastHost from '../ToastHost.svelte';
-  import { confirm } from '../dialog.js';
   import { toast } from '../toast.svelte.js';
   import { tooltip } from '../tooltip.js';
 
@@ -22,16 +21,7 @@
   // Dialogs
   let dlg = $state({ sm: false, md: false, lg: false, long: false, busy: false });
   let lastClose = $state('');
-  let answer = $state('');
   const closed = (reason) => (lastClose = reason);
-
-  async function ask(kind) {
-    answer = '…';
-    const ok = kind === 'discard'
-      ? await confirm({ title: 'Discard unsaved changes?', message: 'Edits made since the last save will be lost.', confirmLabel: 'Discard', danger: true })
-      : await confirm({ title: 'Overwrite video.funscript?', message: 'A backup is kept.', confirmLabel: 'Overwrite' });
-    answer = String(ok);
-  }
 
   const shortcuts = [
     ['Play / pause', 'Space'], ['Add point at playhead', 'A'], ['Delete selection', 'Delete'], ['Undo', 'Ctrl+Z'],
@@ -95,11 +85,6 @@
       <Button onclick={() => (dlg.long = true)}>Long body</Button>
       <Button onclick={() => (dlg.busy = true)}>Not dismissible</Button>
       <span class="k-hint">onclose: {lastClose || '—'}</span>
-    </div>
-    <div class="row">
-      <Button variant="danger" onclick={() => ask('discard')}>confirm(): discard</Button>
-      <Button onclick={() => ask('overwrite')}>confirm(): overwrite</Button>
-      <span class="k-hint" data-testid="answer">answer: {answer || '—'}</span>
     </div>
   </section>
 

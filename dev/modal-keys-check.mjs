@@ -3,7 +3,7 @@
 //   1. a confirm dialog open (focus on its button): Ctrl+Tab and Ctrl+Shift+Space run nothing behind it (no command, the tab stays);
 //      Space presses the dialog's focused button (the dialog closes) and does not play; Shift+Esc still runs the panic stop;
 //      focus lost to the page with the dialog open: Space does not play;
-//   2. a modifier curve (FxEditor in Refine): a handle clicked, ArrowUp nudges its value (no frame step); Escape drops it, then
+//   2. a modifier curve (FxEditor in the Inspector): a handle clicked, ArrowUp nudges its value (no frame step); Escape drops it, then
 //      ArrowRight steps a frame;
 //   3. the Tools panel: ArrowDown on a row moves focus to the next row and nudges no point.
 //   node dev/modal-keys-check.mjs <clip.mp4>        exits 1 on any FAIL
@@ -51,7 +51,7 @@ try {
   }
   await page.keyboard.press('Shift+Escape'); await wait(400);
   const pr = await ran(), toasts = await ev(() => window.__mkc.toasts.splice(0));
-  ok(pr.filter((x) => x === 'playback.panic').length === 1 && toasts.some((t) => /Device stopped/.test(t)), `Shift+Esc with a confirm open: the panic stop ran (${JSON.stringify({ ran: pr, toasts })})`);
+  ok(pr.filter((x) => x === 'playback.panic').length === 1 && toasts.some((t) => /No device is connected/.test(t)), `Shift+Esc with a confirm open: the panic stop ran (${JSON.stringify({ ran: pr, toasts })})`);
   if (!(await ev(() => !!document.querySelector('dialog[open]')))) await confirm();
   await ev(() => document.querySelector('dialog[open] .kit-dialog-foot button:last-of-type')?.focus());
   const focused = await ev(() => document.activeElement?.textContent?.trim() || document.activeElement?.tagName);
@@ -71,12 +71,13 @@ try {
   // 2. a modifier curve's handle: the editor selection
   await ev(() => {
     app.setMode('refine');
-    app.transact('check', () => { app.doc.fx = [{ id: 'mkc1', kind: 'throb', t0: 2000, t1: 6000 }]; });
+    app.transact('check', () => { app.doc.marks = [{ id: 'mkm1', kind: 'mod', tag: 'throbbing', t0: 2000, t1: 6000 }]; app.doc.fx = [{ id: 'mkc1', kind: 'throbbing', t0: 2000, t1: 6000, on: 'mkm1', params: {} }]; });
+    app.showPanel('timeline.inspector');
     const tl = window.__pawDev.tlFor ? window.__pawDev.tlFor(app) : window.__pawDev.tl;
-    tl.fx = 'mkc1'; tl.fxSel = ['mkc1']; tl.fxPop = 'mkc1';
+    tl.mark = 'mkm1';
   });
   await wait(800);
-  const h = (await page.$$('.k-curve .h')).at(-1);   // the last one: on top where handles overlap
+  const h = (await page.$$('.k-curve .h:visible')).at(-1);   // the last one: on top where handles overlap
   ok(!!h, 'the modifier curve shows its handles');
   if (h) {
     const v0 = await h.getAttribute('aria-valuenow'), f0 = await ev(() => app.player.frame);
@@ -84,15 +85,14 @@ try {
     await page.keyboard.press('ArrowUp'); await wait(400);
     const v1 = await h.getAttribute('aria-valuenow'), f1 = await ev(() => app.player.frame);
     ok(v1 !== v0 && f1 === f0, `ArrowUp on a clicked curve handle nudged it (${v0} -> ${v1}), no frame step (${f0} -> ${f1})`);
-    // Escape: the curve popover closes (focus back on the Modifiers row, the modifier still selected: an editor selection too);
-    // Escape again drops that; then the arrows step frames
+    // Escape: the handle is let go; Escape again drops the modifier; then the arrows step frames
     await page.keyboard.press('Escape'); await wait(300);
     await page.keyboard.press('Escape'); await wait(300);
     await page.keyboard.press('ArrowRight'); await wait(400); await settled();
     const f2 = await ev(() => app.player.frame), v2 = await h.getAttribute('aria-valuenow');
     ok(f2 === f1 + 1 && v2 === v1, `after Escape (twice), ArrowRight steps a frame (${f1} -> ${f2}) and leaves the handle (${v1} -> ${v2})`);
   }
-  await ev(() => { const tl = window.__pawDev.tlFor ? window.__pawDev.tlFor(app) : window.__pawDev.tl; tl.fxPop = null; tl.fx = null; tl.fxSel = []; });
+  await ev(() => { const tl = window.__pawDev.tlFor ? window.__pawDev.tlFor(app) : window.__pawDev.tl; tl.mark = null; });
   await page.keyboard.press('Escape'); await wait(200);
 
   // 3. the Tools panel: ArrowDown walks its rows

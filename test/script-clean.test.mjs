@@ -4,10 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanMicro, cleanJoins, isValid, MICRO } from '../src/lib/core/script.js';
 import { cleanMicro as cleanMicroOp } from '../src/lib/edit/density.js';
-import { findProblems, FIX_OPS } from '../src/lib/analyze/problems.js';
-import { applyFix, hasFix } from '../src/features/review/logic/fixes.js';
+import { findProblems } from '../src/lib/analyze/problems.js';
 import { applyFx } from '../src/lib/fx.js';
-import { joinsOfFx } from '../src/features/tracking/accept.js';
 import { SCHEMA, cleanMicroOpts } from '../src/app/settings.svelte.js';
 
 const S = (...p) => p.map(([at, pos]) => ({ at, pos }));
@@ -58,7 +56,7 @@ test('thresholds, spans, keep, minGapMs, joins', () => {
   assert.equal(cleanJoins(SHOT, [337400], {}).length, 5);
   assert.equal(cleanJoins(SHOT, [[337000, 337200]], { blendMs: 250 }).length, 5);
   assert.equal(cleanJoins(SHOT, [337400], null), SHOT, 'off');
-  // an unsorted input is normalised first
+  // an unsorted input is normalized first
   assert.ok(isValid(cleanMicro([SHOT[3], ...SHOT.slice(0, 3), ...SHOT.slice(4)])));
 });
 
@@ -84,26 +82,23 @@ test('idempotent, deterministic, sorted, in range, never faster, ends kept (rand
   }
 });
 
-test('a spurt: its ringing survives by default; a tiny one only as a kept span (joinsOfFx)', () => {
-  const rising = S([0, 20], [10000, 80]), t = 5000, fx = (amount) => [{ id: 's', kind: 'spurt', t0: t, t1: t, params: { amount } }];
+test('a spurt: its ringing survives by default; a tiny one only as a kept span', () => {
+  // paw-nhxuq: the tiny one's half-swings under cleanMicro's 60 ms gap (the default 60 ms swing is not micro)
+  const rising = S([0, 20], [10000, 80]), t = 5000, fx = (amount) => [{ id: 's', kind: 'spurt', t0: t, t1: t, params: { amount, ...(amount < 6 ? { swing: 40 } : {}) } }];
   const ring = applyFx(rising, fx(20), { maxSpeed: 0 });
   assert.ok(ring.length > 4);
   assert.equal(cleanMicro(ring), ring, 'swings >= posTol are real');
   const tiny = applyFx(rising, fx(4), { maxSpeed: 0 });
   assert.ok(cleanMicro(tiny).length < tiny.length, 'a spurt under posTol would be eaten ...');
-  const { joins, keep } = joinsOfFx(fx(4));
-  assert.equal(cleanJoins(tiny, joins, { keep }), tiny, '... unless its span is kept');
-  assert.ok(keep[0][0] < t && keep[0][1] > t + 100, 'the spurt span is its ringing window');
+  const span = [t, tiny.filter((p) => p.at > t && p.at < 10000).at(-1).at];
+  assert.equal(cleanJoins(tiny, span, { keep: [span] }), tiny, '... unless its span is kept');
 });
 
-test('findProblems reports what is left as "micro" with a cleanMicro fix (one or all); the edit op works on a selection', () => {
+test('findProblems reports what is left as "micro" with a cleanMicro fix; the edit op works on a selection', () => {
   const ps = findProblems(SHOT).filter((p) => p.kind === 'micro');
   assert.equal(ps.length, 1);
   assert.deepEqual(ps[0].ats, [337430]);
-  assert.equal(ps[0].fix.op, 'cleanMicro'); assert.equal(FIX_OPS.cleanMicro, 'edit/density.js');
-  assert.ok(hasFix(ps[0]));
-  assert.deepEqual(applyFix(SHOT, ps[0]), cleanMicro(SHOT));
-  assert.deepEqual(applyFix(SHOT, ps[0], { all: true }), cleanMicro(SHOT));
+  assert.equal(ps[0].fix.op, 'cleanMicro');
   assert.equal(findProblems(SHOT, undefined, { thresholds: { microPos: 3 } }).filter((p) => p.kind === 'micro').length, 0, 'thresholds from ctx');
   assert.equal(findProblems(cleanMicro(SHOT)).filter((p) => p.kind === 'micro').length, 0);
   const r = cleanMicroOp(SHOT, { t0: 337000, t1: 337500 }, {});

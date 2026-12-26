@@ -83,24 +83,22 @@ for (const name of menus) {
   await click(c.x, c.y); await tally(`menu ${name}`);
   await page.keyboard.press('Escape'); await wait(150);
 }
-// scenes (the Track tab has the Scenes lane) -> the scene quick bar (and its effect button), the effects lane
-await ev(() => { app.setMode('track'); app.transact('tips-e2e scenes', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 5000 }, { start_ms: 5000, end_ms: 10000 }]; }); app.setView({ start: 0, span: 12000 }); });
+// scenes (the Track tab has the Scenes lane) -> the lane toolbar's tracker cog popover (Task 6.2: the Scene chip and its quick bar
+// went; the cog, tracking/TrackButtons.svelte, is the toolbar's one popover now), the effects lane
+await ev(() => { app.setMode('track'); app.transact('tips-e2e scenes', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 5000 }, { start_ms: 5000, end_ms: 10000 }]); }); app.setView({ start: 0, span: 12000 }); });
 await wait(300);
-// 213f413 (paw-hmn): the scene quick bar is no popover of its own any more: the lane toolbar's Scene chip opens it in a kit popover
 await ev(() => app.player.seek(7000)); await wait(300);
-const chipC = await center('button[data-chip="scene"]');
-if (chipC) { await click(chipC.x, chipC.y); await tally('scene chip (quick bar)'); }
-const qbOpen = () => ev(() => !!document.querySelector('[popover]:popover-open .qb') && document.querySelector('button[data-chip="scene"]')?.getAttribute('aria-expanded') === 'true');
-check('scene quick bar shown', await qbOpen());
-const fxBtn = await ev(() => { const e = [...document.querySelectorAll('[popover]:popover-open .qb button')].find((x) => /effect/i.test(x.textContent)); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-if (fxBtn) { await click(fxBtn.x, fxBtn.y); await tally('effect button'); await page.keyboard.press('Escape'); await wait(150); }
-await page.keyboard.press('Escape'); await ev(() => app.player.seek(0)); await click(5, 400); await tally('quick bar dismissed');
-check('scene quick bar closed again and not painted', await ev(() => !document.querySelector('[popover]:popover-open .qb') && [...document.querySelectorAll('[popover]:not(:popover-open)')].every((p) => !p.querySelector('.qb') || !p.checkVisibility())));
+const cogC = await center('button[data-btn="track-menu"]');
+if (cogC) { await click(cogC.x, cogC.y); await tally('tracker cog (settings popover)'); }
+const cogOpen = () => ev(() => !!document.querySelector('[popover]:popover-open [data-testid="track-menu"]') && document.querySelector('button[data-btn="track-menu"]')?.getAttribute('aria-expanded') === 'true');
+check('tracker settings popover shown', await cogOpen());
+await page.keyboard.press('Escape'); await ev(() => app.player.seek(0)); await click(5, 400); await tally('tracker popover dismissed');
+check('tracker settings popover closed again and not painted', await ev(() => !document.querySelector('[popover]:popover-open [data-testid="track-menu"]') && [...document.querySelectorAll('[popover]:not(:popover-open)')].every((p) => !p.querySelector('[data-testid="track-menu"]') || !p.checkVisibility())));
 await ev(() => app.setMode('refine'));
 check('no [title] attribute in any main view', worst.title === 0, where.join(' | ') || `max ${worst.title}`);
 check('no SVG <title> element in any main view', worst.svgTitle === 0);
 check('the dev/test title guard stripped nothing (the source has none)', stripped.length === 0, stripped.slice(0, 3).join(' | '));
-check('no closed popover stays painted (tooltip, quick bar, menus)', worst.paintedClosed.length === 0, worst.paintedClosed.join(', '));
+check('no closed popover stays painted (tooltip, tracker popover, menus)', worst.paintedClosed.length === 0, worst.paintedClosed.join(', '));
 
 // ---- (b) the kit tip under real input ----
 await ev(() => app.layout.toggle('bottom', true));

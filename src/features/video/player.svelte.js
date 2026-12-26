@@ -1,12 +1,14 @@
-// player.svelte.js -- the player controller the whole app synchronises to (the shell exposes it as app.player).
+// player.svelte.js -- the player controller the whole app synchronizes to (the shell exposes it as app.player).
 // One <video> (attached by VideoPane). Time comes from requestVideoFrameCallback: timeMs is always the media
 // time of the frame actually on screen. Seeks are coalesced (one in flight, newest pending), land mid-frame so
-// container rounding can't show a neighbour, and resolve when the latest request's frame is presented.
+// container rounding can't show a neighbor, and resolve when the latest request's frame is presented.
 // Stepping is exact: by frame index for CFR files with a known rate or with a frame-time table, by provably
 // safe probing (frames.js) for VFR files without one.
 
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { holdFrame, holdMargin, settleInside, askTime } from './frame-hold.js';
+import { drawingsOf, foldedFrame, foldedStep, foldGrid } from '../../lib/fold.js';
+import { nearestFrameTime } from '../../lib/lane.js';
 import { makeClock, seekTimeOf, probeForward, probeBack, loopShouldWrap, stopLookahead, loopStart, interpolate, snapFps, frameMsFrom, offGridTable, TOL_MS } from './frames.js';
 import { SeekQueue } from './seek.js';
 import { createScrubber, UNREADABLE, DETACHED } from './scrub.js';
@@ -15,16 +17,19 @@ import { dropRate } from './drops.js';
 import { Overlays, drawGuides } from './overlays.svelte.js';
 import { createPreview } from './preview.js';
 import { loadWaveform } from './waveform.js';
+import { fmtMs } from '../../lib/video.js';
 import { mediaError, noPicture, proxySizes, proxyKey, defaultProxy } from './transport.js';
 
 /** Speeds for the menu and [ / ]. Below 0.1 the player steps frame by frame (slow shuttle) instead of playing. */
 export const RATES = [0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 export const STEPPED_BELOW = 0.1;
+const SCRUB_RING_S = 3, SCRUB_HW = false;   // hover scrub: seconds of decoded frames kept for backward steps; hardware decoder first (was settings video.scrubRingS / scrubHw)
+const SHORT_SEEK_MS = 2000;   // a seek into the missing part of a cut-off file: no event says it failed
 const UNKNOWN_DELTA = 1000 / 120;   // probing step when no frame length is known: safe up to 120 fps
 
 // The letterbox choices the View menu offers; a stored value is one of these hexes, 'checker', or a picked color.
 export const LETTERBOX_BLACK = '#000000';
-export const LETTERBOX = [['Black', LETTERBOX_BLACK], ['Grey', '#3a3d42'], ['Checker', 'checker']];
+export const LETTERBOX = [['Black', LETTERBOX_BLACK], ['Gray', '#3a3d42'], ['Checker', 'checker']];
 
 const UI_DEFAULTS = { sim: true, simSide: 'right', simWidth: 168, simLead: 1000, simLimit: 400,
   guides: 'off', letterbox: LETTERBOX_BLACK, timeFmt: 'ms', preroll: 1500, postroll: 1500, hud: true };
@@ -36,9 +41,9 @@ const rateOf = (m) => (m?.fpsRational?.num > 0 && m.fpsRational.den > 0 ? `${m.f
 
 export class Player {
   // ---- reactive state ----
-  timeMs = $state(0);           // media time (ms) of the frame on screen
+  timeMs = $state(0);           // media time (ms) of the frame on screen: THE PICTURE. The playhead is playheadMs / lane.js playheadFrameStart (see landing)
   // paw-ef73.14: where the playhead rests after a smooth scrub / an exact seek, between frames (the frame on screen is the
-  // one containing it, timeMs that frame's time); null = on timeMs. Points use it (playheadMs); structure uses timeMs.
+  // one containing it, timeMs that frame's time); null = on timeMs. Points use it (playheadMs); structure lands on its frame (lane.js playheadFrameStart).
   restMs = $state(null);
   heldFrame = $state(-1);       // the frame a smooth scrub shows (frame-hold.js hysteresis), -1 outside a scrub
   scrubPxMs = 0;                // one pixel's worth of time at the scrubbing view's zoom (the scrubbing view sets it)
@@ -54,7 +59,6 @@ export class Player {
   durationMs = $state(0);
   vw = $state(0); vh = $state(0);
   ready = $state(false);        // metadata loaded
-  stab = $state.raw(null);      // stabilised preview (paw-2zy): t -> {x, y} camera drift (frame units) | null; VideoPane shifts the picture by minus it
   hasAudio = $state(false);
   seeking = $state(false);
   pendingMs = $state(null);     // latest requested seek target while seeking
@@ -74,7 +78,7 @@ export class Player {
   url = $state('');
   scrubbing = $state(false);    // hover scrub overlay up: timeMs is the decoded frame drawn over the (unmoved) <video>
   framed = $state(false);       // paw-osat: playing, the frame on screen is drawn on scrubCanvas with the overlays (#paintFrame)
-  scrubCache = $state(null);    // {src, state: 'building'|'ready'|'too_large'|'cancelled'|'failed', fraction?, path?, message?}
+  scrubCache = $state(null);    // {src, state: 'building'|'ready'|'too_large'|'canceled'|'failed', fraction?, path?, message?}
   cacheDialog = $state(false);  // the "Scrub cache…" dialog (ScrubCacheDialog.svelte)
   // paw-nydn: proxies of any video. media.proxyOf / media.proxyH while one plays (the source's path / its height)
   proxyH = $state(0);           // the proxy height playing (media.proxyH), 0 = the original
@@ -93,12 +97,17 @@ export class Player {
   anchor = null;                // {ms, perf, rate, playing} of the last presented frame
   q = new SeekQueue();
   waiters = [];
-  targetFrame = null;           // frame the pending seek will show (stepping chains from it)
+  // Fold held frames (lib/fold.js, features/timeline/fold.svelte.js): the drawings' frame indices on this clock and their lane grid,
+  // null = off. Seeks, scrubs, steps and snap land on drawings; the clock, frame numbers and length stay the video's.
+  fold = null;
+  foldGrid = $state.raw(null);
+  #foldTimes = null;
   #seeked = false; #fallback = 0; #reqAt = 0; #issueAt = 0; #prevMd = null; #rvfc = 0;
-  #probe = 0; #probing = false; #wrapping = false; #stopAt = null; #noSnap = false;
+  #probe = 0; #probing = false; #wrapping = false; #stopAt = null; #noSnap = false; #seeks = 0;   // #seeks: seeks requested, to tell whose landing a promise resolves with
   #vsync = 1000 / 60;   // display refresh interval (ms), measured on play()
   #shuttleRaf = 0; #timer = 0; #listeners = {}; #preview = null; #wave = null; #off = [];
-  #scrubber = null; #scrubInit = null; #scrubFail = null; #scrubAbort = null; #scrubIdle = 0; #scrubT = null; #scrubGen = 0; #scrubEnding = false; #hiddenMs = null; #lastStep = -1e9; #scrubNext = null; #scrubBusy = null; #scrubLive = 0;
+  #scrubber = null; #scrubInit = null; #scrubFail = null; #scrubAbort = null; #scrubIdle = 0; #scrubGen = 0; #scrubEnding = false; #hiddenMs = null; #lastStep = -1e9; #scrubNext = null; #scrubBusy = null; #scrubLive = 0;
+  #scrubT = $state.raw(null);         // {ms, n, smooth}: where a scrub is (landing reads it), null outside one
   #scrubFile = null; #scJob = null;   // the all-intra scrub cache in use / the build running
   #still = null;                      // paw-3fal: {file, p: Promise<Scrubber | null>}: still()'s own decoder on the scrub cache
   #want = 0; #pjob = null; #times = Promise.resolve();   // the proxy height chosen for this video / the proxy job running / the frame table's arrival
@@ -134,10 +143,21 @@ export class Player {
    *  in that frame (a smooth scrub / an exact seek: the same value as before at rest), else the nearest time inside the frame:
    *  never the playhead's requested time (displayMs / scrubTime) ahead of the picture while a frame is being fetched. */
   get shownMs() { return !this.playing && this.restMs != null && this.direct ? settleInside(this.restMs, this.frame, this.clock) : this.timeMs; }
-  /** The playhead's own time: the rest time between frames (a smooth scrub), else the frame's. */
+  /** The frame the playhead is on its way to: a seek still landing (a click, a step, a jump), a scrub whose picture is not decoded
+   *  yet; null = none, the playhead is on the frame on screen. THE one place that says so: playheadMs (points) and lane.js
+   *  playheadFrameStart (cuts, spans, jumps, "the shot here") read it, so a key right after a click or a step acts there and not on
+   *  the frame still showing. The shuttle's own seeks and a loop going round are no place he asked for: the picture leads there. */
+  get landing() {
+    if (this.shuttle || (this.playing && this.#wrapping)) return null;
+    if (this.#scrubT) return this.#scrubT.n;
+    return this.pendingMs == null ? null : this.clock.frameAt(this.pendingMs);
+  }
+  /** Where playing, a step or a proxy switch goes on from: the start of the frame landing, else the frame on screen. */
+  get #at() { const k = this.landing; return k == null ? this.timeMs : Math.round(this.clock.timeOf(k)); }
+  /** The playhead's own time: the rest time between frames (a smooth scrub), else its frame's (the one landing, else the one on screen). */
   get playheadMs() {
-    if (this.playing) return this.timeMs;
-    if (this.restMs != null) return this.restMs;
+    if (!this.playing && this.restMs != null) return this.restMs;
+    if (this.playing || this.landing != null) return this.#at;
     return this.clock ? Math.round(this.clock.timeOf(this.clock.frameAt(this.timeMs))) : this.timeMs;   // paw-ef73.22: on the frame's start (timeMs is the video's presentation time, a hair off it)
   }
 
@@ -147,7 +167,7 @@ export class Player {
   /** Script-only editing: the timeline's length when no video is loaded. */
   setDuration(ms) { if (!this.url) { this.durationMs = ms; this.ready = ms > 0; this.#rebuild(); } }
   /** Start (int ms) of the frame nearest ms, for snapping new points to frames. */
-  snap(ms) { return Math.round(this.clock.timeOf(this.clock.frameAt(ms + this.frameMs / 2))); }
+  snap(ms) { return Math.round(this.foldGrid ? nearestFrameTime(ms, this.foldGrid) : this.clock.timeOf(this.clock.frameAt(ms + this.frameMs / 2))); }
   get hasVideo() { return !!(this.el && this.url); }
   /** Seeks move a timer clock: no video, or it failed to load (no seeked event will come). */
   get #timerClock() { return !this.hasVideo || !!this.el.error; }
@@ -163,11 +183,11 @@ export class Player {
     this.media = media || null;
     this.proxyH = media?.proxyH || 0;
     if (same) { this.#rebuild(); this.buildScrubCache(); this.#checkMissing(media, url); return; }   // the same file opened again: it may have gone since
-    this.#reset();
+    this.#reset(!!was && was === (media?.proxyOf || media?.path));   // another file of the same video (a proxy on / off): its frames, at the same times
     this.url = url;
     this.durationMs = media?.durationMs || 0;
     this.#rebuild();
-    if (this.el) { if (url) this.el.src = url; else this.el.removeAttribute('src'); this.el.load(); }
+    if (this.el) { if (url) this.el.src = url; else this.el.removeAttribute('src'); this.el.load(); this.#startAt(this.el); }
     const be = this.app?.backend;
     // the file's own frame table: the clock for VFR, and (paw-kxz4) for a CFR file whose frames are not where its probed rate
     // puts them (an owner clip: first frame 66 ms in, a dropped frame, 29.987 "fps": pictures up to 3 frames off n x 1000 / fps)
@@ -176,9 +196,16 @@ export class Player {
     if (media?.path && be?.frameTimes) {
       this.#times = Promise.resolve().then(() => be.frameTimes(media.proxyOf || media.path)).then((times) => {
         if (this.url !== url || !times?.length) return;
-        if (media.proxyOf) this.#proxyStart = -times[0];
+        this.#t0 = times[0]; this.#frames = times.length;
+        // a half-downloaded file: its frames end before its length does, and a seek past them never ends (#issue). Said only when
+        // the frames its own index has more fill that gap: the sound may be longer than the picture, and a trim hides some frames
+        const end = times.at(-1) + this.frameMs, gap = media.durationMs - end;
+        this.#short = !media.proxyOf && gap > 1000;
+        this.#cut = this.#short && !!media.framesExact && (media.frameCount - times.length) * this.frameMs > 0.9 * gap;
+        if (this.#cut) this.app.toast?.(`${media.name} is cut off: the picture ends at ${fmtMs(end)} of ${fmtMs(media.durationMs)}. Download or copy it again`, 'warn');
         const t = media.isVfr ? times : offGridTable(times, makeClock({ fps: rateOf(media) }));
-        if (t) { this.frameTimes = t; this.#rebuild(); this.#emit('clock', this.clock); }
+        if (t) this.frameTimes = t;
+        if (t || this.clock.count !== times.length) { this.#rebuild(); this.#emit('clock', this.clock); }   // on the grid: its frame count
         else if (media.proxyOf && times[0]) this.#emit('clock', this.clock);
       }, () => {});
     } else this.#times = Promise.resolve();
@@ -204,16 +231,20 @@ export class Player {
     else this.missing = false;
   }
 
-  #reset() {
+  /** A new source. swap: the same video's other file (a proxy on / off): the playhead, its rest time, the loop, the zoom / pan and
+   *  the frame table stay (the same frames at the same times); the decoders and the element's state go. */
+  #reset(swap = false) {
+    const keep = swap ? { timeMs: this.timeMs, restMs: this.restMs, frame: this.frame, loop: this.loop, view: this.view, frameTimes: this.frameTimes } : null, t0 = swap ? this.#t0 : 0, frames = swap ? this.#frames : 0;
     this.#stopShuttle(); this.q.reset(); this.#resolveWaiters();
     clearTimeout(this.#fallback);
     // paw-33zi: the previous video's rest / scrub time goes too (displayMs and playheadMs read restMs before timeMs)
     Object.assign(this, { ready: false, error: null, missing: false, timeMs: 0, restMs: null, scrubTime: null, heldFrame: -1, frame: 0, playing: false, framed: false, seeking: false, pendingMs: null,
-      vw: 0, vh: 0, hasAudio: false, frameTimes: null, learnedMs: null, anchor: null, targetFrame: null, loop: null });
-    this.#prevMd = null; this.#stopAt = null; this.#probe = 0; this.#proxyStart = 0;
+      vw: 0, vh: 0, hasAudio: false, frameTimes: null, learnedMs: null, anchor: null, loop: null }, keep);
+    this.#prevMd = null; this.#stopAt = null; this.#probe = 0; this.#t0 = t0; this.#frames = frames; this.#short = this.#cut = false;
+    if (!swap) this.setFold(null);   // another video: its own drawings, once found
     this.stats = { dropped: 0, total: 0, seekMs: 0, seekAvgMs: 0, seeks: 0, coalesced: 0, wraps: 0 };
     this.#dropWin = []; this.dropPct = 0;
-    this.view = { ...DEFAULT_VIEW, rot: this.view.rot, flipH: this.view.flipH, flipV: this.view.flipV };
+    if (!swap) this.view = { ...DEFAULT_VIEW, rot: this.view.rot, flipH: this.view.flipH, flipV: this.view.flipV };
     this.#preview?.dispose(); this.#preview = null; this.#wave = null; this.#dropStill();
     this.#scrubStop(); this.#scrubAbort?.abort(); this.#scrubber?.dispose();
     this.#scrubber = this.#scrubInit = this.#scrubFail = this.#scrubAbort = this.#scrubFile = null;
@@ -224,19 +255,30 @@ export class Player {
     const m = this.media, dur = this.durationMs || m?.durationMs || NaN;
     this.isVfr = !!m?.isVfr;
     if (this.frameTimes) this.clock = makeClock({ times: this.frameTimes, durationMs: dur });
-    else if (m?.fps && !m.isVfr) this.clock = makeClock({ fps: rateOf(m), durationMs: dur });
+    else if (m?.fps && !m.isVfr) this.clock = makeClock({ fps: rateOf(m), durationMs: dur, count: this.#frames || m.frameCount });   // the video's frames, not the container's length
     else if (this.learnedMs && !m?.isVfr) this.clock = makeClock({ fps: snapFps(1000 / this.learnedMs), durationMs: dur });
     else this.clock = makeClock({ fps: m?.fps || 30, durationMs: dur });
     this.exact = !!this.frameTimes || !!(m?.fps && !m.isVfr);
     this.frameMs = this.clock.frameMs; this.fps = 1000 / this.frameMs;
     this.frameCount = this.clock.count === Infinity ? 0 : this.clock.count;
     this.frame = this.clock.frameAt(this.timeMs);
+    this.#refold();
+  }
+  /** Fold held frames: times = the drawings' times (ms) on this video, null = off. */
+  setFold(times) { this.#foldTimes = times?.length ? times : null; this.#refold(); }
+  #refold() {
+    const t = this.#foldTimes;
+    this.fold = t ? drawingsOf(t, null, (ms) => this.clock.frameAt(ms)) : null;
+    this.foldGrid = this.fold ? foldGrid(this.clock, this.fold) : null;
   }
   /** Stepping by index is safe (CFR known/learned, or a table); otherwise probe. */
   /** paw-ef73.16: where the file's first frame sits on the <video>'s own timeline (ms, 0 for most files): the app counts from 0,
-   *  the element honours the start, so every element time is the app time + this. */
-  get startMs() { return this.media?.proxyOf ? this.#proxyStart : this.media?.startMs || 0; }
-  #proxyStart = 0;   // paw-kxz4: a proxy's start offset: minus the source's first frame time (see load)
+   *  the element honors the start, so every element time is the app time + this. */
+  get startMs() { return this.media?.proxyOf ? -this.#t0 : this.media?.startMs || 0; }
+  #t0 = 0;   // paw-kxz4: the source's first frame time (its frame table's first pts, see load): a proxy starts there at 0
+  #short = false;   // the file's frames end before its length does
+  #cut = false;   // and its own index has more of them: half a file
+  #frames = 0;   // the source's frames (its frame table's length), 0 until it arrives
   get direct() { return !!this.frameTimes || (!this.isVfr && (!!this.media?.fps || !!this.learnedMs)); }
 
   // ---- element ----
@@ -278,6 +320,7 @@ export class Player {
     });
     L('ended', () => { this.playing = false; this.framed = false; });
     L('seeked', () => this.#onSeeked());
+    L('loadeddata', () => { this.#shown = this.url; });
     L('error', () => this.#onError());
     L('timeupdate', () => {   // hidden tab: no rVFC, keep loops going off the media clock
       if (document.hidden && this.playing && !this.shuttle) this.#checkStops(el.currentTime * 1000 - this.startMs);
@@ -295,14 +338,24 @@ export class Player {
       el.src = this.url; el.load();
       // paw-shgb: the pane mounted again (its tab shown) or for the first time after a resume in the background: the picture
       // where the playhead is, not the file's first frame (the element starts there: its default playback start position)
-      if (this.timeMs > 0) el.currentTime = ((this.direct ? seekTimeOf(this.clock, this.frame) : this.timeMs) + this.startMs) / 1000;
+      this.#startAt(el);
       if (this.#scrubFile && !this.#scrubInit) this.#startScrubber();   // the scrub cache's decoder, released while hidden
     }
   }
+  /** The element starts on the playhead's picture (its default playback start position), not the file's first frame. */
+  #startAt(el) { if (this.timeMs > 0) el.currentTime = ((this.direct ? seekTimeOf(this.clock, this.frame) : this.timeMs) + this.startMs) / 1000; }
   detach() {
     for (const f of this.#off) f(); this.#off = []; this.#stopShuttle();
     // paw-shgb: the element goes with its pane (a tab hidden) before its 'pause' event can arrive: not playing from here
     if (this.el && this.playing) { this.el.pause(); this.playing = false; this.framed = false; this.#emit('pause'); }
+    // a seek under way: this element's 'seeked' never comes (every later seek waited behind it, the picture stood still for good).
+    // It ends here, at the time asked for: the element of the next attach starts there
+    if (this.q.busy) {
+      const ms = this.pendingMs ?? this.timeMs;
+      clearTimeout(this.#fallback); this.q.reset(); this.seeking = false; this.pendingMs = null;
+      this.frame = this.clock.frameAt(ms); this.timeMs = this.direct ? this.clock.timeOf(this.frame) : ms;
+      this.#resolveWaiters();
+    }
     this.el = null; this.#release();
   }
   /** paw-shgb: the pane unmounted (its tab hidden, the document closed): the decoders it used go (the hover scrubber with its
@@ -313,15 +366,29 @@ export class Player {
     this.#scrubber = this.#scrubInit = this.#scrubFail = this.#scrubAbort = null;
   }
 
+  #shown = '';   // the url whose picture was up
+  #again = [];   // when it was loaded again after a decode error
   #onError() {
     const e = this.el?.error;
     if (!e || !this.url) return;
     // no 'seeked' will ever come: settle every pending seek (later seeks move the timer clock, see #seekRaw)
     this.#stopShuttle(); clearTimeout(this.#fallback);
-    this.q.reset(); this.seeking = false; this.pendingMs = null; this.targetFrame = null; this.#resolveWaiters();
+    this.q.reset(); this.seeking = false; this.pendingMs = null; this.#resolveWaiters();
     this.playing = false;
     const be = this.app?.backend, m = this.media, url = this.url, path = m?.path || '';
-    const o = { path, probed: !path || !!(m?.width || m?.fps), proxy: !!be?.transcodePreview, locate: !!be?.openDialog, detail: e.message };
+    // paw-xlaxt: a graphics driver that restarts takes the decoder of a good file with it: a video that was showing is loaded again
+    // where the playhead is. By time, not by count, so a file that shows a picture and then fails cannot go round for ever
+    const shown = this.#shown === url, now = Date.now(), el = this.el;
+    this.#again = this.#again.filter((t) => now - t < 30_000);
+    if (e.code === 3 && shown && this.#again.length < 2) {
+      this.#again.push(now);
+      this.#off.push(clearTimeout.bind(null, setTimeout(() => {
+        if (this.el !== el || this.url !== url || !el.error) return;
+        el.src = url; el.load(); this.#startAt(el);
+      }, this.#again.length > 1 ? 2000 : 300)));
+      return;
+    }
+    const o = { shown, cut: this.#cut, path, probed: !path || !!(m?.width || m?.fps), proxy: !!be?.transcodePreview, locate: !!be?.openDialog, detail: e.message };
     const show = (stat) => { if (this.url === url && this.el?.error) this.error = mediaError(e.code, { ...o, stat }); };
     if (path && be?.stat) Promise.resolve().then(() => be.stat(path)).then(show, () => show(null));
     else show(null);
@@ -343,8 +410,8 @@ export class Player {
   }
 
   // ---- proxies (paw-nydn): an H.264 copy of any video in the media cache, made on request, chosen per video ----
-  // transcode_preview (media.rs proxy) keeps every frame at its own time, starting the video at 0 (#proxyStart): the clock is the
-  // source's frame table either way, so frame numbers, times and normalised coordinates mean the same on both. The <video>, hover
+  // transcode_preview (media.rs proxy) keeps every frame at its own time, starting the video at 0 (#t0): the clock is the
+  // source's frame table either way, so frame numbers, times and normalized coordinates mean the same on both. The <video>, hover
   // scrub and the frame readers that take app.player.url read the proxy; the sidecar (tracking, detectors) reads app.doc.media.path.
   /** Sizes to offer for this video (tallest first, none above the source). */
   get proxySizes() { return proxySizes(this.app?.doc?.media?.height || this.media?.height); }
@@ -380,17 +447,17 @@ export class Player {
       this.proxies = { ...this.proxies, [h]: p };
       const s = await Promise.resolve().then(() => be.stat?.(src)).catch(() => null);
       this.#remember(src, { of: s?.exists ? `${s.size}:${s.mtime_ms}` : '', made: $state.snapshot(this.proxies) });
-      this.#note('made', h, src, { s: Math.round((performance.now() - t0) / 100) / 10, cached: !task });
+      this.#note('made', h, src, { sec: Math.round((performance.now() - t0) / 100) / 10, cached: !task });
       this.#pjob = null; this.proxyJob = null;
       this.#evicted();
       await this.useProxy(h);
     } catch (e) {
       if (!here()) return;
-      const cancelled = e?.code === 'cancelled';
-      this.#note(cancelled ? 'cancelled' : 'failed', h, src, { s: Math.round((performance.now() - t0) / 100) / 10 });
+      const canceled = e?.code === 'canceled';
+      this.#note(canceled ? 'canceled' : 'failed', h, src, { sec: Math.round((performance.now() - t0) / 100) / 10 });
       this.#pjob = null; this.proxyJob = null;
-      if (card) this.error = { code: -1, canProxy: true, message: cancelled ? 'Proxy canceled: Pawscript cannot play this file' : 'Proxy failed: ' + (e?.message || e) };
-      else if (!cancelled) app?.toast?.(`The ${h}p proxy failed: ${e?.message || e}`, 'error');
+      if (card) this.error = { code: -1, canProxy: true, message: canceled ? 'Proxy canceled: Pawscript cannot play this file' : 'Proxy failed: ' + (e?.message || e) };
+      else if (!canceled) app?.toast?.(`The ${h}p proxy failed: ${e?.message || e}`, 'error');
     } finally { task?.end(); }
   }
   cancelProxy() { this.#pjob?.cancel(); }
@@ -405,7 +472,7 @@ export class Player {
     this.#remember(src, { use: h });
     if (this.proxyH === h) return;
     const doc = this.app?.doc?.media, orig = doc?.path === src ? doc : { ...m, url: undefined, path: src, proxyOf: undefined, proxyH: undefined };
-    const k = this.frame, play = this.playing;
+    const k = this.landing ?? this.frame, rest = this.restMs, play = this.playing;
     this.load(h ? { ...orig, url: undefined, path: this.proxies[h], proxyOf: src, proxyH: h } : orig);
     this.#note('use', h, src);
     // back on the frame that was showing once the new file has its metadata and the source's frame table (the proxy's start offset)
@@ -413,7 +480,7 @@ export class Player {
     await this.#times;
     while (this.el && this.url === url && !this.ready && !this.error && performance.now() - t < 30000) await new Promise((r) => setTimeout(r, 30));
     if (!this.el || this.url !== url || !this.ready || this.error) return;
-    await this.seekFrame(k);
+    await (rest != null ? this.seek(rest, { exact: true }) : this.seekFrame(k));
     if (play && this.url === url) this.play();
   }
 
@@ -439,7 +506,7 @@ export class Player {
       if ((this.media?.proxyOf || this.media?.path) !== src) return;
       if (p && p !== made[h]) this.proxies = { ...made, [h]: p };
       if (!job || p) await this.useProxy(h);
-      else this.proxyLost = h;   // not in the cache after all (progress means a build: cancelled)
+      else this.proxyLost = h;   // not in the cache after all (progress means a build: canceled)
     }
     else if (h) this.proxyLost = h;            // evicted / cleared: the original plays, the control offers to make it again
   }
@@ -447,7 +514,7 @@ export class Player {
     const st = this.app?.settings, k = proxyKey(src);
     if (k && st?.set) st.set(k, { ...(st.get?.(k, null) || {}), ...patch });
   }
-  /** Usage log: one line per proxy made / chosen / cancelled / failed (height, seconds, the source's codec; no paths). */
+  /** Usage log: one line per proxy made / chosen / canceled / failed (height, seconds, the source's codec; no paths). */
   #note(act, h, src, extra = {}) {
     const u = this.app?.usage, be = this.app?.backend;
     if (!u) return;
@@ -530,6 +597,7 @@ export class Player {
   #issue(ms) {
     this.#seeked = false; this.#issueAt = performance.now();
     this.el.currentTime = (ms + this.startMs) / 1000;
+    if (this.#short) { clearTimeout(this.#fallback); this.#fallback = setTimeout(() => { if (this.q.busy && !this.#seeked) this.#settle(true); }, SHORT_SEEK_MS); }
   }
   #onSeeked() {
     if (!this.q.busy) return;
@@ -552,7 +620,7 @@ export class Player {
     if (next != null) { this.#issue(next); return; }
     this.stats.coalesced = this.q.dropped;
     this.stats.latencyMs = now - this.#reqAt;
-    this.seeking = false; this.pendingMs = null; this.targetFrame = null;
+    this.seeking = false; this.pendingMs = null;
     this.#resolveWaiters();
     this.#emit('seeked', this.timeMs);
   }
@@ -560,6 +628,7 @@ export class Player {
 
   /** Raw coalesced seek to a media time (ms). Resolves with the presented frame's time once the latest lands. */
   #seekRaw(ms) {
+    this.#seeks++;
     if ((this.scrubbing || this.#scrubT) && !this.#scrubEnding) this.#scrubStop();   // any other seek (step, click, Esc) takes over from a scrub, even one whose first frame is still decoding
     if (this.#timerClock) {   // timer clock (no video, or it failed to load: no seeked event comes): move at once
       ms = clamp(ms, 0, this.durationMs || Infinity);
@@ -580,6 +649,7 @@ export class Player {
    *  frame's time (frame steps, jumps, structure). */
   seek(ms, { exact = false } = {}) {
     if (!Number.isFinite(ms)) return Promise.resolve(this.timeMs);
+    if (this.fold) exact = false;   // folded: on the drawing's start, never between frames
     const at = ms, keep = exact ? this.scrubTime : null, n = exact ? this.#held(ms) : -1;   // the frame to show (hysteresis), the exact ms for the playhead
     if (exact && n !== this.clock.frameAt(ms)) ms = this.clock.timeOf(n) + this.clock.frameMs / 2;
     // paw-ef73.22: any move that is not a scrub drops the scrub's pointer time (it kept the pink line where the pointer last hovered)
@@ -600,8 +670,8 @@ export class Player {
   seekFrame(k) {
     this.restMs = null; this.scrubTime = null; this.heldFrame = -1;
     k = clamp(Math.round(k), 0, this.last);
+    if (this.fold) k = foldedFrame(k, this.fold);
     if (this.#timerClock) return this.#seekRaw(this.clock.timeOf(k));
-    this.targetFrame = k;
     return this.#seekRaw(seekTimeOf(this.clock, k));
   }
 
@@ -609,11 +679,13 @@ export class Player {
   /**
    * Show the frame at ms while the pointer scrubs. Frames are decoded in the webview and drawn on scrubCanvas;
    * timeMs follows them. ~120 ms after the last call (or on scrubEnd()) one real seek lands the <video> there and
-   * the overlay drops once it presents that frame. Files WebCodecs can't take fall back to seek() per call.
+   * the overlay drops once it presents that frame. Files WebCodecs can't take fall back to seek() per call. rest = that pause (ms).
    */
-  scrub(ms, { frame = null } = {}) {
-    if (!Number.isFinite(ms) || !this.hasVideo || this.playing || this.el.error) return;
+  scrub(ms, { frame = null, rest = 120 } = {}) {
+    if (!Number.isFinite(ms) || this.playing) return;
+    if (this.#timerClock) return frame != null ? this.seekFrame(frame) : this.seek(ms, { exact: true });   // no picture: the timer clock goes there (the playhead drawn is the one points use)
     ms = clamp(ms, 0, Math.max(0, (this.durationMs || Infinity) - 0.5));
+    if (this.fold) frame = foldedFrame(frame ?? this.clock.frameAt(ms), this.fold);   // folded: the drawing on screen, at its start
     // paw-o60v.8: frame = show that frame and land on its start (a held step key, a Shift drag, a cut edge), no hysteresis
     const n = frame ?? this.#held(ms), shown = askTime(n, this.clock);   // the frame shown (hysteresis), asked for at its middle
     this.#scrubT = { ms, n, smooth: frame == null };
@@ -621,7 +693,7 @@ export class Player {
     this.heldFrame = frame == null ? n : -1;
     if (frame != null) this.scrubTime = null;   // on a frame, as a step / seekFrame
     clearTimeout(this.#scrubIdle);
-    this.#scrubIdle = setTimeout(() => this.scrubEnd(), 120);
+    this.#scrubIdle = setTimeout(() => this.scrubEnd(), rest);
     const s = this.#scrubber;
     if (!s || s.error) { if (!this.#scrubFail && !s) this.#startScrubber(); this.#scrubEnding = true; this.#land(this.#scrubT); this.#scrubEnding = false; return; }
     ++this.#scrubGen;
@@ -706,6 +778,13 @@ export class Player {
     if (!m?.path || (src && src !== (m.proxyOf || m.path))) return [];
     return [sc?.state === 'ready' && sc.src === m.path ? sc.path : null, ...Object.entries(this.proxies).sort((a, b) => b[0] - a[0]).map((e) => e[1])].filter(Boolean);
   }
+  /** paw-hmbj: createScrubber's {url, path, alts} for video src (the original's path): the file playing (a proxy while one plays),
+   *  never the original's path with the proxy's url. A frame reader keyed by src outlives a proxy switch: key it by `url`. */
+  frameSource(src) {
+    const m = this.media, be = this.app?.backend;
+    if (m?.path && src && src === (m.proxyOf || m.path)) return { url: this.url, path: m.path, alts: this.frameFiles(), t0: this.#times.then(() => this.#t0) };   // once the frame table is in: a reader made earlier keeps its decoder
+    return { url: src ? (be?.mediaUrl ? be.mediaUrl(src) : toUrl(src)) : '', path: src || '', alts: [] };
+  }
   /** paw-b88b: no reader could read this video's frames (scrub.js UNREADABLE): said once per video, with the fix (a proxy is H.264).
    *  paw-e3tu: plain = the reader's own line (scrub.js BLOCKED: no file reachable, a proxy would not help: no button). */
   framesUnreadable(plain = UNREADABLE) {
@@ -723,12 +802,13 @@ export class Player {
   #startScrubber() {
     if (this.#scrubInit) return;
     const st = this.app?.settings, be = this.app?.backend, url = this.url, file = this.#scrubFile, ac = (this.#scrubAbort = new AbortController());
-    const ringS = +st?.get?.('video.scrubRingS', 3) || 3, hw = st?.get?.('video.scrubHw', false) === true;
+    const ringS = SCRUB_RING_S, hw = SCRUB_HW;
     // paw-b88b: a source the reader cannot take as it is (WebM / VP8, Theora, ...) reads a proxy, else a transcode, unless the
     // scrub cache is on its way (it replaces this scrubber when ready): hover scrub seeks until then
     const sc = this.scrubCache, coming = !file && sc?.src === this.media?.path && (sc.state === 'building' || sc.state === 'ready');
     const src = file ? { url: be?.mediaUrl ? be.mediaUrl(file) : toUrl(file), path: file } : { url, path: this.media?.path, alts: this.frameFiles(), transcode: !coming, task: (l, o) => this.app?.task?.(l, o) };
-    this.#scrubInit = createScrubber({ ...src, fps: this.fps, ringS, hw, backend: be, signal: ac.signal }).then(
+    // paw-kxz4: after the frame table (its first frame time: the scrubber's 0, asked in app time)
+    this.#scrubInit = this.#times.then(() => createScrubber({ ...src, fps: this.fps, ringS, hw, backend: be, signal: ac.signal, t0: this.#t0 })).then(
       (s) => {
         if (this.url !== url || ac.signal.aborted) return s.dispose();
         s.intra = !!file;
@@ -740,6 +820,7 @@ export class Player {
         if (file && this.#scrubber) { console.info('[video] scrub cache not usable:', e?.message || e); return; }   // keep the source scrubber
         this.#scrubFail = e;
         console.info('[video] hover scrub uses video seeks:', e?.message || e);
+        this.app?.usage?.note?.('video:scrubSeeks', { why: String(e?.message || e).replace(/^scrub: /, '').slice(0, 160) });   // paw-hw9b
         // paw-e3tu: the plan ran out (scrub.js plain; not while the scrub cache is on its way: it replaces this one): the warning,
         // once per video, with its fix; else (no WebCodecs, the cache coming ...) a quiet note, the reason in the console only.
         // Never "codec not decodable" for what was not a codec (a release build's blocked reads said that).
@@ -750,12 +831,12 @@ export class Player {
 
   // ---- scrub cache (backend.scrubCache: all-intra copy in the media cache, so any jump decodes one frame) ----
   /** Start (or fetch from the media cache) the scrub cache of the file playing in the background; force = even with
-   *  setting video.scrubCache off. One build at a time: a build for another file is cancelled. paw-mh1a: a proxy playing
+   *  setting video.scrubCache off. One build at a time: a build for another file is canceled. paw-mh1a: a proxy playing
    *  gets its own, from the proxy (its size, lighter on heavy files); the media cache keys entries by file, so the original's
    *  and each proxy's stay side by side and switching back and forth fetches, never rebuilds. */
   buildScrubCache(force = false) {
     const app = this.app, be = app?.backend, m = this.media, src = m?.path, sc = this.scrubCache;
-    if (!be?.scrubCache || !src) return;
+    if (this.#over || !be?.scrubCache || !src) return;
     if (sc?.src === src && sc.state === 'building') return;
     const had = sc?.src === src && sc.state === 'ready';   // asked again: instant while cached, rebuilt if evicted
     if (!force && !had && (app.settings?.get?.('video.scrubCache') === false || (sc?.src === src && sc.state === 'too_large'))) return;
@@ -778,12 +859,16 @@ export class Player {
       this.#evicted();
     }, (e) => {
       if (this.#scJob !== job) return;
-      const state = e?.code === 'too_large' || e?.code === 'cancelled' ? e.code : 'failed';
+      const state = e?.code === 'too_large' || e?.code === 'canceled' ? e.code : 'failed';
       this.scrubCache = { src, state, message: e?.message || String(e) };
       if (state === 'too_large') app?.toast?.('Scrub cache: this video is larger than the cache limit, even made smaller (File › Scrub cache…)', 'warn');
       else if (state === 'failed') console.info('[video] scrub cache failed:', e?.message || e);
     }).finally(() => { task?.end(); if (this.#scJob === job) this.#scJob = null; });
   }
+  #over = false;
+  /** Its document closed: the copy being built for it stops (it went on unseen, one more for every long video closed, held the
+   *  closed document in memory until it was done, and made a build for the same video opened again fail as busy). */
+  end() { this.#over = true; this.#scJob?.cancel(); }
   /** Hover scrub moves to the scrub cache; the current scrubber serves until the new one is up. paw-o60v.8: made now even
    *  before any hover scrub, so a ruler drag's or a held key's first frame is decoded too (one decoder, frames on demand). */
   #useScrubFile(path) {
@@ -818,26 +903,30 @@ export class Player {
   }
 
   /** Step n frames (negative = back), landing on exact frames. Pauses playback. */
+  /** n frames on from frame k; folded, n drawings. */
+  #stepTo(k, n) { return this.fold ? clamp(foldedStep(k, n, this.fold), 0, this.last) : clamp(k + n, 0, this.last); }
   async step(n = 1) {
     this.restMs = null; this.scrubTime = null;   // a frame step lands on a frame start
     if (this.#timerClock) { this.pause(); return this.#seekRaw(this.clock.timeOf(this.clock.frameAt(this.timeMs) + n)); }
     if (!this.ready || !n) return this.timeMs;
     if (this.shuttle) this.#stopShuttle();
+    const from = this.landing ?? this.frame;   // a click or a step still landing: from there
     // paw-o60v.8: a held key (a step within 150 ms of the last, or while it still lands): that frame decoded now, one <video>
     // seek once the key rests; a single step seeks as before
     const now = performance.now(), held = this.el.paused && !this.playing && (this.seeking || this.#scrubT || now - this.#lastStep < 150) && this.#fast();
     this.#lastStep = now;
-    if (!this.el.paused) { this.#noSnap = true; this.el.pause(); this.targetFrame = this.frame; }   // from the frame on screen
+    if (!this.el.paused) { this.#noSnap = true; this.el.pause(); }
     if (this.direct && held) {
-      const k = clamp((this.#scrubT?.n ?? this.targetFrame ?? this.frame) + n, 0, this.last);
+      const k = this.#stepTo(from, n);
       this.scrub(this.clock.timeOf(k), { frame: k });
       return this.clock.timeOf(k);
     }
-    if (this.direct) return this.seekFrame((this.targetFrame ?? this.frame) + n);
+    if (this.direct) return this.seekFrame(this.#stepTo(from, n));
     this.#probe += n;
     if (this.#probing) return this.timeMs;
     this.#probing = true;
     try {
+      if (this.q.busy) await new Promise((r) => this.waiters.push(r));   // probing goes on from a presented frame: the one landing
       while (this.#probe && this.el) {
         const dir = Math.sign(this.#probe); this.#probe -= dir;
         const cur = this.timeMs, delta = this.isVfr ? Math.min(this.learnedMs ?? UNKNOWN_DELTA, UNKNOWN_DELTA) : (this.learnedMs ?? UNKNOWN_DELTA);
@@ -865,13 +954,13 @@ export class Player {
     const el = this.el;
     if (!el || !this.url) return this.#timerPlay();
     if (this.error) return;
-    if (this.scrubbing) { const t = this.timeMs; this.#scrubStop(); this.seek(t); }   // play from the scrubbed frame
+    if (this.scrubbing) { const t = this.#at; this.#scrubStop(); this.seek(t); }   // play from the scrubbed frame
     this.#stopAt = null;
     if (this.rate < STEPPED_BELOW) { this.#startShuttle(this.rate); return; }
     if (this.shuttle) this.#stopShuttle();
-    const start = loopStart(this.timeMs, this.loop);
-    if (start !== this.timeMs) this.seek(start);
-    else if (this.frame >= this.last) this.seekFrame(0);
+    const at = this.#at, start = loopStart(at, this.loop);
+    if (start !== at) this.seek(start);
+    else if ((this.landing ?? this.frame) >= this.last) this.seekFrame(0);
     el.playbackRate = this.rate;
     this.#measureVsync();
     el.play().catch((e) => { if (e?.name !== 'AbortError') this.error = { code: -1, message: 'Playback failed: ' + e.message, canProxy: false }; });
@@ -890,7 +979,7 @@ export class Player {
   }
   toggle() { this.playing ? this.pause() : this.play(); }
 
-  /** No video (script-only editing): a clock advancing on animation frames, honouring rate and loop. */
+  /** No video (script-only editing): a clock advancing on animation frames, honoring rate and loop. */
   #timerPlay() {
     if (this.playing || !this.durationMs) return;
     if (this.timeMs >= this.durationMs) this.timeMs = this.loop ? this.loop.t0 : 0;
@@ -921,8 +1010,6 @@ export class Player {
   }
   faster() { this.setRate(RATES.find((r) => r > this.rate + 1e-9) ?? 4); }
   slower() { this.setRate([...RATES].reverse().find((r) => r < this.rate - 1e-9) ?? RATES[0]); }
-  resetRate() { this.setRate(1); }
-
   /** JKL shuttle. j: reverse (again = faster, to -4x), k: stop, l: forward (again = faster, to 4x). */
   jkl(key) {
     if (key === 'k') return this.pause();
@@ -941,8 +1028,9 @@ export class Player {
     if (!el) return;
     if (!el.paused) { this.#noSnap = true; el.pause(); }
     cancelAnimationFrame(this.#shuttleRaf);
+    let t0 = this.#at;   // before `shuttle` is set (landing)
     this.shuttle = speed; this.playing = true;
-    let t0 = this.timeMs, p0 = performance.now(), lastK = this.frame;
+    let p0 = performance.now(), lastK = this.frame;
     const tick = () => {
       if (!this.shuttle) return;
       let t = t0 + (performance.now() - p0) * this.shuttle;
@@ -964,16 +1052,17 @@ export class Player {
   /** Loop playback over {t0, t1} (null = off). */
   setLoop(loop) { this.loop = loop && loop.t1 > loop.t0 ? { t0: loop.t0, t1: loop.t1 } : null; }
 
-  /** Play [t0, t1) once and stop on its last frame; returnTo = where to park afterwards. */
+  /** Play [t0, t1) once and stop on its last frame; returnTo = where to park afterwards. -> Promise<started: boolean>. */
   playRange(t0, t1, returnTo = null) {
-    if (!(t1 > t0) || !this.el) return;
+    if (!(t1 > t0) || !this.el) return Promise.resolve(false);
     this.#stopShuttle();
     const go = () => { this.#stopAt = { t1, returnTo }; this.el.playbackRate = Math.max(STEPPED_BELOW, this.rate); this.#measureVsync(); this.el.play().catch(() => {}); };
-    this.seek(t0).then(go);
+    const p = this.seek(t0), gen = this.#seeks;
+    return p.then(() => this.#seeks === gen && (go(), true));   // another seek since (a click while this one landed) wins: no range play from there
   }
   /** Preroll: play from `pre` ms before the playhead to `post` after, then come back. */
   playAround(pre = this.ui.preroll, post = this.ui.postroll) {
-    const t = this.timeMs;
+    const t = this.#at;
     this.playRange(Math.max(0, t - pre), Math.min(this.durationMs, t + post), t);
   }
 
@@ -998,7 +1087,8 @@ export class Player {
     if (!this.url) return Promise.resolve(null);
     if (!this.#preview) {
       const be = this.app?.backend, url = this.url;
-      this.#preview = createPreview({ url, frameMs: this.frameMs, sheetUrl: (p) => (be?.mediaUrl ? be.mediaUrl(p) : toUrl(p)) });
+      // the clock's frame of an app time, sent where seekFrame sends the <video> (its middle, plus the start offset)
+      this.#preview = createPreview({ url, frameAt: (ms) => this.clock.frameAt(ms), seekMs: (k) => seekTimeOf(this.clock, k) + this.startMs, sheetUrl: (p) => (be?.mediaUrl ? be.mediaUrl(p) : toUrl(p)) });
       if (be?.thumbnailStrip && this.media?.path) {
         const pv = this.#preview;
         // one strip per video, proxy or not
@@ -1025,7 +1115,7 @@ export class Player {
     if (!file) return null;
     if (this.#still?.file !== file) {
       this.#dropStill();
-      this.#still = { file, p: createScrubber({ url: be?.mediaUrl ? be.mediaUrl(file) : toUrl(file), path: file, fps: this.fps, ringS: 0, backend: be }).catch(() => null) };
+      this.#still = { file, p: this.#times.then(() => createScrubber({ url: be?.mediaUrl ? be.mediaUrl(file) : toUrl(file), path: file, fps: this.fps, ringS: 0, backend: be, t0: this.#t0 })).catch(() => null) };
     }
     return this.#still.p;
   }
@@ -1043,7 +1133,7 @@ export class Player {
     c.getContext('2d').drawImage(el, 0, 0);
     try { return await new Promise((r) => c.toBlob(r, 'image/png')); } catch { return null; }
   }
-  /** Media time to hand the backend for "this frame": its middle, so rounding can't pick a neighbour. */
+  /** Media time to hand the backend for "this frame": its middle, so rounding can't pick a neighbor. */
   #frameTime() { return this.direct ? seekTimeOf(this.clock, this.frame) : this.timeMs + 0.1; }
   async copyFrame() {
     const be = this.app?.backend;

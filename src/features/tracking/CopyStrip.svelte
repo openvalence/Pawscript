@@ -10,22 +10,23 @@
   // when the search could not look properly (the frame decoder not responding).
   import { groupPaint } from './colors.js';
   import { THUMB_W, sourceGroups } from './copy-from.js';
-  import { shotLabel, sceneRange } from '../timeline/shots.js';
+  import { shotLabel } from '../timeline/shots.js';
   import { tooltip } from '../../ui/kit/tooltip.js';
+  import { eventChord } from '../../app/keymap.js';
   import { cssVar } from '../../ui/kit/color.js';
 
   let { app, G } = $props();
   const items = $derived(G.copy?.items || []), busy = $derived(!!G.copy?.busy);
   const th = $derived(Math.max(1, Math.round(THUMB_W / (G.tr.aspect || 16 / 9))));
   const clock = (t) => { const s = t / 1000; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
-  const where = (c) => { const l = app.doc.scenes || [], r = sceneRange(l, c.shot); return r && r[1] > r[0] ? `shot ${shotLabel(l, c.shot)}` : `scene ${shotLabel(l, c.shot)}`; };
+  const where = (c) => `shot ${shotLabel(app.doc.shots || [], c.shot)}`;
   const what = (c) => (c.kind === 'here' ? 'tracked here' : c.kind === 'painted' ? `painted · ${where(c)}` : c.carry ? 'painted · tracked' : 'tracked');
   const off = (c) => { const n = c.k - (G.copy?.k ?? c.k); return n ? ` (${n > 0 ? '+' : '−'}${Math.abs(n)})` : ''; };
   const reOf = (c) => (G.copy?.re && c.key in G.copy.re ? G.copy.re[c.key] : c.crop ? { scale: c.crop.scale, box: c.crop.box, wideIsSrc: c.crop.wideIsSrc, via: 'link' } : undefined);   // the crop it is placed through: known from the link, or found on the hover; null = checked, not re-framed
-  const reTip = (r) => (r ? ` Re-framed: the same footage at crop ×${r.scale.toFixed(1)} (${r.via === 'loops' ? 'the same loop: its whole cycle matched' : r.via === 'link' ? 'the crop link between the shots' : 'a crop match of the two frames'}), so the groups are ${r.wideIsSrc ? 'magnified' : 'shrunk'} and moved onto this framing; parts outside it are left out.` : r === null ? ' Not re-framed (no crop between the two frames): lined up by a small move / zoom.' : '');
+  const reTip = (r) => (r ? `\nRe-framed: the same footage at crop ×${r.scale.toFixed(1)}\nFound by ${r.via === 'loops' ? 'the same loop, its whole cycle matched' : r.via === 'link' ? 'the crop link between the shots' : 'a crop match of the two frames'}\nThe groups are ${r.wideIsSrc ? 'magnified' : 'shrunk'} and moved onto this framing\nParts outside it are left out` : r === null ? '\nNot re-framed: no crop between the two frames\nLined up by a small move or zoom' : '');
   /** Why the tile is offered (the tag on its caption). */
   const why = (c) => { if (c.unread) return 'not compared'; const r = reOf(c); if (c.crop) return `${c.crop.via === 'loops' ? 'same loop' : 'linked'} ×${c.crop.scale.toFixed(1)}`; if (r) return `re-framed ×${r.scale.toFixed(1)}`; return c.kind === 'painted' ? 'similar picture' : ''; };
-  const tip = (c, n) => ({ text: c.kind === 'here' ? 'From tracking: a finished run\'s points on this very frame, rebuilt as groups (nothing to line up; Track seeds exactly those points)'
+  const tip = (c, n) => ({ text: c.kind === 'here' ? 'From tracking: a finished run\'s points on this very frame, rebuilt as groups (nothing to line up; Fusion track seeds exactly those points)'
     : `${c.kind === 'painted' ? `The groups painted in ${where(c)}` : c.carry ? 'The painted groups, carried by the run\'s points' : 'A run\'s points'} at ${clock(c.t)}${c.kind === 'tracked' && !c.carry ? ', rebuilt as groups' : ''}: the closest match is frame ${c.k} of this shot${off(c) ? `${off(c)} from the playhead` : ' (on screen)'}. Hover: the video shows that frame, the groups lined up on it. Copy: goes there, all the groups moved together as one set, each a dotted '?' to Accept, nudge or repaint.${c.unread ? ' This frame could not be read, so it was not compared: the groups come in where they were painted' + (c.crop ? ', through the link' : '') + '.' : ''}${reTip(reOf(c))}`, ...(n < 6 ? { shortcut: String(n + 1) } : {}) });
   const srcOf = new WeakMap();   // a run candidate's seeds -> its rebuilt groups (the tiles are new objects on every update)
   const groupsOf = (c) => { if (c.kind === 'painted') return c.groups; let g = srcOf.get(c.seeds); if (!g) { g = sourceGroups(c, G.size, (x) => G.maskFor(x)); srcOf.set(c.seeds, g); } return g; };
@@ -51,7 +52,7 @@
   $effect(() => {
     const kd = (e) => {
       if (!G.copy || e.ctrlKey || e.altKey || e.metaKey || (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
-      const n = /^[1-6]$/.test(e.key) ? +e.key - 1 : -1;
+      const c = eventChord(e), n = /^[1-6]$/.test(c ?? '') ? +c - 1 : -1;   // the number row by its place, whatever it types
       if (e.key === 'Escape') G.closeCopy();
       else if (n >= 0 && items[n]) G.copyPick(items[n].key);
       else return;

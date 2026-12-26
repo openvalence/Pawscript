@@ -5,8 +5,8 @@
 // The sidecar's held detection (loops.held_frames, held_input) reads the WHOLE picture: a background that pans, grain or an
 // effect layer changes every frame, so it calls every frame new and nothing is retimed. The painted parts then move as a
 // staircase (a drawing held 2, 3, 2 ... frames, then a jump), which turn timing, smoothing and the rhythm read as stop-go.
-// Here the held frames come from the parts' own stored centres, per character (a character's drawing changes as a whole):
-//  1. per part, its frame-to-frame motion minus the layer's: the layer motion (a camera path left in the centres, a layer
+// Here the held frames come from the parts' own stored centers, per character (a character's drawing changes as a whole):
+//  1. per part, its frame-to-frame motion minus the layer's: the layer motion (a camera path left in the centers, a layer
 //     sliding with a pan) is the median of the slower half of the motions within +-LAYER frames, so a smooth motion,
 //     sampled every frame, is all layer and leaves nothing; on a staircase the held frames are the slower half
 //  2. per character, the mean over its visible parts -> e; floor = its 25th percentile (on a staircase the held frames,
@@ -21,11 +21,11 @@
 //     MAX_GAP frames apart; a run of more than TRANS hits (ones) or a longer quiet gap (a pause, a slow motion on ones)
 //     stops it. Inside, a sample = a frame over LOW x the floor; a gap longer than MAX_GAP is a hold (flat until a step
 //     before the next drawing). retime: one sample per drawing, where it first appears, linear in between (loops.retime)
-// The channels of a character's parts (sem_<who>_<part>_*), its centre (who_<who>_*), the pairs (who_pair / p1h2 / p2h1,
+// The channels of a character's parts (sem_<who>_<part>_*), its center (who_<who>_*), the pairs (who_pair / p1h2 / p2h1,
 // rel:a:b: the union of both sides' drawings) are retimed; everything else (the box / motion groups, the sidecar's own
 // signal and points) is left as tracked.
 
-import { sceneAt } from './runs.js';
+import { sceneAt, CODES } from './runs.js';
 import { splitName } from '../features/tracking/groups.js';
 
 const fin = Number.isFinite;
@@ -141,9 +141,10 @@ export function detectHeld(parts) {
   return { nw, stretch, drawings, frames, steps, floor, e };
 }
 
-/** loops.retime per scene: v at the samples (nw, finite), linear in between; a hold longer than MAX_GAP stays flat until
- *  `step` frames before the next drawing; NaN stays NaN. Returns v itself when nothing changes. */
-export function retimeHeld(t, v, nw, step = 2) {
+/** loops.retime per scene: v at the samples (nw, finite), linear in between (nearest: the nearer sample's value, for codes
+ *  that are not numbers); a hold longer than MAX_GAP stays flat until `step` frames before the next drawing; NaN stays NaN.
+ *  Returns v itself when nothing changes. */
+export function retimeHeld(t, v, nw, step = 2, nearest = false) {
   const n = v.length, keep = [];
   for (let i = 0; i < n; i++) if (nw[i] && fin(v[i])) keep.push(i);
   if (keep.length < 2 || keep.length === n) return v;
@@ -160,6 +161,7 @@ export function retimeHeld(t, v, nw, step = 2) {
     const a = k2[q], b = k2[q + 1];
     if (i <= k2[0]) out[i] = v[i < k2[0] ? k2[0] : i];
     else if (b == null) out[i] = v[a];
+    else if (nearest) out[i] = v[t[i] - t[a] <= t[b] - t[i] ? a : b];
     else out[i] = v[a] + ((v[b] - v[a]) * (t[i] - t[a])) / (t[b] - t[a] || 1);
   }
   return out;
@@ -252,7 +254,7 @@ export function heldRun(run, derives = [], aspect = 16 / 9) {
         const nw = Uint8Array.from(s.idx, (_, q) => (fl.some((f) => f[q]) ? 1 : 0));
         const step = Math.round(median(whos.flatMap((w) => Object.entries(s.chars[w]?.steps || {}).flatMap(([k, m]) => Array(m).fill(+k)))) || 2);
         const sv = Float64Array.from(s.idx, (j) => (c.v[j] == null ? NaN : c.v[j]));
-        const r = retimeHeld(s.t, sv, nw, Math.min(step, HELD.MAX_GAP));
+        const r = retimeHeld(s.t, sv, nw, Math.min(step, HELD.MAX_GAP), CODES.test(name));
         if (r === sv) continue;
         if (!v) v = Float32Array.from(c.v, (y) => (y == null ? NaN : y));
         s.idx.forEach((j, q) => { v[j] = r[q]; });

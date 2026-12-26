@@ -14,6 +14,7 @@
 import { existsSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { connectTestApp } from './cdp-connect.mjs';
+import { runCtl } from './run-bar.mjs';
 
 const [src, out] = process.argv.slice(2);
 if (!src || !out) { console.error('usage: node dev/shaft-data-check.mjs <clip.mp4> <out dir>'); process.exit(2); }
@@ -29,7 +30,7 @@ page.on('console', (m) => { if (m.type() === 'error' && !/ResizeObserver loop|Fa
 const answer = () => ev(() => { const d = app.dialog; if (!d) return; const t = d.title || ''; d.resolve(/^Recover/.test(t) ? 'discard' : /^Replace/.test(t) ? 'replace' : /Save changes/.test(t) ? 'discard' : d.choices?.[0]?.id ?? null); });
 const SQ = (x, y, w = 0.12, h = 0.12) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const grp = (who, part, x, y, extra = {}) => ({ name: `${who}_${part}`, who, part, poly: SQ(x, y), pinned: true, t_ms: 500, source: 'user', ...extra });
-const chip = () => page.locator('button.chip.src');
+const chip = () => page.locator('[data-testid="run-controls"] .k-chip.src button').first();
 const heights = () => ev(() => { const tl = document.querySelector('[data-testid="shaft-strip"]')?.parentElement, tr0 = tl?.firstElementChild;   // the Tracker lane's grid (its first row: the trace)
     return { tl: Math.round(tl?.getBoundingClientRect().height ?? -1), trace: Math.round(tr0?.getBoundingClientRect().height ?? -1), band: !!document.querySelector('[data-testid="shaft-data"]') }; });
 
@@ -45,7 +46,7 @@ try {
     app.devicePreview.toggle(false);
     app.player.setUi({ posBar: true });
     app.setMode('track'); app.player.pause();
-    app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 8000, tags: ['anal', 'penetration'], groups: g }]; });
+    app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 8000, tags: ['anal', 'penetration'], groups: g }]); });
     app.settings.set('video.posbar.shaft:' + app.doc.media.path, { on: true, labels: false });
     app.settings.set('tracking.shaftData', false);
   }, [grp('c2', 'penis', 0.3, 0.45, { shaft: true }), grp('c1', 'hips', 0.6, 0.45)]);
@@ -58,6 +59,7 @@ try {
   const h0 = await heights();
   ok(!h0.band && h0.tl > 0, `off by default: no band (lane ${h0.tl} px, trace ${h0.trace} px)`);
   await page.mouse.move(5, 5); await wait(200);
+  await runCtl(page);   // paw-168y.4 (a2214e36): the source chip is in the tray on the selected run's box
   await chip().click(); await wait(400);
   const row = page.locator('[role="menu"] [role="menuitemcheckbox"]').filter({ hasText: /Shaft data under the lane/ });
   ok(await row.count() === 1 && (await row.getAttribute('aria-checked')) === 'false', 'the source menu has "Shaft data under the lane", unchecked');
@@ -85,11 +87,11 @@ try {
     const tip = await ev(() => document.querySelector('.whytip')?.textContent || '');
     const m = /the diamond: (-?\d+|–) · (measured|unsure|held)/.exec(tip);
     if (!m) { rows.push({ cx, tip }); continue; }
-    const t = await ev((cx) => app.view.start + ((cx + 3) / document.querySelector('[data-testid="shaft-data"]').clientWidth) * app.view.span, cx);   // ShaftData hov: the column's centre
+    const t = await ev((cx) => app.view.start + ((cx + 3) / document.querySelector('[data-testid="shaft-data"]').clientWidth) * app.view.span, cx);   // ShaftData hov: the column's center
     rows.push({ cx, t, tip, dia: m[1] === '–' ? NaN : +m[1], st: m[2] });
   }
   await page.mouse.move(5, 5);
-  for (const r of rows.filter((r) => r.st)) Object.assign(r, await ev(async (t) => { app.player.seek(t, { exact: true }); await new Promise((r) => setTimeout(r, 300)); const cv = document.querySelector('canvas.pbar'); return { meas: parseFloat(cv.dataset.meas), mode: cv.dataset.mode }; }, r.t));
+  for (const r of rows.filter((r) => r.st)) Object.assign(r, await ev(async (t) => { app.player.seek(t, { exact: true }); await new Promise((r) => setTimeout(r, 300)); const cv = document.querySelector('canvas.pbar'); return { meas: Math.max(0, Math.min(100, parseFloat(cv.dataset.meas))), mode: cv.dataset.mode }; }, r.t));   // data-meas is the entry unclamped; the diamond is drawn clamped to the bar (PosBar M, shaft.js railPos)
   const read = rows.filter((r) => r.st), both = read.filter((r) => Number.isFinite(r.dia) && Number.isFinite(r.meas));
   // the tip rounds the diamond to a whole number: 0.5 more than the 1.5 the old cells (one decimal) were held to
   ok(both.length >= 8 && both.every((r) => Math.abs(r.dia - r.meas) < 2), `hover value = the diamond the bar paints at ${both.length} of ${rows.length} columns (data - bar: ${both.map((r) => (r.dia - r.meas).toFixed(1)).join(' ')})`);

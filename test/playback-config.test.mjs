@@ -8,12 +8,12 @@ import { getProfile, withStroke } from '../src/lib/analyze/profiles.js';
 
 const settings = (v = {}) => ({ get: (k, d) => (k in v ? v[k] : d) });
 
-test('planner profile (Nucleus Capstan): no speed clamp, no profile interval; only the device gap', () => {
+test('paw-wjpsx: a toy on a planner profile (Nucleus Capstan) is held to the profile\'s own limits', () => {
   const c = configFor(settings(), getProfile('nucleus-capstan'), { gap_ms: 8 });
-  assert.equal(c.maxSpeed, 0);
-  assert.equal(c.minIntervalMs, 8);
-  const w = configFor(settings(), withStroke(getProfile('nucleus-capstan'), 100), null);   // stroke window changes nothing here
-  assert.equal(w.maxSpeed, 0);
+  assert.equal(c.maxSpeed, 1200);
+  assert.equal(c.minIntervalMs, 20);
+  const w = configFor(settings(), withStroke(getProfile('nucleus-capstan'), 300), null);   // 1200 mm/s over 300 mm
+  assert.equal(w.maxSpeed, 400);
 });
 
 test('hard profiles clamp to their limits; latency from the profile, offset clamped to +-500', () => {

@@ -1,7 +1,7 @@
 <script>
   import Checkbox from '../Checkbox.svelte';
   import Switch from '../Switch.svelte';
-  import RadioGroup from '../RadioGroup.svelte';
+  import SegmentedControl from '../SegmentedControl.svelte';
   import TextField from '../TextField.svelte';
   import NumberField from '../NumberField.svelte';
   import Slider from '../Slider.svelte';
@@ -28,7 +28,6 @@
   let lanes = $state(false);
   let lanesMixed = $state(true);
   let loopOn = $state(true);
-  let interp = $state('cubic');
   let align = $state('frame');
   let chapter = $state('orange');
   let lane = $state('sky');
@@ -36,12 +35,6 @@
   let title = $state('Chapter 3 — slow build');
   let speedText = $state('fast');
 
-  const interpOpts = [
-    { value: 'linear', label: 'Linear' },
-    { value: 'cubic', label: 'Cubic', hint: 'default' },
-    { value: 'step', label: 'Step (hold until the next action)' },
-    { value: 'bezier', label: 'Bezier', disabled: true },
-  ];
   const alignOpts = [
     { value: 'frame', label: 'Frames' },
     { value: 'beat', label: 'Beats' },
@@ -58,8 +51,8 @@
       <div class="row" data-test="align-{s}">
         <TextField size={s} value="Chapter 1" label="Name" />
         <NumberField size={s} value={120} min={0} max={9999} unit="ms" label="Offset" />
-        <ColorSwatch size={s} value="green" label="Chapter colour" />
-        <ColorSwatch size={s} value="green" label="Chapter colour" showName />
+        <ColorSwatch size={s} value="green" label="Chapter color" />
+        <ColorSwatch size={s} value="green" label="Chapter color" showName />
         <Button size={s}>Apply</Button>
         <Slider size={s} value={40} label="Smoothing" />
         <Checkbox size={s} checked label="Snap" />
@@ -128,7 +121,7 @@
       <Checkbox bind:checked={snap} label="Snap to frames" data-test="snap" onchange={note('snap')} />
       <Checkbox bind:checked={invert} label="Invert" />
       <Checkbox bind:checked={lanes} bind:indeterminate={lanesMixed} label="All lanes" />
-      <Checkbox checked invalid label="Accept licence" />
+      <Checkbox checked invalid label="Accept license" />
       <Checkbox checked disabled label="Disabled on" />
       <Checkbox disabled label="Disabled off" />
     </div>
@@ -146,16 +139,6 @@
     </div>
     <div class="row">{#each sizes as s}<Switch size={s} checked label="Size {s}" />{/each}</div>
     <div class="narrow"><Switch checked label="Follow the playhead while scrubbing the timeline" /></div>
-  </section>
-
-  <section>
-    <h3 class="k-caps">RadioGroup</h3>
-    <div class="row top">
-      <div class="narrow"><RadioGroup options={interpOpts} bind:value={interp} label="Interpolation" data-test="interp" onchange={note('interp')} /></div>
-      <RadioGroup options={alignOpts} bind:value={align} label="Snap to" orientation="horizontal" />
-      <RadioGroup options={alignOpts} value="beat" label="Disabled" orientation="horizontal" disabled />
-      <RadioGroup options={alignOpts} value="frame" label="Small" size="sm" />
-    </div>
   </section>
 
   <section>
@@ -185,11 +168,11 @@
         <Field inline label="Snap to frames">
           {#snippet children({ id })}<Switch {id} bind:checked={snap} />{/snippet}
         </Field>
-        <Field inline label="Chapter colour">
-          {#snippet children({ id })}<ColorSwatch {id} bind:value={chapter} showName label="Chapter colour" />{/snippet}
+        <Field inline label="Chapter color">
+          {#snippet children({ id })}<ColorSwatch {id} bind:value={chapter} showName label="Chapter color" />{/snippet}
         </Field>
         <Field inline label="Interpolation of generated strokes">
-          {#snippet children({ id, labelledby })}<RadioGroup {id} aria-labelledby={labelledby} options={alignOpts} bind:value={align} orientation="horizontal" />{/snippet}
+          {#snippet children({ id, labelledby })}<SegmentedControl {id} aria-labelledby={labelledby} options={alignOpts} bind:value={align} />{/snippet}
         </Field>
       </div>
     </div>
@@ -198,13 +181,13 @@
   <section>
     <h3 class="k-caps">ColorSwatch</h3>
     <div class="row top">
-      <ColorSwatch bind:value={chapter} label="Chapter colour" data-test="swatch" onchange={note('colour')} />
-      <ColorSwatch bind:value={chapter} label="Chapter colour" showName />
-      <ColorSwatch value={undefined} label="Unset colour" showName />
+      <ColorSwatch bind:value={chapter} label="Chapter color" data-test="swatch" onchange={note('color')} />
+      <ColorSwatch bind:value={chapter} label="Chapter color" showName />
+      <ColorSwatch value={undefined} label="Unset color" showName />
       <ColorSwatch value="pink" label="Disabled" disabled showName />
-      <ColorSwatch bind:value={lane} label="Lane colour" inline data-test="swatch-inline" onchange={note('lane colour')} />
+      <ColorSwatch bind:value={lane} label="Lane color" inline data-test="swatch-inline" onchange={note('lane color')} />
     </div>
-    <div class="narrow"><ColorSwatch value="vermilion" label="Chapter colour" showName palette={[{ key: 'vermilion', label: 'Vermilion for the very long chapter name' }]} /></div>
+    <div class="narrow"><ColorSwatch value="vermilion" label="Chapter color" showName palette={[{ key: 'vermilion', label: 'Vermilion for the very long chapter name' }]} /></div>
   </section>
 </div>
 

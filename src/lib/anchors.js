@@ -1,6 +1,6 @@
 // anchors.js -- the owner's anchors (paw-wg2d): on a tracked shot, a frame marked fully in (pos 0), fully out (pos 100) or
 // the middle (pos 50), as many of each as he likes. Pure (test/anchors.test.mjs).
-// Stored on the shot: app.doc.scenes[i].anchors = [{ms, pos}] (undoable, in the .pawproj, independent of any run: a re-track
+// Stored on the shot: app.doc.shots[i].anchors = [{ms, pos}] (undoable, in the .pawproj, independent of any run: a re-track
 // keeps them). Read by
 //  - rederive.js runDerives: a run scene's derive carries `anchors`, every anchor inside it (the shots of one tracked scene
 //    share them, as they share its settings)
@@ -9,9 +9,11 @@
 //    already puts the anchored extremes on the anchored frames nothing changes; where it does not, the section takes the
 //    rows that do (any sign: polarity, time shift and level are per section), and only as far as the anchors' evidence
 //    reaches: a section with no anchors is the automatic result exactly
-//  - autorange.js rangePlan: an anchor at 0 / 100 is a known depth around it (the band reaches 0 / 100 there)
-//  - anchorsOf(doc): the datapoints, for scripts that score fusion defaults against them
-import { signalTurns, savgol } from './strokes.js';
+//  - fusion.js fusedChannel (marksTeach below, paw-8i5g): the anchors (and the shaft's hilted / fully out marks, withShaftMarks) are
+//    samples of true depth: they set the whole scene's scale and direction; the readings still teach where they are live
+//  - autorange.js rangePlan: an anchor at 0 / 100 is a known depth for the whole shot (the band reaches 0 / 100 at that end)
+//  - anchorsOf(T): the datapoints, for scripts that score fusion defaults against them
+import { signalTurns, savgol, STROKES } from './strokes.js';
 
 export const ANCHOR_POS = [0, 50, 100];
 export const ANCHOR_WORD = { 0: 'fully in', 50: 'middle', 100: 'fully out' };
@@ -30,43 +32,44 @@ export const ANCHOR_WORD = { 0: 'fully in', 50: 'middle', 100: 'fully out' };
 export const ANCHOR_FIT = { SEARCH: 4, SNAP: 3, STILL: 2, OK: 0.7, TIE: 0.05, NEAR: 0.08, ELSE: 0.15, TIMING: 0.1, Q: [0.05, 0.4], SPLIT: 0.5, AGREE: [0.4, 0.6] };
 
 const fin = Number.isFinite;
-/** Shot s's anchors, clean: {ms (int), pos 0 | 50 | 100} inside the shot, one per ms, sorted. */
+/** Shot s's anchors, clean: {ms (int), pos 0 | 50 | 100, cut?} inside the shot, one per ms, sorted. cut [t0 | null, t1 | null]: put on this
+ *  half of a split run (its doc.runCuts entry then), so the other half never reads it (rederive.js anchorsOfHalf). */
 export function shotAnchors(s) {
   if (!Array.isArray(s?.anchors)) return [];
   const by = new Map();
   for (const a of s.anchors) {
     const ms = Math.round(+a?.ms), pos = +a?.pos;
-    if (fin(ms) && ANCHOR_POS.includes(pos) && ms >= s.start_ms && ms < s.end_ms) by.set(ms, pos);
+    if (fin(ms) && ANCHOR_POS.includes(pos) && ms >= s.start_ms && ms < s.end_ms) by.set(ms, { ms, pos, ...(Array.isArray(a.cut) ? { cut: a.cut } : {}) });
   }
-  return [...by].sort((x, y) => x[0] - y[0]).map(([ms, pos]) => ({ ms, pos }));
+  return [...by.values()].sort((x, y) => x.ms - y.ms);
 }
-/** Every anchor of the document: [{shot (its index), ms, pos}], by time. The datapoints. */
-export const anchorsOf = (doc) => (doc?.scenes || []).flatMap((s, i) => shotAnchors(s).map((a) => ({ shot: i, ...a })));
+/** Every anchor of the timeline (T, or the Doc: its shots): [{shot (its index), ms, pos}], by time. The datapoints. */
+export const anchorsOf = (T) => (T?.shots || []).flatMap((s, i) => shotAnchors(s).map((a) => ({ shot: i, ...a })));
 /** The anchors of the shots inside [t0, t1): [{ms, pos}]. */
 export const anchorsIn = (shots, t0, t1) => (shots || []).flatMap(shotAnchors).filter((a) => a.ms >= t0 && a.ms < t1);
 
-const shotAt = (scenes, ms) => scenes.findIndex((s) => s.start_ms <= ms && s.end_ms > ms);
-const withList = (scenes, i, list) => scenes.map((s, k) => { if (k !== i) return s; const { anchors: _, ...rest } = s; return list.length ? { ...rest, anchors: list } : rest; });   // eslint-disable-line no-unused-vars
+const shotAt = (shots, ms) => shots.findIndex((s) => s.start_ms <= ms && s.end_ms > ms);
+const withList = (shots, i, list) => shots.map((s, k) => { if (k !== i) return s; const { anchors: _, ...rest } = s; return list.length ? { ...rest, anchors: list } : rest; });   // eslint-disable-line no-unused-vars
 /** An anchor of pos at ms (a frame start): the same kind on that frame (within tol) = removed (the key again takes it off),
- *  another kind on that frame = replaced, any other frame = one more (any number of each kind).
+ *  another kind on that frame = replaced, any other frame = one more (any number of each kind). cut: shotAnchors'.
  *  -> {list, did: 'add' | 'replace' | 'remove', shot} | null (no shot at ms). */
-export function putAnchor(scenes, ms, pos, tol = 1) {
-  const i = shotAt(scenes, ms);
+export function putAnchor(shots, ms, pos, tol = 1, cut = null) {
+  const i = shotAt(shots, ms);
   if (i < 0 || !ANCHOR_POS.includes(pos)) return null;
-  const own = shotAnchors(scenes[i]), here = own.find((a) => Math.abs(a.ms - ms) <= tol), rest = own.filter((a) => a !== here);
+  const own = shotAnchors(shots[i]), here = own.find((a) => Math.abs(a.ms - ms) <= tol), rest = own.filter((a) => a !== here);
   const did = here ? (here.pos === pos ? 'remove' : 'replace') : 'add';
-  const list = did === 'remove' ? rest : [...rest, { ms: Math.round(ms), pos }].sort((a, b) => a.ms - b.ms);
-  return { list: withList(scenes, i, list), did, shot: i };
+  const list = did === 'remove' ? rest : [...rest, { ms: Math.round(ms), pos, ...(cut ? { cut } : {}) }].sort((a, b) => a.ms - b.ms);
+  return { list: withList(shots, i, list), did, shot: i };
 }
 /** Anchor a ({ms, pos}) moved to toMs (kept inside its shot; an anchor already there is replaced), or removed (toMs null).
- *  -> the new scenes (the same array when a is not there). */
-export function moveAnchor(scenes, a, toMs) {
-  const i = shotAt(scenes, a.ms), own = i >= 0 ? shotAnchors(scenes[i]) : [], k = own.findIndex((x) => x.ms === a.ms);
-  if (k < 0) return scenes;
-  const s = scenes[i], rest = own.filter((_, j) => j !== k);
-  if (toMs == null) return withList(scenes, i, rest);
+ *  -> the new shot list (the same array when a is not there). */
+export function moveAnchor(shots, a, toMs) {
+  const i = shotAt(shots, a.ms), own = i >= 0 ? shotAnchors(shots[i]) : [], k = own.findIndex((x) => x.ms === a.ms);
+  if (k < 0) return shots;
+  const s = shots[i], rest = own.filter((_, j) => j !== k);
+  if (toMs == null) return withList(shots, i, rest);
   const ms = Math.round(Math.min(s.end_ms - 1, Math.max(s.start_ms, toMs)));
-  return withList(scenes, i, [...rest.filter((x) => x.ms !== ms), { ms, pos: own[k].pos }].sort((x, y) => x.ms - y.ms));
+  return withList(shots, i, [...rest.filter((x) => x.ms !== ms), { ...own[k], ms }].sort((x, y) => x.ms - y.ms));
 }
 
 // ---- the local solve ----
@@ -174,9 +177,9 @@ export function anchorLocal(s, anchors, o = ANCHOR_FIT) {
     mine.forEach((G, j) => { G.a = j ? Math.round((A[mine[j - 1].ks.at(-1)].q + A[G.ks[0]].q) / 2) : a; G.b = j + 1 < mine.length ? Math.round((A[G.ks.at(-1)].q + A[mine[j + 1].ks[0]].q) / 2) : b; groups.push(G); });
   }
   const V = Float64Array.from(v), Rw = Float64Array.from(s.raw || v), T = Float64Array.from(s.tim || v), moved = new Float64Array(m), sect = new Int16Array(m).fill(-1), sections = [];
-  groups.forEach((G, gi) => {
+  // 2. the candidates for each group
+  const choice = groups.map((G) => {
     const ks = G.ks, c0 = Math.max(G.a, A[ks[0]].q - H), c1 = Math.min(G.b, A[ks.at(-1)].q + H + 1);
-    // 2. the candidates for this group
     const away = (c) => (c.fwd ? 1 : (() => { const r1 = corr(c.x, v, 0, c0), r2 = corr(c.x, v, c1, m), n1 = c0, n2 = m - c1; const r = (fin(r1) ? r1 * n1 : 0) + (fin(r2) ? r2 * n2 : 0), n = (fin(r1) ? n1 : 0) + (fin(r2) ? n2 : 0); return n ? r / n : 0; })());
     // timing: a candidate whose turns sit at one steady offset from the anchors (a lag the section's shift removes) beats one
     // whose turns wander around them (TIMING per frame of spread, from two timed anchors on)
@@ -185,7 +188,16 @@ export function anchorLocal(s, anchors, o = ANCHOR_FIT) {
     const score = cands.map((c, ci) => c.stand * ks.reduce((z, k) => z + fits[ci][k], 0) / ks.length + o.ELSE * away(c) - o.TIMING * spread(c));
     let best = 0;
     score.forEach((z, ci) => { if (z > score[best]) best = ci; });
-    const useFwd = score[0] >= score[best] - o.TIE, ch = useFwd ? 0 : best, met = ks.filter((k) => fits[ch][k] >= o.OK).length;
+    const useFwd = score[0] >= score[best] - o.TIE;
+    const key = useFwd ? '' : cands.map((c, ci) => (!c.fwd && score[ci] >= score[best] - o.NEAR ? `${c.id}:${c.sign}` : '')).filter(Boolean).sort().join(' ');
+    return { c0, c1, score, best, useFwd, key };
+  });
+  // the reach generalizes (the owner marks one section, the rest of the scene that is wrong the same way follows): only when every
+  // group moved to the same motion (rows and signs); then a group's disagreement reach runs past its own section, up to the next group
+  const general = choice.length > 0 && choice.every((c) => !c.useFwd && c.key === choice[0].key);
+  const ext = groups.map((G, gi) => [gi ? Math.round((A[groups[gi - 1].ks.at(-1)].q + A[G.ks[0]].q) / 2) : 0, gi + 1 < groups.length ? Math.round((A[G.ks.at(-1)].q + A[groups[gi + 1].ks[0]].q) / 2) : m]);
+  groups.forEach((G, gi) => {
+    const ks = G.ks, { c0, c1, score, best, useFwd } = choice[gi], ch = useFwd ? 0 : best, met = ks.filter((k) => fits[ch][k] >= o.OK).length;
     let x, xr;
     if (useFwd) { x = v; xr = s.raw || v; }
     else {
@@ -223,8 +235,10 @@ export function anchorLocal(s, anchors, o = ANCHOR_FIT) {
     if (!useFwd) {
       const at = ks.map((k) => rw(A[k].q)).filter(fin);
       if (at.length && median(at) < o.AGREE[0]) {
-        for (let q = c0; q > G.a; q -= Math.max(1, R >> 1)) { if (rw(q) >= o.AGREE[1]) { ra = q; break; } }
-        for (let q = c1; q < G.b; q += Math.max(1, R >> 1)) { if (rw(q) >= o.AGREE[1]) { rb = q; break; } }
+        const [ga, gb] = general ? ext[gi] : [G.a, G.b];
+        ra = ga; rb = gb;
+        for (let q = c0; q > ga; q -= Math.max(1, R >> 1)) { if (rw(q) >= o.AGREE[1]) { ra = q; break; } }
+        for (let q = c1; q < gb; q += Math.max(1, R >> 1)) { if (rw(q) >= o.AGREE[1]) { rb = q; break; } }
       }
     }
     const lo = ra > 0 ? ra : -Infinity, hi = rb < m ? rb : Infinity;   // a scene edge needs no ramp
@@ -244,19 +258,111 @@ export function anchorLocal(s, anchors, o = ANCHOR_FIT) {
   const pos = (a, z) => Math.round(100 * (a.sign < 0 ? 1 - z : z));
   const list = A.map((a) => ({ ms: a.ms, pos: a.pos ?? pos(a, a.y), want: pos(a, a.y), before: pos(a, at01(v, a.q)), reads: pos(a, at01(V, a.q)), moved: +moved[a.q].toFixed(1), section: a.section ?? -1 }));
   const rms = (key) => Math.round(Math.sqrt(list.reduce((z, x) => z + (x[key] - x.want) ** 2, 0) / list.length));
-  return { v: V, raw: Rw, tim: T, conf: s.conf ? Float64Array.from(s.conf) : null, range: [vlo, vhi], info: { list, sections, rms: { before: rms('before'), after: rms('reads') } } };
+  const why = general ? `every marked section moved to ${sections.find((x) => x.use)?.use.join(' + ') || 'the same motion'}: the unmarked rest follows where the automatic mix is wrong the same way`
+    : choice.every((c) => c.useFwd) ? 'the automatic mix meets the marks: nothing to generalize' : 'the marked sections do not all move to the same motion: the unmarked rest stays automatic';
+  return { v: V, raw: Rw, tim: T, conf: s.conf ? Float64Array.from(s.conf) : null, range: [vlo, vhi], info: { list, sections, rms: { before: rms('before'), after: rms('reads') }, general: { on: general, why } } };
+}
+
+/** paw-8i5g: the shaft's calibration marks are marks too: hilted (shaft.hilt, ms) = fully in, fully out (shaft.out) = fully out,
+ *  except on a licking-only shot (nothing goes in: the shaft's depth is not the script's). The owner's own mark on that ms wins. */
+export const lickOnly = (acts) => !!acts?.includes('licking') && !acts.includes('penetration');
+export function withShaftMarks(anchors, shaft, acts) {
+  const by = new Map((anchors || []).map((a) => [a.ms, a.pos]));
+  if (!lickOnly(acts)) for (const [k, pos] of [['hilt', 0], ['out', 100]]) { const ms = Math.round(+shaft?.[k]); if (shaft?.[k] != null && fin(ms) && !by.has(ms)) by.set(ms, pos); }
+  return [...by].sort((x, y) => x[0] - y[0]).map(([ms, pos]) => ({ ms, pos }));
+}
+
+/** marksTeach's knobs:
+ *  AGREE  every mark read within this of its value (0..1) under the automatic scale = the scale stands (a mark that agrees changes nothing)
+ *  SPAN   fully out must sit above fully in by this share of the automatic span, else the marks contradict each other: the scale stands
+ *  GAIN   a mark's local correction scales its stroke by at most this factor either way
+ *  KNEE   past a marked end the signal is squeezed logarithmically (KNEE x ln(1 + overshoot / KNEE): a stroke twice past reads under
+ *         5 beyond 0 / 100): it never owns the range, and its turns keep their frames (a flat clip would smear them) */
+export const MARKS = { AGREE: 0.05, SPAN: 0.05, GAIN: 4, KNEE: 0.01 };
+/**
+ * paw-8i5g: the marks teach the whole scene's depth scale and direction. They are sparse samples of true depth in the scene's final
+ * units (y: 0..1 as the channel plays, sign-resolved), so they fit the final map of the fused signal v (its automatic scale [lo, hi]
+ * maps to 0..1): the model of a reading's teach (a + b x the motion) with one gain for the scene (a mark is one sample, not a stretch).
+ *   direction  every in / out mark sits on the other kind of turn = the whole scene is the other way up
+ *   ends       each end of the channel (lo = 0, hi = 1) = the median level of its marks' turns (fully in / out as the scene plays);
+ *              one kind alone pins that end only (a middle mark places the other end through it, else it stays automatic); middle
+ *              marks alone move the level only
+ *   knee       past a marked end (a one-off excursion) is squeezed just past 0 / 1 (KNEE): it never owns the range
+ *   at a mark  a mark the scene's map misses (several of a kind at different levels) scales its own stroke through it, fading out
+ *              over a stroke period either side: where a reading taught that stroke, its scale there passes through the mark
+ * marks [{ms, y, pos?, sign?}] (pos / sign name the ends in the why).
+ * -> null (no mark on v) | {map (series on the same samples -> 0..1, past a marked end squeezed; null: the automatic scale stands),
+ *    flipped, info: {why, flipped, ends: {lo, hi: 'marks' | 'middle' | 'automatic'}}} (the points step keeps a marked end, lib/strokes.js pin).
+ */
+export function marksTeach(t, v, marks, [lo, hi], { periodMs = 0, o = ANCHOR_FIT, k = MARKS } = {}) {
+  const m = t.length;
+  if (!m || !marks?.length || !(hi - lo > 1e-12)) return null;
+  const dt = m > 1 ? (t[m - 1] - t[0]) / (m - 1) : 1000 / 30;
+  const idx = (ms) => { let a = 0, b = m - 1; while (b - a > 1) { const c = (a + b) >> 1; if (t[c] <= ms) a = c; else b = c; } return Math.abs(t[b] - ms) < Math.abs(t[a] - ms) ? b : a; };
+  const kind = (y) => (y > 0.5 ? 1 : y < 0.5 ? -1 : 0);
+  const M = marks.map((a) => ({ ...a, q: idx(a.ms) })).filter((a) => Math.abs(t[a.q] - a.ms) <= dt && fin(v[a.q]) && fin(a.y));
+  if (!M.length) return null;
+  const per = periodMs > 0 ? periodMs : 1000, H = Math.max(4, Math.round(per / 2 / dt)), S = Math.round(o.SEARCH);
+  const timed = M.filter((a) => kind(a.y));
+  const flipped = timed.length > 0 && timed.every((a) => fitAt(v, a.q, -kind(a.y), H, S) > fitAt(v, a.q, kind(a.y), H, S));
+  const sg = flipped ? -1 : 1, a0 = flipped ? -hi : lo, a1 = flipped ? -lo : hi;
+  // each mark's level: the turn of its kind within SEARCH frames (its value on the frame for a middle mark)
+  for (const a of M) {
+    const kk = kind(a.y);
+    a.p = a.q;
+    if (kk) for (let i = Math.max(0, a.q - S); i <= Math.min(m - 1, a.q + S); i++) if (fin(v[i]) && kk * sg * (v[i] - v[a.p]) > 0) a.p = i;
+    a.x = sg * v[a.p];
+  }
+  const lv = (y) => { const L = M.filter((a) => a.y === y).map((a) => a.x); return L.length ? median(L) : null; };
+  const e0 = lv(0), e1 = lv(1), e5 = lv(0.5);
+  let L = e0, U = e1;
+  if (L == null && U == null) { L = e5 - (a1 - a0) / 2; U = e5 + (a1 - a0) / 2; }
+  else if (U == null) U = e5 != null ? L + 2 * (e5 - L) : a1;
+  else if (L == null) L = e5 != null ? U - 2 * (U - e5) : a0;
+  const ends = { lo: e0 != null ? 'marks' : e5 != null && e1 != null ? 'middle' : 'automatic', hi: e1 != null ? 'marks' : e5 != null && e0 != null ? 'middle' : 'automatic' };
+  const stand = (why) => ({ map: null, flipped: false, info: { why, flipped: false, ends: { lo: 'automatic', hi: 'automatic' } } });
+  if (!(U - L > k.SPAN * (a1 - a0))) return stand('Depth scale: unchanged, the anchors contradict each other (fully in is not below fully out)');
+  if (!flipped && M.every((a) => Math.abs((a.x - lo) / (hi - lo) - a.y) <= k.AGREE)) return stand('Depth scale: unchanged, the anchors fit it');
+  // a mark the map misses: its stroke scaled through it (about the other end for in / out, shifted for a middle mark)
+  const R = Math.max(H, Math.round(per / dt)), g = (x) => Math.min(k.GAIN, Math.max(1 / k.GAIN, x)), fix = [];
+  for (const a of M) {
+    const ue = (a.x - L) / (U - L);
+    if (Math.abs(ue - a.y) <= k.AGREE) continue;
+    const f = a.y === 0 ? (u) => 1 - (1 - u) * g(1 / (1 - ue)) : a.y === 1 ? (u) => (ue > 0 ? u * g(1 / ue) : u) : (u) => u + 0.5 - ue;
+    fix.push({ f, p: a.p });
+  }
+  const map = (y) => Float64Array.from(y, (x, q) => {
+    if (!fin(x)) return NaN;
+    let u = (sg * x - L) / (U - L);
+    for (const { f, p } of fix) { const w = sstep(1 - Math.abs(q - p) / R); if (w > 0) u += w * (f(u) - u); }
+    return u < 0 ? -k.KNEE * Math.log1p(-u / k.KNEE) : u > 1 ? 1 + k.KNEE * Math.log1p((u - 1) / k.KNEE) : u;
+  });
+  const n0 = M.filter((a) => a.y === 0).length, n1 = M.filter((a) => a.y === 1).length, pl = (n) => `${n} anchor${n === 1 ? '' : 's'}`;
+  const end = (e, n) => (e === 'marks' ? `from ${pl(n)}` : e === 'middle' ? 'from the middle anchors' : 'automatic');
+  const up = (M[0].sign ?? 1) > 0, [w0, w1] = up ? ['fully in', 'fully out'] : ['fully out', 'fully in'];
+  const why = `Depth scale: ${w0} ${end(ends.lo, n0)}, ${w1} ${end(ends.hi, n1)}${flipped ? '; the whole shot is turned over to match' : ''}${fix.length ? `; ${pl(fix.length)} off that scale, so ${fix.length === 1 ? 'its stroke is' : 'their strokes are'} scaled to reach ${fix.length === 1 ? 'it' : 'them'}` : ''}`;
+  return { map, flipped, info: { why, flipped, ends } };
+}
+/** The anchors record (anchorLocal's info) with what each anchor reads on u (the scene's final 0..1 on times t), and the marks'
+ *  record (marksTeach's info) as `marks`. anchors: fusedChannel's [{ms, sign}]. */
+export function marksRead(a, anchors, t, u, marks) {
+  if (!u || !a?.list) return { ...(a || {}), marks };
+  const sg = new Map(anchors.map((x) => [x.ms, x.sign])), m = t.length;
+  const at = (ms) => { let lo = 0, hi = m - 1; while (hi - lo > 1) { const c = (lo + hi) >> 1; if (t[c] <= ms) lo = c; else hi = c; } return Math.abs(t[hi] - ms) < Math.abs(t[lo] - ms) ? hi : lo; };
+  const list = a.list.map((x) => { const z = Math.min(1, Math.max(0, u[at(x.ms)])); return { ...x, reads: Math.round(100 * (sg.get(x.ms) < 0 ? 1 - z : z)) }; });
+  return { ...a, list, rms: { ...a.rms, after: Math.round(Math.sqrt(list.reduce((z, x) => z + (x.reads - x.want) ** 2, 0) / list.length)) }, marks };
 }
 
 const frames = (n) => `${Math.abs(n)} frame${Math.abs(n) === 1 ? '' : 's'} ${n > 0 ? 'earlier' : 'later'}`;
-/** One anchor's residual in plain words (the fusion panel): 'fully in: reads 4 (was 31), its turn moved 2 frames earlier'. */
-export const anchorLine = (x) => `${ANCHOR_WORD[x.pos] ?? x.pos}: reads ${x.reads}${x.reads === x.before ? '' : ` (was ${x.before})`}${Math.abs(x.moved) >= 0.5 ? `, its turn moved ${frames(Math.round(x.moved))}` : ''}`;
+/** One anchor's residual in plain words (the fusion panel): 'fully in: the stroke is at 4 here, 31 without anchors; its turn moved 2 frames earlier'. */
+export const anchorLine = (x) => `${ANCHOR_WORD[x.pos] ?? x.pos}: the stroke is at ${x.reads} here${x.reads === x.before ? '' : `, ${x.before} without anchors`}${Math.abs(x.moved) >= 0.5 ? `; its turn moved ${frames(Math.round(x.moved))}` : ''}`;
 /** One section's line for the fusion panel, in plain words: where, how many anchors, what it did and why. */
 export function sectionText(sc, fmt = (ms) => `${(ms / 1000).toFixed(1)} s`) {
   const where = `${fmt(sc.t0)}–${fmt(sc.t1)} (${sc.n} anchor${sc.n === 1 ? '' : 's'})`;
-  if (sc.unchanged) return `${where}: the automatic mix already meets them, unchanged`;
-  const what = sc.use ? `moved to ${sc.use.join(' + ')}${sc.flipped ? ', the other way up from the automatic mix' : ''} (the automatic mix did not put its turns on these frames)` : 'kept the automatic mix';
-  const shift = sc.shift ? ` · shifted ${frames(sc.shift)}` : '';
-  const conflict = sc.compromise ? ` · the anchors here disagree with each other: best compromise, ${sc.met} of ${sc.n} met` : '';
+  if (sc.unchanged) return `${where}: unchanged, the automatic mix already fits`;
+  const what = sc.use ? `follows ${sc.use.join(' + ')}${sc.flipped ? ', turned over,' : ''} because the automatic mix missed these frames` : 'keeps the automatic mix';
+  const shift = sc.shift ? `; shifted ${frames(sc.shift)}` : '';
+  const conflict = sc.compromise ? `; the anchors disagree with each other, ${sc.met} of ${sc.n} met` : '';
   return `${where}: ${what}${shift}${conflict}`;
 }
 /** paw-tymw: what the anchor at ms did, for its toast, from the shot's anchors record (anchorLocal's info; tol ms): '' when it
@@ -264,11 +370,91 @@ export function sectionText(sc, fmt = (ms) => `${(ms / 1000).toFixed(1)} s`) {
 export function anchorEffect(a, ms, tol = 17) {
   const x = a?.list?.find((y) => Math.abs(y.ms - ms) <= tol);
   if (!x) return ' · the fused stroke has no data on this frame: it changes nothing';
-  return a.sections?.[x.section]?.unchanged ? ' · the automatic mix already fits these frames best: nothing changed' : '';
+  const scaled = a.marks && (a.marks.flipped || a.marks.ends?.lo !== 'automatic' || a.marks.ends?.hi !== 'automatic');
+  return a.sections?.[x.section]?.unchanged && !scaled ? ' · the automatic mix already fits these frames best: nothing changed' : '';
 }
 /** The anchors' summary for the fusion panel ('' = none). */
 export function anchorsText(a) {
   if (!a?.list?.length) return '';
   const ch = a.sections.filter((x) => !x.unchanged).length;
-  return `${a.sections.length} section${a.sections.length === 1 ? '' : 's'}, ${ch ? `${ch} changed` : 'none changed'} · off by ${a.rms.after} on average (automatic: ${a.rms.before})`;
+  return `${ch ? `${ch} of ${a.sections.length} section${a.sections.length === 1 ? '' : 's'}` : 'No section'} changed. The stroke misses your anchors by ${a.rms.after} on average${a.rms.after === a.rms.before ? '' : `, ${a.rms.before} without them`}${a.marks ? `. ${a.marks.why}` : ''}`;
+}
+
+// ---- paw-d9t29: anchors on points that no fusion made (Flow timing, a Flow pass, one part or pair, a SAM depth) ----
+/** Knobs, ms and pos: SWING the smallest half stroke that has turns; WRONG an opposite turn this much nearer than the right one = upside
+ *  down there; MISS an anchor further than this share of the half stroke from its turn is a stroke the points miss; LAG a steady offset
+ *  in this window moves the whole scene. */
+export const ANCHOR_POINTS = { SWING: 10, WRONG: 0.5, MISS: 0.75, LAG: [60, 140] };
+/**
+ * Points P [[ms, pos, ...rest]] of one scene, by time, with the owner's anchors [{ms, pos 0 | 50 | 100}] on them:
+ * 1. direction: where the opposite turn sits on the anchors the points turn over, half way to the next anchor that agrees; every in / out
+ *    anchor disagrees = the whole scene
+ * 2. timing: each in / out anchor takes its nearest turn onto its frame (its neighbors stay; a steady lag moves them all); no turn near, or
+ *    a second anchor on the same turn (a hold): a point of its own
+ * 3. depth: an anchored turn reads what he said; the scene's own deepest / shallowest turn reaches 0 / 100 at an anchored end (stretched
+ *    only outward, so no other stroke goes flat); a middle anchor is a point at 50 on the way
+ * -> P itself when there is nothing to do, else new points.
+ */
+export function anchorPoints(P, anchors, o = ANCHOR_POINTS) {
+  const A = (anchors || []).filter((a) => fin(a?.ms) && fin(a?.pos)).sort((x, y) => x.ms - y.ms);
+  if (!A.length || P.length < 2) return P;
+  let Q = P.map((q) => [...q]);
+  const kind = (a) => Math.sign(a.pos - 50), timed = A.filter(kind);
+  // the turns [{i, j, t, te, kind}] (an end of the points is one too; i..j the points it holds still over): a half stroke under SWING is none
+  const turnsOf = (pts) => {
+    const T = [0];
+    for (let i = 1; i < pts.length; i++) {
+      const d = pts[i][1] - pts[T.at(-1)][1], up = T.length > 1 ? Math.sign(pts[T.at(-1)][1] - pts[T.at(-2)][1]) : 0;
+      if (up && Math.sign(d) === up) T[T.length - 1] = i; else if (Math.abs(d) >= o.SWING) T.push(i);
+    }
+    return T.length < 2 ? [] : T.map((i, k) => { let j = i; while (j + 1 < pts.length && Math.abs(pts[j + 1][1] - pts[i][1]) < 2) j++; return { i, j, t: pts[i][0], te: pts[j][0], kind: Math.sign(pts[i][1] - pts[T[k ? k - 1 : 1]][1]) }; });
+  };
+  const gap = (x, ms) => (ms < x.t ? ms - x.t : ms > x.te ? ms - x.te : 0), far = (x, a) => (x ? Math.abs(gap(x, a.ms)) : Infinity);
+  const near = (T, a, k) => T.reduce((b, x) => (x.kind === k && far(x, a) < far(b, a) ? x : b), null);
+  // 1. direction
+  let T = turnsOf(Q);
+  const wrong = timed.map((a) => far(near(T, a, -kind(a)), a) < o.WRONG * far(near(T, a, kind(a)), a));
+  if (wrong.some(Boolean)) {
+    const over = (t) => { let k = 0; timed.forEach((a, i) => { if (Math.abs(a.ms - t) < Math.abs(timed[k].ms - t)) k = i; }); return wrong[k]; };
+    Q = Q.map((q) => (over(q[0]) ? [q[0], 100 - q[1], ...q.slice(2)] : q));
+    T = turnsOf(Q);
+  }
+  // 2. timing: who takes which turn
+  const took = new Map(), extra = [];
+  for (const a of timed) {
+    const x = near(T, a, kind(a)), j = T.indexOf(x), half = Math.min(...[T[j - 1], T[j + 1]].filter(Boolean).map((y) => Math.min(Math.abs(y.t - x.te), Math.abs(x.t - y.te))));
+    const had = took.get(x);
+    if (!x || far(x, a) > o.MISS * half || (had && far(x, had) <= far(x, a))) extra.push(a);
+    else { if (had) extra.push(had); took.set(x, a); }
+  }
+  const offs = [...took].map(([x, a]) => gap(x, a.ms)), md = offs.length ? median(offs) : 0, D = Math.abs(md) >= o.LAG[0] && Math.abs(md) <= o.LAG[1] ? md : 0;
+  const last = Q.length - 1, knots = [];
+  T.forEach((x) => { const a = took.get(x), d = a ? gap(x, a.ms) : x.i === 0 || x.j === last ? 0 : D; for (const t of new Set([x.t, x.te])) knots.push([t, t + d, !!a]); });
+  for (const i of [0, last]) if (!knots.some((k) => k[0] === Q[i][0])) knots.push([Q[i][0], Q[i][0], false]);
+  knots.sort((x, y) => x[0] - y[0]);
+  const K = [];   // in order after the move: a turn an anchored one passed gives way
+  for (const k of knots) { while (K.length && K.at(-1)[1] >= k[1] && k[2] && !K.at(-1)[2]) K.pop(); if (!K.length || k[1] > K.at(-1)[1]) K.push(k); }
+  const at = (t) => { let j = 1; while (j < K.length - 1 && t > K[j][0]) j++; const [a, b] = [K[j - 1], K[j]]; return !b ? t + (a ? a[1] - a[0] : 0) : a[1] + ((t - a[0]) * (b[1] - a[1])) / (b[0] - a[0]); };
+  // 3. depth
+  const lo = Math.min(...Q.map((q) => q[1])), hi = Math.max(...Q.map((q) => q[1])), L = timed.some((a) => a.pos < 50) ? 0 : lo, U = timed.some((a) => a.pos > 50) ? 100 : hi;
+  const lift = (p) => (hi - lo > 1e-6 ? L + ((p - lo) * (U - L)) / (hi - lo) : p), end = T.map((x) => took.get(x)?.pos ?? lift(Q[x.i][1]));
+  const level = (q, i) => {
+    const k = T.findIndex((x) => x.j >= i);
+    if (k < 0) return lift(q[1]);
+    if (T[k].i <= i) return end[k];
+    const u = Q[T[k - 1].i][1], v = Q[T[k].i][1];
+    return end[k - 1] + ((q[1] - u) * (end[k] - end[k - 1])) / (v - u);
+  };
+  const R = Q.map((q, i) => [Math.round(at(q[0])), Math.min(100, Math.max(0, level(q, i))), ...q.slice(2)]);
+  const put = (ms, pos) => { const q = R.find((x) => x[0] === ms); if (q) q[1] = pos; else { R.push([ms, pos]); R.sort((x, y) => x[0] - y[0]); } };
+  if (extra.length) for (const a of timed) put(a.ms, a.pos);   // (all of them: a new point changes the line under its neighbors)
+  for (const a of A) {
+    if (kind(a)) continue;
+    const j = R.findIndex((q) => q[0] >= a.ms), p = R[j - 1], n = R[j];
+    if (n?.[0] === a.ms || (p && n && (p[1] - 50) * (n[1] - 50) < 0)) put(a.ms, 50);
+  }
+  // beside a point of its own, one nearer than the shortest move gives way unless it is a turn: a Detail's, or a turn that is now on the way
+  const own = A.filter((a) => ![...took.values()].includes(a) && R.some((q) => q[0] === a.ms)), beside = (q) => !A.some((a) => a.ms === q[0]) && own.some((a) => Math.abs(a.ms - q[0]) < STROKES.minIntervalMs);
+  const step = (q, p, n) => !!p && !!n && (/^(mid|hold|shoulder|detail|opt)$/.test(q[2]) || (q[1] - p[1]) * (n[1] - q[1]) > 0);
+  return R.filter((q, i) => (!i || q[0] > R[i - 1][0]) && !(beside(q) && step(q, R[i - 1], R[i + 1])));
 }

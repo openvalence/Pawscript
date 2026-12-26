@@ -15,11 +15,12 @@ export function searchTargets(list = [], loops = [], off = []) {
 }
 
 /** A search result r for shot s -> the Loops-row loop, or null: no period, under minConfidence (the scene option
- *  loop_min_confidence), or fewer than 2 passes in the shot. */
-export function searchLoop(s, r, { minConfidence = 0.5, id = '' } = {}) {
-  const conf = +r?.confidence || 0, P = r?.period_ms ?? r?.motion_period_ms;
+ *  loop_min_confidence), or fewer than 2 passes in the shot. frameMs: the frame length; the period is its frame count then (the
+ *  measured ms are rounded per frame: 5 passes of 1000.067 ms did not fit a 5 s shot, and the last one was lost). */
+export function searchLoop(s, r, { minConfidence = 0.5, id = '', frameMs = 0 } = {}) {
+  const conf = +r?.confidence || 0, P = frameMs && r?.motion_period_frames ? r.motion_period_frames * frameMs : r?.period_ms ?? r?.motion_period_ms;
   if (!r || conf < minConfidence || !(P > 0)) return null;
-  const n = Math.min(r.cycles || Infinity, Math.floor((s.end_ms - s.start_ms) / P));
+  const n = Math.min(r.cycles || Infinity, Math.floor((s.end_ms - s.start_ms + 1) / P));
   if (!(n >= 2)) return null;
   const t0 = Math.round(s.start_ms), t1 = Math.round(t0 + P);
   return { id, t0, t1, auto: { key: searchKey(s), t0, t1, end: Math.round(t0 + n * P), n, approx: true, confidence: Math.round(conf * 100) / 100 } };

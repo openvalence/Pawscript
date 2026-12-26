@@ -58,7 +58,7 @@ before(async () => {
 after(() => server?.close());
 /** An app with three shots and run1's ghost linked to each; stroke = `base`. */
 function mk(base = []) {
-  const app = M.createMockApp({ doc: { ...M.sampleDoc(), axes: { stroke: base }, activeAxis: 'stroke', ghosts: [{ id: 'run1', name: '#1 fake', color: 'red', visible: true, script: run.script, source: { kind: 'tracker' } }], scenes: shots, fx: [], plan: [], loops: [] }, keys: false, backend: M.mockBackend() });
+  const app = M.createMockApp({ doc: { ...M.sampleDoc(), axes: { stroke: base }, activeAxis: 'stroke', ghosts: [{ id: 'run1', name: '#1 fake', color: 'red', visible: true, script: run.script, source: { kind: 'tracker' } }], shots: shots, fx: [], plan: [], loops: [] }, keys: false, backend: M.mockBackend() });
   app.toast = () => {};
   const tr = T.trackingFor(app);
   tr.links = shots.map((s) => ({ t0: s.start_ms, t1: s.end_ms, run: 'run1', channel: 'primary' }));
@@ -79,6 +79,7 @@ test('a tracked shot plays and exports with no Accept; the device scheduler, sim
 
 test('changing the run (fusion, a source pick) changes the export of a live shot and NOT of a baked one', () => {
   const { app, tr } = mk();
+  app.doc.finish = { joins: { off: true } };   // paw-1292.9: the Join on the cut would fix the phase there (its own tests)
   assert.equal(tr.bake({ shots: [0] }), 1);
   const was = F.finalAxes(app).stroke;
   rederive(app, (v) => 100 - v);
@@ -107,8 +108,9 @@ test('Bake and Unbake: one undo step each; Unbake gives the shot back to the run
   tr.bake({ run: 'run1' }); assert.equal(app.doc.axes.stroke.length, run.script.length); app.undo();
 });
 
-test('a hand edit on a live shot bakes that shot in the same undo step; the other shots stay live', () => {
+test('edit.asModifiers off: a hand edit on a live shot bakes that shot in the same undo step; the other shots stay live', () => {
   const { app } = mk();
+  app.settings.set('edit.asModifiers', false);
   const n0 = app._history.entries.length, s = app.script;
   app.edit('Move point', 'stroke', s.map((p) => (p.at === 4300 ? { at: 4300, pos: 1 } : p)));
   assert.equal(app._history.entries.length, n0 + 1);
@@ -121,9 +123,24 @@ test('a hand edit on a live shot bakes that shot in the same undo step; the othe
   assert.deepEqual(app.doc.axes.stroke, []);
 });
 
+test('paw-1292.4 edit.asModifiers (default): a hand edit on a live shot is a Nudge, one undo step, nothing baked; a run change keeps it', () => {
+  const { app } = mk();
+  const n0 = app._history.entries.length, s = app.script, t = s.find((p) => p.at === 4300);
+  app.edit('Move point', 'stroke', s.map((p) => (p === t ? { at: 4300, pos: t.pos + 20 } : p)));
+  assert.equal(app._history.entries.length, n0 + 1);
+  assert.deepEqual(app.doc.axes.stroke, [], 'nothing baked: every shot still live');
+  assert.deepEqual(app.doc.fx.map((e) => [e.kind, e.params]), [['nudge', { at: 4300, dms: 0, dpos: 20 }]]);
+  assert.equal(S.scriptOf(app).find((p) => p.at === 4300).pos, t.pos + 20, 'the point is where it was dropped');
+  rederive(app, (v) => v - 5);
+  assert.equal(S.scriptOf(app).find((p) => p.at === 4300).pos, t.pos - 5 + 20, 'the run changed: the nudge rides on it');
+  app.undo();
+  assert.deepEqual(app.doc.fx, []);
+});
+
 test('old project: accepted points are baked byte for byte; an un-accepted shot now plays its run; accepted + a newer run stays baked', () => {
   const accepted = saw(0, 2000, 200, 12, 88);   // what an old Accept wrote into shot 1; the run was re-derived since
   const { app } = mk(accepted);
+  app.doc.finish = { joins: { off: true } };   // paw-1292.9: the Join would bring shot 2 to shot 1's depth (its own tests)
   const out = F.finalAxes(app).stroke;
   assert.equal(JSON.stringify(inS(out, 0, 2000)), JSON.stringify(accepted));
   assert.deepEqual(inS(out, 2000, 6000), inS(run.script, 2000, 6000), 'shots 2 and 3 (never accepted): the run, live');
@@ -137,13 +154,12 @@ test('no reader left on raw doc.axes where composition matters (allowed raw read
     'src/app/app.svelte.js': 'app.edit settles against the baked points',
     'src/app/project-logic.js': 'file IO: the .pawproj keeps the baked points, funscript writes get finalAxes',
     'src/app/project.svelte.js': 'import into an axis (replaces the baked points), resume selection',
-    'src/features/tracking/tracking.svelte.js': 'the live composition itself, bridges / fills (their inputs), Bake / Unbake',
+    'src/features/tracking/plays-store.js': 'the live composition itself, bridges / fills (their inputs), Bake / Unbake',
+    'src/features/tracking/runs-store.js': 'baked status of the piece a split lands in (moved here from tracking.svelte.js)',
+    'src/features/tracking/track-store.svelte.js': 'which Flow spans are free of baked points (moved here from tracking.svelte.js)',
     'src/features/tracking/ScenesPanel.svelte': 'baked status of a shot',
-    'src/features/timeline/ScenesLane.svelte': 'baked status of a shot (fallback without the store)',
-    'src/features/graph/integration/core.js': 'graph bake: compares with what it baked',
+    'src/features/timeline/shot-acts.js': 'baked status of a shot (shotState, moved here from ScenesLane; fallback without the store)',
     'src/features/inspector/logic.js': 'pure on a doc-shaped object (callers pass scriptOf axes)',
-    'src/features/fix/logic.js': 'pure on a doc-shaped object (callers pass scriptOf axes)',
-    'src/features/assist/AssistOverlay.svelte': 'a reactivity read only',
     'src/features/timeline/loop-actions.js': 'whether the axis exists',
     'src/features/tracking/axes-derive.js': 'six-axis results, not the document',
     'src/lib/follow.svelte.js': 'reads docOf (scriptOf) axes',

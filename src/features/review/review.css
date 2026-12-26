@@ -5,6 +5,9 @@
 .rv-row { display: flex; align-items: center; gap: var(--gap); min-width: 0; flex-wrap: wrap; }
 /* a control that takes the rest of the row; its basis makes a narrow row wrap instead of squashing it */
 .rv-grow { flex: 1 1 6rem; min-width: 0; }
+/* Compare's second Select: its own width beside the first, the whole line once it wraps */
+.rv-scope { flex: 0 1 auto; }
+@container (width < 300px) { .rv-ghost { flex-basis: 100%; } .rv-scope { flex: 1 1 0; } }
 /* an empty spacer that pushes what follows to the end of the row */
 .rv-sp { flex: 1 1 0; min-width: 0; }
 .rv-body { flex: 1 1 auto; min-height: 0; }
@@ -17,8 +20,8 @@
 .rv-err { display: flex; align-items: center; gap: var(--space-2); color: var(--bad-ink); font-size: var(--fs-2); }
 
 /* label / value rows (statistics, scores) */
-.rv-kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-5); align-items: baseline; }
+.rv-kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; line-height: 1.3; column-gap: var(--space-5); align-items: baseline; }
 .rv-kv > * { padding: 1px 0; min-width: 0; }
-.rv-kv > :nth-child(odd) { color: var(--tx-mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-kv > :nth-child(odd) { color: var(--tx-mut); }   /* a narrow panel wraps a long name, never cuts it */
 .rv-kv > :nth-child(even) { color: var(--tx-val); text-align: right; white-space: nowrap; }
 .rv-kv + .k-hint, .rv-chart + .k-hint { margin-top: var(--space-3); }

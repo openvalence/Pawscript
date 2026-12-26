@@ -38,8 +38,7 @@ class FakeSam:
 
 @pytest.fixture(autouse=True)
 def clean():
-    segment._CACHE.clear()
-    segment._OWNER[0] = None
+    segment.forget()
 
 
 def image(tmp_path, name="a.png", w=400, h=200):
@@ -101,8 +100,20 @@ def test_embedding_computed_once_per_frame_lru(tmp_path):
     assert seg(a, 0.7)["cached"] is True and sam.calls[-1]["emb"] == sam.calls[0]["emb"], "going back to frame a restores its embedding, not b's"
     for k in range(segment.CACHE_MAX + 1):
         seg(image(tmp_path, f"x{k}.png"), 0.5)
-    assert len(segment._CACHE) == segment.CACHE_MAX and (a, 0) not in segment._CACHE, "the oldest frames are dropped"
+    assert len(segment._CACHE) == segment.CACHE_MAX and segment.frame_key(a, 0) not in segment._CACHE, "the oldest frames are dropped"
     assert seg(image(tmp_path, "x0.png"), 0.5)["cached"] is False, "an evicted frame is embedded again"
+
+
+def test_kept_embeddings_are_a_resident_dropped_with_sam(tmp_path):
+    from pawtrack import partlabel, vram
+    src = image(tmp_path)
+    segment.cmd_segment({"image": src, "pos": [[0.5, 0.5]]}, lambda e: None, predictor=FakeSam())
+    assert vram.RESIDENT["sam_embeds"]["gb"] == segment.EMBED_GB, "what the kept embeddings hold of the card is counted"
+    vram.evict(["sam_embeds"])
+    assert not segment._CACHE and segment._OWNER[0] is None, "evicted: the embeddings and the predictor they belong to go"
+    segment.cmd_segment({"image": src, "pos": [[0.5, 0.5]]}, lambda e: None, predictor=FakeSam())
+    partlabel._drop_sam()
+    assert not segment._CACHE and "sam_embeds" not in vram.RESIDENT, "SAM unloaded: its embeddings go with it"
 
 
 def test_a_reloaded_sam_invalidates_the_cache(tmp_path):
@@ -160,3 +171,50 @@ def test_logits_option_returns_each_answers_low_res_logits_in_the_same_order(tmp
         assert abs(float((cv2.resize(q, (100, 50)) > 0).mean()) - float((a >= 0.5).mean())) < 0.02, "the logits belong to THIS mask (sorted together)"
     none = segment.cmd_segment({"image": image(tmp_path), "pos": [[0.5, 0.5]]}, lambda e: None, predictor=sam)
     assert all("logits" not in m for m in none["masks"]), "only when asked"
+
+
+def test_a_file_saved_again_at_the_same_path_is_embedded_again(tmp_path):
+    """paw-8hh8: the cache knows the file (size, mtime), not only its path: another picture saved under the same name is
+    a miss, never the old picture's embedding."""
+    sam = FakeSam()
+    src = image(tmp_path, "a.png", 400, 200)
+    seg = lambda: segment.cmd_segment({"image": src, "pos": [[0.5, 0.5]]}, lambda e: None, predictor=sam)
+    assert seg()["cached"] is False and seg()["cached"] is True
+    image(tmp_path, "a.png", 300, 150)
+    r = seg()
+    assert r["cached"] is False and r["frame_wh"] == [300, 150] and sam.embeds == 2
+
+
+def test_suggest_and_the_brush_never_share_a_blanked_embedding(tmp_path, monkeypatch):
+    """paw-8hh8: suggest_groups embeds the picture with the owner's ignore regions blanked, the grow brush the picture as it
+    is. Keyed by (file, time) only, whichever ran first on a frame answered for both: a suggest after a brush stroke saw the
+    ignored region again. The key carries the ignore mask."""
+    import torch
+    from pawtrack import cli, partlabel, seedsam
+
+    class Keeps(FakeSam):  # its "embedding" is the picture itself
+        def set_image(self, img):
+            super().set_image(img)
+            self._features = img.copy()
+
+    src = str(tmp_path / "r.png")
+    cv2.imwrite(src, np.random.default_rng(0).integers(0, 255, (180, 320, 3), np.uint8))
+    sam = Keeps()
+    segment.cmd_segment({"image": src, "pos": [[0.8, 0.5]]}, lambda e: None, predictor=sam)   # a brush stroke: the raw picture
+    raw = sam._features
+    seen = []
+
+    def suggest(bgr, *a, key=None, **k):   # partlabel.suggest: SAM draws the parts on the picture it is given, by its key
+        seedsam.sam_predict(sam, segment._fit(bgr), (64, 36), key)
+        seen.append((sam._features, segment._fit(bgr)))
+        return []
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(partlabel, "hydra_ready", lambda: True)
+    monkeypatch.setattr(partlabel, "suggest", suggest)
+    ign = np.zeros((18, 32), np.float32)
+    ign[:, :10] = 1   # the left third ignored
+    cli.cmd_suggest_groups({"cmd": "suggest_groups", "image": src, "ignore": [segment.encode_mask(ign)], "params": {}}, lambda e: None)
+    used, blanked = seen[0]
+    assert not np.array_equal(blanked, raw) and np.array_equal(used, blanked), "suggest answered from the brush's raw picture"
+    segment.cmd_segment({"image": src, "pos": [[0.8, 0.5]]}, lambda e: None, predictor=sam)
+    assert np.array_equal(sam._features, raw), "the brush answered from suggest's blanked picture"

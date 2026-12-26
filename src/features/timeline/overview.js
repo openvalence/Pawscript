@@ -1,9 +1,9 @@
-// overview.js -- the whole-video strip's pure parts: viewport brush maths and an incremental speed-bin cache.
+// overview.js -- the whole-video strip's pure parts: viewport brush math and an incremental speed-bin cache.
 import { clampView, zoomAt, MIN_SPAN } from '../../lib/lane.js';
 import { lowerBound } from '../../lib/core/script.js';
 
 // ---- brush: the current view drawn over the whole video [0, dur] mapped onto W px ----
-/** Brush rectangle in px; never narrower than minPx (centred) so it stays grabbable when zoomed far in. A view panned past an
+/** Brush rectangle in px; never narrower than minPx (centered) so it stays grabbable when zoomed far in. A view panned past an
  *  end (paw-g56v) shows only its part inside the video. */
 export function brushRect(view, dur, W, minPx = 6) {
   let x0 = Math.max(0, (view.start / dur) * W), x1 = Math.min(W, ((view.start + view.span) / dur) * W);
@@ -36,18 +36,17 @@ export function pressKind(x, r, W) {
 }
 
 // ---- strip layout and layers ----
-/** Rows of a strip h px tall (CSS px): chapter band on top, speed bars, plan band, problem ticks at the bottom. */
+/** Rows of a strip h px tall (CSS px): speed bars from the top, problem ticks at the bottom. */
 export function bands(h) {
-  const thin = h >= 40 ? 3 : 2, plan = Math.round(Math.max(5, Math.min(12, h * 0.17)));
-  const heatY = thin + 1, planY = h - thin - 1 - plan;
-  return { chap: { y: 0, h: thin }, heat: { y: heatY, h: planY - 1 - heatY }, plan: { y: planY, h: plan }, marks: { y: h - thin, h: thin } };
+  const thin = h >= 40 ? 3 : 2, marksY = h - thin;
+  return { heat: { y: 0, h: marksY - 1 }, marks: { y: marksY, h: thin } };
 }
 
 /**
- * Speed bars into an opaque RGBA buffer Wd x Hd (device px, for putImageData): colour = vals[c] / max on the
- * scale (the device limit is the top colour); the bar rises from the bottom to vals[c] / (headroom * max) of the
+ * Speed bars into an opaque RGBA buffer Wd x Hd (device px, for putImageData): color = vals[c] / max on the
+ * scale (the device limit is the top color); the bar rises from the bottom to vals[c] / (headroom * max) of the
  * height (clamped; at least 1 px when moving), so speeds past the limit still stand out by height. Above the bar
- * the same colour mixed into bg at `dim`, so a slow column still shows its hue and silence stays bg.
+ * the same color mixed into bg at `dim`, so a slow column still shows its hue and silence stays bg.
  */
 export const HEADROOM = 2;   // full bar height = 2x the device limit, so the limit sits at mid height
 export function heatImage(vals, Wd, Hd, lut, max, bg, out = new Uint8ClampedArray(Wd * Hd * 4), dim = 0.14, headroom = HEADROOM) {
@@ -77,6 +76,17 @@ export function markerColumns(items, axis, dur, W, out = new Uint8Array(Math.cei
   }
   return out;
 }
+/** The problem whose tick is under t (within tol ms): the worst, as the tick is colored (markerColumns), then the nearest. */
+export function problemUnder(items, axis, t, tol) {
+  const off = (it) => Math.max(0, it.t0 - t, t - it.t1);
+  let best = null;
+  for (const it of items) {
+    if ((it.axis && it.axis !== axis) || off(it) > tol) continue;
+    const d = best ? (SEV[it.severity] || 1) - (SEV[best.severity] || 1) : 1;
+    if (d > 0 || (d === 0 && off(it) < off(best))) best = it;
+  }
+  return best;
+}
 
 // ---- speed bins ----
 const same = (x, y) => x === y || (x.at === y.at && x.pos === y.pos);
@@ -93,8 +103,7 @@ export function diffWindow(a, b) {
 const atOf = (s, k) => (s.length ? s[Math.max(0, Math.min(s.length - 1, k))].at : NaN);
 
 /**
- * Speed per fine time bin over [0, dur]: mean (distance / bin length, pos/s) and peak (fastest segment touching
- * the bin). update(script, dur) rebuilds only the bins around what changed since the last script: one O(n)
+ * Speed per fine time bin over [0, dur]: mean (distance / bin length, pos/s). update(script, dur) rebuilds only the bins around what changed since the last script: one O(n)
  * compare of the two arrays (no allocation) plus the segments in the changed window.
  */
 export class HeatBins {
@@ -107,7 +116,7 @@ export class HeatBins {
       this.dur = dur;
       this.binMs = Math.max(this.minBinMs, dur / this.maxBins);
       this.n = Math.ceil(dur / this.binMs);
-      this.mean = new Float32Array(this.n); this.peak = new Float32Array(this.n);
+      this.mean = new Float32Array(this.n);
       this.script = script; this.version++;
       this.#fill(script, 0, this.n - 1);
       return [0, this.n - 1];
@@ -122,8 +131,8 @@ export class HeatBins {
     return [b0, b1];
   }
   #fill(s, b0, b1) {
-    const { mean, peak, binMs } = this, w0 = b0 * binMs, w1 = (b1 + 1) * binMs, inv = 1 / binMs;
-    mean.fill(0, b0, b1 + 1); peak.fill(0, b0, b1 + 1);
+    const { mean, binMs } = this, w0 = b0 * binMs, w1 = (b1 + 1) * binMs, inv = 1 / binMs;
+    mean.fill(0, b0, b1 + 1);
     for (let j = Math.max(1, lowerBound(s, w0)); j < s.length && s[j - 1].at < w1; j++) {
       const a = s[j - 1], b = s[j], v = (Math.abs(b.pos - a.pos) * 1000) / (b.at - a.at);
       const s0 = Math.max(a.at, w0), s1 = Math.min(b.at, w1);
@@ -133,23 +142,21 @@ export class HeatBins {
         const ov = Math.min(s1, (k + 1) * binMs) - Math.max(s0, k * binMs);
         if (ov <= 0) continue;
         mean[k] += v * ov * inv;
-        if (v > peak[k]) peak[k] = v;
       }
     }
   }
-  /** Per-pixel column over [0, dur] (default: the binned duration): {mean, peak} Float32Arrays of length W (overlap-weighted mean, max peak). */
-  columns(W, outMean = new Float32Array(W), outPeak = new Float32Array(W), dur = this.dur) {
-    const { mean, peak, n, binMs } = this, per = dur / W;
+  /** Per-pixel column over [0, dur] (default: the binned duration): a Float32Array of length W, overlap-weighted. */
+  columns(W, out = new Float32Array(W), dur = this.dur) {
+    const { mean, n, binMs } = this, per = dur / W;
     for (let c = 0; c < W; c++) {
       const t0 = c * per, t1 = t0 + per;
-      let sum = 0, mx = 0;
+      let sum = 0;
       for (let k = Math.floor(t0 / binMs), k1 = Math.min(n - 1, Math.floor((t1 - 1e-9) / binMs)); k <= k1; k++) {
         const ov = Math.min(t1, (k + 1) * binMs) - Math.max(t0, k * binMs);
         sum += mean[k] * ov;
-        if (peak[k] > mx) mx = peak[k];
       }
-      outMean[c] = sum / per; outPeak[c] = mx;
+      out[c] = sum / per;
     }
-    return { mean: outMean, peak: outPeak };
+    return out;
   }
 }

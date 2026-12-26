@@ -72,6 +72,8 @@ function collect() {
     const pats = [
       ['tip', /tooltip\(/g, 'call'], ['tip', /\btip:\s*/g, 'val'], ['tip', /\stip=/g, 'attr'], ['tip', /\splaceholder=/g, 'attr'],
       ['toast', /\btoast\(/g, 'call'],
+      // tip constants and tip builders are measured too (tips-tracking#1): const X_TIP = ..., xTip = (args) => ...
+      ['tip', /\bconst [A-Z][A-Z0-9_]*TIP\s*=(?!=)\s*/g, 'val'], ['tip', /\b[a-z]\w*Tip\s*=(?!=)\s*(?=\()(?:\((?:[^()]|\([^()]*\))*\)\s*=>\s*)?/g, 'val'],
       ...(registry ? [['title', /\btitle:\s*/g, 'val']] : []),
     ];
     for (const [kind, re, how] of pats) {
@@ -86,7 +88,7 @@ function collect() {
         const line = s.slice(0, m.index).split('\n').length;
         for (const l of lits) for (const t of l.split(/\\n|\n/)) {
           if (!isText(t) || ALLOW.some(([af, at2]) => af === rel && t.includes(at2))) continue;
-          out.push({ file: rel, line, kind, text: t.trim() });
+          out.push({ file: rel, line, kind, text: t.trim().replace(/\{[a-z]\w*\.[\w.]+\}/g, 'Ctrl+K') });   // {command.id}: its key
         }
       }
     }
@@ -135,6 +137,6 @@ test('strings.md Everywhere: no internal names, issue ids or owner quotes', () =
 
 // governance.md C-11: American spellings in UI strings.
 test('C-11: American spelling', () => {
-  const re = /\b(colou?rs?\b(?<=colours?)|colourway|behaviour|neighbour|centre[ds]?|grey(ed)?|licence|cancell(ed|ing)|labell(ed|ing)|unlabelled|travell(ed|ing)|modell(ed|ing)|favourites?|catalogue|honour|metres?|[a-z]*(is(e|ed|es|ing|ation))\b(?<=(normal|initial|optim|maxim|minim|recogn|organ|summar|synchron|visual|prioriti|custom|serial|stabil|real|util|analy|categor|capital|special|author|emphas|finali|neutral|random)is(e|ed|es|ing|ation)))/i;
+  const re = /\b(colou?rs?\b(?<=colours?)|colourway|behaviour|neighbour|centre[ds]?|grey(ed)?|licence|cancell(ed|ing)|labell(ed|ing)|unlabelled|travell(ed|ing)|modell(ed|ing)|favourites?|catalogue|honour|metres?|[a-z]*(is(e|ed|es|ing|ation))\b(?<=(normal|initial|optim|maxim|minim|recogn|organ|summar|synchron|visual|prioriti|custom|serial|stabil|real|util|analy|categor|capital|special|author|emphas|finali|neutral|random)is(e|ed|es|ing|ation)))/i;   // us-spelling:keep
   fail(ITEMS.filter((i) => re.test(i.text)), 'governance.md C-11 (American English)');
 });

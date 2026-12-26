@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { projectDoc, appDocFrom } from '../src/app/project-logic.js';
 import { anchorsOf } from '../src/lib/anchors.js';
+import { parse, serialize } from '../src/lib/io/index.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 let server, M, T, C;
@@ -20,7 +21,7 @@ after(() => server?.close());
 
 const SHOTS = [{ start_ms: 0, end_ms: 4000 }, { start_ms: 4000, end_ms: 8000 }];
 function open() {
-  const app = M.createMockApp({ backend: M.mockBackend(), doc: { ...M.sampleDoc(), project: { path: 'C:/v/a.pawproj' }, scenes: SHOTS }, keys: false });
+  const app = M.createMockApp({ backend: M.mockBackend(), doc: { ...M.sampleDoc(), project: { path: 'C:/v/a.pawproj' }, shots: SHOTS }, keys: false });
   app.loadBlocks({});
   return { app, tr: T.trackingFor(app) };
 }
@@ -60,7 +61,7 @@ test('a drag moves an anchor frame by frame: its steps write no history, the rel
 test('anchors live on the shots: a .pawproj round trip keeps them, no run needed', () => {
   const { app, tr } = open();
   tr.anchorAt(0, 1000); tr.anchorAt(100, 1400); tr.anchorAt(50, 6000);
-  const d = app.doc, back = appDocFrom(JSON.parse(JSON.stringify(projectDoc({ media: d.media, axes: d.axes, scenes: d.scenes, ghosts: d.ghosts, project: d.project }))), { path: 'C:/v/a.pawproj' });
+  const d = app.doc, back = appDocFrom(parse(serialize(projectDoc({ media: d.media, axes: d.axes, shots: d.shots, ghosts: d.ghosts, project: d.project }))), { path: 'C:/v/a.pawproj' });
   assert.deepEqual(anchorsOf(back), anchorsOf(app.doc));
   assert.equal(anchorsOf(back).length, 3);
 });

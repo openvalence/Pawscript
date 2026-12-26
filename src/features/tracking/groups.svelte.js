@@ -9,10 +9,8 @@
 // and painting on any other frame of the take (its other shots too: camera moves join them) ADDS groups seeded there; the
 // take's other groups are drawn dimmed where a run tracked them on this frame (othersHere), listed with their seed frame
 // (go there). paw-o74b.1: a part may be seeded on any number of frames of the take (re-anchoring it where its look changed:
-// an orbit, a part that turns, drift): painting a part seeded elsewhere makes another seed of it (same name and colour; a
+// an orbit, a part that turns, drift): painting a part seeded elsewhere makes another seed of it (same name and color; a
 // stroke over its dimmed tracked outline proposes that part: Enter takes it); never two seeds of one part on one frame.
-// Only "New groups for this shot" (paw-do8a) divides a take: the camera move before the shot on screen becomes a cut (a
-// new seed), one undo step.
 // Paint first, assign after (paw-1mo): with no part armed a stroke that starts on a group adds to it, else it makes a new
 // unassigned group (Ctrl+drag: a new one even on top of another); the picker (A, right click, the assign-all pass) or a
 // palette label dropped on a group gives it a character and part. Arming a palette part paints that part as before.
@@ -31,52 +29,79 @@
 // two-way search: each tile is a source at the frame of the shot on screen it matches best; hover peeks there, a click goes there.
 import { rooted } from '../../lib/rooted.svelte.js';
 import { trackingFor } from './tracking.svelte.js';
+import { needsTagger } from '../models/boot.js';
 import { nameGroupsRequest, suggestGroupsRequest, seedTrainRequest, seedCompareRequest, segmentRequest } from '../../lib/protocol.js';
-import { datasetsFor } from '../labelling/datasets.svelte.js';
-import { trainScope, namerScope } from '../labelling/datasets.js';
+import { rosterFor } from './roster.svelte.js';
+import { cardsRequest, withoutAbsent, paintedNames, oklab, rangeDist, BG_TOL } from './cards.js';
+import { datasetsFor } from '../labeling/datasets.svelte.js';
+import { trainScope, namerScope } from '../labeling/datasets.js';
 import { sceneIndexAt } from '../timeline/scenes.js';
-import { IGNORE, tidySeeds, peekFrames, peekAt, maskFp, GROUP_NAMES, WHOS, PAIRED, pairSide, maskSize, maskOf, cloneMask, stroke, fitPoly, splitMask, eraseIslands, transformMask, groupsAt, maskAt, polyArea, isUnassigned, freeUnassigned, assignGroup, swapAssign, encodeMask, rasterPoly, freeName, isPinned, groupName, splitName, swapWho, takeGroups, setTakeGroups, priorFor, suggestedGroups, splitByConfidence, youngNote, SUGGEST_CONF, SUGGEST_CONF_MIN, canPulse, isPulse, togglePulse, canShaft, isShaft, toggleShaft, canDepth, isDepth, toggleDepth, isSuggested, isCopy, isIgnore, noPoints, acceptGroup, seedCandidates, seedFolders, paintedKey, decodeMask, mayOverlap, partLabel, partWord, whoName, erasedOf, nextErased, clipErased, withErased, foldKnots, knotOf, withKnot } from './groups.js';
-import { nameMasks, readProposals, planConfirm, proposedSides, sureWho, NAMED_BY, knotRegion, maskCentre } from './autoname.js';
-import { takeRange, setTake, shotLabel } from '../timeline/shots.js';
-import { tlFor, scenesOf, durOf } from '../timeline/state.svelte.js';
-import { paintTarget } from '../timeline/quickbar.js';
-import { edgeMap, snapMask, signedDistance, insetOutline, marginFor, MARGIN_DEFAULT } from './snap.js';
+import { keyKind, shaftShot } from './groups.js';
+import { onlyPart } from './act-chips.js';   // paw-s1mb9
+import { IGNORE, tidySeeds, peekFrames, peekAt, maskFp, GROUP_NAMES, isWho, rosterOf, nextOfKind, stepKind, entity, whoId, PAIRED, pairSide, maskSize, maskOf, cloneMask, stroke, fitPoly, splitMask, eraseIslands, transformMask, groupsAt, maskAt, polyArea, isUnassigned, freeUnassigned, assignGroup, swapAssign, encodeMask, rasterPoly, freeName, isPinned, groupName, splitName, swapWho, takeGroups, setTakeGroups, priorFor, suggestedGroups, splitByConfidence, youngNote, SUGGEST_CONF, SUGGEST_CONF_MIN, canShaft, isShaft, toggleShaft, canDepth, isDepth, toggleDepth, isSuggested, isCopy, isIgnore, noPoints, acceptGroup, seedCandidates, seedFolders, seedProjects, paintedKey, decodeMask, mayOverlap, partLabel, partWord, whoName, erasedOf, nextErased, clipErased, withErased, sectionOf, withSection, foldSections, secKeyOf, carriedSec, mayBePart, INNER, clipsTo, clipSection, resolveOwners } from './groups.js';
+import { nameMasks, readProposals, planConfirm, proposedSides, sureWho, NAMED_BY, knotRegion, maskCenter } from './autoname.js';
+import { shotLabel, cleanSel } from '../timeline/shots.js';
+import { runOf } from '../timeline/read.js';
+import { clearSelection, clickRange } from '../timeline/selection.js';
+import { tlFor, timelineOf } from '../timeline/state.svelte.js';
+import { edgeMap, snapSession, snapStep, snapParams, snapOutline, edgePreview, signedDistance, insetOutline, marginFor, MARGIN_DEFAULT } from './snap.js';
 import { hasScore, scoreLine } from './seed-score.js';
 import { loopFrom, fillLoop, mergeFill, rasterLoop } from './fill.js';
-import { makeDial, decodeLogits, fineStep, moved, NOTCH_AREA, DIAL_FINE, dialRequest, stepOf, chooseLarger, chooseSmaller, insidePoints, STEP_RETRY, LOOSE_CAP, MIN_PX, MIN_FRAC } from './loosen.js';
-import { ABSURD_IMAGE, strokePoints, strokeExtent, loopPrompt, toFrac, pickMask, cleanMask, resizeMask, latest } from './grow.js';
-import { createFrames } from '../assist/frames.js';
+import { makeDial, decodeLogits, fineStep, logitStep, logitsOfMask, moved, DIAL_FINE, dialRequest, stepOf, chooseLarger, chooseSmaller, insidePoints, STEP_RETRY, LOOSE_CAP, MIN_PX, MIN_FRAC } from './loosen.js';
+import { ABSURD_IMAGE, strokePoints, strokeExtent, loopPrompt, toFrac, pickMask, cleanMask, resizeMask, latest, smoothEdge } from './grow.js';
+import { createFrames } from './frames.js';
 import { repeatsOf, occurrencesOf } from '../timeline/repeats.svelte.js';
 import { preferredPictures } from '../timeline/loop-look.svelte.js';   // paw-llaa: the loops' preferred frames
 import { repeatTargets, copyGroupsTo, occurrenceAtTime, repeatCandidates, findFill, fillTake, bestPaintFrame, takeKey } from './repeat-groups.js';
 import { fmtClock } from '../timeline/ticks.js';
 import { seedsOf, setSeed } from '../timeline/mod-runs.js';
+import { seedStep } from './seed-marks.js';
 import { seedWindow, seedAt, HINT as SEED_HINT } from '../../lib/seed-window.js';
 import { transitionsOf } from '../timeline/transitions.svelte.js';
-import { FP, THUMB_W, MAX as COPY_MAX, greyN, likeness, IDENTITY, paintedSources, runsHere, trackedSources, sourceGroups, moveGroups, shotFrames, coarseFrames, aroundFrames, bestPairs, tierOf, landCopies, linkFor, boxXf, cropXf, cropDist, regionOf, regionNcc, jointFit, alignRegion } from './copy-from.js';
+import { FP, THUMB_W, MAX as COPY_MAX, grayN, likeness, IDENTITY, paintedSources, runsHere, trackedSources, sourceGroups, moveGroups, shotFrames, coarseFrames, aroundFrames, bestPairs, tierOf, landCopies, linkFor, boxXf, cropXf, cropDist, regionOf, regionNcc, jointFit, alignRegion } from './copy-from.js';
 import { printDist } from '../../lib/scenes-continue.js';
-import { grey as greyBig, pyramid, printSize } from '../../lib/crop-match.js';
-import { gridOf } from '../../lib/lane.js';
+import { gray as grayBig, pyramid, printSize } from '../../lib/crop-match.js';
+import { gridOf, playheadFrameStart } from '../../lib/lane.js';
 import { createScrubber, UNREADABLE } from '../video/scrub.js';
 import { trackedPoly, ownerAt } from '../../lib/runs-add.js';
 
 const DIAL_DELTA = 100, DIAL_IDLE_MS = 400, FILL_NOTCHES = Math.round(6 / DIAL_FINE);   // grow to fill: the same ~12 mask px as before the notch became fine   // wheel delta per notch (a mouse wheel click is 100); the gesture ends this long after the last notch
-const REST_MS = 150;   // paw-o60v.6: the stroke's outline (and the edge snap) is fitted once the pen rests this long mid-stroke, and at pen up; never per move
+const REST_MS = 150;   // paw-o60v.6: the stroke's outline is fitted once the pen rests this long mid-stroke, and at pen up; never per move (the magnet's snap also runs once a frame, liveSnap, within SNAP_FRAME_MS)
+const SNAP_FRAME_MS = 1000 / 60;   // a live snap update that took longer than this skips the frames until as long again has passed
 const NAME_IDLE_MS = 1000;   // paw-wzxu: part naming asks once the strokes have stopped this long (pen up), never while painting
 const DOUBLE_MS = 350, DOUBLE_R = 0.75;   // two grow dabs this close in time and within this x the brush radius of each other, on a grown group, are grow to fill (paw-k8jj)
-/** paw-wzxu: may a SAM prompt go to the sidecar now? Idle, a background retrain (it is cancelled) or a naming call (the prompt waits for it, ~0.3 s). */
-const samFree = (tr) => !tr.busy || tr.busy === 'name' || (tr.busy === 'seed' && tr.owner === 'seeder');
+/** paw-wzxu: may a SAM prompt go to the sidecar now? Idle, a background retrain (it is canceled), a throb job (it gives way:
+ *  tracking.svelte.js yieldThrob) or a naming call (the prompt waits for it, ~0.3 s). */
+const samFree = (tr) => !tr.busy || tr.busy === 'name' || (tr.busy === 'seed' && tr.owner === 'seeder') || tr.owner === 'throb';
 const area = (a) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] >= 0.5) n++; return n; };
-const clampN = (v, a, b) => (v < a ? a : v > b ? b : v);
+const clipTo = (a, own) => { if (own) for (let i = 0; i < a.length; i++) if (own[i] < 0.5) a[i] = 0; };
 const HIT = 0.15;   // a stroke starting where a group's mask is at least this adds to it (its soft edge: ~0.2 r past the outline)
-export const BRUSH = { min: 0.005, max: 0.25, default: 0.04 };   // brush radius, frame heights (settings 'tracking.groups.brush')
+export const BRUSH = { min: 0.005, max: 0.25, default: 0.04 };
+export const LABEL_MARGIN = 0;   // % : the paint margin on label pictures (setting 'labeling.margin'): labels reach the part's edge   // brush radius, frame heights (settings 'tracking.groups.brush')
+
 
 class GroupsTool {
   on = $state(false);
-  scene = $state(-1);         // the scene painted on (its index in app.doc.scenes)
+  scene = $state(-1);         // the shot painted on (its index in app.doc.shots; follow / refollow keep it on the shot under the playhead)
   active = $state(-1);        // index into the scene's groups (-1: the next stroke starts a new group named nextName)
   nextName = $state('c1_other');
-  who = $state('c1');         // the active character: new groups and part chips are its
+  who = $state('c1');         // the active entity: new groups and part chips are its
+  labelRoster = null;         // the labeling workspace: the picture's own roster ({added, cards, add, card, setCard}); else the project's
+  /** The roster's store: the picture's (labeling) or the project's (roster.svelte.js: the plus controls' entities and the character cards). */
+  get rosterStore() { return this.labelRoster || rosterFor(this.app); }
+  /** The entities of the project (every shot) or of the picture being labeled: the first Bottom and Top, every one a group names, the added. */
+  get roster() { return rosterOf(this.allGroups, this.rosterStore.added); }
+  /** The groups the roster reads: the picture's (labeling) or every shot's. */
+  get allGroups() { return this.labelMode ? this.groups : (this.app.doc?.shots || []).flatMap((s) => s.groups || []); }
+  /** Their painted parts as 'who_part' (an implied absent from a card yields to these). */
+  get painted() { return paintedNames(this.allGroups); }
+  /** The plus control: the next entity of a kind, made the active one (only this makes one). -> its id. */
+  addEntity(kind) { const w = nextOfKind(this.roster, kind); this.rosterStore.add(w); this.setWho(w); return w; }
+  /** An entity's character card (cards.js) and its change (the owner's hand only). */
+  cardOf(w) { return this.rosterStore.card(w); }
+  setCard(w, card) { this.rosterStore.setCard(w, card); }
+  /** The cards as Suggest sends them (PROTOCOL vNEXT). */
+  get cardsReq() { return cardsRequest(this.rosterStore.cards, this.painted); }
   nextPart = $state('other'); // the part (and side, the character's own, for a paired part) of the next new group
   nextSide = $state('l');
   busy = $state(false);       // a Suggest is running
@@ -88,8 +113,8 @@ class GroupsTool {
   growBusy = $state(false);   // a SAM prompt is out (grow, paw-liwk): the overlay shows a busy mark
   growAt = $state.raw(null);  // [nx, ny] where the last grow prompt was made (the busy mark)
   growNote = $state('');      // why grow could not run last time ('' = fine)
-  pickHover = $state('');     // the part under the pointer in the picker (a group name): the overlay previews its colour on the group being assigned
-  flash = $state.raw(null);   // {name, t0}: a group just assigned (the overlay flashes it in its new colour)
+  pickHover = $state('');     // the part under the pointer in the picker (a group name): the overlay previews its color on the group being assigned
+  flash = $state.raw(null);   // {name, t0}: a group just assigned (the overlay flashes it in its new color)
   tick = $state(0);           // the groups as drawn changed (repaint); a stroke's paint is not: onStroke
   onStroke = null;            // paw-o60v.6: () -> void, the overlay's stroke canvas: called per pointer sample (it draws once a frame) and when the outline is fitted
   picked = $state.raw(null);  // Suggest chose another frame of the take: {t, parts, here: parts on the frame on screen, from}
@@ -105,29 +130,30 @@ class GroupsTool {
   peek = $state.raw(null);           // paw-bsyo: {k (frames from the seed frame), ms} while the peek key is held: the video scrubs around the seed frame, the groups stay where painted, nothing paints
   hoverK = $state(-1);               // the group under the pointer (the overlay keeps it: hint line)
   proposals = $state.raw(new Map());   // paw-p9ve: unassigned group object -> the model's proposed name {parts, conf, auto, who} (tentative: never saved as a name)
-  nameJob = null;             // (request) -> the job's result; labelling sets it (the video tool uses the tracker queue)
-  labelTarget = null;         // labelling: () => {image, key} of the picture on screen
+  nameJob = null;             // (request) -> the job's result; labeling sets it (the video tool uses the tracker queue)
+  labelTarget = null;         // labeling: () => {image, key} of the picture on screen
   #nameTimer = null; #nameRun = null; #nameTok = 0; #namedFor = null; #nameWant = 0; #nameBusy = false;
-  labelSuggest = null;        // labelling: the workspace's Suggest for the image on screen
-  labelMode = false;          // paw-714j: painting on a still image of the labelling workspace (app = its frame-source facade): no Suggest / repeats / seeder row
+  labelSuggest = null;        // labeling: the workspace's Suggest for the image on screen
+  labelMode = false;          // paw-714j: painting on a still image of the labeling workspace (app = its frame-source facade): no Suggest / repeats / seeder row
   #seedDir = undefined;       // <app data>/seeder (null outside Tauri)
   #lastPainted = null;        // paintedKey at the last retrain request (a save without new labels does not retrain)
   cache = new WeakMap();      // stored group object -> its decoded mask (an undo brings the old objects back: their masks too)
   fits = new WeakMap();       // stored group object -> fitPoly of its mask (its patches: islands)
 
   constructor(app) { this.app = app; }
-  /** paw-855t: the seeder datasets (shared by the Track tab and the labelling workspace: one active dataset, whose head Suggest uses). */
+  /** paw-855t: the seeder datasets (shared by the Track tab and the labeling workspace: one active dataset, whose head Suggest uses). */
   get datasets() { return datasetsFor(this.app.real || this.app, () => this.seedDir()); }
   /** The active dataset {id, name, projects, dir, labels, seed} (its head, score and labels), or null outside the app. */
   async dataset() { await this.datasets.ready(); return this.datasets.info(); }
   get tr() { return trackingFor(this.app); }
-  get scenes() { return this.#split || this.app.doc.scenes || []; }
-  #split = null;   // the shots with the take divided before the stroke's shot, while that first stroke is drawn (paw-do8a)
+  get scenes() { return this.app.doc.shots || []; }
+  /** The shot painted on as groups.js isShaft / toggleShaft read it (groups.js shaftShot, what Track sends: trackGroups). */
+  get shaftScene() { return shaftShot(this.app.doc.timeline, this.scene); }
   /** The groups the tool shows and edits: the take's groups seeded on the frame on screen (paw-o74b: each group keeps its
-   *  own seed frame, g.t_ms; scenes contain shots: a scene's groups, the ones drawn in this take). A modifier's seed entry k. */
+   *  own seed frame, g.t_ms; the take is the shot: the groups drawn on it). A modifier's seed entry k. */
   get groups() { if (this.mod) return seedsOf(this.modObj)[this.mod.k]?.groups ?? []; const all = this.all, t = this.t; return all.filter((g) => this.#onT(g, t)); }
   /** Every group of the take, whatever frame it was seeded on. */
-  get all() { return this.mod ? this.groups : takeGroups(this.scenes, this.scene); }
+  get all() { return this.mod ? this.groups : takeGroups(this.app.doc.timeline, this.scene); }
   /** The take's groups seeded on other frames than the one on screen (drawn dimmed, never edited here). */
   get others() { if (this.mod) return []; const all = this.all, t = this.t; return all.filter((g) => !this.#onT(g, t)); }
   /** The take's seed frames (ms), in time order. */
@@ -180,9 +206,9 @@ class GroupsTool {
   stampOf(t) {
     const m = this.modObj;
     if (m) return Math.min(Math.ceil(m.t1) - 1, Math.max(Math.ceil(m.t0), Math.round(t)));   // a modifier's seed: inside it
-    const r = takeRange(this.scenes, this.scene);
-    if (!r) return Math.round(t);
-    const lo = Math.ceil(this.scenes[r[0]].start_ms), hi = Math.ceil(this.scenes[r[1]].end_ms) - 1;
+    const s = this.scenes[this.scene];
+    if (!s) return Math.round(t);
+    const lo = Math.ceil(s.start_ms), hi = Math.ceil(s.end_ms) - 1;
     return Math.min(hi, Math.max(lo, Math.round(t)));
   }
   /** The frame (ms) the tool paints on: a seed frame of the take when the frame on screen is one (one frame of slack), else
@@ -200,8 +226,8 @@ class GroupsTool {
   peekBounds() {
     const m = this.modObj;
     if (m) return [Math.ceil(m.t0), Math.ceil(m.t1) - 1];
-    const r = takeRange(this.scenes, this.scene);
-    return r ? [Math.ceil(this.scenes[r[0]].start_ms), Math.ceil(this.scenes[r[1]].end_ms) - 1] : [0, Infinity];
+    const s = this.scenes[this.scene];
+    return s ? [Math.ceil(s.start_ms), Math.ceil(s.end_ms) - 1] : [0, Infinity];
   }
   peekStart() {
     if (!this.on || this.peek || this.draft || this.xf || this.lasso || this.picker || !this.groups.some((g) => Number.isFinite(g.t_ms))) return false;
@@ -226,32 +252,6 @@ class GroupsTool {
   /** Suggest put its groups on another frame of the take than the one on screen: that pick ({t, parts, here, from}), else null.
    *  (Since paw-o74b every frame of the take paints, so "off the groups' frame" no longer says it: the notes card asks this.) */
   get pickedAway() { const p = this.picked; return p && p.t !== this.t ? p : null; }
-  /** paw-do8a: the frame on screen is in another shot of the take than (the nearest of) its groups' frames (camera moves
-   *  join them): -> the shot list with the take divided between the two (the camera move before the shot on screen, or
-   *  after it when the groups come later, becomes a cut: a new seed there) -> {list, k (the shot on screen), before}, else
-   *  null. paw-o74b: only the explicit "New groups for this shot" divides a take; painting there adds groups to it. */
-  get splitHere() {
-    const sc = this.app.doc.scenes || [];
-    if (this.#split || this.mod || this.peek) return null;
-    const now = this.app.player.timeMs, k0 = this.#sceneAt(now);
-    const far = this.seedFrames.filter((x) => this.#sceneAt(x) !== k0).sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
-    if (far == null) return null;
-    const k = k0, j = this.#sceneAt(far), r = takeRange(sc, this.scene);
-    if (k < 0 || j < 0 || k === j || !r || k < r[0] || k > r[1] || j < r[0] || j > r[1]) return null;
-    const list = setTake(sc, k > j ? k : k + 1, false);
-    return list && { list, k, before: k > j };
-  }
-  /** "New groups for this shot": divide the take (splitHere) so the shot on screen paints its own (one undo step). */
-  newHere() {
-    const l = this.splitHere?.list;
-    if (!l) return false;
-    this.app.transact('Groups: new groups for this shot (the camera move becomes a cut)', () => { this.app.doc.scenes = l; });
-    this.scene = this.#sceneAt(this.app.player.timeMs);
-    this.active = -1;
-    this.app.usage?.note('tracking:groupsNewHere', { shot: this.scene });
-    return true;
-  }
-
   /** key: opened by its key (Tab). paw-iwb7: Tab while hover scrub shows the frame under the pointer on the timeline takes that
    *  frame (the playhead onto exactly the frame shown) and asks GroupsOverlay to put the pointer on the picture (setting
    *  'tracking.groups.tabPointer'). While the tool is open hover scrub moves nothing (player.hoverHold: the lanes read it). */
@@ -259,10 +259,10 @@ class GroupsTool {
     const app = this.app, tr = this.tr;
     if (on) {
       if (!app.doc.media) return;
-      const hovered = key && !this.labelMode && app.player.scrubTime != null && app.settings.get('lanes.hoverScrub', false) === true;
+      const hovered = key && !this.labelMode && app.player.scrubTime != null && app.settings.get('lanes.hoverScrub', true) === true;
       if (hovered) { const p = app.player; if (p.seekFrame) p.seekFrame(p.frame); else { p.scrubTime = null; p.seek(p.timeMs); } }   // (the plain clock player: no frames of its own)
-      const now = app.player.timeMs, at = this.#sceneAt(now), i = at >= 0 ? at : tr.currentScene;
-      if ((i < 0 || !this.scenes[i]) && !this.mod) { app.toast('Groups are drawn per scene: detect scenes first (Actions panel)', 'info'); return; }
+      const now = playheadFrameStart(app.player), at = this.#sceneAt(now), i = at >= 0 ? at : tr.currentScene;
+      if ((i < 0 || !this.scenes[i]) && !this.mod) { app.toast('Groups are painted per shot: Detect shots first (Shots panel)', 'info'); return; }
       tr.toggleAxisTool(false);
       // the frame on screen is the one to paint on; a take that has groups keeps theirs (shown, never jumped to)
       this.scene = i;
@@ -273,14 +273,14 @@ class GroupsTool {
       if (w && Math.abs(to - now) > 1) { app.player.seek(this.stampOf(to)); if (!hinted.has(why)) { hinted.add(why); app.toast(SEED_HINT[why], 'info'); } }
       this.active = this.groups.length ? 0 : -1;
       if (this.activeGroup?.who) this.who = this.activeGroup.who;
-      if (this.armed && this.active < 0) this.#target(this.nextPart, this.nextSide);
+      this.#rearm();   // G10: armed, the strokes paint the armed part on this frame too (never the first group here)
       app.player.pause();
       app.usage?.note('tracking:groups', i);
       if (!this.seeder) this.loadSeeder();
       this.#prefetchSoon();
       this.#warmCopy();
       if (hovered && app.settings.get('tracking.groups.tabPointer', true) !== false) this.tabTo++;
-    } else { this.peekEnd(); this.closeCopy(); this.#cWarm++; if (this.#cf) { this.#cf.scrub?.then((s) => s?.dispose()); this.#cf.scrub = null; }   /* paw-55la: the prints stay (per video), the decoder goes */ if (this.draft?.waiting) { const d = this.draft; this.draft = null; d.snap = false; this.#finish(d); } else if (this.draft) this.end(); this.#frames?.dispose(); this.#frames = null; this.#framesUrl = ''; }   // closing mid-stroke keeps the paint (Esc cancels it first)
+    } else { this.armed = false; this.peekEnd(); this.closeCopy(); this.#cWarm++; if (this.#cf) { this.#cf.scrub?.then((s) => s?.dispose()); this.#cf.scrub = null; }   /* paw-55la: the prints stay (per video), the decoder goes */ if (this.draft?.waiting) { const d = this.draft; this.draft = null; d.snap = false; this.#finish(d); } else if (this.draft) this.end(); this.#frames?.dispose(); this.#frames = null; this.#framesUrl = ''; }   // closing mid-stroke keeps the paint (Esc cancels it first)
     this.commitDial();
     this.xf = null; this.picker = null;
     this.draft = null;
@@ -295,30 +295,42 @@ class GroupsTool {
     if (this.copy && this.#sceneAt(t) !== this.copy.shot) this.closeCopy(false);   // paw-55la: the strip is for the shot it opened on (a hovered tile moves the playhead inside it)
     this.#prefetchSoon();
     if (this.xf) return;
-    const i = this.#sceneAt(t), r = takeRange(this.scenes, this.scene);
-    if (i >= 0 && r && i >= r[0] && i <= r[1] && i !== this.scene) this.scene = i;   // the same take: same groups, same frame
-    else if (i >= 0 && i !== this.scene) { this.scene = i; this.#tidy(); this.active = this.groups.length ? 0 : -1; }
+    const i = this.#sceneAt(t);
+    if (i >= 0 && i !== this.scene) { this.scene = i; this.#tidy(); this.active = this.groups.length ? 0 : -1; this.#rearm(); }
     const ft = this.t;   // paw-o74b: onto another seed frame (or off them): its own groups, the first one active
-    if (ft !== this.#followT) { this.#followT = ft; this.active = this.groups.length ? 0 : -1; this.picker = null; if (this.armed && this.active < 0) this.#target(this.nextPart, this.nextSide); }
+    if (ft !== this.#followT) { this.#followT = ft; this.active = this.groups.length ? 0 : -1; this.picker = null; this.#rearm(); }
     if (this.active >= this.groups.length) this.active = this.groups.length - 1;
   }
   #followT = null;
+  /** paw-1hju: doc.shots changed with the playhead still (an undo / redo that adds or removes a cut: follow() does not run): onto the
+   *  shot under the playhead. The index only: no tidy step, so an undo / redo never adds one. */
+  refollow() {
+    if (!this.on) return;
+    const i = this.#sceneAt(this.app.player.timeMs);
+    if (i < 0 || i === this.scene) return;
+    this.scene = i;
+    if (this.active >= this.groups.length) this.active = this.groups.length - 1;
+  }
   /** One undo step: the take's groups replaced. An edit makes groups copied from a repeat (paw-8mf4) the owner's: the
-   *  take counts as hand-painted from then on (source 'user', a training label). */
-  #put(label, groups) {
+   *  take counts as hand-painted from then on (source 'user', a training label). A label picture keeps one owner per pixel
+   *  (groups.js resolveOwners): `win`, a forced stroke's group, takes what it painted; any other change never takes from a stored group. */
+  #put(label, groups, win = null) {
     const m = this.modObj;
     if (m) { const next = setSeed(m, this.mod.k, groups, this.t); this.app.transact('Modifier seed: ' + label, () => { this.app.doc.fx = (this.app.doc.fx || []).map((e) => (e.id === m.id ? next : e)); }); this.proposeSoon(); return; }
-    const i = this.scene, split = !!this.#split, others = this.others;
+    const i = this.scene, others = this.others;
     // paw-o74b.1: a part seeded on another frame too is another seed of it (no refusal any more): the take may hold one part on
     // any number of frames; this frame's list never holds one part twice (its names are free names of this frame)
     if (groups.some(isCopy)) groups = groups.map((g) => { if (!isCopy(g)) return g; const u = acceptGroup(g); this.cache.set(u, this.maskFor(g)); return u; });
-    const next = setTakeGroups(this.scenes, i, [...others, ...groups]);
-    this.#split = null;
+    const was = new Set(this.groups);   // a group whose owner shape (or name) changed: its secondary is kept inside it (groups.js clipsTo; the tongue escapes)
+    groups = groups.map((g) => { if (was.has(g)) return g; const c = clipSection(g); if (c !== g) this.cache.set(c, this.maskFor(g)); return c; });
+    const an = groups[this.active]?.name;
+    if (this.labelMode) groups = resolveOwners(groups, { size: this.size, maskOf: (g) => this.maskFor(g), prev: was, win: win && groups.find((g) => g.name === win.name) });
+    const next = setTakeGroups(this.app.doc.shots, i, [...others, ...groups]);
     const keep = (m) => (m.size ? new Map([...m].filter(([g]) => groups.includes(g))) : m);
     if (this.whoSet.size) this.whoSet = keep(this.whoSet);
     if (this.sideSet.size) this.sideSet = keep(this.sideSet);
-    this.app.transact('Groups: ' + label, () => { this.app.doc.scenes = next; });   // a first stroke in another shot: the take's division with it
-    if (split) this.app.usage?.note('tracking:groupsNewHere', { shot: i, stroke: true });
+    this.app.transact('Groups: ' + label, () => { this.app.doc.shots = next; });
+    if (this.labelMode && an != null) this.active = this.groups.findIndex((g) => g.name === an);
     this.proposeSoon();
   }
   // ---- auto-naming (paw-p9ve, autoname.js): a blob painted, then a proposal a moment later ----
@@ -371,12 +383,12 @@ class GroupsTool {
     const dir = await this.seedDir(), ds = await this.dataset();
     if (!dir || tok !== this.#nameTok) return;
     const r = await job(nameGroupsRequest({ ...target, masks, ignore: groups.filter(isIgnore).map((g) => g.mask).filter((m) => m?.rle), seed: { dir, dataset: ds?.dir, key: target.key, features: this.app.settings.get('tracking.seeder.features', 'auto') } }));
-    if (tok !== this.#nameTok || r?.cancelled) return;
+    if (tok !== this.#nameTok || r?.canceled) return;
     if (r?.error) return this.#said('Part proposals failed: ' + String(r.error).split(/\r?\n/)[0]);
-    // paw-vhcd: the tracker's "no naming model ...: Train" in words a newcomer can act on
-    const note = /^no naming model/i.test(r?.result?.note || '') ? 'nothing learned for these part names yet: it learns from the groups you paint, after a save' : r?.result?.note;
-    if (note && !r.result.blobs?.some((b) => b.part?.length)) this.#said('No part proposals: ' + note); else this.#nameSaid = '';
-    const found = readProposals(r.result, at), keep = new Map();
+    const note = r?.result?.note, untaught = /^no naming model/i.test(note || '');   // nothing learned yet: every newcomer's first stroke, and nobody asked for a proposal
+    if (note && !untaught && !r.result.blobs?.some((b) => b.part?.length)) this.#said('No part proposals: ' + note); else this.#nameSaid = '';
+    const narrow = (b) => { const part = (b.part || []).filter((x) => INNER[x.part]); return part[0]?.part === b.part?.[0]?.part ? { ...b, part } : { ...b, part, conf: part[0]?.p ?? 0, auto: false }; };   // a group carrying a secondary: only the parts that have one
+    const found = readProposals({ ...r.result, blobs: (r.result?.blobs || []).map((b, i) => (b && carriedSec(at.get(i)) ? narrow(b) : b)) }, at), keep = new Map();
     for (const g of this.groups) { const own = this.proposals.get(g); if (own?.fixed) keep.set(g, own); else if (found.has(g)) keep.set(g, found.get(g)); }   // a group repainted meanwhile is another object: its proposal waits for the next round; Find knot's stays
     this.proposals = keep;
   }
@@ -425,8 +437,7 @@ class GroupsTool {
   // ---- the brush ----
   /** Pointer down at (nx, ny) frame coords: a stroke on strokeTarget's group (erase with Shift, force: Ctrl, a new
    *  group); f scales the radius (pen pressure). Off the groups' frame nothing is painted (the overlay offers go there /
-   *  move them here), except in another shot of the take (paw-do8a): the stroke starts that shot's own groups, the take
-   *  divided before it (splitHere), one undo step with the stroke. */
+   *  move them here). */
   begin(nx, ny, erase, f = 1, force = false, flip = false) {
     if (this.peek) return false;   // peeking: no stroke lands, no take is split
     if (this.dial) this.commitDial();
@@ -435,7 +446,7 @@ class GroupsTool {
     this.picker = null;
     this.#lastAt.set(this.#takeKey(), [nx, ny]);
     this.#nameHold();
-    if (this.knotBrush) return this.#beginKnot(nx, ny, erase, f);
+    if (this.innerBrush) return this.#beginKnot(nx, ny, erase, f, force, flip);
     const tg = this.strokeTarget(nx, ny, erase, force), g = tg.k >= 0 ? this.groups[tg.k] : null;
     if (!g && erase) return false;
     if (g) this.active = tg.k;
@@ -454,12 +465,13 @@ class GroupsTool {
     if (!d || d.waiting) return;
     const p = [nx * d.raw.w, ny * d.raw.h];
     stroke(d.raw, d.last, p, this.radius * f * d.raw.h, { erase: d.erase });
+    clipTo(d.raw.a, d.clip);   // a clipped secondary never shows paint outside its owner
     stroke(d.foot, d.last, p, this.radius * f * d.raw.h);
     d.last = p; d.ver++; d.pts.push(p);
     this.#live();
   }
   // paw-o60v.6: a pointer sample touches nothing reactive (the document, the groups' memos, the overlay are as they were):
-  // the stroke canvas draws the paint once a frame; the outline (snap, patches) is fitted when the pen rests and at pen up
+  // the stroke canvas draws the paint once a frame (and runs liveSnap); the outline (patches) is fitted when the pen rests and at pen up
   #rest = 0;
   #live() {
     this.onStroke?.();
@@ -493,7 +505,7 @@ class GroupsTool {
   }
   /** What the stroke shows and keeps: the brushed paint (snapped while the magnet is on); an erase leaves each patch it cut as one piece (paw-1co9, groups.js eraseIslands: the piece with the SAM prompts, else the largest). */
   #shown(d) {
-    if (d.snap) d.mask = this.#snapped(d);
+    if (d.snap) { d.mask = this.#snapped(d); if (d.clip) clipTo((d.mask = { ...d.mask, a: d.mask.a.slice() }).a, d.clip); }
     if (d.erase && d.before && d.raw) d.mask = eraseIslands(d.before, d.snap ? d.mask : d.raw, this.#state(d.g)?.pos);
   }
   /** paw-yx6q: group g's erase record at the tool's mask size (Uint8Array | null), decoded once per group object. */
@@ -520,23 +532,26 @@ class GroupsTool {
   }
   #finish(d) {
     if (d.knot) { this.#finishKnot(d); return; }
+    this.#secLast = null;
     this.#shown(d);   // already what was shown, unless the frame was not decoded yet (snap.js) or the last sample came after the last frame
-    if (d.snap) this.#note(d);
+    if (d.snap) { this.#note(d); this.#fadeOut(d); }
     const er = d.g ? this.#erasedAfter(d) : null;   // paw-yx6q: a hard cut, whatever made the mask
     d.mask = clipErased(d.mask, er);
     const { poly } = fitPoly(d.mask), list = [...this.groups], mask = encodeMask(d.mask);
     // the group by identity: an undo / redo mid-stroke reorders the list, and the paint must not land on another group
     const k = d.g ? list.indexOf(d.g) : -1;
     if (k < 0) {
-      if (!poly) { this.#split = null; return; }
+      if (!poly) return;
       const name = d.g ? (isUnassigned(d.g) ? freeUnassigned([...this.others, ...list]) : freeName(list, d.g.name.replace(/\d+$/, ''))) : freeName(list, d.name);   // its group undone mid-stroke: painted anew under its name
       const q = splitName(name);
       list.push({ name, poly, pinned: isPinned(name), t_ms: this.stampOf(this.t), source: 'user', mask, ...(q.who ? { who: q.who, part: q.part, ...(q.side ? { side: q.side } : {}) } : {}) });
       this.cache.set(list[list.length - 1], d.mask);
-      this.#put('paint ' + name, list);
+      if (!q.who && isUnassigned(name) && this.who) this.whoSet = new Map(this.whoSet).set(list[list.length - 1], this.who);   // G10: the Who at paint time, not at Enter
+      this.#put('paint ' + name, list, d.over ? list[list.length - 1] : null);
       this.#retarget();
-      this.active = list.length - 1;
-      const re = isUnassigned(name) && !this.mod ? this.#reanchorGuess(list[list.length - 1], d.mask) : '';   // paw-o74b.1
+      this.active = this.groups.findIndex((g) => g.name === name);
+      if (this.active < 0) { this.app.toast?.('Another region owns those pixels: Ctrl paints over it', 'quiet'); return; }
+      const re = isUnassigned(name) && !this.mod ? this.#reanchorGuess(this.groups[this.active], d.mask) : '';   // paw-o74b.1
       if (isUnassigned(name) && this.askAfter && !re) this.picker = { k: this.active, at: null, pass: false };
       return;
     }
@@ -548,73 +563,107 @@ class GroupsTool {
       return;
     }
     list[k] = acceptGroup(withErased({ ...noPoints(g), poly, mask }, er, this.size));   // a repaint confirms a re-found group, makes a suggestion painted (run seed points: the mask now)
-    const sec = knotOf(g, this.size);   // paw-njnf: the knot section stays inside the penis
-    if (sec) { for (let i = 0; i < sec.length; i++) if (d.mask.a[i] < 0.5) sec[i] = 0; list[k] = withKnot(list[k], sec, this.size); }
     this.cache.set(list[k], d.mask);
     if (er) this.#er.set(list[k], er);
     this.active = k;
-    this.#put((d.erase ? 'erase ' : 'paint ') + g.name, list);
+    this.#put((d.erase ? 'erase ' : 'paint ') + g.name, list, d.over && !d.erase ? list[k] : null);
     if (!d.erase) this.#retarget();
   }
-  /** paw-iwb7: the track target follows the paint. Parts painted (a stroke, an accept) on a frame outside what T would track
-   *  (timeline/quickbar.js paintTarget) make that frame's shot the target, as a click on it would (the playhead and the points
-   *  left alone): selected, its span the range, a region selection dropped, its run picked. No undo step, as any selection. */
+  /** paw-iwb7: the track target follows the paint. Parts painted (a stroke, an accept) on a frame outside what Track would track
+   *  (the selected shots, else the I-O range Track takes as it is, else the action run at the frame: read.js runOf) make that
+   *  frame's shot the target, as a click on it would (the playhead and the points left alone): selected and its span the I-O
+   *  range (paw-qkji: Track takes the range), its run picked. No undo step, as any selection. */
   #retarget() {
     if (this.mod || this.labelMode) return;
-    const app = this.app, T = tlFor(app), list = scenesOf(app), t = this.t, k = this.#sceneAt(t), dur = durOf(app);
-    const act = T.act ? (app.doc.acts || []).find((r) => r.id === T.act) ?? null : null;
-    const to = paintTarget(list, { active: T.scene, shots: T.shots }, app.doc.range, act, k, t, dur);
+    const app = this.app, T = tlFor(app), L = timelineOf(app), list = L.shots, t = this.t, k = this.#sceneAt(t), range = app.doc.range;
+    if (!list[k]) return;
+    const sel = cleanSel(list, { active: T.scene, shots: T.shots }).shots, r = sel.length ? null : runOf(L, sceneIndexAt(list, t));
+    if (!sel.length && !r) return;
+    const to = sel.length ? (sel.includes(k) ? -1 : k) : range ? (t >= range.t0 && t < range.t1 ? -1 : k) : k >= r[0] && k <= r[1] ? -1 : k;
     if (to < 0) return;
-    T.act = T.actPop = T.cut = null;
+    clearSelection(app, { points: false });
     T.scene = to; T.shots = [to];
-    app.doc.range = { t0: list[to].start_ms, t1: Math.min(list[to].end_ms, dur) };
+    clickRange(app, list[to].start_ms, Math.min(list[to].end_ms, app.durationMs || Infinity));   // paw-suvv9: Track's, not the point keys'
     this.tr.selectSceneRun?.(to);
-    app.toast?.(`${app.commands?.keysFor?.('track.gridFrame')?.[0] || 'Track'} now tracks shot ${shotLabel(list, to)}, where you painted`, 'quiet');
+    app.toast?.(`${app.commands?.keysFor?.('track.gridFrame')?.[0] || 'Fusion track'} now tracks shot ${shotLabel(list, to)}, where you painted`, 'quiet');
   }
   #lastAt = new Map();   // paw-iwb7: take (its first shot's start) -> [nx, ny] where a stroke last began there (Tab puts the pointer there)
-  #takeKey() { const r = takeRange(this.scenes, this.scene); return r ? this.scenes[r[0]].start_ms : -1; }
+  #takeKey() { return this.scenes[this.scene]?.start_ms ?? -1; }
   /** The last point painted in the take on screen ([nx, ny] frame fractions), else null. */
   get lastPaintHere() { return this.#lastAt.get(this.#takeKey()) ?? null; }
   tabTo = $state(0);   // paw-iwb7: bumped when Tab over the timeline opened the tool: GroupsOverlay moves the pointer onto the picture
-  cancel() { this.draft = null; this.#split = null; this.#seq.void(); this.growBusy = false; this.tick++; }
+  cancel() { this.draft = null; this.#seq.void(); this.growBusy = false; this.#dialLater = null; this.tick++; }
 
-  // ---- paw-njnf: the knot brush (K): the knot is a section of the penis, painted on it, never a group of its own ----
+  // ---- paw-njnf, taxonomy v3: the secondary brush (K toggles it; Alt held): a group's secondary (groups.js INNER: the knot
+  // on a penis, the tongue on a head ...) painted onto the group under the brush / the active one with the brush's own magnet and options;
+  // it is stored on that group (never a group of its own), inside it (groups.js ESCAPES: the tongue may leave it). No owner there: nothing, said in the hint ----
   knotBrush = $state(false);
+  innerHeld = $state(false);   // Alt held (GroupsOverlay sets it)
+  get innerBrush() { return this.knotBrush || this.innerHeld; }
   toggleKnot(on = !this.knotBrush) { this.knotBrush = !!on; this.tick++; return this.knotBrush; }
-  /** The penis group a knot stroke at (nx, ny) works on: the group under it, else the active one; -1 when that is no penis. */
+  /** The group a secondary stroke at (nx, ny) works on: the group under it, else the active one (an unnamed one too: its secondary waits
+   *  for its part, groups.js PENDING); -1 when there is none or its part has no secondary. */
   knotTarget(nx, ny) {
     const h = this.hitAt(nx, ny), k = h >= 0 ? h : this.active, g = this.groups[k];
-    return g && !g.off && canShaft(g) ? k : -1;
+    return g && !g.off && secKeyOf(g) ? k : -1;
   }
-  #beginKnot(nx, ny, erase, f) {
+  #beginKnot(nx, ny, erase, f, force = false, flip = false) {
     const k = this.knotTarget(nx, ny);
-    if (k < 0) { this.app.toast('The knot brush paints the knot on a penis group: start on one (K: back to the brush)', 'quiet'); return false; }
-    const g = this.groups[k], m = this.size, mask = { w: m.w, h: m.h, a: knotOf(g, m)?.slice() || new Float32Array(m.w * m.h) };
-    const p = [nx * m.w, ny * m.h];
+    if (k < 0) return false;   // no owner under the brush: the hint says so, nothing is painted
+    const g = this.groups[k], m = this.size, cur = sectionOf(g, m), mask = { w: m.w, h: m.h, a: cur?.slice() || new Float32Array(m.w * m.h) };
+    const p = [nx * m.w, ny * m.h], key = secKeyOf(g), q = splitName(g.name);
     this.active = k;
-    this.draft = { knot: true, k, g, name: g.name, erase, mask, raw: mask, poly: null, blobs: 0, islands: [], last: p, snap: false, grow: false, over: false, pts: [p], before: null, ver: 0, snapVer: -1, foot: { w: m.w, h: m.h, a: new Float32Array(m.w * m.h) } };
+    this.draft = { knot: true, k, g, name: g.name, sec: [q.who, key, q.side].filter(Boolean).join('_'), erase, mask, raw: mask, poly: null, blobs: 0, islands: [], last: p, snap: this.snap !== !!flip, grow: false, over: force, pts: [p], before: cur ? { w: m.w, h: m.h, a: cur } : null, ver: 0, snapVer: -1, foot: { w: m.w, h: m.h, a: new Float32Array(m.w * m.h) }, clip: clipsTo(key) ? this.maskFor(g).a : null };
     stroke(mask, p, p, this.radius * f * m.h, { erase });
+    clipTo(mask.a, this.draft.clip);
     stroke(this.draft.foot, p, p, this.radius * f * m.h);
+    if (this.draft.snap) this.prefetch();
     this.#live();
     return true;
   }
-  /** A knot stroke's pen up: the section = the paint inside the penis' own mask (never outside it, never a new group), one undo step. */
+  /** A secondary stroke's pen up: the section = the stroke's paint (snapped as the brush snaps; other groups block it as they block the
+   *  brush, its owner never does), stored on the owner, one undo step. */
   #finishKnot(d) {
     const list = [...this.groups], k = list.indexOf(d.g);
     if (k < 0) return;
-    const pen = this.maskFor(d.g), a = d.mask.a.slice();
-    for (let i = 0; i < a.length; i++) if (pen.a[i] < 0.5) a[i] = 0;
-    list[k] = withKnot(d.g, a, this.size);
-    this.cache.set(list[k], pen);
+    this.#shown(d);
+    if (d.snap) this.#fadeOut(d);
+    const a = d.mask.a.slice();
+    if (!d.over) for (const o of this.#blockers(d.g, d.g.name, false)) for (let i = 0; i < a.length; i++) if (o.a[i] >= 0.5) a[i] = 0;
+    list[k] = withSection(d.g, a, this.size);
+    this.cache.set(list[k], this.maskFor(d.g));
     this.active = k;
-    this.#put(`${d.erase ? 'erase' : 'paint'} knot on ${d.g.name}`, list);
+    this.#secLast = d.g.name;
+    this.#put(`${d.erase ? 'erase' : 'paint'} ${partWord(secKeyOf(d.g))} on ${d.g.name}`, list, d.over && !d.erase ? list[k] : null);
+  }
+  #secLast = null;   // the owner's name when the last stroke painted a secondary (Tab smooths that secondary)
+  /** Tab in the painter: the active group's edge one notch smoother (grow.js smoothEdge), its secondary's when the last stroke painted
+   *  it. Never onto another group's px; a clipped secondary stays inside its owner (#put clips the owner's). One undo step. -> done */
+  smoothActive() {
+    if (this.draft || this.xf || this.lasso || this.dial || !this.onFrame) return false;
+    const list = [...this.groups], k = this.active, g = list[k];
+    if (!g || g.off) return false;
+    const m = this.size, key = secKeyOf(g), others = this.groups.filter((x) => x !== g && !x.off && !isIgnore(x)).map((x) => this.maskFor(x).a);
+    if (this.#secLast === g.name && key && g[key]) {
+      list[k] = withSection(g, smoothEdge(sectionOf(g, m), m.w, m.h, { inside: clipsTo(key) ? this.maskFor(g).a : null, others }), m);
+      this.cache.set(list[k], this.maskFor(g));
+      this.#put(`smooth ${partWord(key)} on ${g.name}`, list);
+      return true;
+    }
+    const er = this.#erasedOf(g), mask = { ...m, a: smoothEdge(this.maskFor(g).a, m.w, m.h, { others: er ? [...others, er] : others }) }, { poly } = fitPoly(mask);
+    if (!poly) return false;
+    list[k] = acceptGroup({ ...noPoints(g), poly, mask: encodeMask(mask) });
+    this.cache.set(list[k], mask);
+    if (er) this.#er.set(list[k], er);
+    this.#put('smooth ' + g.name, list);
+    return true;
   }
   #kn = new WeakMap();
-  /** Group g's knot section as a mask at the tool's size ({w, h, a}) | null (drawn a darker shade on the penis). */
+  /** Group g's secondary as a mask at the tool's size ({w, h, a}) | null (GroupsOverlay drawSecondary draws it). */
   knotFor(g) {
-    if (!g?.knot) return null;
+    if (!secKeyOf(g) || !g[secKeyOf(g)]) return null;
     let e = this.#kn.get(g);
-    if (e === undefined) { const a = knotOf(g, this.size); e = a ? { ...this.size, a } : null; this.#kn.set(g, e); }
+    if (e === undefined) { const a = sectionOf(g, this.size); e = a ? { ...this.size, a } : null; this.#kn.set(g, e); }
     return e;
   }
 
@@ -660,7 +709,7 @@ class GroupsTool {
       const merged = mergeFill(g ? this.maskFor(g) : null, r.mask);   // replaces a shape it overlaps by half or more, else adds
       this.lastFill = { ms: r.ms, mode: r.mode, grew: r.grew, shrank: r.shrank, replaced: merged.replaced };
       if (g) this.active = tg.k;
-      this.#finish({ k: g ? tg.k : -1, g, name: tg.name, erase: false, snap: false, mask: { w: m.w, h: m.h, a: merged.a }, painted });
+      this.#finish({ k: g ? tg.k : -1, g, name: tg.name, erase: false, snap: false, mask: { w: m.w, h: m.h, a: merged.a }, painted, over: force });
     };
     const wait = this.#bitmap() ? null : this.prefetch();
     if (wait) wait.then(go); else go();
@@ -668,24 +717,24 @@ class GroupsTool {
   // ---- grow (paw-liwk): a dab / scribble / circled loop is SAM prompts; the group becomes SAM's smallest mask that holds them ----
   /** Setting 'tracking.groups.grow' (toolbar toggle, key E): strokes made while it is on go to SAM (sidecar `segment`). */
   get grow() { return !!this.app.settings.get('tracking.groups.grow', false); }
-  #hist = new WeakMap();   // a group object SAM made -> {pos, neg: the prompts that made it (mask px), raw: SAM's chosen mask (the next dab sends it back as SAM's mask prompt), cands / steps / at: every candidate SAM returned and the ones in play (stepping)}: the next dab on that group adds to the prompts; an undo brings the older object (and its entry) back
+  #hist = new WeakMap();   // a group's stored outline (g.mask, the encoded object) SAM made -> {pos, neg: the prompts that made it (mask px), raw: SAM's chosen mask (the next dab sends it back as SAM's mask prompt), L: its logits, cands / steps / at: every candidate SAM returned and the ones in play (stepping)}: keyed by the outline, never the group object, so a rename / assign / move keeps it and a repaint drops it; an undo brings the older outline (and its entry) back
   /** The SAM state of group g: what the dabs and the loosen dial re-ask SAM from. A group SAM grew here has its entry; an accepted Suggest proposal
    *  carries its own (g.sam: the prompts Suggest sent and SAM's chosen mask, paw-om3e), used while the group's mask is still the one it came with
    *  (a repaint changes the mask, the fingerprint stops matching, and the group is hand-painted again). */
   #state(g) {
     if (!g) return null;
-    const h = this.#hist.get(g);
+    const h = g.mask && this.#hist.get(g.mask);
     if (h) return h;
     const s = g.sam;
     if (!s?.mask || !g.mask || s.fp !== maskFp(g.mask)) return null;
     const m = this.size, d = decodeMask(s.mask), px = (l) => (l || []).map(([x, y]) => [x * m.w, y * m.h]);
     const st = { pos: px(s.pos), neg: px(s.neg), raw: { w: m.w, h: m.h, a: resizeMask(d.a, d.w, d.h, m.w, m.h) }, cands: [], steps: [], at: 0 };
-    this.#hist.set(g, st);
+    this.#hist.set(g.mask, st);
     return st;
   }
   #lastDab = null;         // {t, p, g}: the last grow dab, for the double-dab (grow to fill)
   #seq = latest();         // a late answer (the tool closed, another stroke, an undo) is dropped
-  /** The tracker store whose sidecar runs `segment` (the labelling workspace's own is a stub: the project's). */
+  /** The tracker store whose sidecar runs `segment` (the labeling workspace's own is a stub: the project's). */
   get #realTr() { return this.app.real ? trackingFor(this.app.real) : this.tr; }
   #growSource() {
     const m = this.app.doc.media;
@@ -716,7 +765,7 @@ class GroupsTool {
     const er = this.#cutOf(g, swept, painted), own = [...base.neg, ...neg], { pos: P, neg: N } = this.#prompts(er, [...base.pos, ...pos], own);
     const refine = !!base.raw;   // a dab on a group SAM made: its mask goes back as SAM's mask prompt, the new points extend it; the box of the first stroke is not repeated
     if (refine) box = null;
-    const src = this.#growSource(), tr = this.#realTr, k0 = g ? this.groups.indexOf(g) : -1, n0 = this.groups.length;
+    const src = this.#growSource(), tr = this.#realTr, k0 = g ? this.groups.indexOf(g) : -1, n0 = this.groups.length, t0f = this.t;
     const fail = (why) => { this.growBusy = false; this.growNote = why; this.app.toast(`Grow: ${why}. Painted as usual`, 'warn'); plain(); };
     if (!P.length && !box) { plain(); return; }
     if (!src) { fail('no picture to segment'); return; }
@@ -728,43 +777,47 @@ class GroupsTool {
     let r;
     try { r = await tr.job('segment', segmentRequest({ ...src, pos: toFrac(P, m.w, m.h), neg: toFrac(N, m.w, m.h), box: box && [box[0] / m.w, box[1] / m.h, box[2] / m.w, box[3] / m.h], mask: refine ? encodeMask(clipErased(base.raw, er)) : null, single: P.length >= 2 || refine, logits: true, mask_w: m.w }), { task: false, owner: 'grow' }); }
     catch (e) { r = { error: String(e?.message || e) }; }
+    queueMicrotask(() => { const l = this.#dialLater; this.#dialLater = null; if (l?.n) this.dialNotch(l.n, l.at); });   // after this answer lands, whatever it did
     const latestTok = this.#seq.ok(tok);
     if (latestTok) this.growBusy = false;
-    // stale: a newer prompt, the tool closed, the stroke cancelled, or the group / list changed under it (an undo)
-    const stale = !latestTok || !this.on || (draft ? this.draft !== draft : !!this.draft) || (g ? this.groups.indexOf(g) !== k0 : this.groups.length !== n0);
+    // stale: a newer prompt, the tool closed, the stroke canceled, the group / list changed under it (an undo), or (paw-1hju) another
+    // frame is on screen: SAM cut the frame it was asked on
+    const stale = !latestTok || !this.on || (draft ? this.draft !== draft : !!this.draft) || (g ? this.groups.indexOf(g) !== k0 : this.groups.length !== n0) || this.t !== t0f;
     if (stale) { this.app.usage?.note('tracking:groupsGrow', { stale: true }); if (draft && this.draft === draft) { this.draft = null; this.tick++; } return; }
     const res = r?.result;
-    if (r?.cancelled) { if (draft) { this.draft = null; this.tick++; } return; }
+    if (r?.canceled) { if (draft) { this.draft = null; this.tick++; } return; }
     if (r?.error || !res?.masks?.length) { fail(String(r?.error || 'SAM returned nothing').split(/\r?\n/)[0].replace(/^.*?(Error|Exception): /, '').slice(0, 140)); return; }
     this.growNote = '';
     const [mw, mh] = res.mask_wh || [m.w, m.h];
     const masks = res.masks.map((x) => ({ a: resizeMask(decodeMask(x.mask).a, mw, mh, m.w, m.h), score: x.score, L: x.logits ? decodeLogits(x.logits, m.w, m.h) : null }));
-    const prev = refine ? base.raw.a.reduce((s, v) => s + (v >= 0.5 ? 1 : 0), 0) : 0, pk = pickMask(masks, P, m.w, m.h, { extent, prev, arms: true }), ms = Math.round(performance.now() - t0);
+    const pk = pickMask(masks, P, m.w, m.h, { extent, arms: true }), ms = Math.round(performance.now() - t0);
     this.app.usage?.note('tracking:groupsGrow', { ms, cached: !!res.cached, masks: masks.length, pick: pk.index, why: pk.why, pos: P.length, neg: N.length });
     if (pk.index < 0 || pk.why) {
       if (draft) { this.draft = null; this.tick++; }
-      this.app.toast(pk.why === 'large' ? 'Grow: SAM\'s answer took in most of the picture, or several times the part: dab or scribble more of the part' : 'Grow: SAM found nothing under that dab', 'quiet');
+      this.app.toast(pk.why === 'large' ? 'Grow: SAM\'s answer took in most of the picture: dab or scribble more of the part' : 'Grow: SAM found nothing under that dab', 'quiet');
       return;
     }
-    const clean = cleanMask(masks[pk.index].a, m.w, m.h, P, { margin: this.margin / 100, others: [...this.#blockers(g, name, over), ...(er ? [{ a: er }] : [])], arms: true, stroke: draft && !draft.erase ? draft.foot.a : null }), a = clean.a;   // the erased pixels block like another group: the edge settles round them; paw-yx6q: arms that reach out go, the brushed stroke stays
-    if (clean.far) this.app.toast('Grow: a far piece of SAM\'s mask was dropped (one part at a time)', 'quiet');
+    const clean = cleanMask(masks[pk.index].a, m.w, m.h, P, { margin: this.margin / 100, corners: !this.margin, others: [...this.#blockers(g, name, over), ...(er ? [{ a: er }] : [])], arms: true, stroke: draft && !draft.erase ? draft.foot.a : null, split: /(^|_)penis\d*$/.test(name || g?.name || '') }), a = clean.a;   // the erased pixels block like another group: the edge settles round them; paw-yx6q: arms that reach out go, the brushed stroke stays
     if (draft) this.draft = null;
-    this.#finish({ k: g ? k0 : -1, g, name, erase: false, snap: false, mask: { w: m.w, h: m.h, a }, foot: swept ? { a: swept } : null, erase: !!swept, painted });
+    this.#finish({ k: g ? k0 : -1, g, name, erase: false, snap: false, mask: { w: m.w, h: m.h, a }, foot: swept ? { a: swept } : null, erase: !!swept, painted, over });
     const g2 = this.groups[this.active];
-    if (g2) this.#hist.set(g2, { pos: P, neg: own, raw: clipErased({ w: m.w, h: m.h, a: masks[pk.index].a }, er), cands: masks, steps: pk.steps, at: pk.at });
+    if (g2?.mask) this.#hist.set(g2.mask, { pos: P, neg: own, raw: clipErased({ w: m.w, h: m.h, a: masks[pk.index].a }, er), L: masks[pk.index].L, cands: masks, steps: pk.steps, at: pk.at });
     this.lastGrow = { ms, ...res.ms, cached: !!res.cached, area: pk.area, picked: pk.index, steps: pk.steps.length, at: pk.at };
   }
   // ---- the loosen / tighten dial (paw-k8jj, loosen.js): Alt + wheel over a group, or Alt + Up / Down. Every notch ASKS SAM AGAIN (a decode against the cached
   // embedding), built from the current mask and the direction; the answers form a ladder, so going back is instant and exact; one undo step per burst. ----
   dial = $state.raw(null);   // the gesture in progress: {k, g, ladder (Map notch -> {a, raw, L}), p, pend, busy, mask, poly, label, at, ...}
-  #acc = 0;                  // wheel delta not yet worth a notch
+  #acc = 0;                  // wheel delta not yet worth a notch (one direction only)
+  #dialLater = null;         // {n, at}: notches asked while a grow stroke waits for SAM; they run on the grown group
   dialMs = 0;                // the last notch's round trip (the check scripts read it)
   /** A wheel event over the picture at frame point (nx, ny): Alt + wheel up = looser, down = tighter, on the group under the pointer (the topmost). */
   dialWheel(deltaY, deltaMode, nx, ny) {
-    this.#acc += deltaY * (deltaMode === 1 ? 33 : 1);
-    const n = Math.trunc(Math.abs(this.#acc) / DIAL_DELTA);
+    const d = deltaY * (deltaMode === 1 ? DIAL_DELTA / 3 : 1);
+    if (Math.sign(d) !== Math.sign(this.#acc)) this.#acc = 0;   // a turn starts afresh: what the other way left must not eat a click
+    this.#acc += d;
+    const n = Math.max(Math.abs(d) >= DIAL_DELTA / 2 ? 1 : 0, Math.trunc(Math.abs(this.#acc) / DIAL_DELTA));   // a wheel click is a notch at any scaling; small touchpad deltas add up
     if (!n) return false;
-    const dir = this.#acc < 0 ? 1 : -1;
+    const dir = d < 0 ? 1 : -1;
     this.#acc = 0;
     return this.dialNotch(dir * n, [nx, ny]);
   }
@@ -776,6 +829,7 @@ class GroupsTool {
     return this.dialNotch(dir, k >= 0 ? [this.hover.nx, this.hover.ny] : c);
   }
   dialNotch(n, [nx, ny]) {
+    if (this.on && !this.xf && this.onFrame && this.draft?.waiting && this.draft.grow) { this.#dialLater = { n: (this.#dialLater?.n || 0) + n, at: [nx, ny] }; return true; }
     if (!this.on || this.draft || this.xf || !this.onFrame) return false;
     let D = this.dial;
     if (!D) {
@@ -785,8 +839,8 @@ class GroupsTool {
       this.#seq.void();   // a grow answer still in flight would land on the old group
       this.#nameHold();
       // the notch's raw mask is the group WITHOUT the paint margin (SAM's own, else the shown one grown back by the margin): every answer is cleaned with the margin once, so a notch never loses what the margin took
-      const mg = this.margin / 100, er = this.#cutOf(g), raw0 = clipErased({ w: m.w, h: m.h, a: h?.raw?.a && h.raw.a.length === start.a.length ? h.raw.a : mg > 0 ? moved(start.a, m.w, m.h, marginFor(signedDistance(Uint8Array.from(start.a, (v) => (v >= 0.5 ? 1 : 0)), m.w, m.h), mg)) : start.a }, er).a;   // paw-yx6q: the erased pixels out of it
-      D = this.dial = { k, g, ladder: new Map([[0, { a: start.a, raw: raw0, L: null }]]), p: 0, pend: 0, busy: false, end: {}, classic: null, pos0: this.#prompts(er, h?.pos || [], []).pos, start0: area(start.a), mask: start, poly: g.poly, label: '', at: [nx, ny], timer: 0, w: m.w, h: m.h };
+      const mg = this.margin / 100, er = this.#cutOf(g), sam = h?.raw?.a && h.raw.a.length === start.a.length, raw0 = clipErased({ w: m.w, h: m.h, a: sam ? h.raw.a : mg > 0 ? moved(start.a, m.w, m.h, marginFor(signedDistance(Uint8Array.from(start.a, (v) => (v >= 0.5 ? 1 : 0)), m.w, m.h), mg)) : start.a }, er).a;   // paw-yx6q: the erased pixels out of it
+      D = this.dial = { k, g, ladder: new Map([[0, { a: start.a, raw: raw0, L: (sam && h.L?.length === raw0.length && h.L) || logitsOfMask(raw0, m.w, m.h) }]]), p: 0, pend: 0, busy: false, end: {}, classic: null, pos0: this.#prompts(er, h?.pos || [], []).pos, start0: area(start.a), mask: start, poly: g.poly, label: '', at: [nx, ny], timer: 0, w: m.w, h: m.h };
       this.active = k;
     }
     D.pend += n; D.at = [nx, ny];
@@ -828,7 +882,8 @@ class GroupsTool {
   /** One notch: SAM again; else the kept logits; else (SAM unavailable) the classic edge-aware step. -> {a, raw, L, via} | null (no more). */
   async #dialAsk(D, dir) {
     const m = this.size, cur = D.ladder.get(D.p), er = this.#cutOf(D.g), others = [...this.#blockers(D.g, D.g.name, false), ...(er ? [{ a: er }] : [])], em = this.#edges({ w: m.w, h: m.h });   // paw-yx6q: never into what was erased
-    const clean = (raw) => cleanMask(raw, m.w, m.h, D.pos0.length ? D.pos0 : insidePoints(raw, m.w, m.h, 3), { margin: this.margin / 100, others }).a;
+    // the shown mask is the floor of a looser notch, the ceiling of a tighter one: each raw is cleaned on its own, and the margin's inset swings by more than a notch's 1 % between neighboring raws (a looser notch showed less)
+    const clean = (raw) => { const a = cleanMask(raw, m.w, m.h, D.pos0.length ? D.pos0 : insidePoints(raw, m.w, m.h, 3), { margin: this.margin / 100, corners: !this.margin, others }).a; for (let i = 0; i < a.length; i++) a[i] = dir > 0 ? Math.max(a[i], cur.a[i]) : Math.min(a[i], cur.a[i]); return a; };
     const ptr = [D.at[0] * m.w, D.at[1] * m.h], src = this.#growSource(), tr = this.#realTr;
     const cap = Math.min(ABSURD_IMAGE * m.w * m.h, LOOSE_CAP * Math.max(1, D.start0)), min = Math.max(MIN_PX, MIN_FRAC * D.start0);
     let samOk = false, why = !src ? 'no picture to segment' : !samFree(tr) ? (tr.busy === 'track' ? 'the card is busy tracking' : `busy: ${tr.busy}`) : '';   // samOk: SAM answered at least once this notch: "no more" is its verdict, not a reason for the classic step
@@ -841,17 +896,16 @@ class GroupsTool {
         try { r = await tr.job('segment', segmentRequest({ ...src, pos: toFrac(req.pos, m.w, m.h), neg: toFrac(req.neg, m.w, m.h), box: [req.box[0] / m.w, req.box[1] / m.h, req.box[2] / m.w, req.box[3] / m.h], mask: encodeMask(req.mask), logits: true, mask_w: m.w }), { task: false, owner: 'grow' }); }
         catch (e) { r = { error: String(e?.message || e) }; }
         if (!this.dial || this.dial.k !== D.k) return null;
-        if (r?.error || r?.cancelled || !r?.result?.masks?.length) { why = r?.cancelled ? 'cancelled' : String(r?.error || 'SAM returned nothing').split(/\r?\n/)[0].replace(/^.*?(Error|Exception): /, '').slice(0, 140); break; }   // SAM is not there: the classic step below
+        if (r?.error || r?.canceled || !r?.result?.masks?.length) { why = r?.canceled ? 'canceled' : String(r?.error || 'SAM returned nothing').split(/\r?\n/)[0].replace(/^.*?(Error|Exception): /, '').slice(0, 140); break; }   // SAM is not there: the classic step below
         samOk = true; this.#dialSaid = '';
         const [mw, mh] = r.result.mask_wh || [m.w, m.h];
         const cands = r.result.masks.map((x) => ({ a: resizeMask(decodeMask(x.mask).a, mw, mh, m.w, m.h), score: x.score, L: x.logits ? decodeLogits(x.logits, m.w, m.h) : null }));
         const pick = dir > 0 ? chooseLarger(cands, cur.raw, { cap }) : chooseSmaller(cands, cur.raw, { w: m.w, h: m.h, pos: req.pos, min });
         if (pick) { const fine = fineStep(cur.raw, cur.L, pick.a, pick.L, dir, m.w, m.h); return { raw: fine.raw, a: clean(fine.raw), L: fine.L, via: 'sam' }; }   // SAM names the region, the notch moves NOTCH_AREA of the way
       }
-      if (!D.classic && cur.L) {   // SAM had nothing different to say: its own logits of the current answer, thresholded
-        const r = makeDial({ cands: [{ L: cur.L }], k0: 0, w: m.w, h: m.h, pos: D.pos0 }).mask(dir, { others, margin: this.margin / 100 });
-        const a0 = area(cur.raw), a1 = area(r.a);
-        if (r.p === dir && (dir > 0 ? a1 >= (1 + NOTCH_AREA / 4) * a0 && a1 <= cap : a1 <= (1 - NOTCH_AREA / 4) * a0 && a1 >= min)) return { raw: r.a, a: r.a, L: cur.L, via: 'logits' };
+      if (samOk && cur.L) {   // SAM answered but had nothing different to say (SAM failing takes the classic step below): its own logits of the current answer, thresholded one notch on from where the last notch left them
+        const r = logitStep(cur.L, dir), a1 = r ? area(r.raw) : 0;
+        if (r && (dir > 0 ? a1 <= cap : a1 >= min)) return { raw: r.raw, a: clean(r.raw), L: r.L, via: 'logits' };
       }
       if (samOk) return null;
     }
@@ -877,9 +931,9 @@ class GroupsTool {
     const m = this.size, h = this.#state(E.g), e = E.ladder.get(E.p);
     this.#finish({ k, g: E.g, name: E.g.name, erase: false, snap: false, mask: { w: m.w, h: m.h, a: e.a } });
     const g2 = this.groups[this.active];
-    if (g2) this.#hist.set(g2, { ...(h || {}), pos: E.pos0.length ? E.pos0 : insidePoints(e.raw, m.w, m.h, 3), neg: h?.neg || [], raw: { w: m.w, h: m.h, a: e.raw } });   // the next dab refines this mask (a hand-painted group is SAM-shaped from here on)
+    if (g2?.mask) this.#hist.set(g2.mask, { ...(h || {}), pos: E.pos0.length ? E.pos0 : insidePoints(e.raw, m.w, m.h, 3), neg: h?.neg || [], raw: { w: m.w, h: m.h, a: e.raw }, L: e.L });   // the next dab refines this mask (a hand-painted group is SAM-shaped from here on)
   }
-  /** Grow to fill (paw-k8jj): the active group takes the strip left at the part's visible edge: FILL_NOTCHES edge-aware notches looser (loosen.js: the picture's own colours and edges, never across a strong edge or into another group), one undo step. No SAM call. */
+  /** Grow to fill (paw-k8jj): the active group takes the strip left at the part's visible edge: FILL_NOTCHES edge-aware notches looser (loosen.js: the picture's own colors and edges, never across a strong edge or into another group), one undo step. No SAM call. */
   growFill(g = this.groups[this.active]) {
     if (!g || !this.on) return false;
     const m = this.size, go = () => {
@@ -894,7 +948,7 @@ class GroupsTool {
       this.active = k;
       this.#finish({ k, g, name: g.name, erase: false, snap: false, mask: { w: m.w, h: m.h, a } });
       const g2 = this.groups[this.active], h = this.#state(g);
-      if (g2 && h) this.#hist.set(g2, { pos: h.pos, neg: h.neg, raw: { w: m.w, h: m.h, a } });   // the candidates no longer describe it; the next dab refines this
+      if (g2?.mask && h) this.#hist.set(g2.mask, { pos: h.pos, neg: h.neg, raw: { w: m.w, h: m.h, a } });   // the candidates no longer describe it; the next dab refines this
       this.app.toast(`Grow to fill: ${r.p} notches`, 'quiet');
     };
     const wait = this.#bitmap() ? null : this.prefetch();
@@ -905,44 +959,68 @@ class GroupsTool {
 
   /** The masks a group's snap / fill / grow result must not enter: every other shown group, except the ones it may overlap
    *  (a part that lives on another: groups.js ON_PART, either way round: the parent is never cut by its child) and everything when
-   *  `over` (Ctrl: paint over, this stroke). g: the group (null: a new one named `name`). */
+   *  `over` (Ctrl: paint over, this stroke). g: the group (null: a new one named `name`). A label picture: every other group,
+   *  skipped ones too, only ignore regions excepted (one owner per pixel). */
   #blockers(g, name, over) {
     if (over) return [];
-    const nm = g?.name || name;
-    return this.groups.filter((x) => x !== g && !x.off && !(nm && mayOverlap(nm, x.name))).map((x) => this.maskFor(x));
+    const nm = g?.name || name, may = (x) => (this.labelMode ? isIgnore(nm) || isIgnore(x) : mayOverlap(nm, x.name));
+    return this.groups.filter((x) => x !== g && (this.labelMode || !x.off) && !(nm && may(x))).map((x) => this.maskFor(x));
   }
-  /** Edge snap (paw-ywby, setting 'tracking.groups.snap', off by default; Alt+drag flips it for one stroke). */
+  /** Edge snap (paw-ywby, setting 'tracking.groups.snap', off by default). */
   get snap() { return !!this.app.settings.get('tracking.groups.snap', false); }
   /** The magnet's strength, 0..100 % (setting 'tracking.groups.snapStrength', default 50 = the classic reach): how far it reaches, how weak an edge it follows, how firmly it pulls (snap.js snapParams). */
   get snapStrength() { const v = Number(this.app.settings.get('tracking.groups.snapStrength', 50)); return Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 50; }
   setSnapStrength(v) { this.app.settings.set('tracking.groups.snapStrength', Math.min(100, Math.max(0, Math.round(v)))); }
-  /** The paint margin, 0..100 % (setting 'tracking.groups.margin', default MARGIN_DEFAULT): how far inside the part's edge every aid (magnet, circle to fill, grow) leaves the outline, as a share of the part's own size (snap.js marginFor). Painted groups are never rewritten by it. */
-  get margin() { const v = Number(this.app.settings.get('tracking.groups.margin', MARGIN_DEFAULT)); return Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : MARGIN_DEFAULT; }
+  /** The paint margin, 0..100 %: how far inside the part's edge every aid (magnet, circle to fill, grow) leaves the outline, as a share of the part's own size (snap.js marginFor). Painted groups are never rewritten by it.
+   *  Scenes: 'tracking.groups.margin' (MARGIN_DEFAULT). Label pictures: 'labeling.margin' (LABEL_MARGIN: the true edge; 0 also keeps SAM's corners, cleanMask corners); seeding insets on its own (seed_inset). */
+  get #marginKey() { return this.labelMode ? 'labeling.margin' : 'tracking.groups.margin'; }
+  get margin() { const d = this.labelMode ? LABEL_MARGIN : MARGIN_DEFAULT, v = Number(this.app.settings.get(this.#marginKey, d)); return Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : d; }
   setMargin(v) {
-    this.app.settings.set('tracking.groups.margin', Math.min(100, Math.max(0, Math.round(v))));
+    this.app.settings.set(this.#marginKey, Math.min(100, Math.max(0, Math.round(v))));
     this.marginShow = Date.now(); clearTimeout(this.#mt); this.#mt = setTimeout(() => { this.marginShow = 0; }, 2500);   // the preview shows while it is being changed
   }
   marginShow = $state(0); #mt = 0; #mp = null;
   // ---- the shown confidence (paw-r6t0): Suggest returns every candidate; only those at or above this are in the take, the rest are held here ----
   /** The confidence Suggest shows, 0.3..1 (setting 'tracking.suggest.confidence', default SUGGEST_CONF = 0.8): live, no re-run. */
   get suggestConf() { const v = Number(this.app.settings.get('tracking.suggest.confidence', SUGGEST_CONF)); return Number.isFinite(v) ? Math.min(1, Math.max(SUGGEST_CONF_MIN, Math.round(v * 100) / 100)) : SUGGEST_CONF; }
-  held = $state.raw({ ctx: null, items: [] });   // suggestions below the shown confidence: not in the take, never tracked, saved or accepted
-  labelCtx = null;                                // labelling: () => the picture on screen (held ones belong to it)
-  #ctx() { return this.labelMode ? (this.labelCtx?.() ?? '') : String(this.scene); }
+  // suggestions below the shown confidence: not in the take, never tracked, saved or accepted. steps: [[undo step id, the ones held after it]]:
+  // Suggest's step, then each confidence step (paw-g8xrf); the latest applied one holds, so undo / redo of either brings back what it held
+  held = $state.raw({ ctx: null, steps: [], off: 0 });
+  labelCtx = null;                                // labeling: () => the picture on screen (held ones belong to it)
+  #ctx() { return this.labelMode ? (this.labelCtx?.() ?? '') : String(this.#takeKey()); }   // the take by its start: a cut added before it keeps them
+  /** paw-1hju: the undo step on top now (its id; 0: none, or no history). */
+  #top() { const h = this.app.history; return h?.index ? h.entries[h.index - 1].id : 0; }
+  /** Is undo step `id` applied (0, or no history: yes)? */
+  #applied(id) { const h = this.app.history; if (!id || !h) return true; const i = h.entries.findIndex((e) => e.id === id); return i >= 0 && i < h.index; }
+  /** The held ones that belong to what is on screen: their picture / take, the Suggest step that held them applied (paw-1hju: its
+   *  undo hides them, a redo brings them back) and not declined since, and not in the take already; null: none belong. */
+  #heldNow() {
+    const h = this.held, s = h.ctx === this.#ctx() && !(h.off && this.#applied(h.off)) && h.steps.findLast(([id]) => this.#applied(id));
+    if (!s) return null;
+    const take = new Set(this.all);
+    return s[1].filter((g) => !take.has(g));
+  }
   /** Candidates not shown now (their picture / take is still the one on screen). */
-  get heldCount() { return this.held.ctx === this.#ctx() ? this.held.items.length : 0; }
-  holdSuggestions(items) { this.held = { ctx: this.#ctx(), items: items || [] }; }
-  /** Set the confidence (one tick of a drag, a key, the wheel): the candidates at or above it are shown, the others held. Not an undo step. */
-  setSuggestConf(v) {
+  get heldCount() { return this.#heldNow()?.length ?? 0; }
+  /** Called after the step that put Suggest's shown ones in the take: the rest are held with that step. */
+  holdSuggestions(items) { this.held = { ctx: this.#ctx(), steps: [[this.#top(), items || []]], off: 0 }; }
+  /** Set the confidence (one tick of a drag, a key, the wheel): the candidates at or above it are shown, the others held. An undo step
+   *  when the take changes (paw-g8xrf: unsaved work, and its undo / redo restores what was held with it): one per drag (`drag`: the
+   *  drag's token), key and wheel ticks coalesce. */
+  setSuggestConf(v, drag = null) {
     this.app.settings.set('tracking.suggest.confidence', Math.min(1, Math.max(SUGGEST_CONF_MIN, Math.round(v * 100) / 100)));
-    if (this.held.ctx !== this.#ctx()) { if (this.held.items.length) this.held = { ctx: null, items: [] }; return; }
-    const cur = this.groups.filter(isSuggested), { shown, hidden } = splitByConfidence([...cur, ...this.held.items], this.suggestConf);
-    if (shown.length === cur.length && shown.every((g, j) => g === cur[j]) && hidden.length === this.held.items.length) return;
+    if (this.held.ctx !== this.#ctx()) { if (this.held.steps.length) this.held = { ctx: null, steps: [], off: 0 }; return; }
+    const items = this.#heldNow();
+    if (!items) return;   // their Suggest is undone or declined: nothing to show
+    const cur = this.groups.filter(isSuggested), { shown, hidden } = splitByConfidence([...cur, ...items], this.suggestConf);
+    if (shown.length === cur.length && shown.every((g, j) => g === cur[j]) && hidden.length === items.length) return;
     const keep = this.groups.filter((g) => !isSuggested(g)), list = [...keep];
     const names = new Set(keep.map((g) => g.name));
     for (const g of shown) { const n = names.has(g.name) ? freeName(list, g.name) : g.name; names.add(n); list.push(n === g.name ? g : { ...g, name: n }); }
-    this.held = { ctx: this.held.ctx, items: hidden };
-    this.app.doc.scenes = setTakeGroups(this.scenes, this.scene, [...this.others, ...list]);   // paw-o74b: the other seed frames' groups stay
+    const was = this.app.doc.shots;
+    this.app.transact('Suggest: confidence', () => { this.app.doc.shots = setTakeGroups(was, this.scene, [...this.others, ...list]); }, drag ? { group: drag } : { coalesce: true });   // paw-o74b: the other seed frames' groups stay
+    if (this.app.doc.shots === was) return;   // refused (a view-only label set)
+    this.held = { ...this.held, steps: [...this.held.steps.filter(([id]) => this.#applied(id)), [this.#top(), hidden]] };
   }
   /** The live preview of the margin: the active group's outline pulled in by the margin now set (a polygon, 0..1), while it is being changed; null otherwise. Draws only: the painted mask is never touched. */
   marginPreview() {
@@ -965,44 +1043,82 @@ class GroupsTool {
     if (d.snapVer === d.ver && d.shown) return d.shown;
     const t0 = performance.now(), raw = d.raw, em = this.#edges(raw);
     if (!em) return raw;
-    const r = snapMask(raw, d.before, em, { radius: this.radius * raw.h, strength: this.snapStrength / 100, margin: this.margin / 100, others: (d.others ||= this.#blockers(d.g, d.name, d.over)) });
+    const r = snapStep((d.ses ||= snapSession(d.before, raw.w, raw.h)), raw, em, { radius: this.radius * raw.h, strength: this.snapStrength / 100, margin: this.margin / 100, others: (d.others ||= this.#blockers(d.g, d.name, d.over)) });
     d.snapVer = d.ver; d.shown = r.mask;
     const ms = Math.round((performance.now() - t0) * 10) / 10;
     d.stat = { n: (d.stat?.n || 0) + 1, msSum: (d.stat?.msSum || 0) + ms, msMax: Math.max(d.stat?.msMax || 0, ms), D: +r.reach.toFixed(2), margin: +r.margin.toFixed(2), mean: +r.mean.toFixed(2) };
     this.lastSnap = { ms, moved: r.moved, near: r.near, updates: d.stat.n, msMean: +(d.stat.msSum / d.stat.n).toFixed(1), msMax: d.stat.msMax, area: +r.area.toFixed(2) };
     return r.mask;
   }
+  #liveAt = { ms: 0, end: 0 };
+  /** The magnet following the stroke (the stroke canvas calls it once a frame): one snap update when the paint moved on, unless the
+   *  last one took longer than SNAP_FRAME_MS and as long again has not passed since (the rest fit and pen up always update). -> ran */
+  liveSnap() {
+    const d = this.draft;
+    if (!d?.snap || d.waiting || d.snapVer === d.ver) return false;
+    const t0 = performance.now(), L = this.#liveAt;
+    if ((L.ms > SNAP_FRAME_MS && t0 - L.end < L.ms) || !this.#edges(d.raw)) return false;   // no decoded pixels yet: the paint waits as brushed
+    this.#shown(d);
+    const t1 = performance.now();
+    this.#liveAt = { ms: t1 - t0, end: t1 };
+    return true;
+  }
+  /** What the magnet did, for the stroke canvas: the shown outline of stroke d (0..1), each point flagged where the snap moved it more
+   *  than snap.js MOVED_PX; cached per update. null: d does not snap, or no update ran yet (the frame's pixels not decoded). */
+  snapLines(d = this.draft) {
+    if (!d?.snap || !d.ses || !d.mask || d.snapVer < 0) return null;
+    if (d.lines?.mask !== d.mask) {
+      const { w, h, a } = d.mask;
+      d.lines = { mask: d.mask, chains: snapOutline(a, w, h, d.ses.T).map((c) => ({ ...c, p: c.p.map(([x, y]) => [x / w, y / h]) })) };
+    }
+    return d.lines.chains;
+  }
+  snapFade = $state.raw(null);   // {raw, chains, g, name, knot, t0}: a snapped stroke just kept (the stroke canvas fades its paint and outline out)
+  #fadeOut(d) { const chains = this.snapLines(d); if (chains) this.snapFade = { raw: d.raw, chains, g: d.g, name: d.name, knot: !!d.knot, t0: performance.now() }; }
+  /** The edges the magnet would catch with the brush at (nx, ny) (0..1): segments [x0, y0, x1, y1, ...] (0..1) within the ring and
+   *  its reach, over the threshold of the strength now set (snap.js edgePreview). Reads the frame's edge map (made once per decoded
+   *  frame); never decodes. null: the magnet is off, or the frame's pixels are not decoded. */
+  edgePreview(nx, ny) {
+    if (!this.snap) return null;
+    const m = this.size, em = this.#edges(m);
+    if (!em) return null;
+    const sp = snapParams(this.snapStrength / 100), r = this.radius * em.h, s = edgePreview(em, nx * em.w, ny * em.h, r * (1 + sp.reachFrac), sp.edgeMin);
+    for (let k = 0; k < s.length; k += 2) { s[k] /= em.w; s[k + 1] /= em.h; }
+    return s;
+  }
   /** The usage note for a finished snapped stroke: the last update, and the stroke's updates (count, mean / max ms). */
   #note(d) {
     const s = d.stat;
     if (s) this.app.usage?.note('tracking:groupsSnap', { ...this.lastSnap, D: s.D, margin: s.margin, mean: s.mean, updates: s.n, msMean: +(s.msSum / s.n).toFixed(1), msMax: s.msMax });
   }
-  #em = null; #emFor = null;
-  /** The frame on screen as snap.js's edge map at mask resolution (a downscaled copy, computed once per decoded frame and
-   *  cached); null without a video (or pixels the page may not read). */
+  #em = null; #emFor = null; #emBg = null;
+  edgeBg = null;   // labeling: () => the picture's background ranges (cards.js backgroundRanges, as the Color layer reads them) | null
+  /** The frame on screen as snap.js's edge map at mask resolution (a downscaled copy, computed once per decoded frame and per
+   *  background model, cached); a known background color's boundary is edge evidence too. null without a video (or pixels the page may not read). */
   #edges(m) {
     const bmp = this.#bitmap();   // the displayed <video> may not be read (asset protocol)
     if (typeof document === 'undefined' || !bmp?.width) return null;
-    if (this.#emFor === bmp && this.#em?.w === m.w) return this.#em;
+    const bg = this.edgeBg?.() || null;
+    if (this.#emFor === bmp && this.#em?.w === m.w && this.#emBg === bg) return this.#em;
     try {
       const cv = document.createElement('canvas');
       cv.width = m.w; cv.height = m.h;
       const ctx = cv.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(bmp, 0, 0, m.w, m.h);
-      this.#em = edgeMap(ctx.getImageData(0, 0, m.w, m.h)); this.#emFor = bmp;
+      this.#em = edgeMap(ctx.getImageData(0, 0, m.w, m.h), null, bg?.length ? (r, g, b) => { const q = oklab([r, g, b]); return bg.some((s) => rangeDist(q, s) <= BG_TOL); } : null); this.#emFor = bmp; this.#emBg = bg;
       return this.#em;
     } catch { return null; }
   }
   #frames = null; #framesUrl = ''; #pf = 0;
-  /** The decoded pixels of the frame on screen: a still's own bitmap (the labelling workspace's player.frameBitmap, paw-714j), else the hidden video's. */
+  /** The decoded pixels of the frame on screen: a still's own bitmap (the labeling workspace's player.frameBitmap, paw-714j), else the hidden video's. */
   #bitmap() { const p = this.app.player; return p.frameBitmap ? p.frameBitmap() : this.#frames?.peek(p.timeMs); }
-  /** Decode the frame on screen at its own size in a hidden video the page may read (assist/frames.js), for the snap. */
+  /** Decode the frame on screen at its own size in a hidden video the page may read (frames.js), for the snap. */
   prefetch() {
     const v = this.app.player.el;
     if (typeof document === 'undefined' || !v?.currentSrc) return null;
     if (this.#framesUrl !== v.currentSrc) {
       this.#frames?.dispose();
-      this.#frames = createFrames({ url: v.currentSrc, frameMs: this.app.player.frameMs || 1000 / 30, maxH: v.videoHeight || 1080, max: 4, workers: 1 });
+      this.#frames = createFrames({ url: v.currentSrc, player: this.app.player, maxH: v.videoHeight || 1080, max: 4, workers: 1 });
       this.#framesUrl = v.currentSrc;
     }
     return this.#frames.get(this.app.player.timeMs);
@@ -1055,7 +1171,7 @@ class GroupsTool {
     if (!o || !q.who) return '';
     this.proposals = new Map(this.proposals).set(g, { parts: [{ part: q.part, p: 1 }], conf: 1, auto: true, who: q.who, whoConf: 1, fixed: true, reanchor: o.g.name });
     if (q.side) this.sideSet = new Map(this.sideSet).set(g, q.side);
-    this.app.toast?.(`${partLabel(o.g.name)}? Its tracked outline is here: Enter re-anchors it on this frame (another seed of it), or assign another part`, 'quiet');
+    this.app.toast?.(`${partLabel(o.g.name)}? Its tracked outline is here: Enter takes the name, or assign another part`, 'quiet');
     this.app.usage?.note('tracking:groupsReanchorGuess', { part: o.g.name, from: Math.round(o.t_ms) });
     return o.g.name;
   }
@@ -1063,17 +1179,11 @@ class GroupsTool {
    *  dropped when the tool shows the take: one undo step, said once. */
   #tidy() {
     if (this.mod || this.labelMode || this.scene < 0) return;
-    const kf = foldKnots(takeGroups(this.scenes, this.scene), this.#slack);   // paw-njnf: an old knot group on a penis becomes its section
-    if (kf) {
-      this.app.transact('Groups: knot → section of the penis', () => { this.app.doc.scenes = setTakeGroups(this.scenes, this.scene, kf.list); });
-      this.app.toast(`The knot is now a section of the penis (${kf.folded.length > 1 ? kf.folded.length + ' knots' : 'painted darker on it'}; K paints it, Ctrl+Z brings the old group back)`, 'info');
-      this.app.usage?.note('tracking:groupsKnotFold', { n: kf.folded.length });
-    }
-    const r = tidySeeds(this.scenes, this.scene, this.#slack);
+    const r = tidySeeds(this.app.doc.shots, this.scene, this.#slack);
     if (!r) return;
-    this.app.transact('Groups: drop seeds that cannot be tracked', () => { this.app.doc.scenes = setTakeGroups(this.scenes, this.scene, r.list); });
-    const what = [r.stale && `${r.stale} group${r.stale === 1 ? '' : 's'} seeded outside its scene`, r.dups && `${r.dups} part${r.dups === 1 ? '' : 's'} painted twice on one frame`].filter(Boolean).join(' and ');
-    this.app.toast(`This take had ${what}: dropped (the later copy kept; Ctrl+Z brings them back)`, 'info');
+    this.app.transact('Groups: drop groups that cannot be tracked', () => { this.app.doc.shots = setTakeGroups(this.app.doc.shots, this.scene, r.list); });
+    const what = [r.stale && `${r.stale} group${r.stale === 1 ? '' : 's'} painted outside its shot`, r.dups && `${r.dups} part${r.dups === 1 ? '' : 's'} painted twice on one frame`].filter(Boolean).join(' and ');
+    this.app.toast(`This shot had ${what}: dropped (the later copy kept; {edit.undo} brings them back)`, 'info');
     this.app.usage?.note('tracking:groupsTidy', { stale: r.stale, dups: r.dups });
   }
   /** The take's seed frame nearest the frame on screen, other than it (null: none). */
@@ -1086,10 +1196,55 @@ class GroupsTool {
     if (!moved.length || Math.abs(from - t) <= this.#slack) return;
     const base = (g) => (isUnassigned(g) || isIgnore(g) ? '' : g.name.replace(/\d+$/, '')), here = new Set(this.groups.map(base).filter(Boolean));
     const clash = moved.find((g) => base(g) && here.has(base(g)));
-    if (clash) { this.app.toast(`${partLabel(clash.name)} is already seeded on this frame: not moved`, 'warn'); return; }
+    if (clash) { this.app.toast(`${partLabel(clash.name)} is already painted on this frame: not moved`, 'warn'); return; }
     const list = all.map((g) => { if (!moved.includes(g)) return g; const u = { ...g, t_ms: t }; this.cache.set(u, this.maskFor(g)); return u; });
-    this.app.transact('Groups: move to this frame', () => { this.app.doc.scenes = setTakeGroups(this.scenes, this.scene, list); });
+    this.app.transact('Groups: move to this frame', () => { this.app.doc.shots = setTakeGroups(this.app.doc.shots, this.scene, list); });
     this.proposeSoon();
+  }
+
+  // ---- paw-s7lh: the seed frame manager (GroupsOverlay's seed bar) ----
+  pendingSeed = $state(null);   // "Paint here" (ms): the frame on screen shown as a seed frame before its first stroke
+  /** The take's seed frames for the bar, time order: [{t, n (parts seeded there; ignore regions not counted), here (the frame on
+   *  screen), pending ("Paint here", nothing painted yet)}]. */
+  get seedList() {
+    const now = this.app.player.timeMs, all = this.all, sl = this.#slack, near = (t) => Math.abs(t - now) <= sl;
+    const out = this.mod ? [] : this.seedFrames.map((t) => ({ t, n: all.filter((g) => !isIgnore(g) && this.#onT(g, t)).length, here: near(t), pending: false }));
+    const p = this.pendingSeed;
+    if (!this.mod && p != null && near(p) && !out.some((s) => Math.abs(s.t - p) <= sl)) { out.push({ t: p, n: 0, here: true, pending: true }); out.sort((a, b) => a.t - b.t); }
+    return out;
+  }
+  /** The previous (dir -1) / next (1) seed frame of the take from the playhead, round the take. */
+  seedGo(dir) { const t = seedStep(this.seedFrames.map((x) => ({ t: x })), playheadFrameStart(this.app.player), dir, this.#slack); if (t != null) this.goToFrame(t); }
+  /** "Paint here": the frame on screen, paused on its exact frame, is listed as a seed frame; the next stroke seeds it. */
+  seedHere() {
+    const p = this.app.player;
+    if (this.mod || !this.on) return;
+    p.pause();
+    if (p.seekFrame) p.seekFrame(p.landing ?? p.frame);
+    this.pendingSeed = this.stampOf(playheadFrameStart(p));
+  }
+  /** Delete seed frame t: only the groups seeded on it, one undo step. */
+  deleteSeed(t) {
+    if (this.mod) return false;
+    const all = this.all, gone = all.filter((g) => this.#onT(g, t));
+    if (!gone.length) return false;
+    this.app.transact(`Groups: delete the painted frame at ${msClock(t)}`, () => { this.app.doc.shots = setTakeGroups(this.app.doc.shots, this.scene, all.filter((g) => !gone.includes(g))); });
+    this.active = this.groups.length ? Math.min(Math.max(this.active, 0), this.groups.length - 1) : -1;
+    return true;
+  }
+  /** Seed frame `from`'s groups copied onto the frame on screen as a starting point: dotted '?' copies, one undo step. Only onto
+   *  a frame without groups of its own (a copy replaces the frame's groups: copy-from.js landCopies). */
+  copySeedHere(from) {
+    if (this.mod) return false;
+    const t = this.stampOf(this.app.player.timeMs), all = this.all;
+    if (from == null || Math.abs(from - t) <= this.#slack || this.groups.length) return false;
+    const src = all.filter((g) => this.#onT(g, from));
+    if (!src.length) return false;
+    const list = moveGroups(src, IDENTITY, t, (g) => this.maskFor(g)).map((g) => ({ ...g, unconfirmed: true }));
+    this.app.transact(`Groups: copy the painted frame at ${msClock(from)}`, () => { this.app.doc.shots = setTakeGroups(this.app.doc.shots, this.scene, landCopies(all, list, (g) => this.#onT(g, t)).groups); });
+    this.active = this.groups.length ? 0 : -1;
+    this.proposeSoon();
+    return true;
   }
 
   // ---- patches: a group whose paint fell apart into pieces tracks only the largest ----
@@ -1117,7 +1272,7 @@ class GroupsTool {
     this.xf = { kind, k: this.active, g, base, c, mask: base, poly: g.poly };
     return true;
   }
-  /** Preview: moved by (dx, dy) frame units, scaled by s about the group's centre. */
+  /** Preview: moved by (dx, dy) frame units, scaled by s about the group's center. */
   previewXf({ dx = 0, dy = 0, s = 1 }) {
     const x = this.xf;
     if (!x) return;
@@ -1136,8 +1291,8 @@ class GroupsTool {
     const er = this.#erasedOf(x.g), m = this.size;   // paw-yx6q: the erase record moves with the group
     const er2 = er && x.t ? Uint8Array.from(transformMask({ w: m.w, h: m.h, a: Float32Array.from(er) }, x.t).a, (v) => (v >= 0.5 ? 1 : 0)) : er;
     list[k] = acceptGroup(withErased({ ...noPoints(x.g), poly: x.poly, mask: encodeMask(x.mask) }, er2 && er2.some((v) => v) ? er2 : null, m));
-    const sec = knotOf(x.g, m);   // paw-njnf: the knot section moves with the penis
-    if (sec) list[k] = withKnot(list[k], x.t ? transformMask({ w: m.w, h: m.h, a: sec }, x.t).a : sec, m);
+    const sec = sectionOf(x.g, m);   // paw-njnf: the knot section moves with the penis
+    if (sec) list[k] = withSection(list[k], x.t ? transformMask({ w: m.w, h: m.h, a: sec }, x.t).a : sec, m);
     this.cache.set(list[k], x.mask);
     this.#put(`${x.kind === 'grab' ? 'move' : 'scale'} ${x.g.name}`, list);
   }
@@ -1157,25 +1312,28 @@ class GroupsTool {
     const keep = this.groups.filter((g) => !isSuggested(g));
     if (keep.length === this.groups.length) return false;
     this.active = Math.min(this.active, keep.length - 1);
-    this.held = { ctx: null, items: [] };   // the held ones are suggestions too
+    const held = this.held;
     this.#put('decline suggestions', keep);
+    // the held ones are suggestions too: declined with this step (paw-1hju: its undo brings them back); no history: gone
+    this.held = this.app.history ? { ...held, off: this.#top() } : { ctx: null, steps: [], off: 0 };
     this.app.usage?.note('tracking:groupsDecline', { n: this.groups.length });
     return true;
   }
   /** Accept re-found groups and suggestions as they are (k: one, else every unconfirmed / suggested one of the take):
    *  a suggestion becomes a painted group (a training label for the seeder). */
   accept(k = -1) {
-    const list = this.groups.map((g, j) => ((k < 0 || j === k) && (!isCopy(g) || g.unconfirmed) ? acceptGroup(g) : g));   // copies: Accept is for suggestions (and a copied group not re-found here, paw-lgtx)
+    let list = this.groups.map((g, j) => ((k < 0 || j === k) && (!isCopy(g) || g.unconfirmed) ? acceptGroup(g) : g));   // copies: Accept is for suggestions (and a copied group not re-found here, paw-lgtx)
     if (list.every((g, j) => g === this.groups[j])) return;
     list.forEach((g, j) => { if (g !== this.groups[j]) this.cache.set(g, this.maskFor(this.groups[j])); });
+    const fresh = new Set(list.filter((g, j) => g !== this.groups[j]));   // taxonomy v3: an accepted secondary touching its owner (painted) arrives as its secondary
+    list = foldSections(list, this.#slack, undefined, (g) => fresh.has(g), (g) => !isSuggested(g))?.list || list;
     this.#put(k < 0 ? 'accept suggestions' : 'accept ' + this.groups[k].name, list);
     this.#retarget();
     this.app.usage?.note('tracking:groupsAccept', { all: k < 0, suggested: this.groups.filter(isSuggested).length });
   }
 
   // ---- the chips ----
-  pick(k) { this.active = k; this.armed = false; const g = this.groups[k]; if (g?.who) this.who = g.who; }
-  newGroup(name = this.nextName) { this.active = -1; this.nextName = name; }
+  pick(k) { this.active = k; this.armed = false; this.#armName = ''; const g = this.groups[k]; if (g?.who) this.who = g.who; }
   /** Target the active character's part (side: l | r, the character's own, for a paired part): its group when the scene has one, else a new
    *  one on the next stroke. */
   #target(part, side) {
@@ -1191,12 +1349,21 @@ class GroupsTool {
     const nm = groupName({ who: this.who, part, side: PAIRED.includes(part) ? side || 'l' : null });
     if (this.armed && this.nextName === nm && this.active < 0) { this.armed = false; return; }
     if (this.armed && this.activeGroup?.name === nm) { this.armed = false; return; }
-    this.#target(part, side); this.armed = true;
+    this.#target(part, side); this.armed = true; this.#armName = '';
   }
   disarm() { this.armed = false; }
+  /** G10: armed, after the frame / take / tool changes: the armed group again (armGroup: by its name), else the armed part. */
+  #armName = '';
+  #rearm() {
+    if (!this.armed) return;
+    if (!this.#armName) { this.#target(this.nextPart, this.nextSide); return; }
+    const k = this.groups.findIndex((g) => g.name === this.#armName);
+    this.active = k;
+    if (k < 0) this.nextName = this.#armName;
+  }
   /** paw-i5qx: Shift+click on a list row: group k selected and the next strokes paint into it wherever they start (the
    *  palette's arming, for a group that exists); the bar's chip or another pick ends it. */
-  armGroup(k) { if (!this.groups[k]) return; this.pick(k); this.armed = true; }
+  armGroup(k) { if (!this.groups[k]) return; this.pick(k); this.armed = true; this.#armName = this.groups[k].name; }
   /** paw-i5qx: the picker's Ignore toggle. On: the group becomes an ignore region (what V then a stroke makes, after the
    *  fact; the assign-all pass moves on). Off: an ignore region becomes an unassigned group again (the picker stays open). */
   setIgnore(on) {
@@ -1205,11 +1372,11 @@ class GroupsTool {
     if (on) { this.choose({ who: this.who, part: IGNORE }); return; }
     this.active = p.k; this.name(freeUnassigned(this.groups));
   }
-  /** Bottom / Top / Extra (keys 1 / 2 / 3): the palette's character; an armed part follows to the same part of that character. */
+  /** The palette's entity (keys 1 / 2 / 3 / 4: whoKey); an armed part follows to the same part of that entity. */
   setWho(w) {
-    if (!WHOS.includes(w)) return;
+    if (!isWho(w)) return;
     this.who = w;
-    if (this.armed) { const q = this.activeGroup ? splitName(this.activeGroup.name) : { part: this.nextPart, side: this.nextSide }; this.#target(q.part || 'other', q.side || this.nextSide); }
+    if (this.armed) { const q = this.activeGroup ? splitName(this.activeGroup.name) : { part: this.nextPart, side: this.nextSide }; this.#target(q.part || 'other', q.side || this.nextSide); this.#armName = ''; }
   }
   /** Shift + a palette part: assign the active group that part (its character, else the palette's). */
   rename(part, side) {
@@ -1223,10 +1390,12 @@ class GroupsTool {
     list.forEach((g, j) => { if (g !== old[j] && old[j]) this.cache.set(g, this.maskFor(old[j])); });
     this.#put(label, list);
   }
-  /** Group k given a character and part (one undo step); it flashes in its new colour. */
+  /** Group k given a character and part (one undo step); it flashes in its new color. */
   assign(k, sel) {
     const old = this.groups[k], list = assignGroup(this.groups, k, sel);
+    if (old && !mayBePart(old, sel.part)) { this.app.toast(`${partLabel(old.name)} has a secondary: erase it first (Alt+Shift)`, 'quiet'); return false; }
     if (!old || list === this.groups) return false;
+    if (carriedSec(old) && !carriedSec(list[k])) this.app.toast(`${partWord(INNER[sel.part])}: none of it inside the ${partWord(sel.part)}, dropped`, 'quiet');   // the pending secondary trimmed to the owner
     const { named_by: _nb, ...own } = acceptGroup(list[k]);   // eslint-disable-line no-unused-vars
     list[k] = own;   // a suggestion given another part / character: fixed, so painted; the owner's own naming is never marked auto
     this.#putSame(`assign ${old.name} → ${list[k].name}`, list);
@@ -1246,9 +1415,10 @@ class GroupsTool {
 
   // ---- the picker ----
   /** Open the picker on group k (at: stage px to show it at, else next to the group). */
-  openPicker(k = this.active, at = null, pass = false) {
+  /** type: the filter focused for typing (Shift+A, a right click, the ask box); false: click mode (A), A again closes it. */
+  openPicker(k = this.active, at = null, pass = false, type = true) {
     if (!this.groups[k] || this.draft || this.xf || !this.onFrame) return false;   // off the groups' frame they are ghosts of another picture: never assigned from here (paw-r0wp)
-    this.active = k; this.picker = { k, at, pass };
+    this.active = k; this.picker = { k, at, pass, type };
     return true;
   }
   /** The picker's choice: assign, then (assign-all pass) on to the next unassigned group. */
@@ -1257,29 +1427,31 @@ class GroupsTool {
     if (!p) return;
     this.assign(p.k, sel);
     const next = p.pass ? this.unassigned[0] : undefined;
-    this.picker = next != null ? { k: next, at: null, pass: true } : null;
+    this.picker = next != null ? { k: next, at: null, pass: true, type: p.type } : null;
     if (next != null) this.active = next;
   }
   closePicker() { this.picker = null; this.pickHover = ''; }
+  /** The open picker into type mode (Shift+A, a click into its field). */
+  typePicker() { if (this.picker && !this.picker.type) this.picker = { ...this.picker, type: true }; }
   /** The pass: leave this group unassigned, on to the next one after it. */
   skip() {
     const p = this.picker;
     if (!p) return;
     const u = this.unassigned, next = u.find((k) => k > p.k);
-    this.picker = next != null ? { k: next, at: null, pass: true } : null;
+    this.picker = next != null ? { k: next, at: null, pass: true, type: p.type } : null;
     if (next != null) this.active = next;
   }
-  /** A (assign): the picker on the group under the pointer; elsewhere the assign-all pass when groups are unassigned,
+  /** A (assign; type: Shift+A, the filter focused): the picker on the group under the pointer; elsewhere the assign-all pass when groups are unassigned,
    *  else the picker on the active group. hover = {nx, ny, x, y} (the overlay's pointer), or null. */
-  assignKey(hover) {
+  assignKey(hover, type = true) {
     if (!this.onFrame) { this.nudge++; return false; }   // paw-r0wp: the overlay flashes where the groups' frame is
     const k = hover ? this.hitAt(hover.nx, hover.ny) : -1;
-    if (k >= 0) return this.openPicker(k, [hover.x, hover.y]);
-    if (this.unassigned.length) return this.startPass();
-    return this.openPicker(this.active, hover ? [hover.x, hover.y] : null);
+    if (k >= 0) return this.openPicker(k, [hover.x, hover.y], false, type);
+    if (this.unassigned.length) return this.startPass(type);
+    return this.openPicker(this.active, hover ? [hover.x, hover.y] : null, false, type);
   }
   /** "Assign all": the picker on each unassigned group in turn (Esc stops). */
-  startPass() { const k = this.unassigned[0]; return k != null && this.openPicker(k, null, true); }
+  startPass(type = true) { const k = this.unassigned[0]; return k != null && this.openPicker(k, null, true, type); }
   /** A name for the active group (v4.11 names, scripts): renames it, or names the next new one. */
   name(name) {
     const g = this.activeGroup;
@@ -1292,24 +1464,24 @@ class GroupsTool {
     this.#put(`rename ${g.name} → ${nm}`, list);
   }
   /** paw-dgtr: Find knot on shaft group k, from the shaft's own shape (autoname.knotRegion). paw-njnf: it is the penis' knot SECTION (one undo
-   *  step), never a group: the knot brush (K) adjusts it, Ctrl+Z takes it back. */
+   *  step), never a group: the knot brush adjusts it, undo takes it back. */
   findKnot(k = this.keyTargets()[0] ?? this.active) {
     const g = this.groups[k], q = splitName(g?.name);
     if (!g || q.part !== 'penis' || !this.onFrame || this.draft || this.xf) return false;
-    const cues = this.groups.filter((x) => { const s = splitName(x.name); return s.who === q.who && ['balls', 'sheath', 'hips'].includes(s.part); }).map((x) => maskCentre(this.maskFor(x))).filter(Boolean);
+    const cues = this.groups.filter((x) => { const s = splitName(x.name); return s.who === q.who && ['balls', 'sheath', 'hips'].includes(s.part); }).map((x) => maskCenter(this.maskFor(x))).filter(Boolean);
     const m = knotRegion(this.maskFor(g), cues);
-    if (!m || !fitPoly(m).poly) { this.app.toast?.('No bulge on this shaft: paint the knot with the knot brush (K)', 'quiet'); return false; }
+    if (!m || !fitPoly(m).poly) { this.app.toast?.('No bulge on this shaft: paint the knot with the knot brush ({tracking.groupsKnot})', 'quiet'); return false; }
     const list = [...this.groups];
-    list[k] = withKnot(g, m.a, this.size);
+    list[k] = withSection(g, m.a, this.size);
     this.cache.set(list[k], this.maskFor(g));
     this.#put('find knot', list);
     this.active = k;
-    this.app.toast?.('Knot section found on the shaft (darker): the knot brush (K) adjusts it, Ctrl+Z takes it back', 'quiet');
+    this.app.toast?.('Knot section found on the shaft (darker): the knot brush ({tracking.groupsKnot}) adjusts it, {edit.undo} takes it back', 'quiet');
     return true;
   }
   // ---- hover keys (paw-cnfg): 1 / 2 / 3 set the character of the group under the pointer, F flips its side ----
   /** The groups a hover key acts on: [the one under the pointer] (hitAt: what a click takes; Alt+click cycling moves it), else the selected one
-   *  when the pointer is on the picture off every group (the labelling workspace: whenever no group is under it), else []. */
+   *  when the pointer is on the picture off every group (the labeling workspace: whenever no group is under it), else []. */
   keyTargets() {
     if (!this.onFrame || this.draft || this.xf || this.picker) return [];
     const h = this.hover, k = h ? this.hitAt(h.nx, h.ny) : -1;
@@ -1317,9 +1489,24 @@ class GroupsTool {
     const a = this.activeGroup;
     return a && !a.off && (h || this.labelMode) ? [this.active] : [];
   }
-  /** Keys 1 / 2 / 3: the targeted groups to character w (-> true), else (nothing under the pointer) the character painted next, as before. */
-  whoKey(w) {
-    const ks = this.keyTargets();
+  /** Keys 1 / 2 / 3 / 4 = Bottom / Top / Toy / Tentacle: the kind's first entity in the roster, again: its next one (stepKind; none of that
+   *  kind yet: Bottom / Top 1, a Toy / Tentacle only by the plus control). The targeted groups to it (-> true), else (nothing under the pointer)
+   *  the entity painted next. An id passes through. */
+  /** The kind key n paints (groups.js keyKind: a Solo scene's 1 Actor / 2 Toy or Tentacle). */
+  keyKind(n) { return keyKind(n, !!this.rosterStore?.solo, this.roster); }
+  /** The entity kind key `kind` names, `cur` being the one named now; a Toy / Tentacle the roster has none of: null, and a toast says where
+   *  one is added. The open picker's keys ask it too. */
+  whoOfKind(kind, cur) {
+    const w = stepKind(this.roster, kind, cur) || (kind === 'bottom' || kind === 'top' ? whoId(kind, 1) : null);
+    if (!w) this.app.toast?.(`No ${kind} yet: the + beside the characters adds one`, 'quiet');
+    return w;
+  }
+  whoKey(kindOrWho) {
+    if (!kindOrWho) return false;
+    const kind = entity(kindOrWho)?.kind ? null : kindOrWho, ks = this.keyTargets();
+    const cur = ks.length ? this.groups[ks[0]]?.who || this.who : this.who;
+    const w = kind ? this.whoOfKind(kind, cur) : kindOrWho;
+    if (!w) return false;
     if (!ks.length) { this.setWho(w); return false; }
     this.setWhoFor(ks, w);
     if (!(this.hover && this.hitAt(this.hover.nx, this.hover.ny) >= 0)) this.setWho(w);   // the selection, not a hovered group: the next paint follows too
@@ -1328,15 +1515,15 @@ class GroupsTool {
   /** Groups ks to character w: an assigned one is renamed (part and side kept, a free repeat on a clash), an unassigned one remembers it for
    *  Enter. One undo step for the renames. -> how many changed. */
   setWhoFor(ks, w) {
-    if (!WHOS.includes(w)) return 0;
+    if (!isWho(w)) return 0;
     const old = this.groups, whos = new Map(this.whoSet);
     let list = [...old], n = 0, last = '', renamed = false;
     for (const k of ks) {
       const g = list[k];
       if (!g || isIgnore(g)) continue;
       if (isUnassigned(g)) {
-        // an unlabelled blob with a proposal: the key APPLIES it as that character at once (the owner: "pressing 1 or 2 on a
-        // unlabelled region should apply the suggestion"), its top part, doubtful or not: pointing at it and pressing is the confirmation
+        // an unlabeled blob with a proposal: the key APPLIES it as that character at once (the owner: "pressing 1 or 2 on a
+        // unlabeled region should apply the suggestion"), its top part, doubtful or not: pointing at it and pressing is the confirmation
         const part = this.onFrame ? this.proposalFor(g)?.parts?.[0]?.part : null;
         if (part) {
           const used = new Set(list.filter((x) => x !== g && !isUnassigned(x)).map((x) => x.name.replace(/\d+$/, '')));
@@ -1396,21 +1583,22 @@ class GroupsTool {
   moveWho(k, to) {
     const g = this.groups[k];
     if (!g) return;
-    const q = splitName(g.name), who = to || ((g.who || this.who) === 'c2' ? 'c1' : 'c2'), list = [...this.groups];
+    const e = entity(g.who || this.who), q = splitName(g.name), who = to || (e && (e.kind === 'bottom' || e.kind === 'top') ? whoId(e.kind === 'top' ? 'bottom' : 'top', e.n) : 'c1'), list = [...this.groups];
     const nm = freeName(list.filter((x) => x !== g), groupName({ who, part: q.part, side: q.side }));
     list[k] = acceptGroup({ ...g, name: nm, who, part: q.part, ...(q.side ? { side: q.side } : {}) });
     this.cache.set(list[k], this.maskFor(g));
     this.#put(`${g.name} → ${nm}`, list);
     if (k === this.active) this.who = who;
   }
-  /** Swap Bottom and Top for every group of the scene (one undo step); Extra is untouched. */
+  /** Swap Bottom and Top for every group on the frame on screen (one undo step); the shot's other painted frames and Extra are untouched. */
   swap() {
     if (!this.groups.some((g) => g.who)) return;
     const list = swapWho(this.groups);
     list.forEach((g, k) => this.cache.set(g, this.maskFor(this.groups[k])));
     this.#put('swap Bottom and Top', list);
-    this.who = { c1: 'c2', c2: 'c1' }[this.who] || this.who;
-    if (this.armed && this.active < 0) this.#target(this.nextPart, this.nextSide);
+    const e = entity(this.who);
+    if (e && (e.kind === 'bottom' || e.kind === 'top')) this.who = whoId(e.kind === 'top' ? 'bottom' : 'top', e.n);
+    this.#rearm();
   }
   remove(k = this.active) {
     const g = this.groups[k];
@@ -1418,18 +1606,9 @@ class GroupsTool {
     this.#put('delete ' + g.name, this.groups.filter((_, j) => j !== k));
     this.active = Math.min(k, this.groups.length - 1);
   }
-  /** Pulse parts (groups.js canPulse): flag / unflag group k as a spurt cue (detect cumshots tracks it). */
-  togglePulse(k) {
-    const g = this.groups[k];
-    if (!g || !canPulse(g)) return;
-    const list = [...this.groups];
-    list[k] = togglePulse(g);
-    this.cache.set(list[k], this.maskFor(g));
-    this.#put(`${isPulse(list[k]) ? 'pulse' : 'no pulse'} ${g.name}`, list);
-  }
   /** Penis groups (groups.js canShaft): measure / stop measuring how much of group k is inside (Track's shaft pass). */
   toggleShaft(k) {
-    const g = this.groups[k], s = this.scenes[this.scene];
+    const g = this.groups[k], s = this.shaftScene;
     if (!g || !canShaft(g)) return;
     const list = [...this.groups];
     list[k] = toggleShaft(g, s);
@@ -1438,12 +1617,12 @@ class GroupsTool {
   }
   /** paw-4c48.19: any other part (groups.js canDepth): measure / stop measuring its depth with SAM on the next Track. */
   toggleDepth(k) {
-    const g = this.groups[k];
+    const g = this.groups[k], s = this.shaftScene;   // paw-xlse7: on by default for the act's key part (groups.js isDepth)
     if (!g || !canDepth(g)) return;
     const list = [...this.groups];
-    list[k] = toggleDepth(g);
+    list[k] = toggleDepth(g, s);
     this.cache.set(list[k], this.maskFor(g));
-    this.#put(`${isDepth(list[k]) ? 'depth' : 'no depth'} ${g.name}`, list);
+    this.#put(`${isDepth(list[k], s) ? 'depth' : 'no depth'} ${g.name}`, list);
   }
   toggleOff(k) {
     const g = this.groups[k];
@@ -1455,39 +1634,55 @@ class GroupsTool {
   }
 
   // ---- Suggest (sidecar suggest_groups) ----
+  /** What Suggest sends about shot i whatever the frame: the settings, the tracked box, the learned head, the cards, and as a clue the
+   *  groups drawn on the other shots of its action run (v4.13; a shot without groups of its own). */
+  async #suggestBase(i) {
+    const app = this.app, tr = this.tr, pv = tr.params, box = tr.roi?.kind === 'box' ? tr.roi : null, prior = priorFor(app.doc.timeline, i);
+    const params = { ...(pv?.sem_shape ? { sem_shape: pv.sem_shape } : {}), head_shape: app.settings.get('tracking.seeder.sam') ? 'sam' : 'head', paint_margin: this.margin };
+    // v4.18: the learned head + the video's key (its painted characters name Bottom / Top)
+    const dir = await this.seedDir(), ds = await this.dataset(), key = await this.mediaKey(), seed = dir ? { dir, ...(ds ? { dataset: ds.dir } : {}), key, features: app.settings.get('tracking.seeder.features', 'auto') } : null;
+    return { video: tr.videoPath, roi: box && { kind: 'box', x: box.x, y: box.y, w: box.w, h: box.h }, params, prior, seed, cards: this.cardsReq };
+  }
+  /** On this very frame: the owner's named groups are the context. */
+  get #suggestPainted() { return nameMasks(this.groups.filter((g) => !isSuggested(g))).masks.filter((m) => m.part); }
+  /** "What Suggest sees" (features/hydra/FinderOverlay.svelte): the request Suggest would send for the frame on screen, with the record of how
+   *  it got its answer. mid: a time inside that frame. */
+  async viewRequest(mid) {
+    const i = sceneIndexAt(this.scenes, mid), here = i === this.scene && Math.abs(this.t - (mid - (this.app.player.frameMs || 33) / 2)) <= this.#slack, t_ms = here ? this.t : mid, painted = here ? this.#suggestPainted : null;
+    return suggestGroupsRequest({ ...(await this.#suggestBase(i)), t_ms, painted, trace: true });
+  }
   /** What the tagger would pin on this frame (the groups' frame, which is the frame on screen: off it, nothing runs):
-   *  replaces the previous suggestions (groups the owner has not painted on). Never seeks. */
-  async suggest() {
-    if (this.labelMode) return this.labelSuggest?.();   // a still image of the labelling workspace (workspace.svelte.js)
+   *  replaces the previous suggestions (groups the owner has not painted on). Never seeks. only {part, who, label} (paw-s1mb9, an act
+   *  chip): keep only the proposals of that part, the character's own when there are any, else the best one given that character;
+   *  every confidence from SUGGEST_CONF_MIN, one undo step `label`. -> how many it put in (undefined: it did not run; null: it cannot, no tagger). */
+  async suggest({ only = null } = {}) {
+    if (this.labelMode) return this.labelSuggest?.();   // a still image of the labeling workspace (workspace.svelte.js)
     const app = this.app, tr = this.tr, s = this.scenes[this.scene];
     if (!s || this.busy || !tr.videoPath) return;
     if (!this.onFrame) { this.nudge++; return; }
+    if (needsTagger(app)) return null;
     if (tr.busy === 'seed' && tr.owner === 'seeder') tr.cancelOwner('seeder');   // a background retrain waits for the next save
-    const pv = tr.params, params = { ...(pv.sem_shape ? { sem_shape: pv.sem_shape } : {}), head_shape: app.settings.get('tracking.seeder.sam') ? 'sam' : 'head', paint_margin: this.margin };
-    const box = tr.roi?.kind === 'box' ? tr.roi : null, i = this.scene;
+    const i = this.scene;
     this.busy = true;
     try {
-      // scenes contain shots: after a hard cut inside the scene, the groups drawn in its other takes are the clue (v4.13)
-      const prior = priorFor(this.scenes, i);
-      // v4.18: the learned head + the video's key (its painted characters name Bottom / Top); the seed frame from the take's start
-      const dir = await this.seedDir(), ds = await this.dataset(), key = await this.mediaKey(), seed = dir ? { dir, ...(ds ? { dataset: ds.dir } : {}), key, features: app.settings.get('tracking.seeder.features', 'auto') } : null;
+      const base = await this.#suggestBase(i), prior = base.prior;
       // paw-8yip: frames that repeat elsewhere weigh more (and are added), the owner's loop frame most (v4.20)
       const win = seedWindowOf(app, i);   // paw-ef73.9: candidates after a fade in / past a lead-in only
       const chosen = preferredPictures(app), bestF = prior.length ? null : bestPaintFrame(this.scenes, i, repeatsOf(app), chosen, win);   // paw-8mf4: and the take's best frame to paint
       const rc = repeatCandidates(repeatsOf(app), prior.length || this.others.length ? [] : seedCandidates(this.scenes, i, this.t, app.player.frameMs || 0, win), gridOf(app.player), chosen, undefined, bestF);
       const candidates = this.others.length ? [] : rc.candidates, here = this.t;   // paw-o74b: adding groups to a seeded take: on this very frame
-      const req = suggestGroupsRequest({ video: tr.videoPath, t_ms: this.t, roi: box && { kind: 'box', x: box.x, y: box.y, w: box.w, h: box.h }, params, prior, seed, candidates, candidateBonus: rc.bonus });
+      const req = suggestGroupsRequest({ ...base, t_ms: this.t, candidates, candidateBonus: rc.bonus, painted: candidates.length ? null : this.#suggestPainted });
       const r = await tr.job('groups', req, { title: 'Suggesting groups', scene: i, range: { t0: s.start_ms, t1: s.end_ms } });
-      if (r.cancelled) return;
+      if (r.canceled) return;
       if (r.error) { app.toast('Suggest groups failed: ' + String(r.error).split(/\r?\n/)[0], 'error'); return; }
-      if (this.scenes[i] !== s || i !== this.scene) return;   // the scene changed meanwhile
+      if (this.scenes[i] !== s || i !== this.scene || this.t !== here) return;   // the scene or the frame changed meanwhile (paw-1hju: the answer is about frame `here`)
       const res = r.result || {};
       if ('seeder' in res) this.seeder = res.seeder ? { ...(this.seeder || {}), ...res.seeder } : null;
       const best = res.frame === 'best' && Number.isFinite(res.t_ms), t = best ? this.stampOf(res.t_ms) : this.t;   // v4.18: Suggest picked another frame
       const nOf = (x) => res.candidates?.find((c) => c.t_ms === x)?.parts;
       this.picked = best && t !== here ? { t, parts: nOf(res.t_ms), here: nOf(Math.round(here)), from: here, ...(rc.why[res.t_ms] || {}) } : null;   // repeats / loop: why it won
       const keep = this.groups.filter((g) => !isSuggested(g));
-      let all = suggestedGroups(res, t, keep, (poly) => encodeMask(rasterPoly(poly, this.size)));   // v4.12: who_part_side; v4.13: re-found ones keep their names
+      let all = withoutAbsent(suggestedGroups(res, t, keep, (poly) => encodeMask(rasterPoly(poly, this.size)), prior), this.rosterStore.cards, this.painted);   // a part a card marks absent is never offered   // v4.12: who_part_side; v4.13: re-found ones keep their names
       // paw-o74b.1: a part seeded on another frame may be proposed again (a re-anchor); where a part's tracked outline lies under a
       // suggestion, the suggestion takes that part's name
       if (t === here && this.others.length) for (let k = 0; k < all.length; k++) {
@@ -1497,15 +1692,18 @@ class GroupsTool {
         if (!o || o.g.name === g.name || !q.who || [...keep, ...all].some((x) => x.name === o.g.name)) continue;
         all = assignGroup(all, k, { who: q.who, part: q.part, side: q.side });
       }
-      const { shown, hidden } = splitByConfidence(all, this.suggestConf), list = [...keep, ...shown];   // paw-r6t0: only what is at or above the shown confidence goes in the take
-      this.holdSuggestions(hidden);
-      this.#put('suggest', list);
+      if (only) all = onlyPart(all, only, keep);
+      const { shown, hidden } = splitByConfidence(all, only ? SUGGEST_CONF_MIN : this.suggestConf), list = [...keep, ...shown];   // paw-r6t0: only what is at or above the shown confidence goes in the take
+      if (only && !shown.length) return 0;
+      this.#put(only?.label || 'suggest', list);
+      this.holdSuggestions(hidden);   // paw-1hju: held with the step that put the shown ones in
       this.active = list.length > keep.length ? keep.length : this.active;
       const refound = list.filter((g) => g.unconfirmed).length;
       if (prior.length) app.usage?.note('tracking:groupsRefind', { prior: prior.length, refound, missing: res.missing?.length || 0 });
       const n = list.length - keep.length, learned = list.slice(keep.length).filter((g) => g.source === 'seeder').length;
-      app.usage?.note('tracking:groupsSuggest', { n, learned, best: !!this.picked, seeder: res.seeder?.frames || 0 });
-      app.toast(prior.length ? `Re-found ${refound} of ${prior.length} groups from the scene's other shot (dashed: unconfirmed, Accept or repaint)${res.missing?.length ? ` · not found: ${res.missing.join(', ')}` : ''}`
+      app.usage?.note('tracking:groupsSuggest', { n, learned, best: !!this.picked, seeder: res.seeder?.frames || 0, ...(only ? { only: only.part } : {}) });
+      if (only) return n;   // the chip says what came
+      app.toast(prior.length ? `Re-found ${refound} of ${prior.length} groups from another shot of this action (dashed: unconfirmed, Accept or repaint)${res.missing?.length ? ` · not found: ${res.missing.join(', ')}` : ''}`
         : `${n} suggested group${n === 1 ? '' : 's'}${hidden.length ? ` · ${hidden.length} more below ${Math.round(this.suggestConf * 100)} %` : ''}${learned ? ` (${learned} learned)` : ''}${this.picked ? ` on frame ${Math.round(t / (app.player.frameMs || 33.367))}, ${this.picked.parts ?? '?'} parts vs ${this.picked.here ?? '?'} here${this.picked.loop ? ', your loop frame' : ''}${this.picked.repeats ? `, repeats ${this.picked.repeats}×` : ''}: Go there in the toolbar` : ''}${res.ms != null ? ` (${(res.ms / 1000).toFixed(1)} s)` : ''}${(() => { const y = youngNote(res.seeder, (this.datasets?.info?.() || {}).name); return y ? ` · ${y}` : ''; })()}`,
         (prior.length && res.missing?.length) || this.picked ? 'info' : 'quiet');
     } finally { this.busy = false; }
@@ -1529,7 +1727,7 @@ class GroupsTool {
   // ---- Copy from… (paw-lgtx, copy-from.js; paw-55la: the two-way search) ----
   copy = $state.raw(null);      // the strip: {t (the frame on screen, stamped), home (the playhead when it opened), k (its frame), shot, items: [tile {key, kind, t, k (the frame of this shot it matches), at (its stamp), d, src?, run?, thumb?}], busy, hover: key | ''}
   copyWait = $state.raw(null);  // (paw-trxk: never set now: a pick lines the set up at once, no sidecar re-find)
-  #cf = null;                   // {path, scrub, shots: Map frame index -> {p: Promise<{print, big, thumb}>, thumb}, queue, dead (the decoder could not be made), why (its error), still (frames came from the player's stills)}: one decoder per video, prints / thumbnails cached
+  #cf = null;                   // {path, key (the url read), fs (player.frameSource), ac, scrub, shots: Map frame index -> {p: Promise<{print, big, thumb}>, thumb}, queue, dead (the decoder could not be made), why (its error), still (frames came from the player's stills)}: one decoder per video, prints / thumbnails cached
   #cTok = 0; #cWarm = 0;
   copyFramesWhy = $state('');   // paw-wfd2.3: why Copy from… reads the player's stills (no decoder of its own for this video), '' = it does not: the health slot's "Frame reader degraded"
   #cx = null;                   // the open search: {targets: Map frame index -> print, big: Map frame index -> PRINT_W print, xf: Map 'key@k' -> move, relink}
@@ -1578,10 +1776,11 @@ class GroupsTool {
     return c.moved.gs;
   }
   /** Frame k decoded once (WebCodecs, its own decoder, one request at a time; asked at the frame's middle): {print (FP x FP
-   *  grey), thumb (ImageBitmap THUMB_W wide, when asked for)}, both null when unreadable. shown: the frame on screen, decoded already. */
+   *  gray), thumb (ImageBitmap THUMB_W wide, when asked for)}, both null when unreadable. shown: the frame on screen, decoded already. */
   #shot(k, { thumb = false, shown = null } = {}) {
-    const app = this.app, path = this.tr.videoPath;
-    if (this.#cf?.path !== path) { this.#cf?.scrub?.then((s) => s?.dispose()); this.#cf = { path, scrub: null, shots: new Map(), queue: Promise.resolve() }; this.copyFramesWhy = ''; }
+    const app = this.app, path = this.tr.videoPath, fs = app.player?.frameSource?.(path) || { url: app.backend?.mediaUrl?.(path) || path, path, alts: [] }, key = fs.url || path;
+    // paw-hmbj: keyed by the file read (a proxy chosen or left is another decoder): a reader made for the original never answers for the proxy
+    if (this.#cf?.key !== key) { this.#cf?.ac.abort(); this.#cf?.scrub?.then((s) => s?.dispose()); this.#cf = { path, key, fs, ac: new AbortController(), scrub: null, shots: new Map(), queue: Promise.resolve() }; this.copyFramesWhy = ''; }
     const cf = this.#cf, hit = cf.shots.get(k);
     if (hit && (hit.thumb || !thumb)) return hit.p;
     const none = { print: null, thumb: null };
@@ -1592,15 +1791,16 @@ class GroupsTool {
       pg.imageSmoothingQuality = 'high'; pg.drawImage(tc, 0, 0, FP, FP);
       const { w: bw, h: bh } = printSize(f.displayWidth || f.width, f.displayHeight || f.height), bc = new OffscreenCanvas(bw, bh), bg = bc.getContext('2d', { willReadFrequently: true });
       bg.imageSmoothingQuality = 'high'; bg.drawImage(f, 0, 0, bw, bh);   // paw-d2d5: the crop matcher's print (lib/crop-match.js, 128 px)
-      return { print: greyN(pg.getImageData(0, 0, FP, FP).data), big: greyBig(bg.getImageData(0, 0, bw, bh).data, bw, bh), thumb: thumb ? tc.transferToImageBitmap() : null };
+      return { print: grayN(pg.getImageData(0, 0, FP, FP).data), big: grayBig(bg.getImageData(0, 0, bw, bh).data, bw, bh), thumb: thumb ? tc.transferToImageBitmap() : null };
     };
     if (shown && typeof OffscreenCanvas !== 'undefined') { let r = none; try { r = draw(shown); } catch { r = none; } if (r.print) { const p = Promise.resolve(r); cf.shots.set(k, { p, thumb }); return p; } }   // the frame on screen, decoded already (the snap's)
     const p = cf.queue.then(async () => {
       if (typeof OffscreenCanvas === 'undefined' || !path || !this.on) return none;   // the tool closed meanwhile: no new decoder
       const old = cf.scrub && (await cf.scrub);
       if (old?.error) { old.dispose(); cf.scrub = null; }   // paw-d2d5: a decoder that failed (or the browser reclaimed) answers null to every frame: a new one
-      cf.scrub ??= createScrubber({ url: app.player?.url || app.backend?.mediaUrl?.(path) || path, path, fps: app.doc.media?.fps || 30, ringS: 0.5, backend: app.backend,
-        alts: app.player?.frameFiles?.(path) || [], task: (l, o) => app.task?.(l, o) })   // paw-b88b: a WebM / VP8 source reads the scrub cache or a proxy, else a transcode
+      const fs = app.player?.frameSource?.(path) || cf.fs;   // fresh alts (a scrub cache ready since); another file now: this reader is stale
+      if (!cf.scrub && (fs.url || path) !== cf.key) return none;
+      cf.scrub ??= createScrubber({ ...fs, fps: app.doc.media?.fps || 30, ringS: 0.5, backend: app.backend, signal: cf.ac.signal, task: (l, o) => app.task?.(l, o) })   // paw-b88b: a WebM / VP8 source reads the scrub cache or a proxy, else a transcode
         .catch((e) => { console.info('[groups] copy from: no frames:', e?.message || e); cf.dead = true; cf.plain = e?.plain; cf.why = String(e?.message || e).replace(/^scrub: /, '').slice(0, 80); return null; });
       const s = await cf.scrub;
       if (s) { const f = await s.frameAt(this.#ft(k) + (app.player.frameMs || 33) / 2); return f ? draw(f) : none; }
@@ -1622,14 +1822,14 @@ class GroupsTool {
    *  -> {k0, k1, shot, painted, tracked} or null. */
   #copyPlan(now = this.app.player.timeMs) {
     if (!this.on || this.labelMode || this.mod || this.scene < 0 || !this.tr.videoPath) return null;
-    const app = this.app, fm = app.player.frameMs || 1000 / 30, si = this.#sceneAt(now), sh = this.scenes[si], r = takeRange(this.scenes, this.scene);
-    if (!sh || !r) return null;
-    const io = app.doc.range, ta = this.scenes[r[0]].start_ms, tb = this.scenes[r[1]].end_ms;
+    const app = this.app, fm = app.player.frameMs || 1000 / 30, si = this.#sceneAt(now), sh = this.scenes[si], tk = this.scenes[this.scene];
+    if (!sh || !tk) return null;
+    const io = app.doc.range, ta = tk.start_ms, tb = tk.end_ms;
     const [a, b] = io && Math.min(io.t1, tb) - Math.max(io.t0, ta) >= fm ? [Math.max(io.t0, ta), Math.min(io.t1, tb)] : [sh.start_ms, sh.end_ms];
     let [k0, k1] = shotFrames(a, b, gridOf(app.player) || fm);
     if (k0 > k1) k0 = k1 = this.#fk(now);
     const painted = paintedSources(this.scenes, this.scene);
-    return { k0, k1, shot: si, painted, tracked: trackedSources(this.tr.runs, this.scenes[r[0]].start_ms, this.scenes[r[1]].end_ms, fm, { scenes: this.scenes, painted }) };
+    return { k0, k1, shot: si, painted, tracked: trackedSources(this.tr.runs, ta, tb, fm, { scenes: this.scenes, painted }) };
   }
   /** The prints the strip needs, decoded in the background a moment after the tool opens (cached per video): painted frames,
    *  the shot under the playhead (coarse), runs' frames; the strip then opens at once. An open search stops it. */
@@ -1781,7 +1981,7 @@ class GroupsTool {
     if (!this.on || this.scenes[i]?.start_ms !== s0?.start_ms) return false;
     const list = c.kind === 'here' ? moved : moved.map((g) => ({ ...g, unconfirmed: true })), why = '';
     const all = this.all, land = landCopies(all, list, (g) => this.#onT(g, t));
-    app.transact(`Groups: copy from ${c.kind === 'painted' ? 'a painted frame' : 'tracked points'} at ${msClock(c.t)}`, () => { app.doc.scenes = setTakeGroups(this.scenes, i, land.groups); });
+    app.transact(`Groups: copy from ${c.kind === 'painted' ? 'a painted frame' : 'tracked points'} at ${msClock(c.t)}`, () => { app.doc.shots = setTakeGroups(this.app.doc.shots, i, land.groups); });
     this.active = list.length ? 0 : -1;
     const n = list.length, un = list.filter((g) => g.unconfirmed).length;
     const again = list.filter((g) => all.some((x) => x.name === g.name && !this.#onT(x, t))).length;   // paw-o74b.1: parts the take has elsewhere: another seed
@@ -1789,7 +1989,7 @@ class GroupsTool {
     app.usage?.note('tracking:groupsCopyPick', { kind: c.kind, rank: src, n, unconfirmed: un, lost: moved.lost || 0, d: c.d ?? null, moved: xf.s !== 1 || !!xf.dx || !!xf.dy, dk: c.k - cp.k, again, crop: crop ? crop.scale : null, via: crop?.via ?? null,
       joint: xf.joint ? { s: xf.s, ncc: xf.ncc, from: xf.from } : null, tier: c.kind === 'here' ? 'here' : tierOf(c), more: !!c.more, unread: !!c.unread, shown: cp.items.length });
     const left = moved.lost ? (crop ? ` · ${moved.of - moved.lost} of ${moved.of} parts are in this framing` : ` · ${moved.lost} fell outside the picture`) : '';
-    app.toast(c.kind === 'here' ? `${n} group${n === 1 ? '' : 's'} from the run's points on this frame (Track seeds exactly those points)`
+    app.toast(c.kind === 'here' ? `${n} group${n === 1 ? '' : 's'} from the run's points on this frame (Fusion track seeds exactly those points)`
       : `Copied ${n} group${n === 1 ? '' : 's'} from ${msClock(c.t)} onto frame ${c.k}${crop ? ` (re-framed: ${crop.via === 'loops' ? 'same loop, ' : ''}crop ×${crop.scale.toFixed(1)}${crop.wideIsSrc ? '' : ', the wider shot'})` : ''}, lined up as one set (dotted '?': Accept, nudge or repaint)${again ? ` · ${again} of them seeded on other frames too: another seed of ${again === 1 ? 'that part' : 'those parts'} (re-anchored here)` : ''}${why}${left}`, again || left ? 'info' : 'quiet');
     return true;
   }
@@ -1834,13 +2034,14 @@ class GroupsTool {
     if (this.overview.filter((o) => o.trained).length < 2) return this.cross;
     try {
       const list = reg.datasets.filter((d) => !d.archived || d.id === ds.id).map((d) => this.datasets.infoOf(d.id));
-      const r = await this.tr.job('seed', seedCompareRequest({ dir: ds.seed, active: ds.id, datasets: list, folders: this.seedFolders }), { title: 'Comparing the datasets', owner: 'seeder' });
+      const r = await this.tr.job('seed', seedCompareRequest({ dir: ds.seed, active: ds.id, datasets: list, folders: this.seedFolders, projects: this.seedProjects }), { title: 'Comparing the datasets', owner: 'seeder' });
       if (r.result) this.cross = r.result;
     } catch { /* a comparison is never worth an error */ }
     return this.cross;
   }
   /** The seed library's folders (settings 'tracking.seeder.folders', else the recent projects' folders). */
   get seedFolders() { return seedFolders(this.app.settings.get('tracking.seeder.folders', []), this.app.settings.get('recent', [])); }
+  get seedProjects() { const s = this.app.settings; return seedProjects(this.app.project?.path || '', s.get('recent', []), s.get('library', {})); }
   /** Retrain from the library (a no-op in the sidecar when its painted groups did not change; force: always). auto: after
    *  a save, in the background (a Track preempts it), quiet unless it learned something. */
   async retrain({ force = false, auto = false, images = false } = {}) {
@@ -1848,29 +2049,29 @@ class GroupsTool {
     if (!dir || this.training) return null;
     if (auto && ds && !ds.projects) return null;   // paw-855t: a dataset that does not learn from projects is not retrained by a project save
     // paw-714j: the still-image labels are the third source, in EVERY request (the sidecar's no-change check counts them); paw-855t: the ACTIVE dataset's, and projects only when it learns from them
-    const { folders, projects, labels, dataset } = trainScope(ds, { folders: this.seedFolders, projectPath: app.project?.path || '', seed: dir });
+    const { folders, projects, labels, dataset, taxonomy } = trainScope(ds, { folders: this.seedFolders, projects: this.seedProjects, seed: dir });
     const all = (this.datasets.reg?.datasets || []).filter((d) => !d.archived || d.id === ds?.id).map((d) => this.datasets.infoOf(d.id));   // v4.38: the namer learns from every dataset
-    const namer = all.length ? namerScope(all, { folders: this.seedFolders, projectPath: app.project?.path || '' }) : null;
+    const namer = all.length ? namerScope(all, { folders: this.seedFolders, projects: this.seedProjects, taxonomy }) : null;
     if (!folders.length && !projects.length && !images) { if (!auto) app.toast('Nothing to learn from yet: paint groups and save the project, or label images (File menu)', 'info'); return null; }
     this.training = true;
     try {
-      const r = await tr.job('seed', seedTrainRequest({ dir, dataset, folders, projects, labels, force, namer, features: app.settings.get('tracking.seeder.features', 'auto') }), { title: 'Training the seeder', owner: auto ? 'seeder' : '', task: !auto });
-      if (r.cancelled) return null;
-      if (r.error) { if (!auto) app.toast('Seeder training failed: ' + String(r.error).split(/\r?\n/)[0], 'error'); return null; }
+      const r = await tr.job('seed', seedTrainRequest({ dir, dataset, folders, projects, labels, force, namer, taxonomy, features: app.settings.get('tracking.seeder.features', 'auto') }), { title: 'Training the seeder', owner: auto ? 'seeder' : '', task: !auto });
+      if (r.canceled) return null;
+      if (r.error) { if (!auto) app.toast('Training the suggestions failed: ' + String(r.error).split(/\r?\n/)[0], 'error'); return null; }
       const res = r.result || {};
       this.seeder = res.frames ? res : null;
       if (res.namer !== undefined) this.namer = res.namer;
       if (res.score?.pending) setTimeout(() => this.refreshScore(), 8000);
       this.refreshCompare();   // paw-855t: the other datasets' heads on these labels (not awaited: the Train is done)
-      app.usage?.note('tracking:seederTrain', { frames: res.frames || 0, videos: res.videos || 0, images: res.images || 0, changed: !!res.changed, s: res.s, auto });
-      if (!auto || res.changed) app.toast(res.frames ? `Seeder ${res.changed ? 'trained' : 'up to date'}: ${res.frames} painted frames from ${res.videos} source${res.videos === 1 ? '' : 's'}${res.images ? ` (${res.images} image${res.images === 1 ? '' : 's'}${res.negatives ? `, ${res.negatives} with nothing to label` : ''})` : ''}${usedParts(res)}${res.changed && res.s != null ? ` (${res.s} s)` : ''}${hasScore(res.score) ? `; ${scoreLine(res.score)}` : ''}` : 'Seeder: no painted groups in the library yet', 'quiet');
+      app.usage?.note('tracking:seederTrain', { frames: res.frames || 0, videos: res.videos || 0, images: res.images || 0, changed: !!res.changed, sec: res.s, auto });
+      if (!auto || res.changed) app.toast(res.frames ? `Suggestions ${res.changed ? 'trained' : 'up to date'}: ${res.frames} painted frames from ${res.videos} source${res.videos === 1 ? '' : 's'}${res.images ? ` (${res.images} image${res.images === 1 ? '' : 's'}${res.negatives ? `, ${res.negatives} with nothing to label` : ''})` : ''}${usedParts(res)}${res.changed && res.s != null ? ` (${res.s} s)` : ''}${hasScore(res.score) ? `; ${scoreLine(res.score)}` : ''}` : 'Seeder: no painted groups in the library yet', 'quiet');
       return res;
     } finally { this.training = false; }
   }
   /** After a project save: retrain in the background when the document's painted groups changed since the last request. */
   afterSave() {
     const key = paintedKey(this.scenes);
-    if (key === this.#lastPainted || !(this.app.doc.scenes || []).some((s) => (s.groups || []).some((g) => !isSuggested(g) && !isUnassigned(g)))) return;
+    if (key === this.#lastPainted || !(this.app.doc.shots || []).some((s) => (s.groups || []).some((g) => !isSuggested(g) && !isUnassigned(g)))) return;
     this.#lastPainted = key;
     this.retrain({ auto: true });
   }
@@ -1890,12 +2091,12 @@ export const peekGroups = (app) => stores.get(app) || null;
 
 // ---- repeated frames (paw-8yip, repeat-groups.js): groups painted on a frame fit its exact repeats unchanged ----
 const fmOf = (app) => gridOf(app.player) || 1000 / 30;   // the frame grid (lane.js; paw-kxz4)
-const shotAt = (app, t) => sceneIndexAt(app.doc.scenes || [], t + (app.player.frameMs || 1000 / 30) / 2);
+const shotAt = (app, t) => sceneIndexAt(app.doc.shots || [], t + (app.player.frameMs || 1000 / 30) / 2);
 /** Copying the groups of the take at time t to the repeats of their frame: {shot, groups, targets, skipped} when the take
  *  has groups and their frame repeats in other takes (targets: those without groups), else null. */
 export function repeatCopyAt(app, t) {
-  const scenes = app.doc.scenes || [], i = shotAt(app, t), ix = repeatsOf(app);
-  const groups = i >= 0 ? takeGroups(scenes, i) : [], g = groups.find((x) => Number.isFinite(x.t_ms));
+  const scenes = app.doc.shots || [], i = shotAt(app, t), ix = repeatsOf(app);
+  const groups = i >= 0 ? takeGroups(app.doc.timeline, i) : [], g = groups.find((x) => Number.isFinite(x.t_ms));
   const o = g && occurrenceAtTime(ix, g.t_ms, fmOf(app));
   if (!o) return null;
   const r = repeatTargets(scenes, i, occurrencesOf(ix, o.id).filter((x) => x !== o));
@@ -1906,9 +2107,9 @@ export function copyGroupsToRepeats(app, t) {
   const c = repeatCopyAt(app, t);
   if (!c?.targets.length) return;
   const n = c.targets.length;
-  const keys = c.targets.map((x) => takeKey(app.doc.scenes, x.shot)).filter((k) => k != null && !filledTakes(app).includes(k));   // a copied take cleared later is not auto-filled again
+  const keys = c.targets.map((x) => takeKey(app.doc.shots, x.shot)).filter((k) => k != null && !filledTakes(app).includes(k));   // a copied take cleared later is not auto-filled again
   app.transact(`Groups: copy to ${n} repeat${n === 1 ? '' : 's'}`, () => {
-    app.doc.scenes = copyGroupsTo(app.doc.scenes, c.groups, c.targets);
+    app.doc.shots = copyGroupsTo(app.doc.shots, c.groups, c.targets);
     if (keys.length) app.doc.repeats = { ...(app.doc.repeats || {}), filled: [...filledTakes(app), ...keys] };
   });
   app.usage?.note('tracking:groupsCopyRepeats', { groups: c.groups.length, takes: n, skipped: c.skipped.length });
@@ -1922,33 +2123,33 @@ export const filledTakes = (app) => app.doc.repeats?.filled || [];
 const chosenOf = (app) => preferredPictures(app);
 /** What fills take i (findFill over this video's repeats and the session's stored runs), or null. */
 export function fillFor(app, i) {
-  return findFill(app.doc.scenes || [], i, repeatsOf(app), fmOf(app), { runs: trackingFor(app).runs, chosen: chosenOf(app) });
+  return findFill(app.doc.shots || [], i, repeatsOf(app), fmOf(app), { runs: trackingFor(app).runs, chosen: chosenOf(app) });
 }
 const msClock = (t) => `${Math.floor(t / 60000)}:${((t % 60000) / 1000).toFixed(3).padStart(6, '0')}`;   // 1:23.456 (the toolbar's)
 const whereFrom = (f) => (f.kind === 'run' ? `the run at ${msClock(f.from)}` : msClock(f.from));
 /** Fill take i from f (one undo step; auto: remembered so it never fills again). */
 export function applyFill(app, i, f, auto = false) {
-  const key = takeKey(app.doc.scenes || [], i), size = maskSize(trackingFor(app).aspect);
+  const key = takeKey(app.doc.shots || [], i), size = maskSize(trackingFor(app).aspect);
   app.transact(`Groups: ${auto ? 'auto ' : ''}from ${whereFrom(f)}`, () => {
-    app.doc.scenes = fillTake(app.doc.scenes, i, f, size);
+    app.doc.shots = fillTake(app.doc.shots, i, f, size);
     if (key != null && !filledTakes(app).includes(key)) app.doc.repeats = { ...(app.doc.repeats || {}), filled: [...filledTakes(app), key] };
   });
-  app.usage?.note('tracking:groupsFill', { kind: f.kind, auto, parts: f.parts, from: Math.round(f.from), t: f.t, loop: f.loop });
+  app.usage?.note('tracking:groupsFill', { kind: f.kind, auto, parts: f.parts, from: Math.round(f.from), at: f.t, loop: f.loop });
 }
 /** Drop the take's filled groups (one undo step); the take is not filled automatically again. */
 export function dropFill(app, i) {
-  const scenes = app.doc.scenes || [], gs = takeGroups(scenes, i), key = takeKey(scenes, i);
+  const gs = takeGroups(app.doc.timeline, i), key = takeKey(app.doc.shots, i);
   if (!gs.length || !gs.every(isCopy)) return;
   app.transact('Groups: drop the filled groups', () => {
-    app.doc.scenes = setTakeGroups(app.doc.scenes, i, []);
+    app.doc.shots = setTakeGroups(app.doc.shots, i, []);
     if (key != null && !filledTakes(app).includes(key)) app.doc.repeats = { ...(app.doc.repeats || {}), filled: [...filledTakes(app), key] };
   });
   app.usage?.note('tracking:groupsFillDrop', { kind: gs[0].source, parts: gs.length });
 }
 /** The take at time t has no groups and a matching frame fills it: findFill's result + {into: the shot}. */
 export function twinGroupsAt(app, t) {
-  const scenes = app.doc.scenes || [], i = shotAt(app, t);
-  if (i < 0 || takeGroups(scenes, i).length) return null;
+  const i = shotAt(app, t);
+  if (i < 0 || takeGroups(app.doc.timeline, i).length) return null;
   const f = fillFor(app, i);
   return f ? { ...f, into: i } : null;
 }
@@ -1962,10 +2163,10 @@ export function useTwinGroups(app, t) {
 export function bestPaintMark(app) {
   const G = peekGroups(app);
   if (!G?.on || G.scene < 0 || G.all.length) return null;
-  return bestPaintFrame(app.doc.scenes || [], G.scene, repeatsOf(app), chosenOf(app), seedWindowOf(app, G.scene));
+  return bestPaintFrame(app.doc.shots || [], G.scene, repeatsOf(app), chosenOf(app), seedWindowOf(app, G.scene));
 }
 /** paw-ef73.9: take i's seed window (lib/seed-window.js) with the current fades. */
-function seedWindowOf(app, i) { return seedWindow(app.doc.scenes || [], i, transitionsOf(app), app.player?.frameMs || 1000 / 30, app.durationMs || Infinity); }
+function seedWindowOf(app, i) { return seedWindow(app.doc.shots || [], i, transitionsOf(app), app.player?.frameMs || 1000 / 30, app.durationMs || Infinity); }
 const hinted = new Set();   // the seed hints shown this session
 /** The ruler tick's right-click items for frame t (Ruler.svelte through timeline/deps.js). */
 export function repeatGroupsMenu(app, t) {

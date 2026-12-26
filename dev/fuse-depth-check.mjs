@@ -3,10 +3,10 @@
 // (who_pair_proj) reads that depth with tracker noise; the shot is linked to 'fused'. It asserts what is painted:
 //   1. the Tracker row carries the depth chips (fusion pressed), kit tooltips, no native title;
 //   2. a click on "pair" = ONE undo step (the shot's derive.fuse.depth = 'pair'), the chip pressed;
-//   3. the painted fused trace (the run's colour, pixel rows) of the small-stroke stretch moves down to the deep end; the
+//   3. the painted fused trace (the run's color, pixel rows) of the small-stroke stretch moves down to the deep end; the
 //      big strokes stay full; the dashed level line is painted along the trace there;
-//   4. baseline auto is locked while seated; the owner's knots (dragged high) move the points' level and the dashed line up;
-//   5. undo -> fusion again (the trace back).
+//   4. Where's level auto is the default while seated; the owner's knots (set high) move the points' level and the dashed line up;
+//   5. undo (the knots, then the depth chip) -> fusion again (the trace back).
 //   SHOT_DIR=<dir> node dev/fuse-depth-check.mjs
 import { connectTestApp } from './cdp-connect.mjs';
 import { runCtl } from './run-bar.mjs';
@@ -35,7 +35,7 @@ let fails = 0;
 const ok = (c, msg) => { if (!c) fails++; console.log((c ? 'ok   ' : 'FAIL ') + msg); };
 page.on('pageerror', (e) => { fails++; console.log('[pageerror]', String(e.message).slice(0, 300)); });
 const shot = async (name, loc) => { if (shots) await (loc || page).screenshot({ path: `${shots}/${name}.png` }); };
-/** the Tracker row's canvas: per time window [t0, t1) the rows (px from the top) painted in colour hex (within tol) */
+/** the Tracker row's canvas: per time window [t0, t1) the rows (px from the top) painted in color hex (within tol) */
 const painted = (hex, t0, t1, tol = 40) => page.evaluate(({ hex, t0, t1, tol, END }) => {
   const cvs = [...document.querySelectorAll('canvas[aria-label="Tracker signals"]')];
   const want = [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
@@ -61,7 +61,7 @@ try {
     app.setMode('track');
     app.doc.media = { ...app.doc.media, width: 1920, height: 1080, hash: { algo: 'q1', value: 'depthcheck001' } };
     app.doc.project = { ...(app.doc.project || {}), path: 'C:\\pawtest\\fuse-depth-check.pawproj' };
-    app.doc.scenes = [{ start_ms: 0, end_ms: END, tags: ['anal', 'penetration'] }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: END, tags: ['anal', 'penetration'] }]);
     const T = ch.who_pair_proj.map(([t]) => t);
     const run = Dv.makeRun({ n: 1, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: END }, roi: null,
       result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: END - 100, pos: 100 }], scenes: [{ start_ms: 0, end_ms: END, sign: 1 }], channels: ch, notes: [] },
@@ -75,7 +75,7 @@ try {
     app.player.seek(END / 2);
   }, { ch, END });
   const chip = (m) => page.locator(`[data-testid="fuse-depth-${m}"]`);
-  await runCtl(page);   // paw-k8pe: the run's row is the lane toolbar's (its tail in a … popover)
+  await runCtl(page);   // paw-168y.4: the run's row is the tray on its box (its tail in a … popover)
   await chip('fusion').waitFor({ timeout: 15000 });
   await page.waitForTimeout(800);
   ok((await chip('fusion').getAttribute('aria-pressed')) === 'true' && (await chip('pair').getAttribute('aria-pressed')) === 'false', 'depth chips painted, fusion pressed');
@@ -85,12 +85,13 @@ try {
   const tip = await page.evaluate(() => [...document.querySelectorAll('[role=tooltip]')].map((e) => e.textContent).join(' | '));
   ok(/bodies' distance/.test(tip) && /timing and shape/.test(tip), `its kit tooltip: ${tip.slice(0, 150)}`);
   await page.mouse.move(5, 5); await page.waitForTimeout(600);
-  const color = await page.evaluate(() => TR.runs[0].color);
+  // the run's color can be a CSS var (var(--series-sky)): resolved to hex as painted
+  const color = await page.evaluate(() => { const e = document.createElement('i'); e.style.color = TR.runs[0].color; document.body.append(e); const m = /(\d+), (\d+), (\d+)/.exec(getComputedStyle(e).color); e.remove(); return '#' + [1, 2, 3].map((k) => (+m[k]).toString(16).padStart(2, '0')).join(''); });
   const big0 = await painted(color, 1500, 8500), small0 = await painted(color, 12000, 19000);
   await shot('depth-before', page.locator('canvas[aria-label="Tracker signals"]'));
   const n0 = await page.evaluate(() => app._history.entries.length);
   await runCtl(page); await chip('pair').click(); await page.waitForTimeout(1200);
-  const n1 = await page.evaluate(() => app._history.entries.length), d = await page.evaluate(() => { const s = app.doc.scenes[0]; return (s.derives && s.derives[RID]) || s.derive || null; });
+  const n1 = await page.evaluate(() => app._history.entries.length), d = await page.evaluate(() => { const s = app.doc.shots[0]; return (s.derives && s.derives[RID]) || s.derive || null; });
   ok(n1 === n0 + 1 && d?.fuse?.depth === 'pair', `pair in one undo step: derive.fuse ${JSON.stringify(d?.fuse)}`);
   await runCtl(page); ok((await chip('pair').getAttribute('aria-pressed')) === 'true', 'the pair chip pressed');
   const info = await page.evaluate(() => TR.runs[0].channels.fused?.depth?.[0]);
@@ -103,20 +104,18 @@ try {
   const line1 = await painted(ink, 12000, 19000, 30);
   ok(line1 && line1.n > 40 && Math.abs(line1.mid - small1.mid) < 0.12, `the dashed level line is painted along the deep stretch (rows ${line1?.mid.toFixed(2)}, ${line1?.n} px)`);
   await shot('depth-pair', page.locator('canvas[aria-label="Tracker signals"]'));
-  // baseline auto locked; the owner's knots move the level
-  await runCtl(page); const auto = page.locator('.pick button.chip', { hasText: /^auto$/ });
-  ok(await auto.isDisabled(), 'baseline auto locked while seated');
+  // Where's level auto is the default while seated; the owner's knots move the level
+  await runCtl(page); const auto = page.locator('[data-testid="level-auto"]');
+  ok((await auto.getAttribute('aria-pressed')) === 'true', 'level auto pressed while seated');
   const lvl = () => page.evaluate(() => { const p = TR.runs[0].points; const q = []; for (let j = 0; j < p.at.length; j++) if (p.at[j] > 12000 && p.at[j] < 19000) q.push(p.pos[j]); return q.reduce((a, b) => a + b, 0) / q.length; });
   const p0 = await lvl();
-  await page.evaluate(({ END }) => { const k = TR.links.findIndex((l) => l.run === RID); TR.patchLink(k, { baseline: { mode: 'knots', knots: [[0, 0.5], [9000, 0.5], [12000, 0.85], [END, 0.85]] } }); }, { END });
+  await page.evaluate(({ END }) => { TR.setStrokes(0, { level: 'knots', knots: [[0, 50], [9000, 50], [12000, 85], [END, 85]] }, { id: RID }); }, { END });
   await page.waitForTimeout(1000);
   const p1 = await lvl(), line2 = await painted(ink, 13000, 19000, 30);
   ok(p1 > p0 + 20, `the owner's knots move the points' level there: ${p0.toFixed(0)} -> ${p1.toFixed(0)}`);
   ok(line2 && line2.mid < line1.mid - 0.15, `and the dashed line with them (rows ${line1.mid.toFixed(2)} -> ${line2?.mid.toFixed(2)})`);
   await shot('depth-knots', page.locator('canvas[aria-label="Tracker signals"]'));
-  await page.evaluate(() => { const k = TR.links.findIndex((l) => l.run === RID); TR.patchLink(k, { baseline: { mode: 'off' } }); });
-  await page.waitForTimeout(600);
-  await page.evaluate(() => app.undo ? app.undo() : app.commands.run('edit.undo')); await page.waitForTimeout(1200);
+  for (let k = 0; k < 2; k++) { await page.evaluate(() => app.undo ? app.undo() : app.commands.run('edit.undo')); await page.waitForTimeout(1200); }
   const small2 = await painted(color, 12000, 19000);
   ok((await chip('fusion').getAttribute('aria-pressed')) === 'true' && small2 && Math.abs(small2.mid - small0.mid) < 0.05, `undo: fusion again, the trace back (${small2?.mid.toFixed(2)})`);
 } catch (e) { fails++; console.log('FAIL', e.message); }

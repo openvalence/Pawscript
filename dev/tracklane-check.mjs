@@ -3,7 +3,8 @@
 //   1. Track a shot (the Track button; the fake lists no point tracker: a stand-in tapnext_points goes on to fake.mask, as
 //      dev/gridfilm-check.mjs); the stroke lane draws the run's trace (the tracker layer under its points) and the run's points;
 //   2. no separate Tracker row and no shot-number strip on the Track tab;
-//   3. the shot's inspector band: one row, ▾ unfolds it in place (the Adjust strip inside), the source picked from its chip;
+//   3. paw-o3o6t: the run's controls in one row under the run strip; paw-igadz: a double-click on a run piece shows it in the
+//      Inspector with the Adjust strip unfolded (the lane keeps its height), a clear drops it; the source picked from its chip;
 //   4. the tracker's settings: the ▾ beside Track opens them, the point count changes there; a right-click on Track opens them too;
 //   5. the rows and the stroke lane's height at 1920 x 1080 and 1280 x 720 (--json writes them), a screenshot of the Track tab.
 //   node dev/tracklane-check.mjs <clip> [--before] [--shot <png>] [--json <out.json>]
@@ -47,7 +48,7 @@ try {
   }
   await wait(800);
   await ev(() => {
-    app.transact('check shots', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 10000 }, { start_ms: 10000, end_ms: Math.round(app.durationMs) }]; app.doc.axes.stroke = []; });
+    app.transact('check shots', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 10000 }, { start_ms: 10000, end_ms: Math.round(app.durationMs) }]); app.doc.axes.stroke = []; });
     const tr = window.__pawDev.trackingFor(app); tr.runs = []; app.doc.ghosts = []; tr.select('');   // an earlier run's project: none of its runs
     app.setMode('track'); app.player.pause(); app.player.seek(4000);
     app.layout.reset();   // this mode's areas and rows at their defaults: before / after measured on the same layout
@@ -83,7 +84,7 @@ try {
     out.sizes[`${W}x${Hh}`] = await measure();
     const m = out.sizes[`${W}x${Hh}`];
     if (shotPng && W !== 1920) await page.screenshot({ path: shotPng.replace(/\.png$/, `-${Hh}.png`) });
-    if (!BEFORE) ok(m.edgeIn && m.strips.every((s) => /band|shs/.test(s.cls)), `${W}x${Hh}: the override / direction marks are inside the lane (an edge band of ${m.edge} px), only the inspector band under it`);
+    if (!BEFORE) ok(m.edgeIn && m.strips.every((s) => /band|shs|runhome/.test(s.cls)), `${W}x${Hh}: the run strip and direction marks are inside the lane (an edge band of ${m.edge} px), only the run row's dock under it`);
     console.log(`     ${W}x${Hh}: timeline ${m.timeline} px · rows ${m.rows.map((r) => `${r.id} ${r.h}`).join(', ')} · lanes toolbar ${m.toolbar} · stroke lane ${m.stroke} px (its row ${m.strokeRow}${m.edge ? `; its plot ${m.stroke - m.edge} px over a ${m.edge} px edge band` : ''})${m.strips.length ? ' · under it: ' + m.strips.map((s) => `${s.cls} ${s.h}`).join(', ') : ''}`);
   }
   await page.setViewportSize({ width: 1920, height: 1080 }); await wait(900);
@@ -106,20 +107,17 @@ try {
     ok(px.inRun > 200, `the run's trace is drawn on the stroke lane (${px.inRun} painted px in the run, ${px.outside} outside)`);
     const lanePts = await ev((id) => { const g = window.__pawDev.trackingFor(app).ghost(id); return { ghost: g?.script?.length ?? 0, axis: g?.axis ?? 'stroke' }; }, run.id);
     ok(lanePts.ghost > 0 && lanePts.axis === 'stroke', `the run's points are on the stroke lane (${lanePts.ghost} points, axis ${lanePts.axis})`);
-    // ---- 3: the inspector band (paw-k8pe: the run's row is the lane toolbar's, right of Track's cog; the band keeps ▾, Detail) ----
-    const band = await ev(() => { const b = document.querySelector('[data-testid="inspector-band"]'); return b ? { h: Math.round(b.getBoundingClientRect().height), copy: !!b.querySelector('.pick') } : null; });
-    ok(!!band && band.h <= 24 && !band.copy, `the inspector band is one row: ${band?.h} px, no copy of the run's row`);
+    // ---- 3: the row under the run strip (paw-o3o6t); a double-click on a piece shows its controls in the Inspector (paw-igadz, Adjust in it) ----
     await runCtl(page);
-    const row = await ev(() => { const rb = document.querySelector('[data-testid="run-bar"]'), bar = document.querySelector('.stack .bar'); return { inBar: !!bar?.contains(rb), text: rb?.innerText.replace(/\s+/g, ' ').slice(0, 160) }; });
-    ok(row.inBar && /#\d+ · /.test(row.text) && /baseline/.test(row.text), `the run's row is in the lane toolbar: "${row.text}"`);
-    await runClose(page);
+    const row = await ev(() => { const rb = document.querySelector('[data-testid="run-controls"]'); return { tray: !!rb, text: rb?.innerText.replace(/\s+/g, ' ').slice(0, 160), h: rb ? Math.round(rb.getBoundingClientRect().height) : 0 }; });
+    ok(row.tray && row.h > 0, `the run's controls in the row under the run strip (${row.h} px): "${row.text}"`);
     const laneH0 = (await measure()).stroke;
-    await page.click('[data-testid="inspector-more"]'); await wait(500);
-    const open = await ev(() => ({ body: !!document.querySelector('[data-testid="inspector-more-body"] [data-testid="derive-strip"]'), h: Math.round(document.querySelector('[data-testid="inspector-band"]').getBoundingClientRect().height) }));
+    await page.dblclick('[data-testid="run-range"] .body'); await wait(500);
+    const open = await ev(() => !!document.querySelector('.insp [data-testid="run-editor"] [data-testid="inspector-more-body"] [data-testid="derive-strip"]'));
     const laneH1 = (await measure()).stroke;
-    ok(open.body && open.h > 60, `▾ unfolds it in place (${open.h} px, the Adjust strip inside; the lane ${laneH0} -> ${laneH1} px while open)`);
+    ok(open && laneH1 === laneH0, `the double-click shows the piece in the Inspector, the Adjust strip unfolded; the lane keeps its height (${laneH0} -> ${laneH1} px)`);
     if (shotPng) await page.screenshot({ path: shotPng.replace(/\.png$/, '-open.png') });
-    await page.click('[data-testid="inspector-more"]'); await wait(300);
+    await ev(() => app.timelineSel.clear()); await wait(300);
     await runCtl(page);
     const src0 = await ev(() => document.querySelector('.pick .src .tx')?.textContent);
     await page.click('.pick .src'); await wait(300);
@@ -128,35 +126,34 @@ try {
     if (ok(n > 0, `the source menu offers ${n} other sources`)) { await items.first().click(); await wait(600); }
     await runCtl(page);
     const src1 = await ev(() => document.querySelector('.pick .src .tx')?.textContent);
-    ok(src1 && src1 !== src0, `the source changed from the toolbar's row: ${src0} -> ${src1}`);
-    await runClose(page);
+    ok(src1 && src1 !== src0, `the source changed from the tray: ${src0} -> ${src1}`);
     // ---- 4: the tracker's settings from the Track button ----
     await page.keyboard.press('Escape');
     const tip = await ev(() => document.querySelector('[data-btn="track"]')?.getAttribute('aria-describedby') ?? '');
     void tip;
     await page.click('[data-btn="track-menu"]'); await wait(400);
     ok(await page.locator('[data-testid="track-menu"]').isVisible(), 'the cog opens the tracker settings');
-    const field = page.locator('[data-testid="track-menu"] input[aria-label="Track: grid points"]');
+    const field = page.locator('[data-testid="track-menu"] input[aria-label="Fusion track: grid points"]');
     await field.click(); await field.press('Control+a'); await field.type('640'); await field.press('Enter'); await wait(300);
     ok(await ev(() => app.settings.get('tracking.gridPoints')) === 640, 'the point count changed there (tracking.gridPoints 640)');
     ok(await ev(() => !!document.querySelector('[data-testid="track-menu"] [aria-label^="Model input size"], [data-testid="track-menu"] label')), 'the tracker params are in the popover');
-    ok(await ev(() => !!document.querySelector('[data-testid="track-menu-track.gridFrame"]') && !!document.querySelector('[data-testid="track-menu-track.run"]') && !document.querySelector('[data-testid="track-menu"] [aria-label="Tracker"]')), 'the cog has a Track and a Track ROI section and no tracker dropdown');
+    ok(await ev(() => !!document.querySelector('[data-testid="track-menu-track.gridFrame"]') && !!document.querySelector('[data-testid="track-menu-track.run"]') && !document.querySelector('[data-testid="track-menu"] [aria-label="Tracker"]')), 'the cog has a Track and a Track part section and no tracker dropdown');
     await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await wait(300);
     await page.click('[data-btn="track"]', { button: 'right' }); await wait(400);
     const rc = await ev(() => [...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]')].map((e) => e.textContent.trim()).join(' | '));
-    ok(!(await page.locator('[data-testid="track-menu"]').isVisible()) && /Quick menu/.test(rc) && /shortcut/.test(rc) && /Custom box track/.test(rc) && /Custom point track/.test(rc), `a right-click on Track: the command menu plus the custom tracks: ${rc}`);
+    ok(!(await page.locator('[data-testid="track-menu"]').isVisible()) && /shortcut/.test(rc) && !/Quick menu|Custom (box|point) track/.test(rc), `a right-click on Track: its shortcut row only (no Quick menu, no custom tracks): ${rc}`);
     await page.keyboard.press('Escape'); await wait(200);
     ok(await ev(() => !document.querySelector('[data-chip="tracker"]')), 'no tracker chip in the toolbar');
     await ev(() => app.settings.set('tracking.gridPoints', 512));
 
-    // ---- 6. a fused run (painted parts, test/fixtures/rederive-run.json as dev/override-check.mjs): the run's full row (pad,
-    //      depth, baseline; paw-k8pe: in the lane toolbar) stays one line at both sizes, what does not fit in its … popover (nothing
+    // ---- 6. a fused run (painted parts, test/fixtures/rederive-run.json): the run's full row (pad,
+    //      depth, baseline; now the Fused chip, its popover the pad and depth) stays one line at both sizes, what does not fit in its … popover (nothing
     //      lost), the band one row (▾, Detail); unfolded the band holds the fusion panel ----
     const fx = JSON.parse(readFileSync(new URL('../test/fixtures/rederive-run.json', import.meta.url), 'utf8'));
     await ev((fx) => {
       const D = window.__pawDev, tr = D.trackingFor(app);
       tr.runs = []; app.doc.ghosts = []; tr.select('');
-      app.doc.scenes = [{ start_ms: 0, end_ms: 8000 }, { start_ms: 8000, end_ms: 14000 }, { start_ms: 14000, end_ms: Math.round(app.durationMs) }];
+      window.__pawDev.setScenes([{ start_ms: 0, end_ms: 8000 }, { start_ms: 8000, end_ms: 14000 }, { start_ms: 14000, end_ms: Math.round(app.durationMs) }]);
       const c = fx.auto.channels;
       for (const [to, from, dy] of [['sem_c1_hips', 'who_c1', 0], ['sem_c2_hips', 'who_c2', 0], ['sem_c1_penis', 'who_c1', 0.03]]) {
         c[to + '_x'] = c[from + '_x'].map(([t, v]) => [t, v == null ? null : v + 0.01]);
@@ -169,27 +166,29 @@ try {
         frames: D.newFrames(), runs: tr.runs });
       run.points = run.points0 = D.pointsFromChannel(run, 'proj');
       tr.runs = [run]; app.doc.ghosts = [tr.ghostOf(run)]; tr.select(run.id);
+      app.doc.runRanges = [{ id: 'rrF', run: run.id, t0: 0, t1: 14000, layer: 0 }];   // the tray is on the run's box (a2214e36): give it one
       app.setView({ start: 0, span: 14000 }); app.player.seek(3000);
-      tr.setSource('fused');
+      tr.linkScene(0, run.id, 'fused');   // (as dev/fuse-depth-check.mjs: composes the run; setSource of the source it already shows changes nothing, and an injected run has not been composed yet)
     }, fx);
     await wait(1200);
     const counts = [];
     for (const [W, Hh] of [[1920, 1080], [1280, 720]]) {
       await page.setViewportSize({ width: W, height: Hh }); await wait(800);
-      const row = await ev(() => { const p = document.querySelector('[data-testid="run-bar"]'), bar = document.querySelector('.stack .bar'), r = document.querySelector('[data-testid="inspector-band"] .bandrow'); return { over: p ? p.scrollWidth - p.clientWidth : -1, right: p && bar ? Math.round(p.getBoundingClientRect().right - bar.getBoundingClientRect().right) : 99, barH: Math.round(bar?.getBoundingClientRect().height || 0), rowOver: r ? r.scrollWidth - r.clientWidth : -1, h: Math.round(r?.getBoundingClientRect().height || 0) }; });
       const c = await runBarCount(page);
+      const row = await ev(() => { const t = document.querySelector('[data-testid="run-controls"]'); return { over: t ? t.scrollWidth - t.clientWidth : -1, w: Math.round(t?.getBoundingClientRect().width || 0), h: Math.round(t?.getBoundingClientRect().height || 0) }; });
       counts.push(c.total);
-      const text = await ev(() => document.querySelector('[data-testid="run-bar"]').innerText.replace(/\s+/g, ' '));
-      ok(row.over <= 1 && row.right <= 1 && row.barH <= 40 && row.rowOver <= 1 && row.h <= 24 && /depth/.test(text) && /baseline/.test(text) && /nudge|rel|abs/.test(text), `${W}x${Hh}: the fused shot's row is one line in the toolbar, nothing cut (toolbar ${row.barH} px, over ${row.over} px; ${c.row} in the row, ${c.folded} in its … popover), the band one row (${row.h} px): "${text}"`);
-      if (shotPng) await page.screenshot({ path: shotPng.replace(/\.png$/, `-fused-${Hh}.png`) });
+      const text = await ev(() => document.querySelector('[data-testid="run-controls"]')?.innerText.replace(/\s+/g, ' ') || '');
+      const fusedChip = await ev(() => !!document.querySelector('[data-testid="run-controls"] [data-testid="fuse-group"]'));   // the Fused chip: pad and depth in its popover
+      ok(row.h > 0 && fusedChip && /where/.test(text), `${W}x${Hh}: the fused shot's controls in the row under the run strip (${row.w}x${row.h} px, scrolls ${row.over} px; ${c.row} controls): "${text}"`);
       await runClose(page);
+      if (shotPng) await page.screenshot({ path: shotPng.replace(/\.png$/, `-fused-${Hh}.png`) });
     }
     ok(counts[0] === counts[1], `as many of the run's controls at both sizes: ${counts.join(' = ')}`);
     await page.setViewportSize({ width: 1920, height: 1080 }); await wait(600);
-    await page.click('[data-testid="inspector-more"]'); await wait(600);
-    ok(await ev(() => !!document.querySelector('[data-testid="inspector-more-body"] [data-testid="fuse-panel"]')), 'unfolded: the fusion panel (pad, relationships, anchors) is in the band');
+    await page.dblclick('[data-testid="run-range"] .body'); await wait(600);
+    ok(await ev(() => !!document.querySelector('[data-testid="inspector-more-body"] [data-testid="fuse-panel"]')), 'the fusion panel (pad, relationships, anchors) is in the Inspector');
     if (shotPng) await page.screenshot({ path: shotPng.replace(/\.png$/, '-fused-open.png') });
-    await page.click('[data-testid="inspector-more"]'); await wait(300);
+    await ev(() => app.timelineSel.clear()); await wait(300);
   }
 } catch (e) { fails++; console.log('FAIL ' + (e?.stack || e)); }
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(out, null, 1));

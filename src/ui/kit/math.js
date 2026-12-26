@@ -83,7 +83,8 @@ export const fraction = (v, min, max) => (max > min ? clamp((v - min) / (max - m
 /** Rows [start, end) to render for a fixed-height virtual list. */
 export function windowRange(scrollTop, viewHeight, rowHeight, count, overscan = 6) {
   if (count <= 0 || rowHeight <= 0) return { start: 0, end: 0 };
-  const first = Math.floor(Math.max(0, scrollTop) / rowHeight);
+  // a list that just got shorter is still scrolled past its end for a moment
+  const first = Math.min(count - 1, Math.floor(Math.max(0, scrollTop) / rowHeight));
   const visible = Math.ceil(Math.max(0, viewHeight) / rowHeight) + 1;
   return { start: Math.max(0, first - overscan), end: Math.min(count, first + visible + overscan) };
 }
@@ -94,12 +95,4 @@ export function scrollToRow(i, scrollTop, viewHeight, rowHeight) {
   if (top < scrollTop) return top;
   if (bottom > scrollTop + viewHeight) return bottom - viewHeight;
   return scrollTop;
-}
-
-/**
- * A split pane's first-pane size, held so both panes keep their minimums.
- * total = container length minus the splitter.
- */
-export function clampSplit(size, { min = 0, max = Infinity, minOther = 0, total = Infinity } = {}) {
-  return Math.round(clamp(size, min, Math.max(min, Math.min(max, total - minOther))));
 }

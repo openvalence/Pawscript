@@ -2,11 +2,13 @@
 // the CDP_* env it prints), on a loop clip whose loop goes on one frame late and redrawn:
 //   node dev/make-loop-clip.mjs <dir>/tilestop.mp4 --secs 16 --segs '60:20:100:100;160:1:1:119;161:20:100:100' --redraw 160:24
 // = 20 pictures 5 passes from frame 60 (exact), frame 160 holds the last picture (the slip), frames 161-260 the same cycle one
-// frame late with a quarter of its cells redrawn (+24 grey: never an exact repeat), then pictures shown once.
-// By real pointer events on the Shots strip and the app's commands, asserted on the loop and the script:
+// frame late with a quarter of its cells redrawn (+24 gray: never an exact repeat), then pictures shown once.
+// By real pointer events on the Shots strip and the app's commands, asserted on the loop and the script (the repeats' loop at
+// frame 60 made the owner's own and the repeats' other loops removed: an automatic loop stops at its detected end, paw-d9pz;
+// the repeats now mark the shifted passes as a loop from frame 160 itself, fbd780df, so the tiles' target is that loop's start)
 //   Tile loop stops at the 5th pass (frame 160) and offers the shifted continuation on the tiles' end (its tip); a click there
 //   continues one frame later to frame 260; a spurt marker inside stops the tiles there; dragging the end by hand goes past it
-//   (to frame 140: the redrawn passes are a loop of their own, which a drag never crosses).
+//   (to frame 140).
 // Every page exception and console error fails it. Use a fresh copy of the clip each run: an autosave of an earlier run asks
 // "Recover unsaved work?", which a script may not discard.   node dev/tile-extent-check.mjs <clip.mp4>
 import { connectTestApp } from './cdp-connect.mjs';
@@ -22,7 +24,8 @@ page.on('console', (m) => { if (m.type() === 'error' && !/ResizeObserver loop|Fa
 const answer = () => ev(() => { const d = app.dialog; if (!d) return; const t = d.title || ''; d.resolve(/^Recover/.test(t) ? 'discard' : /^Replace/.test(t) ? 'replace' : /Save changes/.test(t) ? 'discard' : d.choices?.[0]?.id); }).catch(() => {});
 const settle = async (pred, n = 60) => { for (let k = 0; k < n; k++) { await answer(); if (await ev(pred).catch(() => false)) return true; await wait(500); } return false; };
 const FM = 1000 / 30, ms = (f) => Math.round(f * FM);
-const loop = () => ev(() => { const l = (app.doc.loops || []).find((x) => x.auto && x.t0 < 2100 && x.t0 > 1900); return l ? JSON.parse(JSON.stringify(l)) : null; });
+let LID = null;
+const loop = () => ev((id) => { const l = (app.doc.loops || []).find((x) => (id ? x.id === id : x.auto && x.t0 < 2100 && x.t0 > 1900)); return l ? JSON.parse(JSON.stringify(l)) : null; }, LID);
 const near = (a, b, tol = 40) => Math.abs(a - b) <= tol;
 const laneBox = () => ev(() => { const r = document.querySelector('[data-tl-lane="scenes"]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
 const xOf = async (t) => { const v = await ev(() => app.view), b = await laneBox(); return b.x + ((t - v.start) / v.span) * b.w; };
@@ -46,8 +49,17 @@ try {
   ok(await settle(() => (app.doc.loops || []).some((l) => l.auto && Math.abs(l.t0 - 2000) < 40), 120), 'the repeats marked the loop at frame 60');
   const L0 = await loop();
   ok(L0 && near(L0.t1 - L0.t0, ms(20), 2), `its cycle is 20 frames (${L0 && L0.t1 - L0.t0} ms)`);
+  // the owner's own loop, alone: an automatic loop stops at its detected end (paw-d9pz, ef771fee), and the repeats' loop over the
+  // shifted passes starts at frame 160 (fbd780df), the tiles' target, so nothing would be offered past it
+  await settle(() => app.doc.loops.some((l) => l.auto && Math.abs(l.t0 - 5333) < 40), 20);   // (the repeats' loop over the shifted passes, marked too)
+  LID = L0.id;
+  await ev((id) => app.transact('Own loop (check)', () => {   // the others deleted as Delete loop does: the repeats never mark them again
+    const del = app.doc.loops.filter((l) => l.id !== id);
+    app.doc.repeats = { ...(app.doc.repeats || {}), off: [...(app.doc.repeats?.off || []), ...del.map((l) => l.auto?.key).filter(Boolean)] };
+    app.doc.loops = app.doc.loops.filter((l) => l.id === id).map(({ auto, ...own }) => own);
+  }), LID);
   await ev(({ end }) => {
-    app.transact('Shot (check)', () => { app.doc.scenes = [{ start_ms: 0, end_ms: end }]; });
+    app.transact('Shot (check)', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: end }]); });
     app.setMode('track'); app.player.pause(); app.setView({ start: 0, span: 14000 });
   }, { end: ms(480) });
   // the cycle scripted: two points inside [t0, t1)
@@ -70,7 +82,7 @@ try {
   ok(L && near(L.tiledTo, ms(260)), `continued one frame later to ${L?.tiledTo} ms (frame 260 = ${ms(260)}), not past the redrawn passes`);
   ok(L?.shifted && near(L.shifted.ms, FM, 1), `shifted by one frame (${JSON.stringify(L?.shifted)})`);
   // 2. a spurt marker inside stops the tiles there
-  await ev((id) => app.commands.run('loops.removeTiles', { id }), L0.id);
+  await ev(() => { while (app.doc.loops.some((l) => l.tiledTo > l.t1)) app.undo(); });
   await wait(200);
   await ev(() => app.transact('Spurt (check)', () => { app.doc.fx = [...(app.doc.fx || []), { id: 'chk-spurt', kind: 'spurt', t0: 3000, t1: 3000, params: {} }]; }));
   await tile(L0);
@@ -81,7 +93,7 @@ try {
   const g = await endY(L.tiledTo);
   ok(!!g, 'the tiles\' end found on the Shots strip');
   if (g) {
-    const x2 = await xOf(4700);   // (up to the next loop: the repeats marked the redrawn passes as one)
+    const x2 = await xOf(4700);
     await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.move(x2, g.y, { steps: 8 }); await page.mouse.up();
     await wait(400);
   }

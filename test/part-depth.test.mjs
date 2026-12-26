@@ -12,6 +12,7 @@ import { channelPatch } from '../src/lib/runs-channel.js';
 import { deriveClean } from '../src/lib/rederive.js';
 import { trackGroups, canDepth, isDepth, toggleDepth } from '../src/features/tracking/groups.js';
 import { channelOf } from '../src/lib/runs.js';
+import { fromScenes } from './timeline-fixtures.mjs';
 
 const A = 16 / 9, N = 120, T = Array.from({ length: N }, (_, i) => Math.round((i * 1000) / 30));
 const ANG = (-40 * Math.PI) / 180, U = [Math.cos(ANG), Math.sin(ANG)], LF = 0.3, E = [0.62 * A, 0.38];
@@ -99,7 +100,7 @@ test('the Groups tool flag: off unless turned on, remembered, sent to Track only
     { name: 'c2_forearm_r', who: 'c2', part: 'forearm', side: 'r', poly: [[0, 0], [1, 0], [1, 1]], t_ms: 10 },
     { name: 'c1_anus', who: 'c1', part: 'anus', poly: [[0, 0], [1, 0], [1, 1]], t_ms: 10 },
     { name: 'c2_penis', who: 'c2', part: 'penis', poly: [[0, 0], [1, 0], [1, 1]], t_ms: 10 }] };
-  const before = trackGroups([sc], 0, 1000);
+  const before = trackGroups(fromScenes([sc]), 0, 1000);
   assert.ok(before.every((g) => !('depth' in g)), 'nothing turned on: no depth key anywhere (the request as before)');
   const arm = sc.groups[0];
   assert.ok(canDepth(arm) && !isDepth(arm));
@@ -107,7 +108,7 @@ test('the Groups tool flag: off unless turned on, remembered, sent to Track only
   const on = toggleDepth(arm);
   assert.ok(isDepth(on));
   assert.deepEqual(toggleDepth(on), arm, 'off again: the key gone');
-  const after = trackGroups([{ ...sc, groups: [on, sc.groups[1], sc.groups[2]] }], 0, 1000);
+  const after = trackGroups(fromScenes([{ ...sc, groups: [on, sc.groups[1], sc.groups[2]] }]), 0, 1000);
   assert.equal(after.find((g) => g.name === 'c2_forearm_r').depth, true);
   assert.ok(!('depth' in after.find((g) => g.name === 'c1_anus')));
   assert.deepEqual(after.filter((g) => g.name !== 'c2_forearm_r'), before.filter((g) => g.name !== 'c2_forearm_r'));

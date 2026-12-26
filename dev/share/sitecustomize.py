@@ -6,7 +6,7 @@ whatever started it (the app's sidecar, a tracker subprocess, a hand-run command
 
 Every model loader that fetches a missing file (sam2_mask, tapnext_points, describe: plain urllib) and
 anything Hugging Face based is stopped here: a connection to anything but this machine raises OSError with a message
-that names the fix (a missing model file: copy the Pawscript folder again). Loopback stays allowed.
+that names the fix (a missing model file: Settings > Models). Loopback stays allowed.
 """
 import os
 import socket
@@ -20,8 +20,7 @@ _LOCAL = {"localhost", "127.0.0.1", "::1", "0.0.0.0", "::", ""}
 
 def _refuse(host):
     raise OSError(f"Pawscript (shared build) never goes online; blocked a connection to {host}. "
-                  "A model file is probably missing from trackers\\.cache or trackers\\.models: copy those folders "
-                  "from the download again (see README.txt).")
+                  "A model file is missing: download the model in Settings > Models.")
 
 
 def _local(host):

@@ -1,13 +1,14 @@
 <!--
-  Checkbox: a native checkbox (keyboard, form and label behaviour for free) under a drawn 14 px box.
+  Checkbox: a native checkbox (keyboard, form and label behavior for free) under a drawn 14 px box.
   <Checkbox bind:checked label="Snap to frames" />   <Checkbox checked indeterminate>Some lanes</Checkbox>
-  `indeterminate` is bindable: a click clears it (native behaviour) and reports the new `checked`.
+  `indeterminate` is bindable: a click clears it (native behavior) and reports the new `checked`.
 -->
 <script>
+  import { tooltip } from './tooltip.js';
   import Icon from './Icon.svelte';
 
   let {
-    checked = $bindable(false), indeterminate = $bindable(false), label = '', disabled = false, invalid = false,
+    tip, checked = $bindable(false), indeterminate = $bindable(false), label = '', disabled = false, invalid = false,
     size = 'md', onchange, children, class: cls = '', ...rest
   } = $props();
 
@@ -20,7 +21,7 @@
   }
 </script>
 
-<label class="k-checkbox {cls}" data-size={size} class:kit-checkbox-disabled={disabled}>
+<label class="k-checkbox {cls}" data-size={size} class:kit-checkbox-disabled={disabled} {@attach tooltip(tip)}>
   <input
     bind:this={input}
     bind:checked

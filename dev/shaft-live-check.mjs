@@ -2,7 +2,7 @@
 // environment, so the fake sidecar plays a shaft pass after the frames; the CDP_* env it prints), on a generated clip.
 // A box track on the Track tab; while stage "shaft" runs: the page's label reads "NN % · shaft pass" and moves, the video
 // steps through the scene (the playhead follows the pass), the outline is PAINTED on the overlay over the frame it was
-// made for (its centre in the live colour, a point well outside it not), and afterwards the playhead is back where it was.
+// made for (its center in the live color, a point well outside it not), and afterwards the playhead is back where it was.
 //   node dev/shaft-live-check.mjs <clip> <out dir>
 import { connectTestApp } from './cdp-connect.mjs';
 import { mkdirSync } from 'node:fs';

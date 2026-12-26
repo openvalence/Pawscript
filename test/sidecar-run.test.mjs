@@ -23,6 +23,7 @@ globalThis.__TAURI_INTERNALS__ = {
       if (current && (shell === 'old' || !args?.run || args.run === current.id)) { current.killed = true; current.wake?.(); }
       return;
     }
+    if (cmd === 'sidecar_keep') { if (!current || args.run !== current.id) return false; current.keep = true; current.wake?.(); return true; }
     if (current) throw 'a sidecar run is already active';
     const run = (current = { killed: false, id: shell === 'new' ? args.run : undefined }), cb = callbacks.get(args.onLine.id);
     let i = 0;
@@ -30,11 +31,11 @@ globalThis.__TAURI_INTERNALS__ = {
     try {
       const { code, lateExitMs = 0 } = await script(send, run, args.request);
       send('{"type":"exit"}', lateExitMs);
-      return { code: run.killed ? null : code, stderr_tail: '', cancelled: run.killed };
+      return { code: run.killed ? null : code, stderr_tail: '', canceled: run.killed };
     } finally { current = null; }
   },
 };
-const { runSidecar, cancelSidecar } = await import('../src/lib/sidecar.js');
+const { runSidecar, cancelSidecar, keepSidecar } = await import('../src/lib/sidecar.js');
 const killable = (run, ms) => new Promise((r) => { run.wake = r; setTimeout(r, ms); });
 
 test('runs queue instead of failing with "already active"', async () => {
@@ -53,7 +54,7 @@ test('cancel kills the current run and drops the queued ones', async () => {
   await cancelSidecar();
   const c = runSidecar({ cmd: 'list' });   // asked after the cancel: runs
   script = async (send) => { send('{"type":"result"}'); return { code: 0 }; };
-  assert.deepEqual([(await a).cancelled, (await b).cancelled], [true, true]);
+  assert.deepEqual([(await a).canceled, (await b).canceled], [true, true]);
   assert.equal((await c).error, null);
   assert.ok(!log.includes('sidecar_run:score'), 'the queued run never started');
 });
@@ -77,15 +78,15 @@ test('no line at all within startTimeoutMs kills the run with a clear error', as
   log.length = 0;
   script = async (send, run) => { await killable(run, 5000); return { code: 0 }; };
   const r = await runSidecar({ cmd: 'scenes' }, { startTimeoutMs: 60 });
-  assert.equal(r.cancelled, false);
-  assert.match(r.error, /sent nothing for 0 s after starting/);
+  assert.equal(r.canceled, false);
+  assert.match(r.error, /sent nothing for 0 seconds after its start.*\nThe limit is Tracker start timeout in Settings > Tracking/);
   assert.ok(log.includes('sidecar_cancel'));
 });
 
-test('a process killed from outside is reported as killed, not "code null"', async () => {
+test('a process killed from outside is reported as closed, not "code null"', async () => {
   script = async (send, run) => { run.killed = false; return { code: null }; };
   const r = await runSidecar({ cmd: 'track' });
-  assert.match(r.error, /killed/);
+  assert.match(r.error, /^The tracker was closed before it finished/);
 });
 
 // paw-shgb: several tabs share the process; a cancel with an owner (a tab's tracking store) is that owner's only
@@ -99,9 +100,9 @@ test("a tab's cancel never stops another tab's run: only its own queued runs dro
   await sleep(20);
   assert.equal(started, 1, 'onStart: when the run starts');
   await cancelSidecar(B);   // B's Esc / timeout while A tracks
-  assert.equal((await b).cancelled, true, "B's queued run dropped");
+  assert.equal((await b).canceled, true, "B's queued run dropped");
   const ra = await a;
-  assert.equal(ra.cancelled, false, "A's track not killed");
+  assert.equal(ra.canceled, false, "A's track not killed");
   assert.equal(ra.result.cmd, 'track');
   assert.ok(!log.includes('sidecar_cancel'), 'nothing was sent to Rust');
   // A's own cancel kills A's run, B's later run goes on
@@ -109,9 +110,9 @@ test("a tab's cancel never stops another tab's run: only its own queued runs dro
   const a2 = runSidecar({ cmd: 'track' }, { owner: A }), b2 = runSidecar({ cmd: 'describe' }, { owner: B });
   await sleep(20);
   await cancelSidecar(A);
-  assert.equal((await a2).cancelled, true);
+  assert.equal((await a2).canceled, true);
   const rb = await b2;
-  assert.equal(rb.cancelled, false, "B's queued run still runs after A's cancel");
+  assert.equal(rb.canceled, false, "B's queued run still runs after A's cancel");
   assert.equal(rb.result.cmd, 'describe');
 });
 
@@ -127,6 +128,7 @@ test('each run sends its own id; a cancel names the running one', async () => {
   assert.equal(runs.length, 2);
   assert.ok(runs.every((r) => typeof r === 'string' && r), 'every run has an id');
   assert.notEqual(runs[0], runs[1]);
+  assert.deepEqual(calls.filter((c) => c.cmd === 'sidecar_run').map((c) => c.args.request), [{ cmd: 'track', pack: true }, { cmd: 'list' }], 'a track asks for packed points (paw-txgrc)');
   assert.deepEqual(calls.find((c) => c.cmd === 'sidecar_cancel').args, { run: runs[0] });
   calls.length = 0;
   script = async (send, run) => { await killable(run, 5000); return { code: 0 }; };
@@ -161,7 +163,7 @@ async function lateCancel() {
 test("a cancel aimed at a run that has ended does not touch the next tab's run", async () => {
   shell = 'new';
   const [, rb] = await lateCancel();
-  assert.equal(rb.cancelled, false);
+  assert.equal(rb.canceled, false);
   assert.equal(rb.result.cmd, 'describe');
 });
 
@@ -173,10 +175,30 @@ test('against a shell without the run argument: runs and cancels work as before'
     const a = runSidecar({ cmd: 'track' }, { owner: A });
     await sleep(20);
     await cancelSidecar(A);
-    assert.equal((await a).cancelled, true, "the old cancel still stops the owner's run");
+    assert.equal((await a).canceled, true, "the old cancel still stops the owner's run");
     script = async (send, run, req) => { send(JSON.stringify({ type: 'result', cmd: req.cmd })); return { code: 0 }; };
     assert.equal((await runSidecar({ cmd: 'list' })).result.cmd, 'list');
     const [, rb] = await lateCancel();   // the residual an old shell keeps: the late cancel reaches the next run
-    assert.equal(rb.cancelled, true);
+    assert.equal(rb.canceled, true);
   } finally { shell = 'new'; }
+});
+
+// paw-0z9: a stop that keeps what is tracked
+test('keep asks the running run to close with what it has: its result arrives, not canceled; another tab cannot ask it', async () => {
+  const A = {}, B = {};
+  script = async (send, run) => { await killable(run, 5000); send(JSON.stringify({ type: 'result', partial: run.keep === true })); return { code: 0 }; };
+  const a = runSidecar({ cmd: 'track' }, { owner: A });
+  await sleep(20);
+  assert.equal(await keepSidecar(B), false);
+  assert.equal(await keepSidecar(A), true);
+  const r = await a;
+  assert.deepEqual([r.canceled, r.error, r.result?.partial], [false, null, true]);
+  assert.equal(await keepSidecar(A), false, 'nothing runs');
+  // nothing was tracked yet: the sidecar closes with a canceled error, which is a cancel and no failure
+  script = async (send, run) => { await killable(run, 5000); send('{"type":"error","message":"canceled","canceled":true}'); return { code: 1 }; };
+  const b = runSidecar({ cmd: 'track' }, { owner: A });
+  await sleep(20);
+  await keepSidecar(A);
+  const q = await b;
+  assert.deepEqual([q.canceled, q.error, q.result], [true, null, null]);
 });

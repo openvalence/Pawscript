@@ -10,18 +10,18 @@
 //   showMatch / clearMatch  where a set of pictures plays, highlighted (tl.match)
 //   seekSame(app, dir)      the playhead to the next / previous occurrence of the picture under it (tl.seek: the readout)
 import { untrack } from 'svelte';
-import { tl, listOf, scenesOf } from './state.svelte.js';
+import { tl, listOf } from './state.svelte.js';
 import { repeatsOf } from './repeats.svelte.js';
 import { bucketOf, familyMembers, runEnd } from './repeats.js';
 import { loopGroup } from './loop-info.js';
 import { shotPictures } from './repeat-scenes.js';
 import { shotLabel, cutsOf } from './shots.js';
 import { LOOP_PALETTE, loopColorIndex, passGeom, clampEnd, pickOf, pickTicks, pickTime, pickOfPicture, loopEnd, caretRuns, spansOf, linkedShots, sameTimes, stepTimes, seekWords } from './loop-marks.js';
-import { gridOf, frameAt, frameLen } from '../../lib/lane.js';
+import { gridOf, frameAt, frameLen, playheadFrameStart } from '../../lib/lane.js';
 
 // paw-hvbf: the crop links (tracking.svelte.js shotLinks.links: {a, b: {start_ms, end_ms}, kind 'crop', scale, tighter,
 // loops: [{a, b: Loops-row loop keys}]}), set by the Ruler (always mounted) from the tracking store: reactive here, so the
-// chain and the shared loop colour appear when they arrive (about 12 s after Detect), without a restart
+// chain and the shared loop color appear when they arrive (about 12 s after Detect), without a restart
 // paw-shgb: one per app (a tab each): a hidden tab's loop looks keep its own links
 class Crops { v = $state.raw(null); }   // raw: the store's own array, compared by identity
 const crops = new WeakMap();
@@ -44,7 +44,7 @@ export function loopLooks(app, light = isLight()) {
   const loops = listOf(app, 'loops'), ix = repeatsOf(app), grid = gridFor(app), picks = app.doc.repeats?.loops ?? null, crops = cropBox(app).v;
   if (memo.loops === loops && memo.ix === ix && memo.grid === grid && memo.light === light && memo.picks === picks && memo.crops === crops) return memo.out;
   const fm = frameLen(grid) || 1000 / 30, groups = loops.map((l) => ({ id: l.id, t0: l.t0, group: loopGroup(ix, l, fm) }));
-  // a crop link's loops (the same animation re-framed: other pictures, so another footage group) share one colour
+  // a crop link's loops (the same animation re-framed: other pictures, so another footage group) share one color
   const shade = groups.map((g) => ({ ...g })), byKey = (k) => shade[loops.findIndex((l) => l.auto?.key === k)];
   for (const k of crops || []) for (const p of k.loops || []) {
     const a = byKey(p.a), b = byKey(p.b);
@@ -104,7 +104,7 @@ let lm = { ix: null, cuts: null, looks: null, crops: null, out: new Map() };   /
 /** Shots linked by the same loop footage (loop-marks.js linkedShots) and, paw-hvbf, by a crop link (the same animation
  *  re-framed): Map shot -> {fams, others, crops: [{j, scale, tighter (this shot is the crop), via? 'loops', frames?, checks?}]}. */
 export function linksOf(app) {
-  const ix = repeatsOf(app), list = scenesOf(app), cuts = cutsOf(list), looks = loopLooks(app), crops = cropBox(app).v;
+  const ix = repeatsOf(app), list = listOf(app, 'shots'), cuts = cutsOf(list), looks = loopLooks(app), crops = cropBox(app).v;
   if (lm.ix === ix && lm.cuts === cuts && lm.looks === looks && lm.crops === crops) return lm.out;
   const fams = [...looks.values()].map((o) => o.group);
   const out = ix && list.length > 1 ? linkedShots(ix, shotPictures(ix, list, frameLen(gridFor(app)) || 1000 / 30), fams) : new Map();
@@ -126,9 +126,9 @@ export function linksOf(app) {
   return lm.out;
 }
 
-/** Highlight where pictures `ids` play (or explicit spans), with a colour and words, until Esc / a click elsewhere. */
+/** Highlight where pictures `ids` play (or explicit spans), with a color and words, until Esc / a click elsewhere. */
 export function showMatch(app, { ids = null, spans = null, color = null, text = '', shots = null } = {}) {
-  const ix = repeatsOf(app), list = scenesOf(app), sp = [...(spans ?? (ix && ids ? spansOf(ix, ids, (o) => runEnd(o, gridFor(app))) : [])), ...(shots || []).filter((i) => list[i]).map((i) => ({ t0: list[i].start_ms, t1: list[i].end_ms }))];
+  const ix = repeatsOf(app), list = listOf(app, 'shots'), sp = [...(spans ?? (ix && ids ? spansOf(ix, ids, (o) => runEnd(o, gridFor(app))) : [])), ...(shots || []).filter((i) => list[i]).map((i) => ({ t0: list[i].start_ms, t1: list[i].end_ms }))];
   tl.match = sp.length ? { spans: sp, color, text, shots } : null;
   return tl.match;
 }
@@ -145,14 +145,14 @@ const shotIndexAt = (list, t) => list.findIndex((s) => t >= s.start_ms && t < s.
 /** Step the playhead to the next (dir 1) / previous (-1) occurrence of the picture at t (default: the playhead; inside a
  *  loop without repeats: its passes at that phase), wrapping; tl.seek says where it is ("3 of 29 in shot 21.1 · +12 in 1
  *  other shot"). -> true when it moved. */
-export function seekSame(app, dir, t = app.player.timeMs) {
+export function seekSame(app, dir, t = playheadFrameStart(app.player)) {
   const grid = gridFor(app), fm = frameLen(grid) || 1000 / 30, loops = listOf(app, 'loops');
   const s = sameTimes(repeatsOf(app), t, grid, loops);
   if (s.times.length < 2) { app.toast('This frame\'s picture does not repeat', 'quiet'); return false; }
   const st = stepTimes(s.times, t, dir, fm / 2);
   if (!st) return false;
   app.player.seek(st.t);
-  const list = scenesOf(app), v = app.view;
+  const list = listOf(app, 'shots'), v = app.view;
   if (st.t < v.start || st.t > v.start + v.span) app.setView({ start: Math.max(0, st.t - v.span / 2), span: v.span });
   const crops = linksOf(app).get(shotIndexAt(list, st.t))?.crops?.length;   // paw-hvbf: a crop shows other pictures: not stepped through
   tl.seek = { t: st.t, text: seekWords(s.times, st.t, (x) => shotIndexAt(list, x), (i) => shotLabel(list, i)) + (crops ? ' · exact repeats only (not the cropped shot)' : ''), at: Date.now() };

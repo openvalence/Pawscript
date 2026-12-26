@@ -1,11 +1,12 @@
-PAWSCRIPT: LICENCES IN ONE PAGE
+PAWSCRIPT: LICENSES IN ONE PAGE
 ==============================
 
-Pawscript itself is GPL-3.0-or-later (LICENSE, NOTICE). Everything else in this folder keeps its own licence, listed
+Pawscript itself is GPL-3.0-or-later (LICENSE, NOTICE). Everything else in this folder keeps its own license, listed
 below. "May it be passed on": yes = permissive, keep the notices (they are in LICENSES\); yes, with notice = the same,
-plus the condition named; unclear = no licence file came with it. A summary, not legal advice. Full texts: LICENSES\
-(models\ the model licences; THIRD-PARTY-app.md the app's own table). Each Python package's own licence files ship
-inside runtime.zip, in python\Lib\site-packages\<package>.dist-info. Where to get the source of the GPL and LGPL parts:
+plus the condition named; unclear = no license file came with it. A summary, not legal advice. Full texts: LICENSES\
+(models\ the model licenses; LICENSE-app-libraries.txt the notices of every library inside Pawscript.exe; THIRD-PARTY-app.md the app's
+own table). Each Python package's own license files ship
+inside runtime.zip, in python\Lib\site-packages\<package>.dist-info (PyTorch's in python\torch-licenses). Where to get the source of the GPL and LGPL parts:
 TERMS.txt, section 8.
 
 READ FIRST
@@ -16,57 +17,68 @@ absent   CoTracker3 (Meta, CC BY-NC 4.0: non-commercial only) is not part of thi
          would call it: Guide\cotracker.md.
 yes, GPL ffmpeg.exe / ffprobe.exe (gyan.dev 8.1.1 "full" build: --enable-gpl --enable-version3, so GPL-3.0) and the
          FFmpeg inside PyAV (runtime.zip: python\...\av.libs: built with libx264 / libx265, so GPL-2.0+): passed on with
-         the licence (LICENSES\ffmpeg-LICENSE.txt), the build configuration (LICENSES\ffmpeg-gyan.dev-build-README.txt)
+         the license (LICENSES\ffmpeg-LICENSE.txt), the build configuration (LICENSES\ffmpeg-gyan.dev-build-README.txt)
          and the source offer in TERMS.txt.
-unclear  Hydra 3.5 tagger (RedRocket): Apache-2.0 according to its model card only; the repository has no licence file.
+unclear  Hydra 3.5 tagger (RedRocket): Apache-2.0 according to its model card only; the repository has no license file.
          It was trained on e621 artwork. LICENSES\models\Hydra-3.5-NOTE.txt.
 unclear  NVIDIA CUDA / cuBLAS / cuDNN DLLs inside the PyTorch wheel: NVIDIA's redistribution terms allow shipping them
-         with an application (that is how PyTorch ships them), but no NVIDIA licence text came with the wheel.
+         with an application (that is how PyTorch ships them), but no NVIDIA license text came with the wheel.
          LICENSES\NVIDIA-CUDA-NOTE.txt.
 unclear  AMD ROCm libraries inside the AMD runtime (runtime-rocm.zip, downloaded instead of or beside runtime.zip on a
          PC with an AMD card): built from ROCm components AMD publishes as MIT / BSD-2 / Apache-2.0, but AMD's wheels
-         carry no licence files for most of them. LICENSES\AMD-ROCm-NOTE.txt.
+         carry no license files for most of them. LICENSES\AMD-ROCm-NOTE.txt.
 
 MODELS (the models folder: trackers\.cache, trackers\.models, or the folder chosen in Settings > Models; in the full
 folder they are inside, the small download fetches the ones you pick from the Pawscript models server)
 ------------------------------------------
 SAM 2.1 tiny / small / base+ / large (Meta)        Apache-2.0                 yes
 TAPNext++ 256 and 512 (Google DeepMind)            Apache-2.0                 yes
-Hydra 3.5 shot tagger (RedRocket)                  Apache-2.0 (card only)     unclear (no licence file)
+Hydra 3.5 shot tagger (RedRocket)                  Apache-2.0 (card only)     unclear (no license file)
+V-JEPA 2.1 ViT-B, the encoder (Meta)               MIT                        yes
+Their texts and notes: LICENSES\models
 
 APP (Pawscript.exe; code.zip: trackers\pawtrack)
 ----------------------------------------------------
 Pawscript                                                         GPL-3.0-or-later                          yes, with source
 Kinetic2, code adapted from Phosphor (Copyright 2026 AtlanticTM)  Apache-2.0                                yes
+Flow track's networks (pawtrack\flow_strokes.npz, picture_strokes.npz, way_up.npz)  GPL-3.0-or-later      yes, with source
+                                                                    (design after GoblinScript, MIT, Copyright (c) 2026 ofs69)
 Valence client (src/lib/valence/vendor)                           MIT                                       yes
                                                                     (LICENSES\valence-vendor-LICENSE.txt)
 Human body for the Machine panel (Z-Anatomy / BodyParts3D)        CC BY-SA 4.0                              yes, with notice
                                                                     (attribution: LICENSES\human-body-ATTRIBUTION.txt)
-Chakra Petch, Martian Mono fonts                                  SIL OFL 1.1                               yes
+Chakra Petch, Martian Mono fonts                                  SIL OFL 1.1                               yes, with notice
+                                                                    (LICENSES\fonts-OFL-1.1.txt)
 Svelte, Tauri crates and plugins, serde, sha2, tempfile, ...      MIT / Apache-2.0                          yes
 tauri-plugin-updater, reqwest, rustls, ring, minisign-verify      MIT / Apache-2.0 / ISC                    yes
 mp4box.js                                                         BSD-3-Clause                              yes
 buttplug crates (owner's fork), btleplug, hidapi                  BSD-3 / MIT / Apache-2.0                  yes
 evalexpr (inside the buttplug server)                             AGPL-3.0-only                             yes, with source
-serialport, cssparser, selectors                                  MPL-2.0                                   yes
-WebView2                                                          part of Windows, not bundled              -
+serialport, cssparser, selectors, dtoa-short, option-ext          MPL-2.0                                   yes, with source
+Paw library (src/lib/paw/vendor)                                  MIT                                       yes
+WebView2 loader (Microsoft)                                       BSD-3-Clause                              yes, with notice
+                                                                    (LICENSES\WebView2-loader-LICENSE.txt)
+WebView2 itself                                                   part of Windows, not bundled              -
+The notices of all of these libraries: LICENSES\LICENSE-app-libraries.txt
 
 RUNTIME (runtime.zip: python\, ffmpeg.exe, ffprobe.exe)
 ---------------------------------------------------------
-Python 3.12.12 (python-build-standalone)        PSF-2.0                          yes
-PyTorch 2.12.1+cu130, torchvision 0.27.1        BSD-3-Clause                     yes
-NVIDIA CUDA 13.0 runtime libs, cuDNN 9           NVIDIA redistribution terms     unclear (see above)
+Python 3.12.16 (python-build-standalone)        PSF-2.0                          yes
+PyTorch 2.15.0+cu132, torchvision 0.29.2        BSD-3-Clause (+ bundled MIT /
+                                                Apache-2.0 / BSD parts)          yes
+NVIDIA CUDA 13.2 runtime libs, cuDNN 9           NVIDIA redistribution terms     unclear (see above)
 ffmpeg / ffprobe 8.1.1 (gyan.dev full)          GPL-3.0                          yes, with notice + source offer
 PyAV 19.0.2 (av)                                BSD-3; bundled FFmpeg GPL-2.0+   yes, with notice + source offer
-opencv-python-headless 5.0.0.93                 Apache-2.0 / MIT; bundled
+opencv-python-headless 5.1.0.95                 Apache-2.0 / MIT; bundled
                                                 third-party (incl. LGPL FFmpeg)  yes, with notice + source offer
-pyvips 3.2.0 / pyvips-binary 8.18.7 (libvips)   MIT / LGPL-3.0+                  yes, with notice + source offer
+pyvips 3.2.0 / pyvips-binary 8.18.8 (libvips)   MIT / LGPL-3.0+                  yes, with notice + source offer
+                                                                                 (LICENSES\libvips-LGPL-3.0.txt)
 sam-2 1.0 (Meta)                                Apache-2.0 (+ BSD-3 cc_torch)    yes
 tapnet 0.1.0 (Google DeepMind)                  Apache-2.0                       yes
-numpy, scipy, matplotlib, pillow, contourpy, kiwisolver, networkx, sympy, mpmath, einops, safetensors, hydra-core,
-omegaconf, antlr4 runtime, iopath, portalocker, fsspec, filelock, jinja2, markupsafe, pyyaml, packaging, pyparsing,
-python-dateutil, cycler, fonttools, typing-extensions, tzdata, colorama, cffi, pycparser, setuptools, pip, pytest,
-pluggy, iniconfig, pygments                     BSD / MIT / Apache-2.0 / PSF     yes
+numpy, scipy, pillow, networkx, sympy, mpmath, einops, safetensors, hydra-core, omegaconf, antlr4 runtime, iopath,
+portalocker, fsspec, filelock, jinja2, markupsafe, pyyaml, packaging, typing-extensions, colorama, cffi, pycparser,
+setuptools, pip                                 BSD / MIT / Apache-2.0 / PSF     yes
+                                                (antlr4's: LICENSES\antlr4-python3-runtime-LICENSE.txt)
 tqdm                                            MPL-2.0 AND MIT                  yes
 
 AMD RUNTIME (runtime-rocm.zip: python-rocm\, ffmpeg.exe, ffprobe.exe; for AMD Radeon RX 9000 / RX 7000 cards)
@@ -76,6 +88,7 @@ PyTorch 2.15.0+rocm10.2.0, torchvision 0.29.2   BSD-3-Clause (+ bundled MIT /
                                                 Apache-2.0 / BSD parts)          yes
 ROCm 10.2.0 SDK (rocm, rocm-sdk-core,           MIT / BSD-2 / Apache-2.0 with
 rocm-sdk-libraries, rocm-sdk-device-gfx*,       LLVM exceptions (AMD's list;
-amd-torch(vision)-device-gfx* kernels)          no licence files in the wheels)  unclear (see above)
+amd-torch(vision)-device-gfx* kernels),         no license files in the wheels)  unclear (see above)
+with its LLVM / clang tools
 rocm-bootstrap 0.3.0 (AMD)                      MIT                              yes
 No NVIDIA CUDA libraries.

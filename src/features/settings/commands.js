@@ -21,7 +21,7 @@ export function openSettingsAt(app, group) {
 }
 
 export default [
-  { id: 'settings.open', title: 'Settings', keys: ['Ctrl+,'], menu: 'File', group: 'settings', aliases: ['preferences', 'options'], tip: 'Every preference, grouped and searchable', run: open },
+  { id: 'settings.open', title: 'Settings', keys: ['Ctrl+,'], repeat: false, menu: 'File', group: 'settings', aliases: ['preferences', 'options'], tip: 'Every preference, grouped and searchable', run: open },
   { id: 'settings.export', title: 'Export settings…', group: 'settings', aliases: ['save settings'], run: (app) => exportSettings(app) },
   { id: 'settings.import', title: 'Import settings…', group: 'settings', aliases: ['load settings'], run: (app) => importSettings(app) },
   { id: 'settings.resetAll', title: 'Reset all settings to defaults…', group: 'settings', run: (app) => resetAll(app) },

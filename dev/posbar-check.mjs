@@ -6,7 +6,7 @@
 //  1b. Track tab with a box tracker (the pick tool 'tracking.roi' idle): the bar wins over it where the pointer is on the bar:
 //     real drags of the body and an end move it, no ROI is made, the undo history gains nothing; a click away makes no ROI either
 //     (paw-x8we: nothing draws one on the video);
-//  2. the playback bar's ruler button: click off / on; double-click = back to the default place;
+//  2. the playback bar's ruler button: click off / on; right-click, "Back to its default place" (paw-j5tlo: it was a double-click);
 //  3. Refine tab (no overlay tool): real pointer drags of the body (moves), an end (scales / turns), Shift (fine), Esc
 //     (cancels): the stored placement and what is painted;
 //  4. Track tab with the Groups tool on: a click on the bar paints a group and the bar does not move.
@@ -40,7 +40,7 @@ try {
     app.devicePreview.toggle(false);   // the plan path is unit-tested (machinePos); here the raw follow
     app.settings.set(key, null); app.player.setUi({ posBar: false, sim: true, simFold: false });
     app.setMode('track'); app.player.pause();
-    app.doc.scenes = [{ start_ms: 0, end_ms: 4000 }, { start_ms: 4000, end_ms: 8000 }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: 4000 }, { start_ms: 4000, end_ms: 8000 }]);
     app.doc.axes = { ...app.doc.axes, stroke: S };
     const run = __pawDev.makeRun({ n: 9, tracker: { id: 'lk_box', name: 'test run' }, params: {}, range: { start: 4000, end: 8000 }, roi: null,
       result: { samples: R.map((p) => [p.at, p.pos / 100]), points: R, scenes: [{ start_ms: 4000, end_ms: 8000, sign: 1 }], channels: {}, notes: [] }, frames: __pawDev.newFrames(), runs: [] });
@@ -72,16 +72,20 @@ try {
     return [...cv.getContext('2d').getImageData(Math.round((x - r.x) * k), Math.round((y - r.y) * k), 1, 1).data];
   }, [x, y]);
   const colors = await ev(() => { const cv = document.querySelector('canvas.pbar'), s = getComputedStyle(cv); return { mark: s.getPropertyValue('--accent'), unap: s.getPropertyValue('--warn-ink') }; });
+  // beside the track, where only the marker reaches (the track is filled with cells of the same ink)
+  const besideAt = (g, pos) => { const [x, y] = markAt(g, pos), L = Math.hypot(g.O[0] - g.D[0], g.O[1] - g.D[1]); return [x - 9 * (g.O[1] - g.D[1]) / L, y + 9 * (g.O[0] - g.D[0]) / L]; };
   const markAt = (g, pos) => [g.D[0] + (g.O[0] - g.D[0]) * pos / 100, g.D[1] + (g.O[1] - g.D[1]) * pos / 100];
 
   // ---- 1. the source: the script, i.e. the points on shot 1 and the run live on shot 2 ----
-  for (const [t, want, what] of [[1000, SCRIPT, 'points'], [2150, SCRIPT, 'points'], [5100, RUN, 'run'], [6950, RUN, 'run']]) {
+  // (the run sampled past the Join on the cut at 4000: a new project carries the Joins, 2b6361d, paw-1292.9, which match its first
+  // second's depth to shot 1's; the bar follows that too, but the run's own values hold from about 5.2 s)
+  for (const [t, want, what] of [[1000, SCRIPT, 'points'], [2150, SCRIPT, 'points'], [5900, RUN, 'run'], [6950, RUN, 'run']]) {
     await ev((t) => app.player.seek(t, { exact: true }), t); await wait(700);
     const r = await read(), exp = posAt(want, r.t), g = await geo();
     ok(near(r.sim, exp, 0.15) && near(r.bar, exp, 0.15) && r.src === 'script',
       `t ${Math.round(r.t)}: machine preview ${r.sim}, bar ${r.bar} (${r.src}) = the ${what} ${exp.toFixed(1)}`);
     ok(!r.simUn && !r.unShown, `t ${Math.round(r.t)}: nothing "unapplied" in the preview`);
-    const [mx, my] = markAt(g, r.bar), px = await pixel(mx, my), off = await pixel(...markAt(g, r.bar > 50 ? r.bar - 35 : r.bar + 35));
+    const px = await pixel(...besideAt(g, r.bar)), off = await pixel(...besideAt(g, r.bar > 50 ? r.bar - 35 : r.bar + 35));
     const col = hex(colors.mark);
     ok(close(px, col) && !close(off, col, 24), `t ${Math.round(r.t)}: the marker is painted at ${r.bar} (${px.slice(0, 3)} ~ ${col}), not 35 away (${off.slice(0, 3)})`);
   }
@@ -161,13 +165,13 @@ try {
   ok(near(g3.c[0], g2.c[0] + 50, 3), `Shift = fine: 200 px of pointer moved it ${(g3.c[0] - g2.c[0]).toFixed(1)} px`);
   const s3 = await stored();
   await drag(g3.c, -150, -40, { esc: true });
-  ok(JSON.stringify(await stored()) === JSON.stringify(s3) && near((await geo()).c[0], g3.c[0], 1), 'Esc cancelled the drag: stored and drawn as before');
+  ok(JSON.stringify(await stored()) === JSON.stringify(s3) && near((await geo()).c[0], g3.c[0], 1), 'Esc canceled the drag: stored and drawn as before');
 
-  // ---- 2c. double-click the ruler button: back to the default place ----
-  await btn.dblclick(); await wait(500);
+  // ---- 2c. the ruler button's right-click menu: back to the default place ----
+  await btn.click({ button: 'right' }); await page.getByRole('menuitem', { name: 'Back to its default place' }).click(); await wait(500);
   const gd = await geo();
   ok((await stored()) == null && (await ev(() => !!app.player.ui.posBar)) && near(gd.c[0], g0.c[0], 2) && near(gd.c[1], g0.c[1], 2),
-    `double-click: default place again (${gd.c.map(Math.round)} vs ${g0.c.map(Math.round)}), on`);
+    `right-click, Back to its default place: there again (${gd.c.map(Math.round)} vs ${g0.c.map(Math.round)}), on`);
   await page.screenshot({ path: `${out}/2-refine-reset.png` });
 
   // ---- 4. Groups tool on: a click on the bar paints ----

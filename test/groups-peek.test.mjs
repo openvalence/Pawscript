@@ -24,7 +24,7 @@ test('store: peeking scrubs inside the take, nothing paints or splits, release r
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
   try {
     const M = await server.ssrLoadModule('/dev/mock-app.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
-    const doc = { ...M.sampleDoc(), scenes: [{ start_ms: 0, end_ms: 10000 }, { start_ms: 10000, end_ms: 20000 }], ghosts: [] };
+    const doc = { ...M.sampleDoc(), shots: [{ start_ms: 0, end_ms: 10000 }, { start_ms: 10000, end_ms: 20000 }], ghosts: [] };
     const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() });
     app.tracking = T.trackingFor(app); app.mode = 'track';
     const at = (t) => { app.player.seek?.(t); if (app.player.timeMs !== t) app.player.timeMs = t; };
@@ -33,7 +33,7 @@ test('store: peeking scrubs inside the take, nothing paints or splits, release r
     G.toggle(true);
     assert.equal(G.peekStart(), false, 'no groups yet: nothing to peek against');
     assert.ok(G.begin(0.5, 0.5, false)); G.move(0.55, 0.5); G.end();
-    const seed = G.t, scenes = app.doc.scenes, n0 = app._history.entries.length, f = app.player.frameMs || 33;
+    const seed = G.t, scenes = app.doc.shots, n0 = app._history.entries.length, f = app.player.frameMs || 33;
     assert.ok(G.peekStart());
     G.peekDrag(G.peek.k, PEEK_PX * 5);
     assert.equal(app.player.timeMs, Math.round(seed + 5 * f), 'the video moved 5 frames');
@@ -41,7 +41,7 @@ test('store: peeking scrubs inside the take, nothing paints or splits, release r
     G.peekStep(-1); assert.equal(app.player.timeMs, Math.round(seed + 4 * f), 'Left: one frame');
     G.peekDrag(0, 1e7); assert.ok(app.player.timeMs <= 9999 && app.player.timeMs > 9999 - f, 'clamped to the take (the next take is not shown)');
     G.peekDrag(0, -1e7); assert.ok(app.player.timeMs >= 0 && app.player.timeMs < f);
-    assert.equal(app.doc.scenes, scenes, 'no take split'); assert.equal(app._history.entries.length, n0, 'no undo step');
+    assert.equal(app.doc.shots, scenes, 'no take split'); assert.equal(app._history.entries.length, n0, 'no undo step');
     assert.ok(G.peekEnd());
     assert.equal(app.player.timeMs, seed, 'released: the exact seed frame');
     assert.equal(G.peek, null);

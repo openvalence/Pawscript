@@ -3,7 +3,7 @@
 // Every generator first lays out KEYS (turning points and other anchor points, float ms / float pos, may
 // start before t0 and end after t1 so the edges are exact), then one shared pipeline, finish(), turns keys
 // into a valid Script:
-//   1 humanise turning points (jitterTime, jitterAmp; seeded)
+//   1 humanize turning points (jitterTime, jitterAmp; seeded)
 //   2 depth envelope: fadeFrom -> fadeTo along fadeCurve, times intensity, shrinking toward the anchor
 //   3 resolve the stroke shape of every half-stroke (seeded where shape.prob < 1)
 //   4 speed cap: shrink a too-fast half-stroke toward the anchor (its shape's peak slope counted)
@@ -240,19 +240,19 @@ export const hold = define('hold', 'Hold', 'Stay at one position.',
 // ---------------------------------------------------------------- small smooth motion
 
 export const smooth = define('smooth', 'Small smooth motion',
-  'Low-amplitude sine strokes inside lo..hi whose centre drifts slowly (two incommensurate sines, seeded phases).',
+  'Low-amplitude sine strokes inside lo..hi whose center drifts slowly (two incommensurate sines, seeded phases).',
   [...RANGE(55, 95), N('amp', 'Stroke depth', 14, 1, 100, 1, 'pos'), RATE('rate', 'Rate', 1.4),
     N('driftMs', 'Drift period', 9000, 1000, 120000, 500, 'ms'), N('variation', 'Variation', 0.25, 0, 1, 0.05, 'x'), SHAPE('sine'), START],
   (t0, t1, p, ctx, rng) => {
     const amp = Math.min(p.amp, p.hi - p.lo), span = (p.hi - p.lo - amp) / 2, mid = (p.lo + p.hi) / 2;
     const ph1 = rng() * 2 * Math.PI, ph2 = rng() * 2 * Math.PI, w = (2 * Math.PI) / Math.max(1000, p.driftMs);
-    const centre = (t) => mid + span * (0.65 * Math.sin(w * t + ph1) + 0.35 * Math.sin((w * t) / 0.61 + ph2));
+    const center = (t) => mid + span * (0.65 * Math.sin(w * t + ph1) + 0.35 * Math.sin((w * t) / 0.61 + ph2));
     const half = 1000 / Math.max(0.02, p.rate), v = clamp(p.variation, 0, 1);
     let top = p.start !== 'out', t = t0;
     const keys = [];
     for (;;) {
       const r = rng();
-      keys.push({ t, p: centre(t) + (top ? 1 : -1) * (amp / 2) * (1 - 0.5 * v * r), turn: true });
+      keys.push({ t, p: center(t) + (top ? 1 : -1) * (amp / 2) * (1 - 0.5 * v * r), turn: true });
       if (t >= t1) break;
       t += half * (1 + 0.3 * v * (2 * rng() - 1));
       top = !top;
@@ -518,11 +518,13 @@ export const knotStroke = define('knot-stroke', 'Knot on every stroke',
     CHOICE('timing', 'Stroke timing', 'auto', ['auto', 'rate', 'follow']), ...FOLLOW_SCHEMA],
   (t0, t1, p, ctx, rng) => {
     const F = KNOT_STROKE_FIT, maxSpeed = ctx.maxSpeed ?? DEFAULTS.maxSpeed, v = Math.max(0, p.variation);
-    const L = (x) => clamp(x, p.lo, p.hi);
-    const lv = { out: L(p.knotOut), pop: L(p.popTo), in: L(p.knotIn), press: L(p.press) };
     const popCap = p.popSpeed > 0 ? Math.max(p.popSpeed, maxSpeed) : maxSpeed;
-    const need = [0, 0, 0, 0, 0, 0];
-    if (popCap > 0) { need[1] = (Math.abs(lv.pop - lv.out) * 1000) / popCap / 0.97; need[5] = (Math.abs(lv.press - p.lo) * 1000) / popCap / 0.97; }
+    const levels = (p) => {
+      const L = (x) => clamp(x, p.lo, Math.max(p.lo, p.hi)), lv = { out: L(p.knotOut), pop: L(p.popTo), in: L(p.knotIn), press: L(p.press) }, need = [0, 0, 0, 0, 0, 0];
+      if (popCap > 0) { need[1] = (Math.abs(lv.pop - lv.out) * 1000) / popCap / 0.97; need[5] = (Math.abs(lv.press - p.lo) * 1000) / popCap / 0.97; }
+      return { L, lv, need, hi: Math.max(p.lo, p.hi) };
+    };
+    const same = levels(p);
     const cap = p.popSpeed > 0 ? p.popSpeed : undefined;
     const sum = p.fPull + p.fPopOut + p.fTop + p.fDown + p.fPress + p.fPopIn || 1;
     const outShare = (p.fPull + p.fPopOut + p.fTop) / sum, A = F.absorb;
@@ -530,10 +532,11 @@ export const knotStroke = define('knot-stroke', 'Knot on every stroke',
     const splitCycle = (len) => { const h = clamp(outShare * F.refMs + outAbsorb * (len - F.refMs), 0.2 * len, 0.8 * len); return [h, len - h]; };
     const keys = [];
     const cycle = (t, Hout, Hin) => {
+      const { L, lv, need, hi } = ctx.levelsAt ? levels({ ...p, ...ctx.levelsAt(t + Hout) }) : same;   // paw-bmlb6.1: this cycle's own levels, read at its top
       const d = knotStrokeMoves(Hout, Hin, p, need);
       const ki = L(lv.in + v * F.knotInSd * Math.sqrt(3) * (2 * rng() - 1));
       if (!keys.length) keys.push({ t, p: p.lo, turn: true });
-      const seq = [[lv.out, false], [lv.pop, true], [p.hi, false], [ki, false], [lv.press, false], [p.lo, true]];
+      const seq = [[lv.out, false], [lv.pop, true], [hi, false], [ki, false], [lv.press, false], [p.lo, true]];
       seq.forEach(([pos, pop], i) => { t += d[i]; keys.push({ t, p: pos, turn: i === 2 || i === 5, shape: pop ? LIN : undefined, cap: pop ? cap : undefined }); });
       return t;
     };
@@ -590,7 +593,7 @@ export const tease = define('tease', 'Tease',
 
 // ---------------------------------------------------------------- tease at the top (Autorange dead-gap fill)
 
-export const teaseTop = define('tease-top', 'Tease at the top',
+define('tease-top', 'Tease at the top',
   'Slow, shallow eased strokes at the out end of lo..hi (a dead gap\'s fill: dynamic, never dramatic): seeded variation in each half-stroke\'s length and each stroke\'s depth, now and then a stroke held at the top. The deepest stroke reaches lo.',
   [...RANGE(80, 100), RATE('rate', 'Rate', 0.67), N('periodJitter', 'Stroke length variation', 0.2, 0, 0.5, 0.05, 'x'),
     N('ampJitter', 'Stroke depth variation', 0.3, 0, 0.5, 0.05, 'x'), N('pause', 'Chance a stroke holds at the top', 0.12, 0, 0.5, 0.01), SHAPE('sine')],

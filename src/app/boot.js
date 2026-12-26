@@ -1,5 +1,5 @@
 // boot.js -- builds the full app: the store, every discovered feature, the project layer, global key and
-// error handling. Used by main.js (real app, Tauri backend) and dev/shell.js (plain browser, mock backend).
+// error handling. Used by start.js (real app, Tauri backend) and dev/shell.js (plain browser, mock backend).
 
 import { createApp } from './app.svelte.js';
 import { coreFor, applyLook } from './core-commands.js';
@@ -7,17 +7,21 @@ import projectCommands from './project-commands.js';
 import { createProject } from './project.svelte.js';
 import { panels, lanes, featureCommands, VideoPlayer, problems, features, boots } from './plugins.js';
 import { fmtKeys } from './keymap.js';
+import { takeBrowserKey } from './commands.js';
 import { DevicePreview } from './device-preview.svelte.js';
 import { fromHotReload } from './usage.svelte.js';
 
 // modal features first: while their overlay is open their guarded commands (Esc, digits, Tab) are the top key scope
-const FIRST = ['palette', 'assist', 'tracking', 'timeline', 'review', 'inspector', 'graph', 'video', 'lanes'];
+const FIRST = ['palette', 'feedback', 'tracking', 'timeline', 'review', 'inspector', 'video', 'lanes'];
 
 /** opts: {backend, storage} -> app (not yet mounted): the window's first app; app.tabs.make builds one more per tab (paw-shgb),
  *  sharing its settings object, usage log, backend and tabs. The window's listeners are registered once, here, and go to
  *  the shown tab's app (app.tabs.current). */
 export function bootApp({ backend, storage }) {
-  const app = bootDoc({ backend, storage });
+  let app = null;
+  // paw-wjpsx: the device's stop key, before anything else listens (listeners on one target run in the order they were added)
+  window.addEventListener('keydown', (e) => { if (!app?.tabs.current.commands.stopKey(e)) takeBrowserKey(e); }, true);
+  app = bootDoc({ backend, storage });
   app.tabs.make = () => {
     const a = bootDoc({ backend, settings: app.settings, usage: app.usage, tabs: app.tabs });
     a.project.startAutosave();
@@ -39,7 +43,7 @@ function bootDoc(opts) {
   app.panels = panels;
   app.lanes = lanes;   // the timeline rows (the bottom tray's Rows tab lists them; paw-idb5)
   // Earlier registration wins a shared key, so contextual features (narrow `when`: an overlay is open, a job
-  // runs, a plan segment / loop / chapter is selected) go before the broad editors; the shell's core last.
+  // runs, a loop / mark is selected) go before the broad editors; the shell's core last.
   const rank = (f) => { const i = FIRST.indexOf(f); return i < 0 ? FIRST.length : i; };
   for (const list of [...featureCommands].sort((a, b) => rank(a[0]?.feature) - rank(b[0]?.feature))) app.commands.register(list, list[0]?.feature || 'feature');
   app.commands.register(projectCommands, 'project');
@@ -50,7 +54,7 @@ function bootDoc(opts) {
   app.features = features;
   app.pluginProblems = problems;
   // paw-pq6b: features' long-lived stores (tracking: its always-on effects, its project blocks) made here, not by whichever
-  // component asks first: that was the status bar's Draft chip, so any error in them read "in DraftChip.svelte in StatusBar.svelte"
+  // component asks first (an error in them would read as that component's)
   for (const b of boots) {
     try { b.run(app); } catch (e) { const m = `${b.feature}/boot: ${e?.message || e}`; if (!problems.includes(m)) problems.push(m); console.error('[plugins]', b.feature, 'boot', e); }
   }

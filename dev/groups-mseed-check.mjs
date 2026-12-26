@@ -74,7 +74,7 @@ async function reanchor() {
   const pr = await ev(() => { const g = window.__pawDev.groupsFor(app), k = g.active, x = g.groups[k]; const p = x && g.proposalFor(x); return { name: x?.name, prop: p ? { part: p.parts[0].part, who: p.who, re: p.reanchor } : null }; });
   ok(/^unassigned_/.test(pr.name || '') && pr.prop?.part === 'hips' && pr.prop.who === 'c1' && pr.prop.re === 'c1_hips', `the stroke over the outline proposes Bottom hips, a re-anchor (${JSON.stringify(pr)})`);
   const tt = (await toasts()).join(' | ');
-  ok(!/one seed frame per part|already seeded/.test(tt), `no refusal (${tt.slice(0, 200)})`);
+  ok(!/one seed frame per part|already painted on this frame/.test(tt), `no refusal (${tt.slice(0, 200)})`);
   const b = await box();
   await page.mouse.move(b.x + 0.9 * b.w, b.y + 0.9 * b.h); await wait(150);
   await page.keyboard.press('Enter'); await wait(600);
@@ -89,7 +89,7 @@ try {
     const D = await ev(() => app.durationMs);
     await ev((D) => {
       app.setMode('track'); app.player.pause();
-      app.doc.scenes = [{ start_ms: 0, end_ms: D }];
+      window.__pawDev.setScenes([{ start_ms: 0, end_ms: D }]);
       for (const [k, v] of [['tracking.groups.snap', false], ['tracking.groups.circle', false], ['tracking.groups.grow', false], ['tracking.groups.brush', 0.04], ['tracking.groups.askAfter', false], ['tracking.scenes', 'document']]) app.settings.set(k, v);
       const tr = window.__pawDev.trackingFor(app);
       tr.runs = []; app.doc.ghosts = (app.doc.ghosts || []).filter((g) => g.source?.kind !== 'tracker');
@@ -132,7 +132,9 @@ try {
     ok(chips.length === 2, `the dock: the hips with two seed chips (${JSON.stringify(chips)})`);
     const hand = r2[0].seeds.find((s) => s.t === Math.max(...r2[0].seeds.map((q) => q.t))).own[0][0];
     const st = steps(r2[0].t, r2[0].x, hand), raw = Math.abs((r2[0].seeds[1].x0 ?? 0) - (r2[0].x[r2[0].t.indexOf(r2[0].seeds[1].t0)] ?? 0));
-    ok(st.near <= st.rest * 1.05 + 1e-6, `the hips channel: no step at the handover (${hand} ms): largest change there ${st.near.toFixed(5)}, elsewhere ${st.rest.toFixed(5)}; the raw tracks differ by ${raw.toFixed(4)}`);
+    // since 0dfd1110 (paw-2ydu) the two seeds' tracks are blended by nearness between the seed frames (each painting hit exactly),
+    // so the offset is spread over the blend, a little steeper than the calm frames near the handover; a step would take it at once
+    ok(st.near - st.rest < raw / 4, `the hips channel: no step at the handover (${hand} ms): largest change there ${st.near.toFixed(5)}, elsewhere ${st.rest.toFixed(5)}; the raw tracks differ by ${raw.toFixed(4)}`);
     ok(raw > 3 * st.rest, `... and without the stitch it would step (offset ${raw.toFixed(4)} vs ${st.rest.toFixed(5)} per frame)`);
     ok(/re-anchored/.test(await ev(() => window.__pawDev.trackingFor(app).notice)), `the panel says it re-anchored (${await ev(() => window.__pawDev.trackingFor(app).notice)})`);
     await page.screenshot({ path: `${out}/b-tracked.png` });
@@ -163,12 +165,12 @@ try {
     await ev(() => { app.setMode('track'); const tr = window.__pawDev.trackingFor(app); tr.selectTracker('fake.groups'); tr.select(tr.runs[0].id); app.doc.range = { t0: 0, t1: app.durationMs }; });
     for (const [k, v] of [['tracking.groups.snap', false], ['tracking.groups.circle', false], ['tracking.groups.grow', false], ['tracking.groups.askAfter', false]]) await ev(([k, v]) => app.settings.set(k, v), [k, v]);
     const n0 = requests().length, put = JSON.parse(readFileSync(gone, 'utf8'));
-    await ev((g) => { app.doc.scenes = app.doc.scenes.map((s) => ({ ...s, groups: [...(s.groups || []), g] })); }, put);
+    await ev((g) => { app.doc.shots = app.doc.shots.map((s) => ({ ...s, groups: [...(s.groups || []), g] })); }, put);
     await wait(800);
     const r2 = await runState(), now = r2[0].seeds.find((s) => Math.abs(s.t - B) < 40);
     ok(now && Array.isArray(now.own), `the seed on B put back: stitched again from the kept track (${JSON.stringify(r2[0].seeds.map((s) => [s.t, s.own]))})`);
     ok(requests().length === n0, 'no request');
-    await ev(() => { app.doc.scenes = app.doc.scenes.map((s) => ({ ...s, groups: (s.groups || []).map((g) => (g.name === 'c1_hips' && Math.abs(g.t_ms - 4000) < 40 ? { ...g, poly: g.poly.map(([x, y]) => [x + 0.01, y]) } : g)) })); });
+    await ev(() => { app.doc.shots = app.doc.shots.map((s) => ({ ...s, groups: (s.groups || []).map((g) => (g.name === 'c1_hips' && Math.abs(g.t_ms - 4000) < 40 ? { ...g, poly: g.poly.map(([x, y]) => [x + 0.01, y]) } : g)) })); });
     await wait(800);
     const r3 = await runState();
     ok(r3[0].seeds.find((s) => Math.abs(s.t - B) < 40)?.own === null, 'a new painting on B instead: the old track is not used');

@@ -1,0 +1,160 @@
+{
+ "v": 1,
+ "checkpoints": [
+  {
+   "id": "1797990686260",
+   "at": 1797990686260,
+   "label": "Commit",
+   "auto": false,
+   "kind": "commit",
+   "note": "Scenes marked",
+   "key": "dbde4e8c:24332",
+   "changes": [
+    {
+     "scope": {
+      "kind": "project",
+      "label": "Project"
+     },
+     "lines": [
+      "Shots: 6 cuts added",
+      "Chapter “Foreplay” added",
+      "Chapter “Climax” added",
+      "Chapter “My part” added",
+      "Graphs changed",
+      "Project settings changed",
+      "Assist answers changed",
+      "someonesTool changed",
+      "… 7 more"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 0,
+      "t0": 0,
+      "t1": 20000,
+      "label": "Shot 1"
+     },
+     "lines": [
+      "+49 points on stroke",
+      "+13 points on roll",
+      "intro region added at 0:00.000",
+      "bookmark added at 0:12.500"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 1,
+      "t0": 20000,
+      "t1": 40000,
+      "label": "Shot 2"
+     },
+     "lines": [
+      "+50 points on stroke",
+      "+13 points on roll",
+      "act region added at 0:20.000",
+      "act region added at 0:25.000",
+      "loop added at 0:24.000"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 2,
+      "t0": 40000,
+      "t1": 50000,
+      "label": "Shot 3"
+     },
+     "lines": [
+      "+25 points on stroke",
+      "+7 points on roll"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 3,
+      "t0": 50000,
+      "t1": 60000,
+      "label": "Shot 4"
+     },
+     "lines": [
+      "+25 points on stroke",
+      "+7 points on roll"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 4,
+      "t0": 60000,
+      "t1": 80000,
+      "label": "Shot 5"
+     },
+     "lines": [
+      "+50 points on stroke",
+      "act region added at 1:00.000"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 5,
+      "t0": 80000,
+      "t1": 100000,
+      "label": "Shot 6"
+     },
+     "lines": [
+      "+50 points on stroke",
+      "orgasm added at 1:22.000",
+      "spurt marker added at 1:28.000",
+      "act region added at 1:20.000",
+      "bookmark added at 1:30.000"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 6,
+      "t0": 100000,
+      "t1": 120000,
+      "label": "Shot 7"
+     },
+     "lines": [
+      "+45 points on stroke",
+      "outro region added at 1:42.000",
+      "loop added at 1:44.000",
+      "plan orgasm added at 1:45.000"
+     ]
+    }
+   ],
+   "sum": {
+    "pts": {
+     "stroke": 294,
+     "roll": 40
+    },
+    "runs": [],
+    "shots": 7
+   }
+  },
+  {
+   "id": "1797990686263",
+   "at": 1797990686263,
+   "label": "Published v1",
+   "auto": false,
+   "kind": "publish",
+   "version": 1,
+   "key": "0b4ddf4c:24496",
+   "changes": [],
+   "sum": {
+    "pts": {
+     "stroke": 294,
+     "roll": 40
+    },
+    "runs": [],
+    "shots": 7
+   }
+  }
+ ]
+}

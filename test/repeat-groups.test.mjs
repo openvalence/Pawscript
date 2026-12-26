@@ -3,6 +3,7 @@ import test from 'node:test';
 import { indexRepeats } from '../src/features/timeline/repeats.js';
 import { repeatTargets, copyGroupsTo, repeatCandidates, stampIn, findFill, runSeeds, seedGroups, fillTake, bestPaintFrame, takeKey } from '../src/features/tracking/repeat-groups.js';
 import { takeGroups, isCopy, isSuggested, acceptGroup, paintedKey, trackGroups, maskSize } from '../src/features/tracking/groups.js';
+import { fromScenes } from './timeline-fixtures.mjs';
 
 // 4 shots of 1 s at 25 fps (40 ms a frame); one picture at frames 1 (shot 0) and 77 (shot 3), another at 5-6 and 20
 // (shot 0), 30 (shot 1), 55 and 60 (shot 2)
@@ -20,10 +21,10 @@ test('targets: one per other take on its first repeat; a take with groups of its
   const r = repeatTargets(sc, 0, occ);
   assert.deepEqual(r.targets, [{ shot: 1, t: 1200 }]);   // shot 0's own repeat (800) is not a target; 1200 is shot 1's first
   assert.deepEqual(r.skipped, [{ shot: 2, t: 2200 }]);
-  const out = copyGroupsTo(sc, takeGroups(sc, 0), r.targets);
-  assert.deepEqual(takeGroups(out, 1).map((g) => [g.name, g.t_ms, g.mask.rle[0]]), [['c1_hips', 1200, 16]]);
-  assert.equal(takeGroups(out, 2)[0].name, 'c2_penis');   // untouched
-  assert.deepEqual(takeGroups(out, 0), takeGroups(sc, 0));
+  const out = copyGroupsTo(sc, takeGroups({ shots: sc }, 0), r.targets);
+  assert.deepEqual(takeGroups({ shots: out }, 1).map((g) => [g.name, g.t_ms, g.mask.rle[0]]), [['c1_hips', 1200, 16]]);
+  assert.equal(takeGroups({ shots: out }, 2)[0].name, 'c2_penis');   // untouched
+  assert.deepEqual(takeGroups({ shots: out }, 0), takeGroups({ shots: sc }, 0));
   assert.equal(stampIn(2033.333), 2034);   // a frame's time -> a whole ms inside that frame
 });
 
@@ -33,19 +34,19 @@ const RUN = { id: 'r1', range: { start: 1000, end: 2000 }, scenes: [{ start_ms: 
   frames: { t: [1160, 1200, 1240], v: [0, 0, 0], ov: [{ pts: [] }, { pts: [[0.1, 0.1, 1, -1, 0, 4], [0.2, 0.1, 1, -1, 0, 4], [0.15, 0.2, 1, -1, 0, 4], [0.5, 0.5, 0, -1, 0, 4], [0.9, 0.9, 1, -1, 0, 3], [0.3, 0.3, 1, 2]] }, { pts: [] }] } };
 
 test('copies are marked: source repeat + from, never training labels; an edit makes them the owner’s', () => {
-  const sc = shots({ 0: [G(200)] }), out = copyGroupsTo(sc, takeGroups(sc, 0), [{ shot: 1, t: 1200 }]), c = takeGroups(out, 1)[0];
+  const sc = shots({ 0: [G(200)] }), out = copyGroupsTo(sc, takeGroups({ shots: sc }, 0), [{ shot: 1, t: 1200 }]), c = takeGroups({ shots: out }, 1)[0];
   assert.equal(c.source, 'repeat'); assert.equal(c.from, 200); assert.ok(isCopy(c) && !isSuggested(c));
   assert.equal(paintedKey(out), paintedKey(sc));   // the seeder's labels did not change
   const u = acceptGroup(c);
   assert.equal(u.source, 'user'); assert.equal('from' in u, false);
-  assert.equal(takeGroups(copyGroupsTo(out, [c], [{ shot: 2, t: 2200 }]), 2)[0].from, 200);   // a copy of a copy: the painted frame
+  assert.equal(takeGroups({ shots: copyGroupsTo(out, [c], [{ shot: 2, t: 2200 }]) }, 2)[0].from, 200);   // a copy of a copy: the painted frame
 });
 
 test('fill from a painted frame: a frame of the empty take repeats the frame another take’s groups are on', () => {
   const sc = shots({ 0: [G(201)] });   // painted on frame 5 (bucket 1)
   const f = findFill(sc, 2, ix, FM);
   assert.equal(f.kind, 'repeat'); assert.equal(f.t, 2200); assert.equal(f.from, 201); assert.equal(f.shot, 0);   // the first of 2200 / 2400
-  const out = fillTake(sc, 2, f, maskSize(16 / 9)), gs = takeGroups(out, 2);
+  const out = fillTake(sc, 2, f, maskSize(16 / 9)), gs = takeGroups({ shots: out }, 2);
   assert.deepEqual(gs.map((g) => [g.name, g.t_ms, g.source, g.from, g.mask.rle[0]]), [['c1_hips', 2200, 'repeat', 201, 16]]);
   assert.deepEqual(gs[0].poly, G(201).poly);   // the same pixels: the outline unchanged
   assert.equal(findFill(sc, 0, ix, FM), null);   // its own take
@@ -61,7 +62,7 @@ test('fill from a stored run: the seeded points of the owner’s groups on the m
   assert.deepEqual([g.name, g.who, g.part, g.source, g.from, g.t_ms, g.pinned], ['c1_hips', 'c1', 'hips', 'run', 1200, 2200, true]);
   assert.deepEqual(g.points, [[0.1, 0.1], [0.2, 0.1], [0.15, 0.2]]);
   assert.ok(g.poly.length >= 3 && g.poly.every(([x, y]) => x > 0.03 && x < 0.27 && y > 0.03 && y < 0.27));   // a footprint, not the frame
-  assert.deepEqual(trackGroups(fillTake(shots(), 2, f, maskSize(16 / 9)), 0, 4000)[0].points, g.points);   // Track seeds them (v4.21)
+  assert.deepEqual(trackGroups(fromScenes(fillTake(shots(), 2, f, maskSize(16 / 9))), 0, 4000)[0].points, g.points);   // Track seeds them (v4.21)
   assert.equal(findFill(shots(), 1, ix, FM, { runs: [RUN] }), null);   // the run's own take
   assert.equal(findFill(shots(), 2, ix, FM, { runs: [{ ...RUN, restored: true }] }), null);
 });
@@ -82,7 +83,7 @@ test('best frame to paint: most empty takes covered, then the loop frame, then r
   assert.equal(bestPaintFrame(all, 0, ix, new Set([0])).id, 0);                    // the loop frame over more repeats
   const two = indexRepeats({ frames: 100, buckets: [[{ f0: 10, f1: 10, t_ms: 400 }, { f0: 60, f1: 60, t_ms: 2400 }], [{ f0: 3, f1: 3, t_ms: 120 }, { f0: 70, f1: 70, t_ms: 2800 }]] });
   assert.equal(bestPaintFrame(shots(), 0, two).t, 120);                            // a tie: the earlier
-  assert.equal(bestPaintFrame(shots(), 1, two), null);                             // nothing repeats: the old behaviour
+  assert.equal(bestPaintFrame(shots(), 1, two), null);                             // nothing repeats: the old behavior
   assert.equal(takeKey(shots(), 2), 2000);
 });
 

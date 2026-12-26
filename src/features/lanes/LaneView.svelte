@@ -1,8 +1,9 @@
 <script>
+  import { lineWidthsKey } from '../../lib/line-widths.js';
   // One lane: two stacked canvases (base = grid/hints/ghosts/script/selection, over = playhead/hover/drag feedback)
   // and every pointer interaction. Keys never handled here (commands.js); edits go through app.edit/app.transact.
-  import { onMount } from 'svelte';
-  import { xToMs, msToX, zoomAt, panBy, headMs, gridOf, frameLen } from '../../lib/lane.js';
+  import { onMount, untrack } from 'svelte';
+  import { xToMs, msToX, zoomAt, panBy, headMs, gridOf, navGridOf, frameLen, playheadFrameStart } from '../../lib/lane.js';
   import { lowerBound } from '../../lib/core/script.js';
   import { edgeFollow } from '../../lib/edge-scroll.js';
   import { selTarget, inCircle, circleBox } from '../../lib/selmodal.js';
@@ -11,36 +12,51 @@
   import { posToY, yToPos, hitPoint, hitSegment, boxSelect, bounds, boxRect, hitHandle, dragBox, wheelIntent, snapTime, snapFrame, extremes, frameOf, loopWrap, GUTTER_W } from './geom.js';
   import { indices, combine, toggle, inRange, boxMode, EMPTY } from './select.js';
   import { resolveMove, applyMove, boxLimits, applyBox } from './drag.js';
-  import { drawBase, drawOverlay, readTheme, readout, axisColor, fmtT, acceptableGhost, ghostKind } from './render.js';
+  import { drawBase, drawOverlay, readTheme, readout, axisColor, fmtT, acceptableGhost, ghostAxis, draftAt } from './render.js';
+  import { deviceLineOf } from './device-lines.svelte.js';
+  import AgreeStrips, { STRIP_H } from './AgreeStrips.svelte';
   import OutOfRange from '../timeline/OutOfRange.svelte';
   import { posAtInt } from './ops.js';
-  import { contextItems } from './commands.js';
-  import { problemFor, heatScaleOf, heatMaxOf, speedLimit, pointWhy } from './deps.js';
+  import { changed } from './changed.js';
+  import { finalOf } from '../../lib/finish.js';
+  import { ditherOn, onFrame, reducedAt } from '../../ui/kit/dither-fx.js';
+  import { contextItems, pointerItems } from './commands.js';
+  import { helpAt } from '../help/at.js';
+  import { problemFor, problemItemsAt, heatScaleOf, heatMaxOf, speedLimit, pointWhy, lowConfFor, hatchItems, zoneLine, zoneColors, tracks } from './deps.js';
   import { depthOf, hitDepth, depthTarget } from './depth.js';
   import { remapRange } from '../../lib/edit/amplitude.js';
-  import { scriptOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
+  import { beginDrag } from '../../lib/drag.js';
+  import { scriptOf, playedAxis } from '../../lib/script-of.js';   // paw-x7w7: baked + live
+  import { strokeOverlays } from '../../app/stroke-overlays.js';   // paw-1292: the shared stroke-window layers (runs, cuts, modifier handles)
   import { elements, hitElement, elementsWhere, combineElements, addElements, removeElements, isSelected, atsOf, loopOf, pathOf, activeIdx, elementOfPoint, MODE_LABEL } from './elements.js';
 
   // paw-unuy (the Track tab's combined lane, tracking/TrackingLane.svelte): `under` = a layer drawn between the base canvas and the
   // pointer canvas (the runs' traces); `claim` = its gestures, asked where no point, box handle or depth grip of this lane is:
   // {down(e) -> true if it takes the press (then move / up / cancel go to it), hover(e) -> a cursor if something of it is there,
-  // leave(), dbl(e) -> true if handled, menu(e) -> true if handled, else extra items for this lane's menu}
+  // leave(), dbl(e) -> true if handled, menu(e) -> true if handled, else extra items for this lane's menu, knotAt(x, y) -> true if a
+  // press there takes a knot of it (the stroke-window layers yield to it as to a point: geom.pointAt)}
   // `edge` (px): a band of the claim layer inside the lane along its bottom edge (the combined lane's overrides / direction marks): the
   // points' 0..100 scale and both canvases end above it, so nothing of this lane is under it and it takes no press meant for a point
   let { app, axis, under = null, claim = null, edge = 0 } = $props();
-  const st = lanes(app);
+  // svelte-ignore state_referenced_locally
+  const st = lanes(app);   // app is fixed for the component's life
 
   let base = $state(), over = $state(), w = $state(0), hAll = $state(0);
-  const h = $derived(Math.max(0, hAll - edge));   // the plot: the lane less its edge band
+  // paw-hci9m: the diffed references (their own toggle: the Track panel's rows, the lane's menu), shown or not: one agreement strip
+  // each under the plot, above the edge band
+  const diffRefs = $derived((app.doc.ghosts || []).filter((g) => g.diff && g.source?.kind === 'reference' && ghostAxis(g) === axis && g.script?.length));
+  const stripH = $derived(diffRefs.length * STRIP_H);
+  const h = $derived(Math.max(0, hAll - edge - stripH));   // the plot: the lane less its edge band and its strips
   let dpr = $state(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
   let theme = $state.raw(readTheme());
   let preview = $state.raw(null);        // {script, idx} while a drag edits; drawn instead of the document
   let ov = $state.raw({});               // overlay-only feedback: {hover, box, tbox hot, guide, tip}
   let drag = null;                        // the active gesture (not reactive)
-  let handlesShown = false;               // whether the last paint drew point handles (points are grabbable)
+  let handlesShown = false, linesHeld = false;   // whether the last paint drew the points (grabbable), and far enough apart to grab a line between two
   let bufs = null, wrapNow = {};          // wrapNow: the last paint's loop wrap (geom.js loopWrap), for the hover words
   const BOX_OUT = 8;                      // transform handles sit this far outside the selection box
 
+  const deviceOf = () => deviceLineOf(app, axis === playedAxis(app));   // paw-fdryc
   const doc = $derived(scriptOf(app, axis));   // paw-x7w7: baked + live (an edit of a live shot bakes it)
   const xf = $derived(st.xform?.axis === axis ? st.xform : null);   // a modal G / S transform (commands.js) previewing here
   const script = $derived(preview ? preview.script : xf ? xf.script : doc);
@@ -51,23 +67,43 @@
   const focused = $derived(app.doc.activeAxis === axis);
   const editable = $derived(st.editable(axis));
   const ghosts = $derived(st.ghostsFor(axis));
+  // svelte-ignore state_referenced_locally
+  const zoneCol = zoneColors(app, axis);   // the Zones view (an axis' lane never becomes another's)
+  const zones = $derived.by(() => { const line = zoneLine(app, axis); return line && { line, color: app.settings.get('lanes.zones') === 'color', lead: zoneCol?.lead ?? null }; });
   const dur = () => app.durationMs;
-  const fms = () => gridOf(app.player);   // the frame grid (lane.js: the player's clock; paw-kxz4)
+  const fms = () => gridOf(app.player);
+  const nav = () => navGridOf(app.player);   // where edits land: Fold held frames skips held frames (lib/fold.js)   // the frame grid (lane.js: the player's clock; paw-kxz4)
   const inVideo = (t) => t >= 0 && t <= dur();   // paw-g56v: the view pans past both ends; nothing is made out there
-  const group = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  // a ghost's colour is a series key (or, from older documents, any CSS colour)
+  // a ghost's color is a series key (or, from older documents, any CSS color)
   const ghostCol = (c) => (c && theme.series[c]) || c || theme.val;
-  /** paw-g56v: what the header bar said (points, selection, hidden, the ghosts' names), drawn faintly behind the curve. */
-  function infoOf() {
-    if (h < 30) return null;
-    const items = [{ text: `${group(doc.length)} point${doc.length === 1 ? '' : 's'}` }];
-    if (selIdx.length) items.push({ text: `${group(selIdx.length)} selected`, color: theme.hi });
-    if (st.flag('hidden', axis)) items.push({ text: 'hidden' });
-    if (!editable) items.push({ text: st.flag('locked', axis) ? 'locked' : 'not soloed' });
-    // paw-unuy: the ghosts' names ("S14-S15 0:30.4-0:37.5 #1 ...") are the gutter's tooltip (LaneHeader); here just how many
-    if (ghosts.length) items.push({ text: `${ghosts.length} ghost${ghosts.length === 1 ? '' : 's'}` });
-    return { x: GUTTER_W + 6, items };
+  $effect(() => { st.plotH[axis] = h; return () => delete st.plotH[axis]; });   // the header cell's 100 / 50 / 0 (LaneHeader)
+
+  // paw-v4rdo: what an undo, a redo or a Track changed of what plays is lit once (changed.js): it holds still for LIT_MS, then its
+  // cells go in SETTLE_MS (reduced motion: at once). An edit he makes himself is not: he is looking at it.
+  const plays = $derived(finalOf(app, axis));   // what plays: through Autorange and the modifiers
+  const LIT_MS = 700, SETTLE_MS = 200;
+  let lit = $state.raw(null), was = null, tracked = null, litT = 0, litOff = null;   // lit: {spans, k: how much of it is left 0..1}
+  function light(from, to) {
+    clearTimeout(litT); litOff?.(); litOff = null;
+    const spans = ditherOn() ? changed(from, to) : [];
+    lit = spans.length ? { spans, k: 1 } : null;
+    if (lit) litT = setTimeout(() => {
+      const t0 = performance.now(), end = () => { litOff?.(); litOff = null; lit = null; };
+      if (!base || reducedAt(base)) return end();
+      litOff = onFrame(() => { const k = 1 - (performance.now() - t0) / SETTLE_MS; if (k > 0) lit = { spans, k }; else end(); });
+    }, LIT_MS);
   }
+  $effect(() => {
+    const now = plays, at = app.history.index, busy = tracks(app);
+    untrack(() => {
+      const w = was; was = { now, at, load: app.loads };
+      if (!w || w.load !== app.loads) { tracked = null; return; }
+      if (busy) { tracked ??= w.now; return; }
+      if (tracked) { clearTimeout(litT); litT = setTimeout(() => { const from = tracked; tracked = null; light(from, was.now); }, 250); return; }   // a Track lands in a few steps: its timing, its direction
+      if (at !== w.at && now !== w.now && app._history.last !== 'commit') light(w.now, now);
+    });
+  });
+  $effect(() => () => { clearTimeout(litT); litOff?.(); });
 
   // ---- painting: effects only mark layers dirty; one animation frame paints what is dirty ----
   let raf = 0, dirtyBase = true, dirtyOver = true;
@@ -75,10 +111,10 @@
   $effect(() => {
     script; selIdx; activeI; app.view; w; h; dpr; theme; ghosts; focused; editable;
     app.doc.range; app.doc.loops; app.player.frameMs; app.player.loop; app.durationMs;
-    st.speedColors; st.maxSpeed; st.flag('hidden', axis); problemFor(axis); heatScaleOf(app); heatMaxOf(app); app.doc.scenes; app.settings.get('timeline.sceneGuides', true);
+    lit; plays; zones; st.speedColors; st.flag('hidden', axis); problemFor(axis); lowConfFor(app, axis); heatScaleOf(app); heatMaxOf(app); app.doc.shots; app.settings.get('timeline.sceneGuides', true); lineWidthsKey(); deviceOf();
     schedule(true);
   });
-  $effect(() => { app.player.timeMs; app.player.scrubTime; ov; st.rec; schedule(false); });
+  $effect(() => { headMs(app.player); app.player.timeMs; app.player.scrubTime; ov; st.rec; schedule(false); });   // headMs: the rest time and pause too
   // the playhead moves with the clock while playing (paw-ef73.7: smooth, not frame steps)
   $effect(() => { if (!app.player.playing) return; let id = 0; const f = () => { schedule(false); id = requestAnimationFrame(f); }; id = requestAnimationFrame(f); return () => cancelAnimationFrame(id); });
   // keyboard focus follows the focused lane (Alt+n, Alt+Up/Down) when it was on another lane's canvas
@@ -103,12 +139,12 @@
       dirtyBase = false;
       const t0 = performance.now();
       const r = drawBase(fit(base), w, h, app.view, {
-        script, color: axisColor(axis, theme), speedColors: st.speedColors && focused, maxSpeed: heatMaxOf(app) || st.maxSpeed, heatScale: heatScaleOf(app), selIdx, active: activeI, clamped: xf?.clamped || null,
-        focused, locked: !editable, hidden: st.flag('hidden', axis), ghosts, range: app.doc.range, scenes: app.doc.scenes, sceneGuides: app.settings.get('timeline.sceneGuides', true) !== false,
-        loops: app.doc.loops, fms: fms(), theme, bufs, problem: problemFor(axis), dur: dur(), left: GUTTER_W, info: infoOf(),
-        wrap: (wrapNow = loopWrap(script, app.player.loop, dur(), app.view, frameLen(fms()) || 1000 / 30)),
+        script, color: axisColor(axis, theme), speedColors: st.speedColors && focused, maxSpeed: heatMaxOf(app), heatScale: heatScaleOf(app), selIdx, active: activeI, clamped: xf?.clamped || null,
+        focused, locked: !editable, hidden: st.flag('hidden', axis), ghosts, range: app.doc.range, scenes: app.doc.shots, sceneGuides: app.settings.get('timeline.sceneGuides', true) !== false,
+        loops: app.doc.loops, fms: fms(), theme, bufs, problem: problemFor(axis), lowConf: lowConfFor(app, axis), dur: dur(), zones, lit,
+        wrap: (wrapNow = loopWrap(script, app.player.loop, dur(), app.view, frameLen(fms()) || 1000 / 30)), device: deviceOf(),
       });
-      bufs = r.bufs; handlesShown = r.handles;
+      bufs = r.bufs; handlesShown = r.points; linesHeld = r.handles;
       push(perf.base, performance.now() - t0);
     }
     if (dirtyOver) {
@@ -161,9 +197,9 @@
   // paw-ef73.14: the playhead from the pointer is smooth (it rests between frames; the video shows the one containing it);
   // Shift puts it on a frame. Snap to frames is the points' setting, not the playhead's.
   const clampT = (t) => Math.max(0, Math.min(dur(), t));
-  const seekAt = (t, e) => (e?.shiftKey ? app.player.seek(clampT(snapFrame(clampT(t), fms()))) : app.player.seek(clampT(t), { exact: true }));
+  const seekAt = (t, e) => (e?.shiftKey ? app.player.seek(clampT(snapFrame(clampT(t), nav()))) : app.player.seek(clampT(t), { exact: true }));
   // paw-o60v.8: a drag of the playhead shows decoded frames while paused (player.dragTo); scrubDone lands the <video> once
-  const dragAt = (t, e) => (e?.shiftKey ? app.player.dragTo(clampT(snapFrame(clampT(t), fms())), { snap: true }) : app.player.dragTo(clampT(t)));
+  const dragAt = (t, e) => (e?.shiftKey ? app.player.dragTo(clampT(snapFrame(clampT(t), nav())), { snap: true }) : app.player.dragTo(clampT(t)));
   /** Snap targets in ms (sorted): ghost extremes, cuts (scene edges, loop edges, doc.cuts). */
   let targetOwner = new Map();   // snap time -> ghost id (snapping onto a ghost counts as using it)
   function targets() {
@@ -171,7 +207,7 @@
     targetOwner = new Map();
     if (st.snap.ghosts) for (const g of ghosts) if (acceptableGhost(g)) for (const a of extremes(g.script)) { out.push(a.at); targetOwner.set(a.at, g.id); }
     if (st.snap.cuts) {
-      for (const sc of app.doc.scenes || []) { if (sc.start_ms != null) out.push(sc.start_ms); if (sc.end_ms != null) out.push(sc.end_ms); }
+      for (const sc of app.doc.shots || []) { if (sc.start_ms != null) out.push(sc.start_ms); if (sc.end_ms != null) out.push(sc.end_ms); }
       for (const l of app.doc.loops || []) out.push(l.t0, l.t1);
       for (const t of app.doc.cuts || []) out.push(t);
     }
@@ -189,13 +225,14 @@
     if (b) { const hd = hitHandle(pad(boxRect(b, app.view, w, h)), x, y, 7); if (hd) return { kind: 'handle', hd, b }; }
     // depth handles: the grip tab beats points; the bar itself only where no point is
     const dh = hitDepth(depthNow(), app.view, w, h, x, y);
-    if (dh?.grip) return { kind: 'depth', which: dh.which };
+    if (dh?.grip) return { kind: 'depth', which: dh.which, grip: true };
     const s = doc;
     const i = handlesShown || selIdx.length ? hitPoint(s, app.view, w, h, x, y, 8) : -1;
     if (i >= 0) return { kind: 'point', i };
     if (dh) return { kind: 'depth', which: dh.which };
-    if (Math.abs(x - msToX(app.view, w, headMs(app.player))) <= 4) return { kind: 'playhead' };   // where it is drawn
-    const j = handlesShown ? hitSegment(s, app.view, w, h, x, y, 5) : -1;
+    // where it is drawn; not while hovering scrubs: it is under the pointer everywhere then, and a drag would never be a box (paw-9p7vu)
+    if (!st.hoverScrubs && Math.abs(x - msToX(app.view, w, headMs(app.player))) <= 4) return { kind: 'playhead' };
+    const j = linesHeld ? hitSegment(s, app.view, w, h, x, y, 5) : -1;
     if (j >= 0) return { kind: 'segment', j };
     return { kind: 'empty' };
   }
@@ -203,6 +240,25 @@
   // ---- pointer ----
   const OWN = new Set(['point', 'handle', 'depth']);   // what of this lane beats the `claim` layer under the pointer
   let claimed = false;                                  // the claim layer took the press: its move / up / cancel
+  // paw-1292: the stroke-window layers (app/plugins.js strokeOverlays), asked top-down before anything of this lane
+  let tops = $state.raw({}), topped = null, topHover = null;   // tops: id -> the mounted component (its exported gestures)
+  const topsDesc = () => strokeOverlays.slice().reverse().map((o) => tops[o.id]).filter(Boolean);
+  /** What a stroke-window layer draws from (app/plugins.js strokeOverlays): the view and its ms <-> x mapping, the plot (the
+   *  0..100 area: top 0, height h; Y / P = pos <-> y), the edge band under it (px), the device pixel ratio; pointAt(x, y): is a
+   *  point of this lane grabbable there, or a knot of the claim layer (paw-z1b9: a layer that must never take a press meant for a
+   *  point asks this first; paw-tx09c: a level-curve knot is pressed through the claim layer, so the layers yield to it too, but
+   *  not where an element of modes 2-4 is: onDown gives the press to that before the claim layer, so the knot would not take it). */
+  const geom = $derived({ view: app.view, w, h, top: 0, left: GUTTER_W, edge, dpr, X: (t) => msToX(app.view, w, t), T: (x) => xToMs(app.view, w, x), Y: (p) => posToY(h, p), P: (y) => yToPos(h, y),
+    pointAt: (x, y) => ((handlesShown || selIdx.length > 0) && hitPoint(doc, app.view, w, h, x, y, 8) >= 0) || (elAt(x, y) < 0 && !!claim?.knotAt?.(x, y)) });
+  /** paw-7h8im (timeline/lane-stack.js): this lane's selection box handles and depth handles (grip and bar) are painted on its over
+   *  canvas, over every layer, so they are asked before the layers too (paw-tx09c: the bar as well as the grip). */
+  const ownTop = (x, y) => { const k = hitAt(x, y); return k.kind === 'handle' || k.kind === 'depth'; };
+  function topAt(e, x, y) {
+    if (x >= 0 && ownTop(x, y)) x = y = -1;   // the layers let go (their hover off)
+    for (const t of topsDesc()) { const c = t.hover?.(e, x, y); if (c) { if (topHover && topHover !== t) topHover.leave?.(); topHover = t; return c; } }
+    if (topHover) { topHover.leave?.(); topHover = null; }
+    return null;
+  }
   function onDown(e) {
     if (e.button === 2) return;   // contextmenu event handles it
     const [x, y] = local(e);
@@ -216,12 +272,13 @@
       return;
     }
     if (e.button !== 0) return;
+    if (!ownTop(x, y)) for (const t of topsDesc()) if (t.down?.(e, x, y)) { topped = t; escOn(e); return; }
     const hit = hitAt(x, y), s = doc;
     const base0 = { x0: x, y0: y, x, y, moved: false, e0: e, t0: tAt(x) };
     // paw-5zpf: modes 2-4 take the element under the pointer (it beats the claim layer and the playhead, as a point does)
     const ek = hit.kind === 'handle' || hit.kind === 'depth' ? -1 : elAt(x, y);
     if (ek >= 0) { drag = { ...base0, ...pressEl(e, s, elements(s, st.selMode), ek, x) }; return; }
-    if (claim && !OWN.has(hit.kind) && claim.down?.(e)) { claimed = true; return; }
+    if (claim && !OWN.has(hit.kind) && claim.down?.(e)) { claimed = true; escOn(e); return; }
     if (hit.kind === 'handle' && editable) {
       const idx = selIdx.slice();
       drag = { ...base0, kind: 'tbox', hd: hit.hd, from: hit.b, idx, s0: s, lim: boxLimits(s, idx, dur()) };
@@ -243,7 +300,7 @@
       else if (add) { if (isSel) after = () => setSel(toggle(selSet, at)); else setSel(combine(selSet, [at], 'add'), [at]); }
       else if (!isSel) setSel([at], [at]);
       else after = () => setSel([at], [at]);
-      drag = { ...base0, kind: 'move', anchorAt: at, after, press: [at] };
+      drag = { ...base0, kind: 'move', anchorAt: at, after, press: [at], go: e.shiftKey || e.ctrlKey || e.metaKey || e.altKey ? null : at };   // go: a plain click takes the playhead there
       return;
     }
     // a segment whose two ends are selected drags them; any other segment is empty space for a drag (box select) and a
@@ -259,10 +316,11 @@
     const [x, y] = local(e);
     st.hover = { axis, x, y, h };
     if (claimed) { claim.move?.(e); return; }
+    if (topped) { topped.move?.(e, x, y); return; }
     if (!drag) return hover(x, y, e);
     drag.x = x; drag.y = y; drag.e = e;
     if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) < 3) return;
-    if (!drag.moved) startDrag(e);
+    if (!drag.moved) { startDrag(e); drag.from0 = playheadFrameStart(app.player); if (drag.kind !== 'pan' && drag.kind !== 'scrub') escOn(e); }
     drag.moved = true;
     if (drag.kind !== 'pan') (follow ??= edgeFollow({ app, el: over, step, x0: drag.e0.clientX })).move(e.clientX);
     step();
@@ -291,12 +349,15 @@
     if (drag.kind === 'box') {
       const x0 = msToX(app.view, w, drag.t0);   // the box start is pinned in time, so it survives auto-scroll
       ov = { ...ov, box: { x0, y0: drag.y0, x1: x, y1: y, timeOnly: drag.mode === 'time' || drag.mode === 'span', sub: drag.mode === 'sub' }, hover: null };
-      if (drag.mode === 'time') app.doc.range = { t0: Math.round(clampT(Math.min(drag.t0, tAt(x)))), t1: Math.round(clampT(Math.max(drag.t0, tAt(x)))) };
+      if (drag.mode === 'time') {
+        if (!drag.cleared) { drag.cleared = true; app.timelineSel?.clear({ points: false }); }   // as I and O do: the pill no longer names an old shot
+        app.doc.range = { t0: Math.round(clampT(Math.min(drag.t0, tAt(x)))), t1: Math.round(clampT(Math.max(drag.t0, tAt(x)))) };
+      }
       return;
     }
     if (drag.kind === 'move' && drag.s0) {
       const r = resolveMove({ script: drag.s0, idx: drag.idx, anchor: drag.anchor, t: tAt(x) + drag.offT, pos: yToPos(h, y) + drag.offP, mode: drag.mode,
-        fms: fms(), snap: snapOn(e), targets: drag.targets, tolMs: tolMs(), constrain: e.ctrlKey, dxPx: x - drag.x0, dyPx: y - drag.y0, minGap: 1, dur: dur() });
+        fms: nav(), snap: snapOn(e), targets: drag.targets, tolMs: tolMs(), constrain: e.ctrlKey, dxPx: x - drag.x0, dyPx: y - drag.y0, minGap: 1, dur: dur() });
       const next = applyMove(drag.s0, drag.idx, r.dt, r.dp, drag.mode);
       let idx = drag.idx;
       if (drag.mode === 'dup') { const k = lowerBound(next, drag.s0[drag.idx[0]].at + r.dt); idx = drag.idx.map((_, q) => k + q); }
@@ -323,7 +384,7 @@
     }
     if (drag.kind === 'tbox') {
       let t = tAt(x);
-      if (snapOn(e) && /[ew]/.test(drag.hd)) t = snapTime(t, fms(), drag.targets ||= targets(), tolMs()).t;
+      if (snapOn(e) && /[ew]/.test(drag.hd)) t = snapTime(t, nav(), drag.targets ||= targets(), tolMs()).t;
       const to = dragBox(drag.from, drag.hd, t, Math.max(0, Math.min(100, yToPos(h, y))), e.altKey, drag.lim);
       const r = applyBox(drag.s0, drag.idx, drag.from, to);
       const k0 = lowerBound(r.script, r.ats[0]), idx = r.ats.map((at) => lowerBound(r.script, at));
@@ -336,18 +397,20 @@
   }
 
   function onUp(e) {
+    escOff();
     if (claimed) { claimed = false; try { over.releasePointerCapture(e.pointerId); } catch {} claim.up?.(e); return; }
+    if (topped) { const t = topped, [x, y] = local(e); topped = null; try { over.releasePointerCapture(e.pointerId); } catch {} t.up?.(e, x, y); return; }
     if (!drag) return;
     const d = drag;
     drag = null; stopEdge(false);
     try { over.releasePointerCapture(e.pointerId); } catch {}
     const s = doc;
     if (!d.moved) {
-      if (d.kind === 'move') d.after?.();
+      if (d.kind === 'move') { d.after?.(); if (d.go != null) seekAt(d.go); }
       else if (d.kind === 'box' && d.pair) app.select(d.e0.shiftKey || d.e0.ctrlKey ? combine(selSet, d.pair, 'add') : d.pair, axis);   // a segment click
       else if (d.kind === 'box' && d.mode !== 'time') {
         // a click on empty space: clear the selection (unless adding) and put the playhead there
-        if (d.mode === 'replace') app.select([], axis);
+        if (d.mode === 'replace') { app.timelineSel?.clear(); app.select([], axis); }
         seekAt(d.t0, e);
       } else if (d.kind === 'scrub') seekAt(tAt(d.x), e);
     } else if (d.kind === 'box' && d.mode !== 'time') {
@@ -356,7 +419,7 @@
       else app.select(combine(d.sel0, d.mode === 'span' ? inRange(s, d.t0, tAt(d.x)) : boxSelect(s, app.view, w, h, x0, d.y0, d.x, d.y), d.mode), axis);
     } else if ((d.kind === 'move' || d.kind === 'tbox' || d.kind === 'depth') && d.result && d.result.script !== d.s0) {
       const r = d.result, ats = r.idx.map((i) => r.script[i].at);
-      const n = ats.length, label = d.kind === 'depth' ? 'Scene depth' : d.kind === 'tbox' ? 'Transform points' : d.mode === 'dup' ? `Duplicate ${n} point${n === 1 ? '' : 's'}` : `Move ${n} point${n === 1 ? '' : 's'}`;
+      const n = ats.length, label = d.kind === 'depth' ? 'Selection depth' : d.kind === 'tbox' ? 'Transform points' : d.mode === 'dup' ? `Duplicate ${n} point${n === 1 ? '' : 's'}` : `Move ${n} point${n === 1 ? '' : 's'}`;
       if (doc === d.s0) app.transact(label, () => { app.edit(label, axis, r.script); app.select(ats, axis); });
       if (r.target != null && targetOwner.has(r.target)) st.lastGhost = targetOwner.get(r.target);
     }
@@ -367,12 +430,17 @@
     hover(x, y, e);
   }
 
-  function onCancel() { if (claimed) { claimed = false; claim.cancel?.(); } if (drag) { scrubDone(drag); drag = null; preview = null; stopEdge(true); ov = {}; } }
+  // paw-98l5: Esc during a point / box / transform / depth drag puts everything back (the preview is all there is: nothing was written, so no undo step)
+  let escOff = () => {};
+  const escOn = (e) => { escOff = beginDrag(() => { onCancel(); try { over.releasePointerCapture(e.pointerId); } catch {} }); };
+  function onCancel() { escOff(); if (topped) { topped.cancel?.(); topped = null; } if (claimed) { claimed = false; claim.cancel?.(); } if (drag) { const { scrubT, kind, from0 } = drag; scrubDone(drag); if (scrubT != null && kind !== 'scrub') app.player.seek(from0); drag = null; preview = null; stopEdge(true); ov = {}; } }
   /** End a drag scrub: one real seek to the last scrubbed time (scrubEnd's; the seek fallback already sought). */
   function scrubDone(d) { app.player.scrubTime = null; if (d.scrubT != null && app.player.scrub) app.player.scrubEnd?.(); }
 
   function hover(x, y, e) {
-    if (x < 0 || y < 0 || x > w || y > h) { if (ov.hover) ov = {}; cursor = 'crosshair'; claim?.leave?.(); return; }
+    if (x < 0 || y < 0 || x > w || y > h) { if (ov.hover) ov = {}; cursor = 'crosshair'; claim?.leave?.(); topAt(e, -1, -1); return; }
+    const tc = topAt(e, x, y);
+    if (tc) { if (ov.hover || ov.hot || ov.dhot) ov = {}; claim?.leave?.(); cursor = tc; return; }
     const hit = hitAt(x, y), s = doc;
     // paw-5zpf: modes 2-4 light the element a click would take (it beats the claim layer, as on a press)
     const ek = hit.kind === 'handle' || hit.kind === 'depth' ? -1 : elAt(x, y);
@@ -383,21 +451,41 @@
     if (hit.kind === 'point') { const a = s[hit.i], why = pointWhy(app, a.at); hv = { x, y, ring: [msToX(app.view, w, a.at), posToY(h, a.pos)], lines: [...readout(s, hit.i, 0, 0, fms(), speedLimit(app)), ...(why ? [why] : [])] }; }
     else if (!inVideo(tAt(x))) hv = { x, y, cross: false, lines: [tAt(x) < 0 ? 'before the video: nothing plays here' : 'past the end of the video: nothing plays here', ...((tAt(x) < 0 ? wrapNow.before : wrapNow.after) ? ['dashed: the loop repeating (not editable)'] : [])] };
     else {
-      const t = tAt(x);
-      hv = { x, y, cross: false, lines: hit.kind === 'empty' || hit.kind === 'segment' ? segReadout(s, t, yToPos(h, y)) : null };
+      const t = tAt(x), draft = hit.kind === 'empty' ? draftAt(ghosts, t, yToPos(h, y)) : null;
+      hv = { x, y, cross: false, lines: hit.kind === 'empty' || hit.kind === 'segment' ? [...segReadout(s, t, yToPos(h, y)), ...(draft ? [draft] : [])] : null };
     }
     ov = { ...ov, hover: hv, hot: hit.kind === 'handle' ? hit.hd : null, dhot: hit.kind === 'depth' ? hit.which : null };
     cursor = st.spaceHeld ? 'grab' : hit.kind === 'depth' ? 'ns-resize' : hit.kind === 'handle' ? CURSORS[hit.hd] : hit.kind === 'point' ? (editable ? 'grab' : 'pointer') : hit.kind === 'playhead' ? 'col-resize' : hit.kind === 'segment' ? (editable && selSet.has(s[hit.j - 1].at) && selSet.has(s[hit.j].at) ? 'move' : 'crosshair') : 'crosshair';
     void e;
   }
+  /** F1: what a press here would take, asked as hover() asks: this lane's own handles, the layers, an element of modes 2-4, a point,
+   *  the runs' layer (a knot, a seed frame), the line; then what is only drawn: a ghost, a hatch, the line while it is too dense to take. */
+  const helpHere = helpAt((e) => {
+    const x = e.offsetX, y = e.offsetY, k = hitAt(x, y).kind;
+    if (k === 'handle' || k === 'depth') return { hit: 'strokes.' + k };
+    for (const t of topsDesc()) { const h = t.help?.(x, y); if (h) return typeof h === 'string' ? { hit: h } : h; }
+    if (elAt(x, y) >= 0) return { hit: 'strokes.' + st.selMode };
+    const own = k !== 'point' && claim?.help?.(e);
+    if (own) return { hit: own };
+    const t = tAt(x), on = (s) => s?.length > 1 && t >= s[0].at && t <= s[s.length - 1].at && Math.abs(posToY(h, posAtInt(s, t)) - y) <= 5;
+    if (k === 'empty' && !inVideo(t)) return { hit: 'strokes.outside' };
+    if (k === 'empty' && !linesHeld && on(doc)) return { hit: 'strokes.line' };
+    if (k === 'empty') {
+      const g = ghosts.find((q) => on(q.script));
+      if (g) return g.id === 'final' ? { hit: 'strokes.final' } : draftAt([g], t, yToPos(h, y)) ? { hit: 'strokes.fill' } : { hit: 'strokes.ghost', name: g.name };
+      if (lowConfFor(app, axis).some((q) => t >= q.t0 && t < q.t1)) return { hit: 'strokes.hatch' };
+    }
+    return { hit: 'strokes.' + (k === 'segment' ? 'line' : k) };
+  });
   const segReadout = (s, t, pos) => readout(s, -1, t, Math.max(0, Math.min(100, pos)), fms(), speedLimit(app));
-  function onLeave() { claim?.leave?.(); if (!drag) { ov = {}; if (st.hover?.axis === axis) st.hover = null; } }
+  function onLeave() { claim?.leave?.(); if (topHover) { topHover.leave?.(); topHover = null; } if (!drag) { ov = {}; if (st.hover?.axis === axis) st.hover = null; } }
 
   // ---- paw-5zpf: selection modes 2-4 (elements.js), the active element, Alt+click loop, Ctrl+click path ----
   /** The element under (x, y) in the current mode (-1 in Point mode: points have their own hit). */
   const elAt = (x, y) => (st.selMode === 'point' || x < 0 || x > w ? -1 : hitElement(doc, elements(doc, st.selMode), app.view, w, h, x, y));
   /** Replace the selection; active = the element's point times (it becomes the active one), else the old one stays while still selected. */
   function setSel(ats, active) {
+    app.timelineSel?.clear({ points: false });   // paw-168y.6: points picked on the lane replace the timeline's selection
     if (!focused) app.setActiveAxis(axis);
     const s = new Set(ats);
     if (active?.length && active.every((t) => s.has(t))) app.doc.selection = { axis, ats: s, active };
@@ -436,7 +524,7 @@
     const a = s[el[0]], b = s[el[1]];
     return { x, y, el: line, lines: [`${MODE_LABEL[st.selMode]} ${fmtT(a.at)}–${fmtT(b.at)}  ${a.pos} → ${b.pos}`, 'click selects · Shift toggles · Alt loop · Ctrl path'] };
   }
-  /** [els, indices] of the elements whose centre is in the px box (timeOnly: any height), for a drag on empty space and B. */
+  /** [els, indices] of the elements whose center is in the px box (timeOnly: any height), for a drag on empty space and B. */
   function elIn(x0, y0, x1, y1, timeOnly = false) {
     const els = elements(doc, st.selMode), lo = Math.min(x0, x1), hi = Math.max(x0, x1), top = Math.min(y0, y1), bot = Math.max(y0, y1);
     return [els, elementsWhere(doc, els, app.view, w, h, tAt(lo), tAt(hi), (cx, cy) => cx >= lo && cx <= hi && (timeOnly || (cy >= top && cy <= bot)))];
@@ -459,14 +547,16 @@
 
   // ---- double-click: add a point on empty space / numeric edit on a point ----
   function onDbl(e) {
-    const [x, y] = local(e), hit = hitAt(x, y);
+    const [x, y] = local(e);
+    if (!ownTop(x, y)) for (const t of topsDesc()) if (t.dbl?.(e, x, y)) return;
+    const hit = hitAt(x, y);
     if (hit.kind === 'point') { app.select([doc[hit.i].at], axis); st.popover = { axis, at: doc[hit.i].at }; return; }
     if (hit.kind === 'handle' || hit.kind === 'depth') return;
     if (claim?.dbl?.(e)) return;   // 'playhead' counts as empty: the first click of a double-click put it here
     if (st.dblClick === 'fit') { app.setView({ start: 0, span: app.durationMs }); return; }   // setting lanes.dblClick (View › Zoom to fit)
     if (!editable) { app.toast(axis + ' is locked', 'quiet'); return; }
     if (!inVideo(tAt(x))) { app.toast('Outside the video: no point there', 'quiet'); return; }
-    const t = clampT(snapOn(e) ? snapFrame(tAt(x), fms()) : Math.round(tAt(x)));
+    const t = clampT(snapOn(e) ? snapFrame(tAt(x), nav()) : Math.round(tAt(x)));
     const pos = hit.kind === 'segment' && !e.altKey ? posAtInt(doc, t) : Math.round(Math.max(0, Math.min(100, yToPos(h, y))));
     const r = setPointAt(doc, null, { at: t, pos, tolerance: Math.floor(frameLen(fms()) / 2) });
     app.transact('Add point', () => { app.edit('Add point', axis, r.script); app.select(r.ats, axis); });
@@ -477,6 +567,9 @@
     e.preventDefault();
     const [x, y] = local(e);
     if (e.shiftKey) { app.player.seek(clampT(tAt(x)), { exact: true }); return; }   // Blender: Shift+RMB = the cursor (smooth, paw-ef73.14)
+    // a layer's menu: true = it showed its own; an array = items appended to this lane's menu (paw-z1b9: the Range band's)
+    const topItems = [];
+    for (const t of topsDesc()) { const r = t.menu?.(e, x, y); if (r === true) return; if (Array.isArray(r)) topItems.push(...r); }
     const hit = hitAt(x, y);
     const extra = claim && !OWN.has(hit.kind) ? claim.menu?.(e) : null;
     if (extra === true) return;   // the claim layer's own (a baseline knot removed)
@@ -484,13 +577,15 @@
     const ek = hit.kind === 'handle' || hit.kind === 'depth' ? -1 : elAt(x, y), els = ek >= 0 ? elements(doc, st.selMode) : null;
     if (ek >= 0) { if (!isSelected(selSet, doc, els[ek])) { const a = atsOf(doc, els[ek]); setSel(a, a); } }   // paw-5zpf: the element under it
     else if (hit.kind === 'point' && !selSet.has(doc[hit.i].at)) app.select([doc[hit.i].at], axis);
-    const t = clampT(snapFrame(tAt(x), fms())), pos = Math.round(Math.max(0, Math.min(100, yToPos(h, y))));
+    const t = clampT(snapFrame(tAt(x), nav())), pos = Math.round(Math.max(0, Math.min(100, yToPos(h, y))));
+    // sorted by what the pointer is on: the spot (Add point here ...), what is under it (a problem, a hatch, a layer's rows), then the lane's own
+    // groups (commands.js contextItems: the point, the clipboard, Transform, Ghosts, Lane)
+    const under = [...problemItemsAt(app, axis, tAt(x)), ...(Array.isArray(extra) ? extra : []), ...topItems, ...hatchItems(app, axis, tAt(x))];   // paw-hrsk: Checked on a hatch
     st.menu = { x: e.clientX, y: e.clientY, items: [
-      { label: inVideo(tAt(x)) ? `Add point here (${pos})` : 'Add point here (outside the video)', disabled: !editable || !inVideo(tAt(x)), run: () => { const r = setPointAt(scriptOf(app, axis), null, { at: t, pos, tolerance: Math.floor(frameLen(fms()) / 2) }); app.transact('Add point', () => { app.edit('Add point', axis, r.script); app.select(r.ats, axis); }); } },
-      { label: 'Move playhead here', run: () => app.player.seek(t) },
+      ...pointerItems(app, axis, { t, pos, ms: tAt(x) }),
       { sep: true },
+      ...(under.length ? [...under, { sep: true }] : []),
       ...contextItems(app, axis),
-      ...(Array.isArray(extra) && extra.length ? [{ sep: true }, ...extra] : []),
     ] };
   }
 
@@ -515,19 +610,21 @@
     };
     const offDpr = mq();
     const mo = new MutationObserver(() => (theme = readTheme()));
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => { offSel(); over.removeEventListener('wheel', onWheel); offDpr(); mo.disconnect(); if (st.els[axis] === over) delete st.els[axis]; cancelAnimationFrame(raf); stopEdge(); };
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-dither'] });
+    return () => { offSel(); over.removeEventListener('wheel', onWheel); offDpr(); mo.disconnect(); if (st.els[axis] === over) delete st.els[axis]; cancelAnimationFrame(raf); stopEdge(); escOff(); };
   });
 </script>
 
 <div class="lane" class:focused class:locked={!editable} bind:clientWidth={w} bind:clientHeight={hAll}>
-  <canvas class="base" bind:this={base} style:height={edge ? h + 'px' : null} aria-hidden="true"></canvas>
+  <canvas class="base" bind:this={base} style:height={edge || stripH ? h + 'px' : null} aria-hidden="true"></canvas>
   {@render under?.()}
+  {#each strokeOverlays as O (O.id)}<O.component {app} {axis} {geom} bind:this={tops[O.id]} />{/each}
   <OutOfRange {app} />
-  <canvas class="over" bind:this={over} style:height={edge ? h + 'px' : null} tabindex={focused ? 0 : -1} style:cursor={cursor}
+  <canvas class="over" bind:this={over} {@attach helpHere} style:height={edge || stripH ? h + 'px' : null} tabindex={focused ? 0 : -1} style:cursor={cursor}
     aria-label="{axis} lane: {doc.length} points{selIdx.length ? ', ' + selIdx.length + ' selected' : ''}"
     onpointerdown={onDown} onpointermove={onMove} onpointerup={onUp} onpointercancel={onCancel} onlostpointercapture={() => drag && onCancel()}
     onpointerleave={onLeave} ondblclick={onDbl} oncontextmenu={onMenu}></canvas>
+  {#if diffRefs.length}<AgreeStrips {app} {axis} refs={diffRefs} {w} bottom={edge} />{/if}
 </div>
 
 <style>

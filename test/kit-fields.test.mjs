@@ -1,7 +1,7 @@
 // The fields family's pure parts: slider ticks and pixel mapping, range constraints, reserved widths, grid keys.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tickValues, thumbLeft, valueAt, setRange, nearestThumb, numberChars, displayDecimals, gridMove } from '../src/ui/kit/fields.js';
+import { tickValues, thumbLeft, valueAt, setRange, nearestThumb, numberChars, displayDecimals, gridMove, valueParts, valueTip } from '../src/ui/kit/fields.js';
 
 test('tickValues: array, count, every step, too dense', () => {
   assert.deepEqual(tickValues([0, 50, 120], { min: 0, max: 100 }), [0, 50]);
@@ -63,4 +63,20 @@ test('tidy: trims the float noise of a fine step, keeps a min-offset grid', asyn
   assert.equal(tidy(3.4550000000000005, { min: 0.05, step: 0.05 }), 3.455);
   assert.equal(tidy(1.05, { min: 0.05, step: 1 }), 1.05);
   assert.equal(tidy(NaN), NaN);
+});
+
+test('valueParts: a trailing unit is split off for its own style; words and second numbers stay whole', () => {
+  for (const [t, n, u] of [['35 %', '35', ' %'], ['25%', '25', '%'], ['−4°', '−4', '°'], ['1000/s', '1000', '/s'], ['0.35', '0.35', ''], ['off', 'off', ''],
+    ['2:15', '2:15', ''], ['tol 5', 'tol 5', ''], ['180 cm (5 ft 11)', '180 cm (5 ft 11)', '']]) {
+    assert.deepEqual(valueParts(t), [n, u], t);
+    assert.equal(valueParts(t).join(''), t, 'the text itself never changes');
+  }
+});
+
+test('valueTip: label, value and ends; nothing without a label', () => {
+  const format = (v) => v + ' ms';
+  assert.equal(valueTip({ label: 'Grid', value: '120 ms', min: 1, max: 1000, format }), 'Grid: 120 ms\n1 ms to 1000 ms');
+  assert.equal(valueTip({ label: 'Grid', value: '120 ms', min: 1, max: Infinity, format }), 'Grid: 120 ms');
+  assert.equal(valueTip({ label: 'Frame', value: '120 / 18000', min: 0, max: 17999, format }), 'Frame: 120 / 18000', 'a count says its own end');
+  assert.equal(valueTip({ label: '', value: '120 ms', min: 1, max: 2, format }), '');
 });

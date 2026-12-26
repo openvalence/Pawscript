@@ -23,7 +23,7 @@ const seek = async (t) => { await ev((t) => { app.player.pause(); app.player.see
 const POLY = [[0.2, 0.33], [0.4, 0.33], [0.4, 0.63], [0.2, 0.63]], SEED_T = 500, DX = 0.1;
 // the outline expected at t: the painting moved with the members; the one HEAD's fit gives with the stray member (measured: off by 0.2-0.5 frame heights)
 const moved = (t, D) => POLY.map(([x, y]) => [x + DX * t / D, y]);
-// overlay canvas: [pixels with alpha > 20 within 3 px of polygon P (normalised), their max alpha]
+// overlay canvas: [pixels with alpha > 20 within 3 px of polygon P (normalized), their max alpha]
 const band = (P) => ev((P) => {
   const cv = document.querySelector('[data-testid="video-stage"] canvas.ov'), r = cv.getBoundingClientRect(), k = cv.width / r.width;
   const v = document.querySelector('[data-testid="video-stage"] video').getBoundingClientRect(), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
@@ -47,9 +47,9 @@ try {
   const D = await ev(() => app.durationMs);
   await ev(([D, POLY, SEED_T]) => {
     app.setMode('track'); app.player.pause(); app.player.setUi({ hud: false, posBar: false });
-    app.doc.scenes = [{ start_ms: 0, end_ms: D, groups: [{ name: 'c1_balls', who: 'c1', part: 'balls', poly: POLY, pinned: true, t_ms: SEED_T, source: 'user' }] }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: D, groups: [{ name: 'c1_balls', who: 'c1', part: 'balls', poly: POLY, pinned: true, t_ms: SEED_T, source: 'user' }] }]);
     app.settings.set('tracking.scenes', 'document'); app.settings.set('tracking.trails', 'blobs');
-    for (const [k, v] of Object.entries({ heat: false, points: false, bodies: false, camera: false, primary: false, axis: false, labels: 'off', fusion: false, hud: false, trails: false, hulls: false, seeded: true, seededOpacity: 100, opacity: 100, follow: 'playhead' })) app.settings.set('tracking.blobs.' + k, v);
+    for (const [k, v] of Object.entries({ heat: false, points: false, bodiesOpacity: 0, camera: false, axis: false, labels: 'off', fusion: false, hud: false, trails: false, seeded: true, seededOpacity: 100, opacity: 100, follow: 'playhead' })) app.settings.set('tracking.blobs.' + k, v);
     const tr = __pawDev.trackingFor(app);
     tr.runs = []; app.doc.ghosts = (app.doc.ghosts || []).filter((g) => g.source?.kind !== 'tracker');
     tr.selectTracker('fake.groups'); app.doc.range = { t0: 0, t1: D };
@@ -68,7 +68,7 @@ try {
       const t = fr.t[i], late = t >= 2000, own = seed.map(([x, y], k) => (late && k % 2 ? [x, y, 0, 0, 0, id] : late && k === 4 ? [0.95, 0.92, 1, 0, 0, id] : [x + DX * t / D, y, 1, 0, 0, id]));
       return { ...o, pts: [...o.pts.filter((q) => q[5] !== id), ...own] };
     });
-    const channels = Object.fromEntries(Object.entries(run.channels || {}).filter(([k]) => !k.startsWith('sem_c1_balls')));   // its centre from the members, not the fake's
+    const channels = Object.fromEntries(Object.entries(run.channels || {}).filter(([k]) => !k.startsWith('sem_c1_balls')));   // its center from the members, not the fake's
     tr.runs = [{ ...run, channels, frames: { ...fr, ov } }];
     return id;
   }, [D, POLY, DX]);

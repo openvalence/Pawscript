@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseLine, scoreRequest, groupParams, roiAccepts, probeRequest, loopRequest, describeRequest, trackRequest, trackCuts, defaultParams, coerceParam, roiOk, createBatcher, isShapePipe } from '../src/lib/protocol.js';
+import { parseLine, scoreRequest, groupParams, roiAccepts, probeRequest, loopRequest, describeRequest, trackRequest, trackCuts, throughCuts, defaultParams, roiOk, createBatcher, isShapePipe } from '../src/lib/protocol.js';
 import { fitRect, stepTarget, frameMsFrom } from '../src/lib/video.js';
 
 assert.deepEqual(parseLine('{"type":"progress","done":1,"total":2}'), { type: 'progress', done: 1, total: 2 });
@@ -12,9 +12,6 @@ assert.deepEqual(r, { cmd: 'track', video: 'v.mp4', tracker: 'x', start_ms: 10, 
 
 const schema = [{ key: 'a', type: 'float', default: 0.5, min: 0, max: 1 }, { key: 'n', type: 'int', default: 3 }, { key: 'b', type: 'bool', default: true }];
 assert.deepEqual(defaultParams(schema), { a: 0.5, n: 3, b: true });
-assert.equal(coerceParam(schema[0], '7'), 1);
-assert.equal(coerceParam(schema[0], ''), 0.5);
-assert.equal(coerceParam(schema[1], '4.9'), 4);
 
 assert.ok(roiOk('none', null));
 assert.ok(!roiOk('box', null));
@@ -35,8 +32,8 @@ const gp = groupParams(['primary', 'pipe_smooth_ms', 'cut_enabled', 'loop_fold',
 assert.deepEqual(gp.map((g) => [g.id, g.open, g.params.map((p) => p.key)]), [['motion', true, ['held_input', 'chunk_frames']], ['reseed', false, ['retire_ms']], ['signal', false, ['primary', 'gap_ms']],
   ['shape', false, ['pipe_smooth_ms', 'loop_fold', 'held_retime', 'loop_min_confidence']], ['parts', false, ['sem_groups', 'group_labels']], ['cut', false, ['cut_enabled']]]);
 assert.deepEqual(groupParams([{ key: 'a' }]).map((g) => g.id), ['motion']);
-// paw-t8z: the script-shaping pipe_* (shown under Runs > Adjust > Strokes > Advanced): not the gate or invert
-assert.deepEqual(['pipe_smooth_ms', 'pipe_cadence_fill', 'pipe_max_speed', 'pipe_norm_floor', 'pipe_gate', 'pipe_gate_motion', 'pipe_invert', 'loop_fold', 'held_retime'].filter(isShapePipe),
+// paw-t8z: the script-shaping pipe_* (shown under Runs > Adjust > Strokes > Advanced): not invert
+assert.deepEqual(['pipe_smooth_ms', 'pipe_cadence_fill', 'pipe_max_speed', 'pipe_norm_floor', 'pipe_invert', 'loop_fold', 'held_retime'].filter(isShapePipe),
   ['pipe_smooth_ms', 'pipe_cadence_fill', 'pipe_max_speed', 'pipe_norm_floor']);
 assert.deepEqual(groupParams([]), []);
 assert.ok(!groupParams([{ key: 'loop_min_confidence' }, { key: 'loop_fold' }], ['loop_min_confidence']).flatMap((g) => g.params).some((p) => p.key === 'loop_min_confidence'), 'excluded keys are left out');
@@ -51,25 +48,26 @@ const SC = [{ start_ms: 0, end_ms: 1000 }, { start_ms: 1000, end_ms: 2000 }, { s
 const hard = (...ts) => ts.map((t) => ({ t_ms: t, kind: 'hard', why: 'scene' }));
 assert.deepEqual(trackCuts('document', SC, 1000, 3500), hard(2000, 3000));   // strictly inside (t0, t1): a cut at t0 is the range start
 assert.deepEqual(trackCuts(undefined, SC, 0, 4000), hard(1000, 2000, 3000));
-// v4.9 soft cuts: the action continues (camera split, continues) and the scene's own camera moves; hard = a real cut
-const CAM = [{ start_ms: 0, end_ms: 3000, camera: [{ t0: 0, t1: 1000, kind: 'static' }, { t0: 1000, t1: 2000, kind: 'reciprocal' }, { t0: 2000, t1: 2600, kind: 'pan' }, { t0: 2600, t1: 3000, kind: 'static' }] },
-  { start_ms: 3000, end_ms: 4000, split: 'camera', continues: true }, { start_ms: 4000, end_ms: 5000, continues: true }, { start_ms: 5000, end_ms: 6000 }];
-assert.deepEqual(trackCuts('document', CAM, 0, 6000), [
-  { t_ms: 2000, kind: 'soft', why: 'camera: pan' }, { t_ms: 2600, kind: 'soft', why: 'camera: pan ends' },   // static <-> reciprocal: none
-  { t_ms: 3000, kind: 'soft', why: 'camera split' }, { t_ms: 4000, kind: 'soft', why: 'continues' }, { t_ms: 5000, kind: 'hard', why: 'scene' }]);
-assert.deepEqual(trackCuts('document', CAM, 2300, 4500).map((c) => c.t_ms), [2600, 3000, 4000]);
-assert.deepEqual(trackCuts('document', SC.slice(0, 1), 0, 1000), []);   // one doc scene: one scene
+// paw-s57x: camera moves make no soft cuts; an old split / continues field is ignored (every shot start is hard)
+const CAM = [{ start_ms: 0, end_ms: 3000, camera: [{ t0: 0, t1: 2000, kind: 'static' }, { t0: 2000, t1: 3000, kind: 'pan' }],
+  moves: [{ id: 'a', kind: 'pan', t0: 2000, t1: 2600 }] }, { start_ms: 3000, end_ms: 4000, split: 'camera', continues: true }, { start_ms: 4000, end_ms: 6000 }];
+assert.deepEqual(trackCuts('document', CAM, 0, 6000), hard(3000, 4000));
+assert.deepEqual(trackCuts('document', [{ ...SC[0], camera: [] }], 0, 1000), []);   // one detected doc scene: one scene
+assert.equal(trackCuts('document', SC.slice(0, 1), 0, 1000), undefined);   // one shot never detected (a video as it opens): the sidecar detects
+assert.deepEqual(trackCuts('hand', SC.slice(0, 1), 0, 1000), []);   // live action: never the sidecar's detector
+assert.deepEqual(trackCuts('hand', SC, 0, 4000), hard(1000, 2000, 3000));
 assert.equal(trackCuts('document', [], 0, 4000), undefined);            // no doc scenes: the sidecar detects
 assert.equal(trackCuts('detect', SC, 0, 4000), undefined);
 assert.deepEqual(trackCuts('one', SC, 0, 4000), []);
+assert.deepEqual(throughCuts([{ t_ms: 8000, kind: 'hard', why: 'scene' }, { t_ms: 4000, kind: 'soft', why: 'camera split' }]),
+  [{ t_ms: 8000, kind: 'soft', why: 'tracked through: scene' }, { t_ms: 4000, kind: 'soft', why: 'camera split' }]);
+assert.deepEqual(throughCuts(undefined), []);
 assert.deepEqual(scoreRequest({ candidate: [{ at: 0, pos: 1 }], reference: [], start_ms: 0.4, end_ms: 99.6, scenes: [], fps: 24 }), { cmd: 'score', candidate: [{ at: 0, pos: 1 }], reference: [], start_ms: 0, end_ms: 100, fps: 24 });
 assert.deepEqual(Object.keys(scoreRequest({ candidate: [], reference: [], start_ms: 0, end_ms: 1, scenes: [{ start_ms: 0, end_ms: 1 }] })), ['cmd', 'candidate', 'reference', 'start_ms', 'end_ms', 'scenes']);
-// pipe_*: invert is the picked signal, gate its own section, the rest shaping
-const g3 = groupParams(['pipe_invert', 'pipe_gate', 'pipe_gate_min_ms', 'pipe_hold_ms', 'pipe_norm_window_ms', 'x', 'axis_x0', 'min_points'].map((key) => ({ key })));
+// pipe_*: invert is the picked signal, the rest shaping
+const g3 = groupParams(['pipe_invert', 'pipe_hold_ms', 'pipe_norm_window_ms', 'x', 'axis_x0', 'min_points'].map((key) => ({ key })));
 assert.deepEqual(g3.map((g) => [g.id, g.params.map((q) => q.key)]), [['motion', ['x']], ['reseed', ['min_points']], ['signal', ['pipe_invert', 'axis_x0']],
-  ['shape', ['pipe_hold_ms', 'pipe_norm_window_ms']], ['gate', ['pipe_gate', 'pipe_gate_min_ms']]]);
-// null min/max/choices (v2 schema) mean unset
-assert.equal(coerceParam({ type: 'int', default: 3, min: null, max: null }, '42'), 42);
+  ['shape', ['pipe_hold_ms', 'pipe_norm_window_ms']]]);
 
 // batcher: 1000 pushes -> one batch per tick, flush drains early
 const ticks = []; const batches = [];

@@ -5,7 +5,7 @@ import { Registry, keyRoute } from '../src/app/commands.js';
 
 const ev = (key, code, mods = {}) => ({ key, code, ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift, altKey: !!mods.alt, metaKey: !!mods.meta, target: null, preventDefault() { this.prevented = true; }, timeStamp: mods.t ?? 0 });
 
-test('parseChord normalises modifiers, aliases and shifted symbols', () => {
+test('parseChord normalizes modifiers, aliases and shifted symbols', () => {
   assert.equal(parseChord('shift+ctrl+z'), 'Ctrl+Shift+Z');
   assert.equal(parseChord('Ctrl+Left'), 'Ctrl+ArrowLeft');
   assert.equal(parseChord('del'), 'Delete');
@@ -26,7 +26,26 @@ test('parseKeys handles sequences', () => {
   assert.equal(parseKeys('ctrl+k bogus+x'), null);
 });
 
-test('eventChord reads physical digits and punctuation, letters by layout', () => {
+test('eventChord on other keyboard layouts: what the key types, else its place; AltGr is never Ctrl+Alt+letter', () => {
+  const altGr = (key, code, mods) => ({ ...ev(key, code, mods), getModifierState: (m) => m === 'AltGraph' });
+  for (const [layout, e, chord] of [
+    ['French M', ev('m', 'Semicolon', { ctrl: true }), 'Ctrl+M'], ['French comma', ev(',', 'KeyM', { ctrl: true }), 'Ctrl+,'],
+    ['French period', ev('.', 'Comma', { shift: true }), '.'], ['French ?', ev('?', 'KeyM', { shift: true }), 'Shift+/'], ['French 1', ev('&', 'Digit1'), '1'],
+    ['Colemak O', ev('o', 'Semicolon', { ctrl: true }), 'Ctrl+O'], ['Dvorak S', ev('s', 'Semicolon', { ctrl: true }), 'Ctrl+S'], ['Dvorak ;', ev(';', 'KeyZ'), ';'],
+    ['German -', ev('-', 'Slash'), '-'], ['German _', ev('_', 'Slash', { shift: true }), 'Shift+-'], ['German +', ev('+', 'BracketRight'), '='],
+    ['German ?', ev('?', 'Minus', { shift: true }), 'Shift+/'], ['German Z', ev('z', 'KeyY', { ctrl: true }), 'Ctrl+Z'], ['German ü', ev('ü', 'BracketLeft'), '['],
+    ['German Shift+Ü', ev('Ü', 'BracketLeft', { shift: true }), 'Shift+['], ['German #', ev('#', 'Backslash'), '\\'], ['German dead ^', ev('Dead', 'Backquote'), '`'],
+    ['German AltGr+8', altGr('[', 'Digit8'), '['], ['German AltGr+Q', altGr('@', 'KeyQ'), null],
+    ['Polish AltGr+S', altGr('ś', 'KeyS'), null], ['US International AltGr+R', altGr('®', 'KeyR'), null], ['Russian', ev('ы', 'KeyS', { ctrl: true }), 'Ctrl+S'],
+    ['US', ev('<', 'Comma', { ctrl: true, shift: true }), 'Ctrl+Shift+,'], ['US numpad', ev('+', 'NumpadAdd'), '='], ['UK @', ev('@', 'Quote', { shift: true }), "Shift+'"],
+    // another script: Windows' own letter for the key, also where it types a sign; a French comma has none
+    ['Hebrew W', { ...ev("'", 'KeyW', { ctrl: true }), keyCode: 87 }, 'Ctrl+W'], ['Greek Q', { ...ev(';', 'KeyQ'), keyCode: 81 }, 'Q'], ['Arabic Shift+D', { ...ev(']', 'KeyD', { shift: true }), keyCode: 68 }, 'Shift+D'],
+    ['French comma with its code', { ...ev(',', 'KeyM'), keyCode: 188 }, ','], ['Czech AltGr dead', altGr('Dead', 'Digit2'), null],
+    ['Ctrl+Alt+S where AltGr types nothing', ev('s', 'KeyS', { ctrl: true, alt: true }), 'Ctrl+Alt+S'],
+  ]) assert.equal(eventChord(e), chord, layout);
+});
+
+test('eventChord reads physical digits, letters and punctuation by layout', () => {
   assert.equal(eventChord(ev('!', 'Digit1', { shift: true })), 'Shift+1');
   assert.equal(eventChord(ev('5', 'Numpad5')), '5');
   assert.equal(eventChord(ev('?', 'Slash', { shift: true })), 'Shift+/');
@@ -164,6 +183,11 @@ test('paw-ks21 guardKey: a focused button, slider, select or checkbox never sees
   assert.equal(!!down.stopped, false);
   assert.equal(r.guardKey(key(' ', 'Space', menu)), true);
   assert.deepEqual(ran, ['play', 'step']);
+  // a menu with a search typed in (Shift+A: "anal penetration"): Space is the query's, never play
+  const searching = { closest: (sel) => (sel.includes('[role=menu]') || sel === '[data-searching]' ? searching : null) };
+  const sp = key(' ', 'Space', searching);
+  assert.equal(r.guardKey(sp), false);
+  assert.equal(!!(sp.prevented || sp.stopped), false, 'the menu gets the space');
 });
 
 test('Registry: keyUp commands fire on release, not after a pointer drag, once per press', () => {
@@ -192,7 +216,7 @@ test('Registry: shared keys guarded by when are not conflicts; unguarded pairs a
   assert.deepEqual(r.conflicts().map((c) => c.keys), ['X']);
   r.setKeys('pal.close', ['Y']); r.register([{ id: 'y', keys: ['Y'], when: () => true, run() {} }]);
   assert.deepEqual(r.conflicts().map((c) => c.keys).sort(), ['X', 'Y']);   // a key the user added that collides: reported
-  // shared only with hidden overlay helpers (assist.swallow): not listed even with {all}
+  // shared only with hidden overlay helpers: not listed even with {all}
   r.register([{ id: 'nav', keys: ['K'], when: () => true, run() {} }, { id: 'swallow', keys: ['K'], hidden: true, when: () => false, run() {} }]);
   assert.ok(!r.conflicts({ all: true }).some((c) => c.keys === 'K'));
 });
@@ -220,6 +244,26 @@ test('from a text field: the field keeps Ctrl+Shift+V; Edit-menu commands never 
   assert.deepEqual(ran, ['special', 'save', 'esc']);
   r.handleKey({ ...ev('d', 'KeyD', { ctrl: true }), target: { closest: () => null } });   // outside a field it runs
   assert.deepEqual(ran.at(-1), 'dup');
+});
+
+test('Escape from a text field skips a whileTyping: false command; a command keyed here that says why beats the fallback', () => {
+  const ran = [], said = [], app = { busy: true, mode: 'track' };
+  const r = new Registry({ app, onWhy: (why) => said.push(why) });
+  r.register([
+    { id: 'track.cancel', keys: ['Escape'], whileTyping: false, when: (a) => a.busy, run: () => ran.push('cancel') },
+    { id: 'edit.escape', keys: ['Escape'], menu: 'Edit', run: () => ran.push('escape') },
+    { id: 'track.splitRun', keys: ['K'], keyWhen: (a) => a.mode === 'track', when: () => false, why: () => 'Too close to the end', run: () => ran.push('split') },
+    { id: 'video.shuttleStop', keys: ['K'], run: () => ran.push('stop') },
+  ]);
+  const input = { closest: (sel) => (sel.startsWith('input:not') ? input : null) };
+  r.handleKey({ ...ev('Escape', 'Escape'), target: input });
+  assert.deepEqual(ran, ['escape'], 'the job keeps running');
+  r.handleKey(ev('k', 'KeyK'));
+  assert.deepEqual(said, ['Too close to the end']);
+  assert.deepEqual(ran, ['escape'], 'K is not the shuttle stop here');
+  app.mode = 'scenes';
+  r.handleKey(ev('k', 'KeyK', { t: 5000 }));
+  assert.deepEqual(ran, ['escape', 'stop'], 'outside its keyWhen: the fallback');
 });
 
 test('a key whose command is off says its why (paw-vhcd: Ctrl+Alt+S with nothing to publish), and runs nothing', () => {

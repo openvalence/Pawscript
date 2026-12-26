@@ -75,23 +75,3 @@ export function minWidthOf(columns) {
   }
   return sum;
 }
-
-/**
- * The visible rows of a tree: depth-first through `expanded` (a Set of ids).
- * -> [{ node, level (1-based), setsize, posinset, parent (row index or -1), expandable, open }]
- */
-export function flattenTree(nodes, expanded) {
-  const out = [];
-  const walk = (list, level, parent) => {
-    const n = list.length;
-    for (let i = 0; i < n; i++) {
-      const node = list[i];
-      const expandable = !!node.children?.length;
-      const open = expandable && expanded.has(node.id);
-      out.push({ node, level, setsize: n, posinset: i + 1, parent, expandable, open });
-      if (open) walk(node.children, level + 1, out.length - 1);
-    }
-  };
-  walk(nodes || [], 1, -1);
-  return out;
-}

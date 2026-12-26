@@ -54,7 +54,7 @@ test('decisionLines: axis, sign, camera, low motion, cadence fill, held input', 
 });
 
 test('primaryHow: a fixed sentence per primary', () => {
-  assert.match(primaryHow('proj_cam'), /camera removed, projected on the stroke axis, normalised 0..1 per scene/);
+  assert.match(primaryHow('proj_cam'), /camera removed, projected on the stroke axis, normalized 0..1 per scene/);
   assert.equal(primaryHow('g3_proj'), '');   // paw-57dw: no motion groups
   assert.match(primaryHow('p0_y'), /^point 1's y position \(image up = higher\)/);
   assert.equal(primaryHow('nope'), '');

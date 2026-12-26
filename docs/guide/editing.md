@@ -1,329 +1,477 @@
-# Editing points
+# Editing
 
-Position convention: **pos 0 = deepest / fully in, 100 = out**. Times are integer milliseconds; two points can never share a time.
+Editing corrects a script after the track. Most faults go away with one change to the whole shot, so single points come last. For example, a shot that runs backward needs one key, `F`, and all its strokes follow.
 
-Everything below acts on the **active axis** (the focused lane). Click a lane or press `Alt+↑` / `Alt+↓` to change it. A locked or non-solo lane refuses edits with a toast.
+Work from the outside in: first the shot, then the stroke, then the point. If a tracked shot looks wrong, start with [When a track is wrong](fix-tracking.md), which goes by what is on screen.
 
-## Placing points
+## Without touching a point
 
-The point keys put a point at the playhead. In the **Blender** keymap (the default, setting `keys.preset`) they are the NumPad digits: the number row picks the selection mode (below). In the **OFS** keymap the number row places points as in OpenFunscripter, `Shift` for the in-between values.
+> **Reference**  
+> Tab: **Track** (`Ctrl+2`)  
+> Menu: **Track > Direction, splits and anchors**  
 
-| Keys | Command | Result |
-|---|---|---|
-| NumPad `0`–`9` (OFS: `0`–`9` too) | `lanes.point0`..`lanes.point9` | pos = key × 10 at the playhead |
-| OFS: `Shift+0` | `lanes.point100` | pos 100 |
-| OFS: `Shift+1`–`Shift+9` | `lanes.pointHalf1`..`9` | pos 15, 25 … 95 |
-| `Insert` | `lanes.addPoint` | point on the current line (interpolated pos) at the playhead |
-| `Q` | `lanes.repeatStroke` | copy the last complete down-up-down cycle before the playhead so it starts at the playhead; paused, the playhead jumps to its end so `Q` again tiles on |
-| `Enter` | `lanes.editPoint` | numeric popover for the one selected point (Time, Frame, Position; `Enter` applies, `Esc` closes) |
+Put the playhead in the shot, then pick the row that fits:
 
-Rules:
-
-- A point already within half a frame of the playhead is replaced, not duplicated.
-- The time is where the playhead rests: a scrub is smooth, so it can be between frames, and the point keeps that time. With **Snap to frames** on (`N`, `lanes.toggleSnap`, default on) it is the nearest frame start instead; while playing, the lane's latency setting is subtracted.
-- Points past the end of the video are dropped.
-- A point placed from the keyboard is selected, but `←` / `→` keep stepping frames, so the loop is *step, key, step, key*. `↑` / `↓` / `Delete` act on it.
-
-Mouse:
-
-| Action | Result |
+| What is wrong | Do this |
 |---|---|
-| Double-click empty space | add a point at the pointer (frame-snapped) |
-| Double-click a segment | add a point on the line at that time; hold `Alt` to use the pointer's pos instead |
-| Double-click a point | open the numeric popover |
-| Right-click | *Add point here (pos)*, *Move playhead here*, then the edit menu (`Shift+F10` opens it from the keyboard) |
-| `Shift`+right-click | move the playhead there (Blender's Shift+RMB places the cursor; the playhead is the cursor) |
-| Click empty space | clear the selection and move the playhead there |
+| A shot runs backward | `F` |
+| Half of a shot runs backward | `K` at the change, then `F` on the wrong side |
+| The turns are at the wrong frames | Another [source](fix-tracking.md#compare-the-sources) |
+| The depth is off | `Alt+0` on a frame fully in, `Alt+Shift+0` on a frame fully out |
+| The strokes get small after a change of pace | `Shift+N` at the change |
+| An act uses too much or too little depth | Drag its band in [Autorange](autorange.md#change-one-stretch) |
+| One stroke does not belong there | Point at it and press `Shift+X`, and the line holds through it |
+| The strokes are too small, too high or too even | A [modifier](#correct-a-stretch-with-a-modifier) over the stretch |
+| Too many points between the turns | Right-click the lane in the Track tab and pick **Turns only** under **Detail · this shot** |
 
-## Moving points
+All of these can be changed later, and each one is one undo step. They also [stay when the shot is tracked again](fix-tracking.md#what-a-new-track-keeps), so nothing here has to be done twice.
 
-| Keys | Command | Result |
-|---|---|---|
-| `↑` / `↓` | `lanes.nudgeUp` / `Down` | pos ± `edit.posStep` setting (default 5) |
-| `Shift+↑` / `Shift+↓` | `lanes.nudgeUpFine` / `DownFine` | pos ± 1 |
-| `←` / `→`, `Ctrl+←` / `Ctrl+→` | `lanes.nudgeLeft` / `Right` | one frame earlier / later (all four only when the selection was not placed by a key; after a key-placed point `←` / `→` step frames and `Ctrl+←` / `Ctrl+→` do nothing) |
-| `Alt+[` / `Alt+]` | `quick.shift-back` / `shift-fwd` | `nudgeTime` −1 / +1 frame |
-| `Alt+P` | `selection.toPlayhead` | shift the selection so its first point lands on the playhead |
-| – | `selection.shift` | dialog: shift by ms or frames (`+250`, `-33`, `f2`) |
-| – | `selection.setPos` | dialog: set every selected pos |
+`F` and `Shift+X` also work in the Refine and Review tabs, and the anchor keys work in every tab. `K` and `Shift+N` split and mark a run only in the Track tab.
 
-Nudges stop when a neighbor blocks them ("Blocked by a neighbor") and held keys coalesce into one undo entry.
+### Set the depth with anchors
 
-Blender-style transforms (keys, no mouse button held; the status bar shows what is happening):
+An anchor ties one frame of a tracked shot to a depth, and the strokes of the shot follow.
 
-| Keys | Command | Result |
-|---|---|---|
-| `G` | `lanes.grab` | the selection follows the mouse; `X` = time only, `Y` = position only (again: free); type a number for an exact offset along the constraint (no constraint = time): `G Y 1 0` = +10 pos, `G X - 5 0` = −50 ms |
-| `S` | `lanes.scale` | time and level scale about the **pivot** with the mouse distance to it; `X` = time only (`S X 2` doubles the duration), `Y` = level only (`S Y . 5` halves the height; the old level-only scale), the same key again frees both. Bare `S` waits for the first 8 px of mouse travel: sideways locks time, up / down locks level, so a slip never rescales a script's timing; a factor typed first (`S 2`) scales both, as in Blender. Time stops at the neighbours and the video's ends and never merges two points |
-| `R` (OFS: none) | `lanes.rotate` | the levels tilt about the pivot, time stays: each point moves in proportion to its time from the pivot (pivot at the start: the end rises or falls; at the end: the start does). The mouse's angle about the pivot sets it; type the level change at the far end: `R 1 0` |
-| `.` (OFS: none) | `lanes.pivotMenu` | the pivot menu at the pointer: **Start**, **Middle** (the bounding box centre, the default), **End**, **Playhead**, **Active element**, **Individual origins** (each run of consecutive selected points about its own middle). The level follows the same choice (Start / End: that point's level, Middle: the selection's mid level, Playhead: the line's level there). The lane toolbar shows it and picks it too (setting `lanes.pivot`) |
-| `E` | `lanes.extrude` | **extrude**: a new point comes out of the active point (else the last selected, else the one at / just before the playhead) and follows the pointer as a grab in progress (`X` / `Y`, a typed value, frame snapping); a click or `Enter` keeps it, `Esc` or a right click removes it. It becomes the selected, active point, so `E` again chains the next one. A level-only pull (`E Y 2 0`) lands one frame later: two points never share a time. The Groups tool keeps its own `E` (grow), an action region its `E` (extend) |
-| `Shift+D` | `lanes.duplicateGrab` | duplicate, then grab the copies |
-| `X` | `lanes.deleteSelected` | delete the selection (the Track tab keeps `X` for the stroke-axis tool) |
+[![An anchor is set on a frame that is fully in, and the strokes of the shot stretch down to it](img/loop-anchor.webp)](img/loop-anchor.mp4)
 
-While one runs: `Enter` or a left click confirms (one undo step), `Esc` or a right click puts everything back exactly, `Backspace` edits the typed number, `-` flips its sign. Holding the middle button and dragging picks the lock from the drag's direction (Blender; it never pans the lane then). The status bar shows the transform, its lock, the pivot and the value; levels that S or R would push past 0 / 100 are held there with a warning ring and counted in the status line, and `Esc` brings back the shape as it was. Grab clamps at the neighbors like a drag and snaps to frames while snapping is on (`Shift` while moving: off). Every other key is held back until it ends, so the digits type values instead of placing points.
+*After one anchor at 0, the deepest strokes of the whole shot reach the bottom.*
 
-Dragging:
+1. Go to a frame where the body is fully in and press `Alt+0`.
+2. Go to a frame where it is fully out and press `Alt+Shift+0`.
 
-- Drag a point or a segment (the line between two points) to move the selection as a block. The block keeps its shape; it stops at the unselected neighbors (**clamp**).
-- `Ctrl`+drag constrains to the dominant axis (time only or pos only).
-- `Alt`+drag **duplicates**: copies move, originals stay.
-- **Push mode** (`Shift+P`, `lanes.togglePush`, or hold `Meta` while dragging): everything in the direction of travel moves with the block, so nothing is ever crossed.
-- `Shift` while dragging disables frame snapping for that drag.
-- Snap targets besides frames: ghost extremes (`lanes.toggleSnapGhosts`, default off) and scene cuts / chapter / loop edges (`lanes.toggleSnapCuts`, default on). A guide line shows when a drag locks onto one.
-- The drag tip shows time, frame, pos and the Δ in ms / frames / pos.
-- **Scrub while dragging** (`lanes.toggleDragScrub`, default on): a horizontal drag of a point or a selection shows the video frame at the dragged point's time on every move (the hover scrubber's decoded frames, not a seek per move); on release one real seek lands there. A vertical-only drag never moves the video.
+One or two anchors are enough for most shots. `Alt+M` sets the middle, 50, and the same key on the same frame removes an anchor again.
 
-Transform box: with two or more points selected the lane draws a box with eight handles. Drag `e` / `w` to stretch or compress time (snaps to frames), `n` / `s` to scale amplitude (drag the top below the bottom to invert), corners for both. `Alt` scales about the center. The box cannot cross unselected points and never merges two selected ones. Committed as *Transform points*.
+An anchor shows as a diamond on the lane. Drag it to another frame, or click it and press `Delete`. [What an anchor does](fix-tracking.md#what-an-anchor-does) has every case, for example a turn that is a few frames late.
 
-Depth handles: with three or more points selected (a scene click selects that scene's points) the lane draws two horizontal bars across the span (the range when it holds the selection, so the whole scene) at the selection's highest and lowest pos, with the value in a tab on the left. Drag the top bar to set the top (the bottom stays, the shape is kept), the bottom bar likewise; `Shift`+drag moves both (range kept), `Alt`+drag scales about the center. Integer positions, clamped to 0–100, the bars never cross. Grab a bar by its tab or anywhere along it that is not a point. One undo entry, *Scene depth*.
+### Change the depth of an act
 
-## Deleting points
+A band is the part of 0 to 100 that a stretch uses. [Autorange](autorange.md) gives each act its own, so a tease stays shallow and a thrust goes deep.
 
-| Keys | Command | Result |
-|---|---|---|
-| `Delete`, `Backspace` | `lanes.delete` | delete the selection, else the point at the playhead (within half a frame) |
-| `Ctrl+X` | `lanes.cut` | copy then delete (selection, else the I/O range) |
-| – | `tool.rippleDelete` | delete the time span and close the gap |
+1. Turn Autorange on with `Ctrl+Alt+R`.
+2. Drag the upper or the lower edge of the band on the lane.
 
-## Selection
+The pink dashed line shows what plays, while the points under it do not change.
 
-| Keys | Command | Result |
-|---|---|---|
-| `1` / `2` / `3` / `4` (Blender keymap) | `lanes.mode.point` / `segment` / `stroke` / `cycle` | the selection mode: what a click, `B`, `C` and `A` take. **Point**; **Segment** (the line between two neighbouring points); **Stroke** (a run in one direction, from a low to the next high or a high to the next low; a hold is in none); **Cycle** (low, high, low: an up stroke and the down stroke after it). The lane toolbar's four buttons do the same (they and the pivot show when the toolbar is at least 1300 px wide; narrower, the keys, the Edit menu and the lane menu pick them). The selection stays points underneath, so every edit works in every mode; an element counts as selected when all its points are. Switching up (toward Cycle) keeps only complete elements, down keeps every point |
-| Click | – | select the point (or, in modes 2–4, the element) under the pointer; it becomes the **active** one, drawn light. Hovering lights what a click would take |
-| `Shift`+click | – | toggle this point / element (Blender); added, it becomes the active one; a drag that starts there moves the extended selection |
-| `Alt`+click (`Shift+Alt` adds) | – | **loop**: Point mode on a peak: every peak of the passage (on a trough: every trough); Segment / Stroke: every stroke of that direction in the passage; Cycle: every cycle of it. A passage ends where a hold lasts longer than the local median stroke (half the local period) or a stroke lasts over 3x the local median (a slow drift between sections); the local median is over the 7 strokes around |
-| `Ctrl`+click (`Shift+Ctrl` adds) | – | **path**: every point / element from the active one to this one. (Before: `Ctrl`+click toggled like `Shift`+click and `Ctrl+Shift`+click extended from the nearest selected end; `Shift`+click still toggles, `Ctrl`+drag still keeps a drag to one axis) |
-| Drag on empty space | – | box select (time × pos); a line between points counts as empty space unless both its ends are selected (then it drags them) |
-| `Shift`+drag / `Ctrl`+drag on empty space | – | box adds / box subtracts (Blender) |
-| `Ctrl+Shift`+drag on empty space | – | select every point from time to time (full height, the box spans the lane) |
-| `Alt`+drag on empty space | – | set the I/O range instead of selecting |
-| Click a segment | – | select its two end points (`Shift` / `Ctrl` adds them) |
+### Correct a stretch with a modifier
 
-Points, the transform-box handles, the depth handles and the playhead keep their own hit areas: a drag that starts on one of them moves / scales / scrubs as before.
-| `A` | `lanes.selectToggle` | Blender 2.7x: anything selected → none, nothing selected → every point of the axis |
-| `Ctrl+A` | `edit.selectAll` | every point of the axis |
-| `Alt+A` | `lanes.selectNone` | select none |
-| `B` | `timeline.select.box` | box select: drag adds, `Shift` / middle drag removes; the box starts anywhere, on a point too (Esc / right click cancels). In modes 2–4 it takes the elements whose centre (mid time, on the line) is inside, as Blender's face centres |
-| `C` | `timeline.select.circle` | circle (brush) select: drag paints in, `Shift` / middle drag paints out, the wheel or `[` `]` size the brush; Esc / Enter / right click end it. In modes 2–4: the elements whose centre it covers |
-| `Ctrl+Shift+A` | `edit.selectInRange` | every point inside the I/O range |
-| `Ctrl+I` | `lanes.invertSelection` | complement |
-| – | `lanes.selectConnected` | grow to the strokes (turn to turn) that hold the selection (Blender's *select linked*; `L` stays loop mark) |
-| `Esc` | `edit.escape` | clear the selection; a second `Esc` clears the range |
-| `I` / `O` | `range.in` / `range.out` | range start / end at the playhead |
-| – | `range.set` | dialog with start / end times |
-| – | `range.fromSelection` | range = first..last selected point |
-| – | `range.selectPoints` | select the points in the range |
-| `Z` | `lanes.zoomSelection` | fit the view to the selection (or range) |
-| `Shift+W` / `W` (OFS: `,` / `.`) | `lanes.prevPoint` / `nextPoint` | seek to the previous / next point (selection unchanged) |
+A [modifier](modifiers.md) changes every stroke in a stretch and leaves the points alone. Most of them add texture, and these are useful as a correction:
 
-The `lanes.*` keyboard transforms work on the **selection, else the I/O range**; the `quick.*` keys use the inspector Scope (see Keyboard transforms). The selection helpers in the Transform tools (`select` group, table below) refine a selection without changing the script.
-
-Selection follows edits: after a transform the selection is the points the op produced or kept.
-
-## Clipboard
-
-| Keys | Command | Mode |
-|---|---|---|
-| `Ctrl+C` | `lanes.copy` | copy selection or range |
-| `Ctrl+V` | `lanes.paste` | **replace**: clear the pasted span first |
-| `Ctrl+Shift+V` | `lanes.pasteMerge` | **merge**: pasted points win ties, the rest stays |
-| `Ctrl+Alt+V` | `lanes.pasteInsert` | **insert**: everything at/after the playhead moves later by the snippet length (ripple) |
-| `Ctrl+D` | `lanes.duplicate` | copy right after the selection, same spacing |
-
-Paste lands at the playhead. A range copy keeps the range's origin and length, so pasting an exact span back reproduces it.
-
-Snippets (the Snippets panel, `Alt+N`) are a named clipboard kept across sessions: `Alt+K` (`snippet.saveSelection`) saves the selection or range, `Alt+V` (`snippet.pasteLatest`) pastes the newest at the playhead. The panel's paste options are *Time* (10–400 %, scales the snippet's duration), *Position* (0–200 %, scales pos about 50), *Fit to range* (stretch to the I/O range, overrides *Time*) and the mode.
-
-## Undo / redo
-
-| Keys | Command |
+| What is wrong | Modifier |
 |---|---|
-| `Ctrl+Z` | `edit.undo` |
-| `Ctrl+Y`, `Ctrl+Shift+Z` | `edit.redo` |
-| `Alt+H` | `inspector.toggle.history` – the History panel: click any entry to jump to it |
-| – | `history.clear` |
+| Strokes too small or too large | **Amplitude** |
+| Strokes too deep or too shallow | **Depth shift** |
+| Every stroke early or late by the same time | **Time offset** |
+| Every stroke there twice | **Halve strokes** |
+| Every second stroke missing | **Double strokes** |
+| The line wobbles inside each stroke | **Smooth** |
+| Strokes too fast | **Speed limit** |
+| Every stroke exactly the same | **Humanize** |
 
-One gesture is one entry: a drag, a held arrow key, a scrubbed slider, a transform over several axes. Undo restores the selection that went with the edit. Ghosts and lane flags are not undo steps.
+1. Click the shot. For a shorter stretch, press `I` at its start and `O` at its end.
+2. Press `Shift+A`, type the name and press `Enter`.
+3. Drag its handles on the lane, or type a value in the Inspector.
 
-## Snapping and quantise
+To take the correction back, select the modifier and press `Delete`.
 
-- `N` toggles frame snapping for placing and dragging points. `Shift` overrides it per drag.
-- Scrubbing (the ruler, the axis lane's playhead, the Scenes tab's filmstrip, hover scrub) is smooth: the playhead follows the pointer and rests where you let go, between frames if that is where it is; the video shows the frame containing it. `Shift` while scrubbing puts it on frame starts. The frame step keys land on frame starts.
-- Structure always lands on frames, whatever `N` says: cuts, scene and shot edges, cutaways, loops, fades, the I / O range and modifier spans, made at the playhead or dragged (the start of the frame on screen / under the pointer; `Shift` only drops the snapping to other marks).
-- `tool.quantize` moves already placed points onto the frame grid: `frameMs` (default the video's frame length) and `origin` (grid offset, ms). Points that land on the same frame collapse into one (the later wins).
-- `tool.nudgeTime` moves by whole frames with its own `frameMs`.
-- `tool.setPoint` / `tool.move` take a `frameMs` > 0 to snap their result.
+## Editing by hand
 
-## Clean joins
+> **Reference**  
+> Tab: **Track**, **Refine**, **Review**  
+> Menu: **Edit > Points**, **Nudge**, **Grab, scale, rotate**, **Pivot**, **Transform**  
 
-Wherever two pieces of a script meet, a tiny wiggle can be left behind: two points ~30 ms apart with a small step against the stroke, a blip in the middle of a slope. Pawscript removes these automatically at every join: a tracker run's stitches at scene cuts, Accept (`Shift+A`, replace or merge), Accept bridge, an effects bake, and the lanes' Accept ghost (`Ctrl+Enter` / `Ctrl+Shift+Enter`), within 300 ms of each join edge (a merge cleans its whole span). A wiggle goes when its points are closer than **60 ms** and it is smaller than **6** position units: a blip goes, a back-step or stall on a slope loses the point furthest off the slope, a shoulder at a turn loses the less extreme point. Bigger or slower turns are real and stay, the first and last point always stay, a live effect's own span (a spurt's ringing) is never touched, and removing a point never makes a segment faster. The wand toggle in the lanes toolbar turns it off (setting `edit.cleanMicro`); while on, its two pills scrub the thresholds (`edit.cleanMicroMs`, `edit.cleanMicroPos`). Tracker output away from joins and the live ghosts are not cleaned. For an older script, Review lists the remaining ones as **Micro glitch** problems; **Clean micro glitch** fixes one (or all).
+Points can be moved on any shot. A tracked shot is live, which means that its points are worked out from the track, and it does not have to be baked before one of them is moved.
 
-## Keyboard transforms
+[![Strokes are selected with a box on the stroke lane, moved with G and made smaller with S](img/loop-refine.webp)](img/loop-refine.mp4)
 
-Quick versions of common tools. The `lanes.*` rows use the selection, else the I/O range. The `quick.*` keys and `tool.repeat` use the inspector **Scope** setting (see below): with scope `selection` and nothing selected they stop with "no points selected" rather than falling back to the range; with `axis` / `all` they act on the whole axis / every axis.
+*`G` moves the selected strokes and `S` scales them. A click keeps the result, and `Esc` puts it back.*
 
-| Keys | Command | Does |
+A point can be taken only while it is drawn on the line. If the lane shows a bare line, zoom in with the wheel.
+
+All edits go to the active lane, and `Alt+Up` and `Alt+Down` change to another one.
+
+### What happens to an edit on a tracked shot
+
+The shot stays live, and the edit lies on top of it as a block on a row named **Hand edits**. The row is there only while the project has any.
+
+**Nudge**
+: One turn that was moved in time or in depth. After a new track it moves the nearest turn in the same way, so the correction is kept even if the strokes shift a little.
+
+**Patch**
+: Any larger edit, for example a deleted stroke. It keeps its own points, and the strokes of a new track do not show under it. `F` turns the track and not the Patch, so set the direction of a shot before editing its points.
+
+![A Nudge and a Patch as blocks on the Hand edits row above the stroke lane](img/hand-edits.png)
+
+*Under the Nudge one turn was moved up, and under the Patch one stroke was deleted. The dashed line is the tracked motion.*
+
+Click a block and press `Delete` to take the edit back, and the tracked strokes play there again.
+
+If the setting **Hand edits stay live** is off, a hand edit [bakes](tracking.md#live-and-baked) that piece of the shot instead.
+
+> **Note:** If every point of a live piece is deleted, nothing plays there. To get the run back, press `Ctrl+Z` or pick **Unbake** in the Track menu.
+
+### What is on the lane
+
+Point at a mark on the stroke lane and press `F1` to read what it is.
+
+**Point**
+: A place in the script: one time and one depth. It is drawn as a ring, and a selected one is filled. A click selects it and takes the playhead there, a drag moves it, and a double-click opens its values.
+: The rings show only when there is room for them, so zoom in with the wheel if there are none.
+
+**The line between two points**
+: The move from one point to the next. It is a curve, because a move starts and ends slowly. The steeper it is, the faster the stroke. A click selects both ends, and a double-click adds a point on the line. When both ends are selected, a drag on the line moves them.
+
+**Squares around the selection**
+: Stretch the selected points. The sides change their times, the top and the bottom change their depths, and a corner changes both. With `Alt` the middle stays in place. The squares show with two or more points selected.
+
+**Bars above and below the selection**
+: The highest and the lowest selected position, with the number at the left end. Drag one to make all the selected strokes longer or shorter at that end. With `Shift` both bars move, and with `Alt` the middle stays in place. They show with three or more points selected.
+
+**Playhead**
+: The frame the video shows. Drag it to look through the video, or click an empty part of the lane to put it there. While **Scrub on hover** is on, it follows the pointer when the video is paused.
+
+**An empty part of the lane**
+: A click puts the playhead there and clears the selection. A drag selects the points in a box, and a double-click adds a point. The wheel zooms, and with `Shift` it moves the view. A right-click opens [the menu of the lane](#the-menu-of-a-lane).
+
+**Outside the video**
+: The part before the start or after the end. Nothing plays there, and no point can be placed. With loop playback on, a dashed line shows how the script goes on when the video starts again.
+
+**A line behind the points**
+: A ghost, which is another run or a reference to compare with. It does not play, and its color is that of the run. `Alt+G` hides all ghosts, and the lane's right-click menu has a switch for each under **Ghosts**.
+
+**Pink dashed line**
+: What plays, with Autorange, the modifiers and the joins worked in. The points under it stay as they are. It is there only where the two differ.
+
+**Speed colors**
+: The line in the colors of its speed, from slow to fast. `H` turns them on and off for the active lane. The last color stands for 800 pos/s, the speed limit of a script. Zoom in to see them, because a lane with many strokes close together stays in one color. [Heatmap](review.md#heatmap) has the colors and the scale.
+
+**Suggested strokes**
+: An offer from Autorange for a stretch that has none, drawn as a dashed amber line. It does not play until it is accepted. Right-click it and pick **Accept gap fill** under **Range**. [Gaps](autorange.md#gaps) says when to take it.
+
+**Hatching**
+: A stretch where the Flow run is not sure of the motion. Orange is doubtful and red is worse. Play it first, because faults are most likely there. If it is right, right-click it and pick **Checked: hide this**.
+
+### The menu of a lane
+
+Right-click a lane. The first entries act on the place under the pointer, and the rest on the selected points. The entries of a run are in [The Tracking panel](tracking-reference.md#the-tracking-panel), those of Autorange in [The Range menu](autorange.md#the-range-menu), and those of a reference in [Review](review.md#show-the-differences-on-the-lane).
+
+**Add point here**
+: Adds a point at the depth and on the frame under the pointer. The number is the depth.
+
+**Move playhead here**
+: Goes to the frame under the pointer. `Shift` and a right-click does the same without the menu.
+
+**Problem**
+: The problem that Review found here. **Select its points** selects the points it is about, and **Copy message** copies its text.
+
+**Range**
+: What Autorange does with the stretch under the pointer: its keys, its strength, where it is split and whether it is ranged at all. [The Range menu](autorange.md#the-range-menu) has each entry. While Autorange is off, one entry that turns it on takes its place.
+
+**Paste special**
+: **Paste (merge)** keeps the points that are there. **Paste (insert, ripple)** moves everything after them later. Both need a copy first.
+
+**Copy … in**, **Copy a ghost in**
+: Copies the points of a run or a reference into the script, over the selection or the range, or else all of it. A live shot under them is baked. With more than two ghosts, the entry opens a list.
+
+**Select**
+: All points, none, the others, or the strokes connected to the selected ones. It also has the [select modes](#select-strokes).
+
+**Transform**
+: Grab, scale, tilt, turn upside down and simplify the selected points. The entry names the pivot that **Scale** and **Rotate** use.
+
+**Pivot**
+: The place that stays put while points are scaled or tilted. [The pivot](#the-pivot) describes each choice.
+
+**Lane**
+: Locks, hides, collapses, moves or removes this lane, and sets its height back.
+
+### Place points
+
+A script needs a point wherever the motion turns: one at each deep end and one at each top. Between two points the device moves on a smooth curve.
+
+1. Go to the first turn with the arrow keys, which step one frame.
+2. Press a number on the numpad, where `0` is fully in and `9` is 90.
+3. Step to the next turn and press the next number.
+
+| Keys | What |
+|---|---|
+| Numpad `0` to `9` | A point at 0, 10, 20 up to 90 at the playhead |
+| **Point 100 at playhead** in the Edit menu | A point at 100, which has no key in the default keymap |
+| `Insert` | A point on the line at the playhead. The shape does not change until it is moved |
+| Double-click the lane | A point at the pointer |
+| `Q` | Copies the last move up and down to the playhead. While the video is paused, every press adds one more |
+| `Enter` | Opens the values of the selected point: time, frame and position |
+
+A new point replaces one on the same frame. After it is placed, `Up` and `Down` change its depth, while `Left` and `Right` still step through the video.
+
+`W` goes to the next point and `Shift+W` to the previous one.
+
+If the keyboard has no numpad, set **Keymap** to **OFS** in Settings under **Keyboard**. The number row then places points, and `Shift+0` places 100.
+
+### Move points
+
+Drag a point, or drag one of several selected points to move them all.
+
+![Five selected points on the stroke lane with the box around them and a bar at their highest and lowest position](img/points-box.png)
+
+*The squares stretch the box around the five selected points, and the bars at 100 and 1 set the highest and the lowest position.*
+
+| Drag with | What |
+|---|---|
+| nothing | Moves the points, up to the next point that is not selected |
+| `Ctrl` | Keeps to time or to depth |
+| `Alt` | Moves a copy |
+| `Shift` | Does not snap to frames |
+
+With two or more points selected, a box appears around them. Its sides stretch the time and the depth. With three or more, two bars also set the highest and the lowest position. With `Shift` a bar moves both, and with `Alt` it keeps the middle in place.
+
+| Keys | What |
+|---|---|
+| `Up`, `Down` | Move the depth by 5, or with `Shift` by 1. **Position nudge step** in Settings changes the 5 |
+| `Left`, `Right` | One frame earlier or later |
+| `G` | Grabs the points. `X` or `Y` keeps them to time or depth, and a typed number is exact |
+| `S` | Scales about the pivot. `X` scales the time only, `Y` the depth only |
+| `R` | Tilts the depths about the pivot, so a passage gets deeper from start to end |
+| `E` | Pulls a new point out of the selected one. Click to place it, and press `E` for the next |
+| `Shift+D` | Duplicates the points and grabs the copy |
+| `Alt+P` | Moves the selection to the playhead |
+
+`Enter` or a click ends a grab, and `Esc` puts everything back.
+
+For example, to make a passage 20 % smaller, select it, press `S`, then `Y`, type `0.8` and press `Enter`.
+
+**Push**
+: A drag to the right takes every later point of the lane along, and a drag to the left takes every earlier one. Use it to close or open a gap. The rest of the script then moves against the video, so turn it off afterwards with `Shift+P`, the key that also turns it on.
+
+### The pivot
+
+> **Reference**  
+> Menu: **Edit > Pivot**  
+> Key: `.`  
+
+The pivot is the place that stays put while points are scaled (`S`) or tilted (`R`).
+
+**Start**, **End**
+: The first or the last selected point. Use **Start** to stretch a passage and keep its beginning in time.
+
+**Middle**
+: The middle of the selection in time and in depth, which is the default.
+
+**Playhead**
+: The place where the playhead crosses the line.
+
+**Active element**
+: The point or stroke that was clicked last.
+
+**Individual origins**
+: Each selected group of neighbors about its own middle. Use it to make several separate strokes smaller, each in its place.
+
+### Delete points
+
+| To remove | Do this |
+|---|---|
+| The selected points | `Delete` or `X` |
+| One whole stroke | Point at it and press `Shift+X` |
+| Points the line does not need | Select a stretch, `Shift+S` |
+| Everything between the turns | Select a stretch, `Alt+E` |
+
+In the Track tab with nothing selected, `X` starts drawing the stroke axis on the video, and `Esc` leaves it.
+
+### Select strokes
+
+The select mode decides what a click takes. The keys `1` to `4` change it:
+
+| Key | Mode | A click takes |
 |---|---|---|
-| `Shift+I` | `lanes.invert` | pos → 100 − pos |
-| `Shift+S` | `lanes.simplify` | RDP, tolerance from `lanes.simplifyTol` (default 2) |
-| `Ctrl+↑` / `Ctrl+↓` | `lanes.scaleUp` / `Down` | amplitude × 1.1 / ÷ 1.1 about the selection's mid |
-| `Ctrl+Shift+→` / `Ctrl+Shift+←` | `lanes.stretch` / `compress` | time × 1.1 / ÷ 1.1 from the start, clamped to the neighbors |
-| `Alt+I` | `quick.invert` | Invert |
-| `Alt+S` | `quick.simplify` | Simplify with remembered settings |
-| `Alt+E` | `quick.extremes` | Keep extremes only |
-| `Alt+L` | `quick.limit` | Cap speed (`maxSpeed` follows `device.maxSpeed` when set) |
-| `Alt+=` / `Alt+-` | `quick.scale-up` / `scale-down` | Scale amplitude 1.1 / 0.9 |
-| `Alt+R` | `tool.repeat` | repeat the last transform with the same settings and scope |
+| `1` | **Point** | One point |
+| `2` | **Segment** | The line between two points |
+| `3` | **Stroke** | One move up or down |
+| `4` | **Cycle** | One move up and the move down after it |
 
-`quick.*` actions are editable in the Quick actions panel: add any tool with pinned settings (from the panel or the bolt button in the Transform tools panel). Only the ten default quick actions have `quick.<id>` commands, so only those can be rebound in the keybinding editor (`Ctrl+Alt+K`); an added quick action runs from the panel only.
+Drag over an empty part of the lane to select everything in a box, or press `A` for all or none.
 
-## Fix a section
+`Alt` and a click selects every stroke of that direction in the passage. For example, on a top in mode `1` it takes every top of the passage at once, and `Down` then lowers them all.
 
-When one stretch of an otherwise good script is wrong, redo only that stretch. Every fix works on the I/O range, else on the first..last selected point, writes only inside it and is **one undo entry**. Points outside never move; at both edges the new points nearest the seam are dropped until the step across it is at least the device profile's minimum interval (regenerate also keeps it under the profile's max speed).
+[Selection](timeline.md#selection) lists the other clicks.
 
-| Keys | Command | Does |
+### Copy and paste
+
+| Keys | What |
+|---|---|
+| `Ctrl+C`, `Ctrl+X` | Copy, cut. Without a selection, they take the range |
+| `Ctrl+V` | Pastes at the playhead and replaces what is there |
+| `Ctrl+Shift+V` | Pastes and keeps what is there |
+| `Ctrl+Alt+V` | Pastes and moves everything after it later |
+| `Ctrl+D` | Repeats the selection right after itself |
+| `Alt+K`, `Alt+V` | Save a snippet, paste the latest snippet |
+
+Set the range with `I` and `O` for this. A range that came from a click on a shot is not copied. To take the points of a clicked shot, press `Ctrl+Shift+A` first, which selects the points in the range.
+
+[Snippets](transforms.md#snippets) are kept between sessions and work in every video.
+
+### Change many points at once
+
+These keys act on the selected points. If none are selected, they act on the range that was set with `I` and `O`.
+
+| Keys | What |
+|---|---|
+| `Shift+I` | Turns them upside down |
+| `Ctrl+Up`, `Ctrl+Down` | Strokes 10 % larger or smaller |
+| `Ctrl+Shift+Right`, `Ctrl+Shift+Left` | 10 % slower or faster |
+
+The Transform panel (`Alt+T`) has the rest, with a preview before they are applied. [Transforms](transforms.md) lists every tool and the quick keys.
+
+## Record live
+
+> **Reference**  
+> Tab: **Track**, **Refine**, **Review**  
+> Menu: **Edit > Record**  
+> Key: `V`  
+
+Recording follows the pointer while the video plays. It suits a passage that no tracker can follow.
+
+1. Slow the video with `[`. After the recording, `\` puts it back to normal.
+2. Go to the start and press `V`, and the video starts to play.
+3. Hold the pointer over the lane and move it up and down with the motion. The numbers of the numpad also place a depth.
+4. Press `V` again or pause the video to keep it, or press `Esc` to discard it.
+
+The new strokes replace what was in the recorded stretch, and they are selected afterwards. One undo step takes them back.
+
+**Rec**
+: Records the strokes from the pointer while the video plays. Hold the pointer over the lane and move it with the motion, and press `V` again to finish. The recording is thinned to the points it needs.
+
+**Tap**
+: Records only the turns. Press `Alt+Shift+R` to start, and the video plays. `Up` places a top and `Down` places a bottom, each at the moment it is pressed. Press `Alt+Shift+R` again to finish. Use it for fast strokes with an even depth.
+
+**Recording latency**
+: The delay between the hand and the video, in milliseconds (0 by default). If recorded strokes are always late, raise it, and if they are early, lower it. The field is at the right end of the lane toolbar, and in Settings under **Editing**.
+
+If loop playback is on (`Shift+L`), the video repeats, and each pass records over the one before it.
+
+> **Tip:** If a recording has too many or too few points, change **Recording detail** in Settings under **Editing** and record again. A larger value drops larger wiggles.
+
+## If you have edited funscripts before
+
+Points, strokes and the `.funscript` file are what you know. The difference is where the points come from. A tracked shot has no fixed points at first. Instead it plays its run, and the points on the lane are worked out again after every change.
+
+| | Live shot | Points of your own |
 |---|---|---|
-| `Alt+Shift+X` | `fix.panel` | the Fix section panel (right dock): the span, where it came from (plan segment and the run it follows, else the run that tracked it), the problems found inside it, the recipe picker and the five fixes |
-| `Alt+Shift+T` | `fix.retrack` | first press: the Track tab, range preset. Paint the part with Groups (`Tab`; `X` for the stroke axis: its bounds are the region), press again (a part already painted in the range: the first press tracks): the current tracker tracks only the span, its points replace the span, the run stays as a ghost to compare, and you are back in the mode you came from |
-| `Alt+Shift+G` | `fix.regenerate` | the span made again from the recipe picked in the panel (first press shows the panel with the picker focused when it is not in view). Over plan segments: the plan is split at the span's edges, the span becomes its own segment (keeping the run link) and only it is generated; trimmed neighbors that were up to date stay up to date. No plan there: generated straight into the span, the plan is left alone. The first move goes away from where the script is at the span's start |
-| `Alt+Shift+F` | `fix.flip` | pos → 100 − pos inside the span |
-| `Alt+Shift+D` | `fix.scale` | depth × factor about the out end (pos 100); asks the factor (0.8 below 1 = shallower) |
-| `Alt+Shift+E` | `fix.retime` | asks a shift (ms or `f2` frames) and a stretch factor; the inner points move, the first and last points of the span keep their times and nothing crosses them |
+| Where the strokes come from | The run, with its settings on top | The points on the lane |
+| Line under the shot on the Shots row | Dashed | Solid, if the shot has a run and was baked |
+| `F` and sources | Work at once | Do nothing until a baked shot is unbaked. To turn imported points upside down, select them and press `Shift+I` |
+| A new track | Changes the strokes | Leaves the points alone |
+| A moved point | Is kept on the **Hand edits** row | Is moved |
 
-## The inspector
+Publish and Export write both alike, so nothing has to be baked first.
 
-Five panels, each toggled from the View menu:
+### Try it on a video you have scripted
 
-| Keys | Panel | Content |
-|---|---|---|
-| `Alt+D` | Points (`inspector.toggle.selection`) | what is selected, with editing fields |
-| `Alt+T` | Transform tools (`inspector.toggle.tools`) | every op below, as a form |
-| – | Quick actions (`inspector.toggle.quick`) | one-click presets |
-| `Alt+N` | Snippets (`inspector.toggle.snippets`) | saved clips |
-| `Alt+H` | History (`inspector.toggle.history`) | undo list |
+Your own script shows how much of the work the trackers take over on the kind of video you make.
 
-**Points panel.** One point selected: Time (ms), Timecode (`1:23.456`, `83.4s`, `f120`; `Esc` reverts a bad entry), Frame, Position slider, previous / next point buttons, and the speed in and out (red when above `device.maxSpeed`). Several points or a range: count, From / To / Span, strokes per minute, position range, mean position and peak speed, plus **Batch edit** rows: *Set position* (0–100), *Offset position* (−100..100), *Scale position* (0–300 %, about the selection mean), *Shift time* (−5000..5000 ms), *Scale time* (10–400 %, about the first selected point). Scrubbing a row draws a ghost preview; `Enter` or the row's button applies. Nothing selected: axis statistics (length, strokes per minute, position range, mean, peak speed and where it is) and the playhead section (nearest point distance).
+1. Open the video. When Pawscript asks about the script beside it, choose **Reference**. The file is then only drawn as a line behind the strokes and is never written over.
+2. In the Shots tab, press **Detect** and then **Flow track**.
+3. Play each shot, and press `F` where the line runs backward.
+4. Open the [Compare](review.md#compare) panel in the Review tab. **Agreement** is the share of turns that both scripts have within 150 ms, and the list under it goes to the places that differ.
+5. Paint one of those shots and press `T`, to see what **Fusion track** changes there.
 
-**Transform tools panel.** Search box at the top; groups collapse; pinned tools sit first. Open a tool (`tool.<id>` in the palette, or click): edit its params, watch the ghost preview (*Live preview* switch, with before/after count and max speed), then **Apply** (`Ctrl+Enter`) or **Apply, keep open** (`Ctrl+Shift+Enter`). *Reset* drops your remembered values. *Pin* keeps it at the top; the bolt button turns the current settings into a quick action. `tool.<id>.apply` applies a tool from the palette with its remembered settings, no form.
+What still differs is what you would correct by hand.
 
-Params you set are remembered per tool across sessions. Three params follow the app instead of their catalog default until you set them: `frameMs` (video frame length; only where the catalog default is non-zero, i.e. `nudgeTime` and `quantize`, `setPoint`, `numberKey` and `move` keep 0 = no snap), `maxSpeed` (`device.maxSpeed`), and the playhead param of tools marked *playhead* below.
+### Work with points only
 
-**Scope** (*Apply to*, at the top of the Transform tools and Quick actions panels; shared by both and by `tool.*.apply` / `quick.*` keys): `selection` (selected points), `range` (points inside I/O), `chapter` (chapter at the playhead), `axis` (every point of the active axis), `all` (every axis, one undo entry). Ops that need a span use the real range for `range` / `chapter` and first..last selected for `selection`.
+There are three ways to have points and nothing else:
 
-## Transform tools reference
+- **Start from a script.** Open the video. If a script lies beside it, a dialog asks what to do with it, where **Edit** loads it. `Ctrl+Shift+O` imports a script from another folder.
+- **Track first, then take the points.** Track the shot, correct its direction and depth, then press `Shift+B` to fix the points. **Unbake** in the Track menu goes back to the run and drops them.
+- **Start empty.** Open the video and place points, which needs neither shots nor a track.
 
-Every tool: id (`tool.<id>` opens it), params with defaults, what it is for. Common params:
+To bake a shot as soon as one of its points is moved, turn off **Hand edits stay live** in Settings under **Editing**.
 
-- `collide` – what happens when a moved point lands on an unselected one. `moved` (default): the moved point wins and may pass others. `clamp`: selected points stay strictly between their unselected neighbors, nothing is lost.
-- `pivot` – the pos that stays fixed when scaling: `center` (50), `top` (100), `bottom` (0), `mean` (selection mean), `mid` (middle of the selection's min..max), `custom` (`value`, default 50).
-- `minProminence` – how far the curve must retrace (pos units) before a reversal counts as a turning point. 0 = every reversal.
-- `mode` for ops that write a span: `replace` clears it first, `merge` keeps what is there (pasted points win ties), `insert` ripples the rest later.
+A tracked shot also has points between its turns. If you want only tops and bottoms, right-click the lane in the Track tab and pick **Turns only** under [**Detail**](tracking-reference.md#detail), for one shot or for every shot.
 
-### points
+Chapters and bookmarks from another editor stay in the file, but Pawscript does not show them. To mark what happens, use [actions](timeline.md#actions).
 
-| id | Params (default) | Use |
-|---|---|---|
-| `setPoint` *(playhead)* | `at` ms (playhead); `pos` 0..100 (50); `tolerance` ms (0): replace points this close; `frameMs` (0 = no snap) | place one point numerically |
-| `numberKey` *(playhead)* | `key` 0..10 (5); `at`; `tolerance` (40); `frameMs` (0) | the number-key action with a custom tolerance |
-| `delete` | – | delete the scope |
-| `move` | `dt` ms (0); `dpos` (0); `collide` (moved); `frameMs` (0) | move by exact amounts |
-| `nudgeTime` | `frames` (1); `frameMs` (33.333); `collide` (clamp) | move by whole frames |
-| `nudgePos` | `amount` (1) | pos ± amount |
-| `setPos` | `pos` (50) | flatten the scope to one pos |
-| `setTime` *(playhead)* | `at` (playhead); `collide` (moved) | move the block so its first point is at `at` |
+> **Note:** Autorange, modifiers and the Join at each cut also act on points of your own. If the script plays differently from its points, the pink dashed line on the lane shows what plays.
 
-### amplitude
+### Where the usual commands are
 
-| id | Params (default) | Use |
-|---|---|---|
-| `scale` | `factor` 0..5 (1); `pivot` (center); `value` (50) | bigger / smaller strokes |
-| `offset` | `amount` −100..100 (0) | shift everything up or down |
-| `invert` | – | 100 − pos (swap in and out) |
-| `remapRange` | `lo` (0); `hi` (100); `trim` % (0) | map the scope's own min..max onto lo..hi; `trim` ignores that share of outliers at each end before measuring |
-| `limitRange` | `lo` (0); `hi` (100); `mode` clamp\|compress (clamp) | `clamp` cuts values outside; `compress` squeezes the full 0..100 scale into lo..hi |
-| `normalise` | `trim` % (0) | remap to 0..100 |
-| `envelope` | `from` (1); `to` (0.5); `curve` linear\|easeIn\|easeOut\|easeInOut\|sine (linear); `pivot`; `value` | fade the amplitude from the start gain to the end gain across the scope |
-| `alignExtremes` | `which` both\|tops\|bottoms (both); `to` value\|mean (value); `topValue` (100); `bottomValue` (0); `strength` 0..1 (1); `minProminence` (0) | level the turning points onto a value or their mean; `strength` < 1 only goes part way |
-| `extremes` | `amount` −50..50 (5); `which` (both); `relative` bool (false); `minProminence` (0) | push tops up and bottoms down by `amount` (negative softens); `relative` makes it a % of the headroom left to 100 / 0 |
+| Command | Here |
+|---|---|
+| Point at a depth | Numpad `0` to `9` |
+| Next, previous point | `W`, `Shift+W` |
+| Next, previous frame | `Right`, `Left` with no point selected |
+| Move a point | Drag, or the arrow keys with the point selected |
+| Select a stretch | Drag on the lane |
+| Select tops or bottoms | Mode `1`, then `Alt` and a click on one of them |
+| Turn upside down | `Shift+I`, or `F` for a live shot |
+| Equal strokes, repeat a pattern | `Q`, or `Ctrl+D` |
+| Simplify | `Shift+S` |
+| Copy, cut, paste | `Ctrl+C`, `Ctrl+X`, `Ctrl+V` |
+| Record | `V` |
+| Heatmap colors | `H` |
+| Save | Done by itself. [Publish](publish.md) writes the `.funscript` |
 
-### time
+To have the number row place points, set **Keymap** to **OFS** in Settings under **Keyboard**. The keys `1` to `4` then no longer change the select mode. In that keymap, `,` and `.` go to the previous and the next point, and `R` records.
 
-| id | Params (default) | Use |
-|---|---|---|
-| `shift` | `dt` ms (0); `collide` (moved) | slide the scope in time |
-| `stretch` *(playhead)* | `factor` 0.05..20 (1): > 1 slower; `anchor` start\|end\|center\|playhead (start); `at` (playhead, for the `playhead` anchor); `collide` | change speed about a fixed point |
-| `fitDuration` | `duration` ms (1000); `anchor` start\|end\|center (start); `collide` | make the span exactly this long |
-| `fitToRange` | `t0` (0); `t1` (1000); `collide` | map the span onto t0..t1 |
-| `reverse` | – | mirror in time about the middle of the span |
-| `rippleInsert` *(playhead)* | `at` (playhead); `duration` ms (1000) | open a gap: everything at/after `at` moves later |
-| `rippleDelete` | – | remove the span and its points, close the gap |
-| `quantize` | `frameMs` (33.333); `origin` ms (0) | snap times to the frame grid |
-| `equaliseSpacing` | `collide` (moved) | even spacing between the first and last point, which stay |
+Any key can be found by name with [the search](settings.md#find-a-command).
 
-### density
+## Other axes
 
-| id | Params (default) | Use |
-|---|---|---|
-| `simplify` | `tolerance` pos (2); `metric` vertical\|perpendicular (vertical); `timeScale` pos/ms (0.1, perpendicular only); `keepTurns` bool (false); `keepProminence` (0) | RDP: drop points the player would interpolate anyway. 0 removes only collinear points. `keepTurns` protects reversals with prominence ≥ `keepProminence` |
-| `thinMinGap` | `minGapMs` (100); `keep` first\|extreme (first) | drop points closer than the gap; `extreme` keeps the one furthest from the previous kept point |
-| `keepExtremes` | `minProminence` (0); `keepEnds` bool (true) | keep only turning points (an OFS-style "extremes only") |
-| `removeMicroReversals` | `threshold` pos (1..50, 3) | remove wobbles smaller than the threshold |
-| `addMidpoints` | `count` per segment (1); `minSegmentMs` (0) | insert evenly spaced points on the straight line between neighbors |
-| `subdivide` | `steps` (3); `shape` linear\|sine\|easeIn\|easeOut\|easeInOut\|twoSpeed (sine); `ratio` (2) and `split` (0.5) for twoSpeed; `stepMs` (0 = use `steps`) | replace straight segments by an eased curve of `steps` points; twoSpeed travels the first `split` of the time `ratio` times faster |
-| `smooth` | `method` moving\|savgol (moving); `window` ms (200); `order` 1..5 (2, savgol); `step` ms (20, resample); `refit` times\|simplify (times); `tolerance` (1, simplify refit); `pinEnds` bool (true) | resample, smooth, then either keep the same points at smoothed values (`times`) or replace the run by an RDP fit of the smoothed curve (`simplify`) |
+> **Reference**  
+> Menu: **Edit > Add axis**, **Remove axis**  
+> Menu: **Track > Runs, ranges and shots**  
+> Menu: **Track > Direction, splits and anchors**  
 
-Density ops work per contiguous run of selected points; unselected neighbors are not touched.
+The stroke is the main one of several axes. Surge, sway, twist, roll and pitch have lanes of their own, for machines that move in more than one direction. A script for a stroker needs only the stroke.
 
-### speed
+**Add axis**
+: Adds a lane for the next axis that has none. To pick a certain axis, press the plus button on the lane toolbar.
 
-| id | Params (default) | Use |
-|---|---|---|
-| `capSpeed` | `maxSpeed` pos/s (400, or `device.maxSpeed`); `method` pull\|retime (pull); `ripple` bool (false) | `pull` shortens the stroke (times kept); `retime` delays points (pos kept); `ripple` slides the rest of the script after a retime |
-| `minSpacing` | `minGapMs` (50); `method` push\|drop (push); `ripple` (false); `keep` first\|extreme (first) | `push` delays later points to open the gap; `drop` removes the ones too close |
+The menu of the plus button lists the axes that have no lane yet:
 
-### rhythm
+| Axis | What it moves |
+|---|---|
+| **surge** | Up or down across the shaft, as the wearer sees it |
+| **sway** | To the wearer's left or right |
+| **twist** | A turn around the shaft |
+| **roll** | A tilt to the left or right |
+| **pitch** | A tilt up or down |
+| **vib** | The strength of a vibration |
+| **valve** | An air valve, on machines that have one |
+| **suck** | The suction, on machines that have it |
+| **lube** | A lube pump, on machines that have one |
 
-| id | Params (default) | Use |
-|---|---|---|
-| `doubleTime` | `factor` 2..8 (2); `minProminence` (0) | each full cycle (bottom-top-bottom) becomes `factor` shorter copies; total length unchanged |
-| `halfTime` | `factor` 2..8 (2); `keep` first\|last (first); `minProminence` (0) | each group of `factor` cycles keeps one, stretched over the group |
-| `changeStrokeRate` | `factor` 0.1..8 (2): 2 = twice as fast; `fill` repeat\|ripple\|none (repeat); `seam` next\|prev\|mean (next) | retime keeping amplitude, then `repeat` tiles the result over the old span, `ripple` pulls the rest of the script along, `none` leaves the gap / overlap |
-| `repeatLastStroke` *(playhead)* | `at` (playhead); `count` (1); `shape` cycle\|stroke (cycle); `mode` (replace); `minProminence` (0) | the `Q` key with options: `stroke` copies a single up or down, not the pair |
-| `repeatSelection` *(playhead: `until`)* | `count` extra copies (1); `until` ms (0 = off); `period` ms (0 = the span); `seam` (next); `mode` (replace) | tile the selection; a longer `period` leaves holds, a shorter one overlaps; `until` cuts the last copy at that time |
-| `duplicate` | `count` (1); `mode` merge\|replace\|insert (merge) | copies right after the selection (`Ctrl+D` uses replace) |
+The tracker can fill the first five. The other four are only edited by hand.
 
-`seam`: when the last point of one copy and the first of the next share a time, keep `next`, `prev`, or their `mean`.
+**Remove axis**
+: Removes the active lane with its points. If the lane has points, a question comes first. The last lane cannot be removed.
 
-Leading and trailing partial cycles are left alone by `doubleTime` / `halfTime`.
+**Secondary axes from the run (surge, sway, twist ...)**
+: Works out the other axes from the track of the shots.
 
-### variation
+**Add the secondary axis lanes that have data**
+: Adds a lane for each axis that the run has data for.
 
-| id | Params (default) | Use |
-|---|---|---|
-| `jitter` | `timeMs` ± (10); `amp` ± pos (2); `seed` (1); `distribution` uniform\|gaussian (uniform); `collide` clamp\|moved (clamp); `keepEnds` bool (false) | random offsets, reproducible per seed; a point's offset does not depend on what else is selected |
-| `humanise` | `preset` subtle\|natural\|loose (natural); `amount` 0..3 (1); `seed` (1); `keepEnds` (true) | preset gaussian jitter that keeps order |
+**Flip the secondary axis of this lane in this shot**
+: Turns one of them around, for example when a twist runs the wrong way. The stroke itself is turned with `F`.
 
-### select
+Right-click a lane and open **Lane** to lock, hide or remove it.
 
-These change the selection, not the script.
+Hand edits stay live only on the stroke, so an edit on another axis bakes that piece.
 
-| id | Params (default) | Use |
-|---|---|---|
-| `selectTurns` | `which` both\|tops\|bottoms (both); `minProminence` (0) | turning points inside the scope |
-| `grow` | `count` (1); `side` both\|before\|after (both) | add neighbors |
-| `shrink` | `count` (1); `side` (both) | drop points from the ends |
-| `everyNth` | `n` (2); `offset` (0) | every n-th selected point |
-| `selectBySpeed` | `above` pos/s (0); `below` (5000); `basis` max\|in\|out (max) | points whose adjacent segment speed is in the band |
-| `selectSimilar` | `ampTol` pos (10); `durTolPct` % (25) | every stroke like the first full stroke in the selection: same direction, amplitude and duration within tolerance |
-| `invertSelection` | – | complement (`Ctrl+I`) |
+## Undo
 
-## Dialogs
+> **Reference**  
+> Panel: **Undo history** (`Alt+H`)  
+> Key: `Ctrl+Z`, `Ctrl+Y`  
 
-| Command | Keys | Fields |
-|---|---|---|
-| `nav.goto` | `Ctrl+G` | time or frame (`1:23.456`, `83456`, `2.5s`, `f120`; `+` / `−` prefix = relative to the playhead) |
-| `range.set` | – | start, end |
-| `selection.setPos` | – | position 0–100 |
-| `selection.shift` | – | ms or frames, signed |
+`Ctrl+Z` undoes and `Ctrl+Y` redoes, and one drag or one command is one step. Tracking a shot again with the same tracker is one step as well. The first **Fusion track** over a Flow draft is none. To go back to the draft, press **Use here** on the Flow run in the **Tracking** panel.
+
+The Undo history panel lists the last 500 steps or fewer, and a click goes back to one. Undo still works after the project was closed and opened again.
+
+What an undo, a redo or a track changed is lit for a moment at the foot of the lane, where the line is different now. If nothing lights up, **Dither fills** is off in Settings under **Interface**.
+
+> **Note:** While a track runs, `Ctrl+Z` does nothing, and a message says why. Press it again when the track has finished.
+
+## Next
+
+- [Transforms](transforms.md): every tool for many points.
+- [Review](review.md): find problems before a player does.

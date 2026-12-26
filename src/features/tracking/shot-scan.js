@@ -1,4 +1,4 @@
-// shot-scan.js -- paw-o60v.1: what keeps tracking's shot-link scan (tracking.svelte.js #propose) off the main thread and from
+// shot-scan.js -- paw-o60v.1: what keeps tracking's shot-link scan (shot-links.js scan) off the main thread and from
 // being done twice.
 //   await offMain('framePrint' | 'cropLink' | 'loopLinks' | 'matchCycles' | 'spotCheck', args, transfer?)   lib/crop-match.js in
 //     a Worker (lib/crop-match.worker.js); no Worker (tests, a failed load): the same call inline.

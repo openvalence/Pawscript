@@ -31,7 +31,7 @@ export function score(word, text) {
   }
   if (best) return best;
 
-  // 2. word starts: runs of matched characters, each run beginning a word. Memoised backtracking, O(m*n).
+  // 2. word starts: runs of matched characters, each run beginning a word. Memoized backtracking, O(m*n).
   const hits = [], dead = new Set();
   const go = (j, from, cont) => {
     if (j === m) return true;

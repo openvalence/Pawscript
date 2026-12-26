@@ -50,7 +50,7 @@ try {
   const D = await ev(() => app.durationMs);
   await ev((D) => {
     app.setMode('track'); app.player.pause();
-    app.doc.scenes = [{ start_ms: 0, end_ms: D }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: D }]);
     for (const [k, v] of [['tracking.groups.snap', false], ['tracking.groups.circle', false], ['tracking.groups.grow', false], ['tracking.groups.brush', 0.04], ['tracking.scenes', 'document']]) app.settings.set(k, v);
     const tr = window.__pawDev.trackingFor(app);
     tr.runs = []; app.doc.ghosts = (app.doc.ghosts || []).filter((g) => g.source?.kind !== 'tracker');
@@ -59,7 +59,7 @@ try {
     app.setView({ start: 0, span: D });
   }, D);
   await page.waitForFunction(() => window.__pawDev.trackingFor(app).trackerId === 'fake.groups', null, { timeout: 15000 });
-  ok(!(await ev(() => app.commands.enabled('timeline.key.nextSeed'))) && /seed frames/i.test(await ev(() => app.commands.whyNot('timeline.key.nextSeed'))), `no seed frame yet: the command is off and says why ("${await ev(() => app.commands.whyNot('timeline.key.nextSeed'))}")`);
+  ok(!(await ev(() => app.commands.enabled('timeline.key.nextSeed'))) && /painted frames/i.test(await ev(() => app.commands.whyNot('timeline.key.nextSeed'))), `no seed frame yet: the command is off and says why ("${await ev(() => app.commands.whyNot('timeline.key.nextSeed'))}")`);
 
   // ---- paint on two frames of the one shot, no run ----
   await seek(A); await toolOn();
@@ -69,7 +69,7 @@ try {
   await ev(() => { const g = window.__pawDev.groupsFor(app); g.setWho('c2'); g.pickPart('penis'); });
   await stroke(0.62, 0.62);
   await toolOff();
-  const ts = await ev(() => [...new Set((app.doc.scenes[0].groups || []).map((g) => g.t_ms))].sort((a, b) => a - b));
+  const ts = await ev(() => [...new Set((app.doc.shots[0].groups || []).map((g) => g.t_ms))].sort((a, b) => a - b));
   ok(ts.length === 2 && Math.abs(ts[0] - A) < 40 && Math.abs(ts[1] - B) < 40, `painted on two frames: ${JSON.stringify(ts)}`);
   ok((await ev(() => window.__pawDev.trackingFor(app).runs.length)) === 0, 'no run yet');
   await wait(300);
@@ -78,8 +78,8 @@ try {
 
   // hover mark A: the tip
   await page.mouse.move(m.box.x + m.xs[0], m.box.y + m.box.h - 7); await wait(500);
-  const tip = await ev(() => { const s = document.body.innerText, i = s.indexOf('Seed frame'); return i < 0 ? '' : s.slice(i, i + 300); });
-  ok(/Seed frame/.test(tip) && /frame \d+/.test(tip) && /painted here/.test(tip) && /previous \/ next seed frame/.test(tip), `hover tip: "${tip.slice(0, 200)}"`);
+  const tip = await ev(() => { const s = document.body.innerText, i = s.indexOf('Painted frame'); return i < 0 ? '' : s.slice(i, i + 300); });
+  ok(/Painted frame/.test(tip) && /frame \d+/.test(tip) && /painted here/.test(tip) && /previous \/ next painted frame/.test(tip), `hover tip: "${tip.slice(0, 200)}"`);
   await page.screenshot({ path: `${out}/seedmarks-before.png` });
 
   // ---- click mark B: its exact frame ----
@@ -103,11 +103,11 @@ try {
   await page.keyboard.press('Shift+BracketLeft'); await wait(600); at = await ev(() => app.player.timeMs);
   ok(Math.abs(at - ts[0]) < 2, `Shift+[ -> A (${at})`);
   const here = await ev(() => [...(app.commands.list({ enabled: false }) || [])].filter((c) => /Seed$/.test(c.id)).map((c) => c.title));
-  ok(here.includes('Go to previous seed frame') && here.includes('Go to next seed frame'), `searchable: ${JSON.stringify(here)}`);
+  ok(here.includes('Go to previous painted frame') && here.includes('Go to next painted frame'), `searchable: ${JSON.stringify(here)}`);
   // right-click mark A: its menu
   await page.mouse.click(m.box.x + m.xs[0], m.box.y + m.box.h - 7, { button: 'right' }); await wait(400);
   const menu = await ev(() => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
-  ok(menu.some((t) => /Previous seed frame/.test(t)) && menu.some((t) => /Next seed frame/.test(t)) && menu.some((t) => /Go to this frame/.test(t)), `right-click menu: ${JSON.stringify(menu)}`);
+  ok(menu.some((t) => /Previous painted frame/.test(t)) && menu.some((t) => /Next painted frame/.test(t)) && menu.some((t) => /Go to this frame/.test(t)), `right-click menu: ${JSON.stringify(menu)}`);
   await page.keyboard.press('Escape'); await wait(300);
 
   // ---- T: a run; the marks stay ----
@@ -116,7 +116,7 @@ try {
   m = await marks(ts);
   ok(m.at[0] && m.at[1], `after T both marks still painted: ${JSON.stringify(m.at)}`);
   await page.mouse.move(m.box.x + m.xs[1], m.box.y + m.box.h - 7); await wait(500);
-  const tip2 = await ev(() => { const s = document.body.innerText, i = s.indexOf('Seed frame'); return i < 0 ? '' : s.slice(i, i + 300); });
+  const tip2 = await ev(() => { const s = document.body.innerText, i = s.indexOf('Painted frame'); return i < 0 ? '' : s.slice(i, i + 300); });
   ok(/run #\d+/.test(tip2), `the tip names the run: "${tip2.slice(0, 200)}"`);
   await page.screenshot({ path: `${out}/seedmarks-after.png` });
 } catch (e) {

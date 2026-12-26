@@ -15,8 +15,8 @@ if (!out) { console.error('usage: node dev/make-loop-clip.mjs <out> [--fps 30] [
 const segs = opt('segs', '').split(';').filter(Boolean).map((s) => s.split(':').map(Number));
 const id = segs.length ? segs.reduceRight((e, [a, l, f, b]) => `if(between(N,${a},${a + f - 1}),${b}+mod(N-${a},${l}),${e})`, '2000+N')
   : `if(lt(N,${A}),N,if(lt(N,${A + L * P}),${A}+mod(N-${A},${L}),2000+N))`;
-// paw-j3to: --redraw F:A: from frame F on a quarter of the cells (columns 1, 5, 9, 13) A grey brighter: the same pictures redrawn,
-// close to them but never an exact repeat (the repeats detector allows 4 grey)
+// paw-j3to: --redraw F:A: from frame F on a quarter of the cells (columns 1, 5, 9, 13) A gray brighter: the same pictures redrawn,
+// close to them but never an exact repeat (the repeats detector allows 4 gray)
 const [rdF, rdA] = opt('redraw', '').split(':').map(Number), rd = rdA > 0 ? `+if(gte(N,${rdF})*eq(mod(X,4),1),${rdA},0)` : '';
 const bits = `geq=lum='min(255,if(eq(X,0),255*(1-Y),if(eq(X,15),255*Y,255*abs(Y-mod(floor((${id})/pow(2,14-X)),2))))${rd})'`;
 const pts = opt('pts', `N/((${fps})*TB)`), gop = String(Math.round(2 * fps.split('/').reduce((a, b) => a / b)));

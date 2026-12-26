@@ -1,5 +1,5 @@
 // shaft.js -- a points run's shaft consumption channels (sidecar PROTOCOL v4.17, trackers/pawtrack/shaft.py): how much
-// of the penis is inside, per frame. Pure (test/shaft.test.mjs; shaftState / the scorecard: test/shaft-state.test.mjs).
+// of the penis is inside, per frame. Pure (test/shaft.test.mjs; shaftState: test/shaft-state.test.mjs).
 //   sem_<name>_in      inserted fraction 0..1 (1 = all in; NaN unknown), _in_conf 0..1, _len visible / full (larger = out),
 //   _knot 0 out / 0.5 at the entrance / 1 in, _bx _by (base point) _ex _ey (entry edge) _w (width): the overlay
 //   run.scenes[k].shaft = {<name>: {source 'sam' | 'points' | 'none', full 'seen' | 'relative', conf_share, ...}}
@@ -11,11 +11,17 @@ import { sceneAt } from './runs.js';
 import { lowerBound, frameStartOf } from './lane.js';
 import { signalTurns } from './strokes.js';
 import { partName } from './content.js';
+import { stitch } from './seed-stitch.js';
+import { shaftScene } from './shaft-source.js';   // (a cycle: read only inside functions)
+import { steadyGeom, anchorScale, fixGeom, fixKey } from './shaft-fix.js';   // paw-wc45: the shaft rigid over a scene; the owner's corrections
 
 export const CONF_MIN = 0.5;    // pawtrack/shaft.py CONF_MIN: a frame below it says nothing
 // paw-4c48.17 (PROTOCOL v4.50): the sidecar's per-frame reason sem_<name>_why (runs before it: none, the app infers as before)
-export const WHY = { SEEN: 0, LOW: 1, BOUND: 2, HIDDEN: 3, FEW: 4, LOST: 5, POINTS: 6 };
-export const WHY_TEXT = { 1: 'SAM is unsure here', 2: 'SAM prompted from too few of the penis points: may read too short', 3: 'a hand / paw / tail at the entry', 4: 'fewer than 3 visible points (SAM not prompted)', 5: 'SAM found no mask (drift or lost)', 6: 'the points fallback (no SAM reading)' };
+// paw-8wf5c (vNEXT): 7 inside = no mask because the shaft went all the way in (len 0, in 1, the entry at the base): a reading
+// paw-8sy52 (vNEXT): 8 out = an X-ray shot's mask (the part inside) shrank to nothing: all the way out (len 1, in 0). An X-ray scene's
+// record says xray: its channels read as every other shot's (len the share outside), its geometry the shaft as seen from outside
+export const WHY = { SEEN: 0, LOW: 1, BOUND: 2, HIDDEN: 3, FEW: 4, LOST: 5, POINTS: 6, INSIDE: 7, OUT: 8 };
+export const WHY_TEXT = { 1: 'SAM is unsure here', 2: 'SAM prompted from too few of the penis points: may read too short', 3: 'a hand / paw / tail at the entry', 4: 'fewer than 3 visible points (SAM not prompted)', 5: 'SAM found no mask (drift or lost)', 6: 'the points fallback (no SAM reading)', 7: 'all the way in (no mask: it shrank into the entry)', 8: 'all the way out (X-ray: the inside part shrank to nothing)' };
 /** Is SAM's reading at sidecar reason code c no reading to trust (bound / hidden / few / lost)? NaN (no channel) = false. */
 export const whyBad = (c) => c === WHY.BOUND || c === WHY.HIDDEN || c === WHY.FEW || c === WHY.LOST;
 export const SHARE_MIN = 0.6;   // confident over this share of a run scene: the shaft is the default depth there
@@ -38,8 +44,8 @@ export const partSource = (name) => PART_PREFIX + name;
 export const partOf = (src) => (typeof src === 'string' && src.startsWith(PART_PREFIX) ? src.slice(PART_PREFIX.length) : null);
 /** The shaft source or a depth part's ('shaft' | 'part:<name>'). */
 export const isShaftSource = (src) => src === 'shaft' || !!partOf(src);
-/** A depth part's words: 'c2_forearm_r' -> 'forearm R' (who left out: the chip says it for a part of either character; paws -> feet with furry items off). */
-export const partWord = (name) => String(name || '').replace(/^(c[12]|x)_/, '').replace(/^[a-z]+/, partName).replace(/_([lr])(\d*)$/, (_, s, d) => ` ${s.toUpperCase()}${d}`).replace(/_/g, ' ');
+/** A depth part's words: 'c2_forearm_r' -> 'forearm R' (who left out: the chip says it for a part of either character). */
+export const partWord = (name) => String(name || '').replace(/^(c[12]|[bt](?:[2-9]|[1-9]\d+)|[ye][1-9]\d*|x)_/, '').replace(/^[a-z]+/, partName).replace(/_([lr])(\d*)$/, (_, s, d) => ` ${s.toUpperCase()}${d}`).replace(/_/g, ' ');
 
 /** The value of channel c nearest time t (within 60 ms; channels share the frame times) or NaN. */
 function at(c, t) {
@@ -56,15 +62,20 @@ function at(c, t) {
  *  them never does; when that does not tell them apart, the most confident one as before. Roles are paw-85px. */
 export function shaftOf(run, k, { points = false, aspect = 16 / 9, part = null } = {}) {
   const sc = run?.scenes?.[Math.max(0, k)], recs = sc?.shaft || {}, inSc = (t) => !sc || (t >= sc.start_ms && t < sc.end_ms);
-  const cand = [];
-  for (const name of part ? (partNames(run).includes(part) ? [part] : []) : shaftNames(run)) {   // paw-4c48.19: a part only by name
+  let cand = [];
+  // paw-4c48.19: a part only by name; paw-xlse7: or the scene's act key part (its record `key`), below where SAM is sure of it
+  for (const name of part ? (partNames(run).includes(part) ? [part] : []) : [...shaftNames(run), ...partNames(run).filter((n) => recs[n]?.key)]) {
     const rec = recs[name];
     if (!rec || rec.source === 'none' || (rec.source !== 'sam' && !points)) continue;
-    const cf = run.channels[`sem_${name}_in_conf`];
-    let n = 0, ok = 0;
-    for (let i = 0; i < cf.t.length; i++) if (inSc(cf.t[i])) { n++; if (cf.v[i] >= CONF_MIN) ok++; }
-    cand.push({ name, rec, share: n ? ok / n : 0 });
+    const cf = run.channels[`sem_${name}_in_conf`], wy = run.channels[`sem_${name}_why`];
+    let n = 0, ok = 0, good = 0;
+    for (let i = 0; i < cf.t.length; i++) if (inSc(cf.t[i])) { n++; if (cf.v[i] >= CONF_MIN) { ok++; if (!whyBad(at(wy, cf.t[i]))) good++; } }
+    cand.push({ name, rec, share: n ? ok / n : 0, good: n ? good / n : 0 });
   }
+  // paw-xlse7: the act decides. A key part SAM is sure of (confident, no bound / hidden / few / lost reason, over SHARE_MIN of the
+  // scene) is the scene's shaft, over a penis also measured there (riding a toy is the toy); unsure, it is no default and the
+  // shafts choose as before (penetration by a penis is the shaft: no key part is sent where a penis goes in, groups.js isKey)
+  if (!part) { const keys = cand.filter((c) => c.rec.key && c.good >= SHARE_MIN); cand = keys.length ? keys : cand.filter((c) => !isPart(run, c.name)); }
   let pool = cand;
   if (cand.length > 1) {
     for (const c of cand) Object.assign(c, aim(run, c.name, inSc, aspect));
@@ -73,13 +84,19 @@ export function shaftOf(run, k, { points = false, aspect = 16 / 9, part = null }
     else if (away.length && away.length < cand.length) pool = cand.filter((c) => c.toward !== false);
   }
   let best = null;
-  for (const { name, rec, share } of pool) if (!best || share > best.share) best = { name, rec, share };
+  for (const { name, rec, share } of pool) if (!best || share > best.share) best = { name, rec, share, ...(rec.key ? { key: true } : {}) };
   return best;
+}
+/** paw-eg0bm: the source that plays the act's key part by itself at ms: its depth, where SAM is sure of it (shaftOf's `key`: a toy, a
+ *  forearm) | null. The default of a run with nothing to fuse it with (rederive.js arrivalShots): else flow's turns played over it. */
+export function keySource(run, ms) {
+  const k = (run?.scenes || []).findIndex((s) => ms >= s.start_ms && ms < s.end_ms), s = k < 0 ? null : shaftOf(run, k);
+  return s?.key ? (isPart(run, s.name) ? `part:${s.name}` : 'shaft') : null;
 }
 /** Shaft group `name` in a scene: toward (its entry end nearer another character's receiving part than its base on most
  *  frames; null: not enough frames to tell) and swing (p90 - p10 of its confident visible length). */
 function aim(run, name, inSc, aspect) {
-  const C = run.channels, n0 = `sem_${name}_`, who = /^(c[12]|x)_/.exec(name)?.[1] || null;
+  const C = run.channels, n0 = `sem_${name}_`, who = /^(c[12]|[bt](?:[2-9]|[1-9]\d+)|[ye][1-9]\d*|x)_/.exec(name)?.[1] || null;
   const rk = partKey(C, ['c1', 'c2', 'x'].filter((w) => w !== who), RECEIVE), len = lenOf(run, name, aspect), cf = C[n0 + 'in_conf'];
   const lens = [];
   if (len?.t?.length) for (let i = 0; i < len.t.length; i++) if (inSc(len.t[i]) && at(cf, len.t[i]) >= CONF_MIN && fin(len.v[i])) lens.push(len.v[i]);
@@ -108,7 +125,34 @@ function aim(run, name, inSc, aspect) {
 // one-off, a collapsed stretch at the wrong phase do not set them. Too few such turns: its p10 / p90 ('spread'). The owner's
 // "hilted" / "fully out" marks override each end. One function for the rail (the diamond, the Shaft source: both readings),
 // the depth chip "shaft" (shaftDepth) and "in N %" (insertedAt). ----
-export const SCALE = { MIN_TURNS: 2, R_MOTION: 0.2, REACH: 0.5, SPREAD: [0.1, 0.9] };
+// paw-ptvb: + a level the reading HOLDS for HOLD_MS is no one-off: an insertion that stays in (a pull-out that stays out) sets that
+// end (holds: on where the reading is shown or played as measured, the rail, the Shaft source and "in N %"; off where it only shapes
+// another source, shaftDepth and the fusion lead, so Fused under Smart stroke plays as it did before). Its deep end is never a recurring turn, so the turns alone took "hilted" from the out stretch's wiggles (an owner insertion:
+// 0.913, every frame past 9 % in read hilted). Longer than a stroke: a mask crushed for one stroke still does not set it. Where the
+// reading moves with the motion (|r| >= R_MOTION: the test that lets the motion pick its turns), only where the motion holds too
+// (its range over the hold under QUIET x its p5..p95 over the scene): a mask collapsed for seconds while the body keeps stroking is
+// the collapsed stretch at the wrong phase above, never an end. A reading that does not move with the motion has no phase to be
+// wrong at: an insertion (fusion detrends it into a pulse per step and noise between: the owner's shot, r 0.07) keeps every hold.
+// Never a hold the reading's own strokes go on around (MIN_TURNS of its turns before it and after it): that is a stretch of the
+// stroking (a mask crushed for 2 s, a hand over the shaft), not where the shaft went and stayed; with fusion flat or off its
+// period the motion cannot tell, the strokes can (an insertion's steps and holds have no strokes on both sides).
+export const SCALE = { MIN_TURNS: 2, R_MOTION: 0.2, REACH: 0.5, SPREAD: [0.1, 0.9], HOLD_MS: 1500, QUIET: 0.25 };
+/** The deepest / highest level v (NaN = not read) stays at or past for holdMs on end (read frames only) while the motion m (on the
+ *  same samples; null = none) stays quiet and the strokes (turn times tt, ascending) do not go on around it -> [lo, hi] (NaN: none). */
+function heldEnds(t, v, holdMs, m = null, tt = []) {
+  let lo = NaN, hi = NaN, R = NaN;
+  if (m) { const s = Array.from(m).filter(fin).sort((p, q) => p - q); R = s.length ? s[Math.floor(0.95 * (s.length - 1))] - s[Math.floor(0.05 * (s.length - 1))] : NaN; }
+  for (let i = 0, j = 0; i < t.length; i++) {   // ponytail: O(n x window), fine for minutes-long scenes
+    if (!fin(v[i])) continue;
+    let mx = v[i], mn = v[i], ok = true, a = Infinity, b = -Infinity;
+    for (j = i; j < t.length && t[j] - t[i] < holdMs; j++) { if (!fin(v[j])) { ok = false; break; } mx = Math.max(mx, v[j]); mn = Math.min(mn, v[j]); if (m && fin(m[j])) { a = Math.min(a, m[j]); b = Math.max(b, m[j]); } }
+    if (!ok || j >= t.length || b - a > SCALE.QUIET * R) continue;
+    if (tt.filter((x) => x < t[i]).length >= SCALE.MIN_TURNS && tt.filter((x) => x >= t[j - 1]).length >= SCALE.MIN_TURNS) continue;
+    if (!(mx >= lo)) lo = mx;
+    if (!(mn <= hi)) hi = mn;
+  }
+  return [lo, hi];
+}
 function corrOf(x, y) {
   let n = 0, sx = 0, sy = 0, sxy = 0, sxx = 0, syy = 0;
   for (let i = 0; i < x.length; i++) { const u = x[i], v = y[i]; if (!(fin(u) && fin(v))) continue; n++; sx += u; sy += v; sxy += u * v; sxx += u * u; syy += v * v; }
@@ -117,21 +161,20 @@ function corrOf(x, y) {
 }
 /**
  * x (a reading's length per sample on times t; ok(i) = read and sure there), motion ({t, v} | null), hilt / out (the marks as the
- * reading's own values, NaN = none) -> {a (hilted), b (fully out), from ('motion' | 'turns' | 'spread' | 'marks'), tops, bottoms}.
+ * reading's own values, NaN = none), holds (a held level sets an end, above) -> {a (hilted), b (fully out), from ('motion' | 'turns' |
+ * 'spread' | 'hold' | 'marks'), tops, bottoms}.
  */
-export function depthScale(t, x, ok = () => true, { motion = null, hilt = NaN, out = NaN } = {}) {
+export function depthScale(t, x, ok = () => true, { motion = null, hilt = NaN, out = NaN, holds = false } = {}) {
   const n = t.length, v = Float64Array.from({ length: n }, (_, i) => (ok(i) && fin(x[i]) ? x[i] : NaN));
-  const { y, turns } = signalTurns(t, v);
+  const { y, turns } = signalTurns(t, v), m = motion?.t?.length ? Float64Array.from(t, (tt) => at(motion, tt)) : null;
+  const r = m ? corrOf(v, m) : NaN, withMotion = Math.abs(r) >= SCALE.R_MOTION;   // the reading moves with the motion
   let keep = turns, from = 'turns';
-  if (motion?.t?.length && turns.length >= 2) {
-    const m = Float64Array.from(t, (tt) => at(motion, tt)), r = corrOf(v, m);
-    if (Math.abs(r) >= SCALE.R_MOTION) {
-      const mt = signalTurns(t, m).turns, gaps = [];
-      for (let q = 1; q < turns.length; q++) gaps.push(t[turns[q][0]] - t[turns[q - 1][0]]);
-      const reach = Math.max(100, SCALE.REACH * median(gaps)), sg = Math.sign(r);
-      keep = turns.filter(([i, kd]) => mt.some(([j, km]) => km === kd * sg && Math.abs(t[j] - t[i]) <= reach));
-      from = 'motion';
-    }
+  if (withMotion && turns.length >= 2) {
+    const mt = signalTurns(t, m).turns, gaps = [];
+    for (let q = 1; q < turns.length; q++) gaps.push(t[turns[q][0]] - t[turns[q - 1][0]]);
+    const reach = Math.max(100, SCALE.REACH * median(gaps)), sg = Math.sign(r);
+    keep = turns.filter(([i, kd]) => mt.some(([j, km]) => km === kd * sg && Math.abs(t[j] - t[i]) <= reach));
+    from = 'motion';
   }
   // each turn's value: the reading's own extreme within two samples of it (the smoothing shaves the turns)
   const ext = (i, kd) => { let e = NaN; for (let q = Math.max(0, i - 2); q <= Math.min(n - 1, i + 2); q++) if (fin(v[q]) && !(kd > 0 ? v[q] <= e : v[q] >= e)) e = v[q]; return fin(e) ? e : y[i]; };
@@ -145,6 +188,8 @@ export function depthScale(t, x, ok = () => true, { motion = null, hilt = NaN, o
     const sv = Array.from(v).filter(fin).sort((p, q) => p - q);
     a = sv.length ? sv[Math.floor(SCALE.SPREAD[0] * (sv.length - 1))] : 0; b = sv.length ? sv[Math.floor(SCALE.SPREAD[1] * (sv.length - 1))] : 1; from = 'spread';
   }
+  const [hl, hh] = holds ? heldEnds(t, v, SCALE.HOLD_MS, withMotion ? m : null, keep.map(([i]) => t[i])) : [NaN, NaN];
+  if (hl < a || hh > b) { a = Math.min(a, hl); b = Math.max(b, hh); from = 'hold'; }
   if (fin(hilt)) a = hilt;
   if (fin(out)) b = out;
   if (fin(hilt) && fin(out)) from = 'marks';
@@ -163,7 +208,9 @@ function settle(a, b, hilt, out) {
 }
 /** A slow camera zoom from a per-frame scale (G.sc): its moving median over ZOOM_MS (well below the stroke rate), 1 where unknown. */
 const ZOOM_MS = 4000;
+const zoomMemo = new WeakMap();   // paw-wc45: per scale array (a correction keeps it): a hand drag no longer re-sorts every window
 function slowZoom(T, sc) {
+  if (sc && zoomMemo.has(sc)) return zoomMemo.get(sc);
   const n = T.length, out = new Float64Array(n).fill(1);
   for (let i = 0, lo = 0, hi = 0; i < n; i++) {
     while (T[lo] < T[i] - ZOOM_MS / 2) lo++;
@@ -172,43 +219,50 @@ function slowZoom(T, sc) {
     for (let q = lo; q <= hi; q++) if (sc[q] > 0) w.push(sc[q]);   // ponytail: O(n x window), fine for minutes-long scenes
     if (w.length) out[i] = median(w);
   }
+  if (sc) zoomMemo.set(sc, out);
   return out;
 }
 const scaleMemo = new WeakMap();
-/** SAM's visible length's depth scale in run scene k ([a, b, from]: hilted, fully out), the owner's marks over it. */
-function calibAB(run, name, calib, aspect, k = -1, motion = null) {
+/** spans [[t0, t1]] | null (all) -> is ms inside one? */
+const inSpans = (spans, ms) => !spans || spans.some(([a, b]) => ms >= a && ms < b);
+/** SAM's visible length's depth scale in run scene k ([a, b, from]: hilted, fully out), the owner's marks over it. spans
+ *  (paw-zgqt): read over these stretches of the scene only (an act's own span), null = all of it. mask [[t0, t1]] (the
+ *  positioning ranges, paw-2lp7.1): never read; holds: depthScale's (the reading shown as measured). */
+function calibAB(run, name, calib, aspect, k = -1, motion = null, spans = null, { mask = null, holds = false } = {}) {
   if (k < 0) {   // no scene: the plain visible share with the owner's marks (the shaft strip: what it shows is the share itself)
     const len = lenOf(run, name, aspect), lo = fin(calib?.hilt) ? at(len, calib.hilt) : NaN, hi = fin(calib?.out) ? at(len, calib.out) : NaN;
     return [...settle(fin(lo) ? lo : 0, fin(hi) ? hi : 1, lo, hi), 'marks'];
   }
-  const len = lenOf(run, name, aspect), key = `${run.id}|${name}|${k}|${calib?.hilt ?? ''}|${calib?.out ?? ''}|${aspect.toFixed(4)}`, owner = motion || run;
+  const len = lenOf(run, name, aspect), key = `${run.id}|${name}|${k}|${calib?.hilt ?? ''}|${calib?.out ?? ''}|${aspect.toFixed(4)}|${spans ? spans.join(';') : ''}|${mask ? mask.join(';') : ''}|${holds ? 'h' : ''}`, owner = motion || run;
   let m = scaleMemo.get(owner);   // kept per run, or per motion signal (the same fused channel object while nothing changes)
   if (!m) scaleMemo.set(owner, (m = new Map()));
   if (m.has(key)) return m.get(key);
   const sc = k >= 0 ? run?.scenes?.[k] : null, cf = run.channels[`sem_${name}_in_conf`], wy = run.channels[`sem_${name}_why`], I = [];
-  if (len?.t?.length) for (let i = 0; i < len.t.length; i++) if (!sc || (len.t[i] >= sc.start_ms && len.t[i] < sc.end_ms)) I.push(i);
+  if (len?.t?.length) for (let i = 0; i < len.t.length; i++) if ((!sc || (len.t[i] >= sc.start_ms && len.t[i] < sc.end_ms)) && inSpans(spans, len.t[i]) && !(mask && inSpans(mask, len.t[i]))) I.push(i);
   const T = I.map((i) => len.t[i]), x = I.map((i) => len.v[i]);
-  const ds = depthScale(T, x, (q) => at(cf, T[q]) >= CONF_MIN && !whyBad(at(wy, T[q])), { motion, hilt: fin(calib?.hilt) ? at(len, calib.hilt) : NaN, out: fin(calib?.out) ? at(len, calib.out) : NaN });   // paw-4c48.17: bound / lost frames never set it
+  const ds = depthScale(T, x, (q) => at(cf, T[q]) >= CONF_MIN && !whyBad(at(wy, T[q])), { motion, hilt: fin(calib?.hilt) ? at(len, calib.hilt) : NaN, out: fin(calib?.out) ? at(len, calib.out) : NaN, holds });   // paw-4c48.17: bound / lost frames never set it
   const r = [ds.a, ds.b, ds.from];
   m.set(key, r);
   return r;
 }
 /** The visible length (larger = out) re-mapped by its depth scale: fully out -> 1, hilted -> 0 (the owner's marks win). */
-function calibrate(run, name, calib, aspect, k = -1, motion = null) {
-  const [a, b] = calibAB(run, name, calib, aspect, k, motion);
+function calibrate(run, name, calib, aspect, k = -1, motion = null, spans = null, o = {}) {
+  const [a, b] = calibAB(run, name, calib, aspect, k, motion, spans, o);
   return (x) => (x === x && b - a > 1e-6 ? Math.min(1, Math.max(0, (x - a) / (b - a))) : NaN);
 }
 
 /** The shaft's depth on times t (ms) of run scene k: {depth (Float64Array, visible share 0..1 = script pos / 100;
- *  NaN where not confident), share (confident share of t), name, relative (never seen fully out)} | null. */
-export function shaftDepth(run, k, t, calib = null, { aspect = 16 / 9, motion = null, part = null } = {}) {
+ *  NaN where not confident), share (confident share of t), name, relative (never seen fully out)} | null. spans [[t0, t1]]
+ *  (paw-zgqt): the depth over these stretches only, on their own scale (NaN elsewhere; share of the t inside them). */
+export function shaftDepth(run, k, t, calib = null, { aspect = 16 / 9, motion = null, part = null, spans = null } = {}) {
   const s = shaftOf(run, k, { aspect, part });
   if (!s) return null;
-  const len = lenOf(run, s.name, aspect), cf = run.channels[`sem_${s.name}_in_conf`], map = calibrate(run, s.name, calib, aspect, Math.max(0, k), motion);
-  const depth = Float64Array.from(t, (x) => (at(cf, x) >= CONF_MIN ? map(at(len, x)) : NaN));
-  let ok = 0;
+  const len = lenOf(run, s.name, aspect), cf = run.channels[`sem_${s.name}_in_conf`], map = calibrate(run, s.name, calib, aspect, Math.max(0, k), motion, spans);
+  const depth = Float64Array.from(t, (x) => (inSpans(spans, x) && at(cf, x) >= CONF_MIN ? map(at(len, x)) : NaN));
+  let ok = 0, m = 0;
+  for (const x of t) if (inSpans(spans, x)) m++;
   for (const d of depth) if (d === d) ok++;
-  return { depth, share: t.length ? ok / t.length : 0, name: s.name, relative: s.rec.full === 'relative' && !Number.isFinite(calib?.out) };
+  return { depth, share: m ? ok / m : 0, name: s.name, relative: s.rec.full === 'relative' && !Number.isFinite(calib?.out) };
 }
 
 /** paw-6t7d: does the shaft's depth follow a stroke signal? v (larger = out, NaN = lost) times the scene's sign against
@@ -263,28 +317,173 @@ export function directionText(d, key = 'F') {
 /**
  * The inserted fraction at time t (the Machine panel's hook: inserted mm = in x the toy's length) -> {in 0..1, conf,
  * name, knot (0 out / 0.5 entrance / 1 in | null), source 'sam' | 'points'} | null. calib = the shot's derive.shaft.
- * memo (a Map, optional): keeps each run scene's shaft between calls, for sampling many times (insertedSeries).
+ * memo (a Map, optional): keeps each run scene's shaft between calls, for sampling many times (insertedSeries). mask: the
+ * positioning ranges (never calibrated on: the Shaft source's scale, paw-2lp7.1).
  */
-export function insertedAt(run, t, calib = null, memo = null, { aspect = 16 / 9, motion = null, part = null } = {}) {
+export function insertedAt(run, t, calib = null, memo = null, { aspect = 16 / 9, motion = null, part = null, mask = null } = {}) {
   const k = sceneAt(run?.scenes || [], t), m = memo && (memo.get(run) || memo.set(run, new Map()).get(run));
   if (m && !m.has(k)) m.set(k, shaftOf(run, k, { points: true, aspect, part }));
   const s = m ? m.get(k) : shaftOf(run, k, { points: true, aspect, part });
   if (!s) return null;
-  const v = calibrate(run, s.name, calib, aspect, Math.max(0, k), motion)(at(lenOf(run, s.name, aspect), t)), kn = at(run.channels[`sem_${s.name}_knot`], t);
+  const v = calibrate(run, s.name, calib, aspect, Math.max(0, k), motion, null, { mask, holds: true })(at(lenOf(run, s.name, aspect), t)), kn = at(run.channels[`sem_${s.name}_knot`], t);
   return v === v ? { in: 1 - v, conf: at(run.channels[`sem_${s.name}_in_conf`], t) || 0, name: s.name, knot: kn === kn ? kn : null, source: s.rec.source } : null;
 }
 
-/** The overlay at t: {name, base [x, y], entry [x, y], w (frame heights), in, conf, knot, source, state 'seen' | 'low' |
- *  'held', why} (normalized) | null. paw-4c48.7: base / entry from shaftGeom (along the penis group, time-interpolated),
- *  not the raw channels; aspect = the frame's width / height. */
-export function shaftOverlay(run, t, calib = null, { aspect = 16 / 9, motion = null, part = null } = {}) {
-  const ins = insertedAt(run, t, calib, null, { aspect, motion, part });
+const pickMemo = new WeakMap();
+/** paw-5jdn: the reading run scene k's band, diamond and Shaft source use (lib/shaft-source.js shaftScene: the points unless SAM
+ *  repeats clearly better with the strokes; SAM unless the points do when it was measured from masks, paw-o23z) -> {reading 'points' | 'sam', ctx (the points reading's rail)} | {reading: null, why}
+ *  (no reading follows the strokes there). Kept per run, or per motion signal, like the depth scale. */
+function pickOf(run, k, calib, aspect, motion, part, mask = null) {
+  const owner = motion || run, key = `${run.id}|${k}|${calib?.hilt ?? ''}|${calib?.out ?? ''}|${aspect.toFixed(4)}|${part ?? ''}|${fixKey(calib)}|${mask ? mask.join(';') : ''}`;
+  let m = pickMemo.get(owner);
+  if (!m) pickMemo.set(owner, (m = new Map()));
+  if (!m.has(key)) {
+    const s = shaftScene(run, k, { calib, aspect, fused: motion, part, mask });
+    m.set(key, s.t ? { reading: s.reading, ctx: s.reading === 'points' ? railContext(run, k, calib, { aspect, reading: 'points', motion, part, mask, holds: true }) : null } : { reading: null, why: s.why });
+  }
+  return m.get(key);
+}
+/** The overlay at t: {name, base [x, y], entry [x, y], u (the axis, square units), w (frame heights), in, conf, knot, source, state 'seen' | 'low' |
+ *  'held', why, reading} (normalized) | null. paw-4c48.7: base / entry from shaftGeom (along the penis group, time-interpolated),
+ *  not the raw channels; aspect = the frame's width / height. paw-5jdn: `in`, the entry and the state are the reading's the
+ *  shot's band, diamond and Shaft source use (reading 'points' | 'sam'); where none follows the strokes (reading null) SAM's
+ *  is drawn unsure, however sure SAM says it is. */
+export function shaftOverlay(run, t, calib = null, o = {}) {
+  const sh = shaftOverlay0(run, t, calib, o);
+  return sh && !o.part ? inRegion(sh, run, t, o.aspect ?? 16 / 9) : sh;
+}
+
+// ---- paw-ktat: the gauge never leaves the penis. The owner: "still putting the shaft over here when the balls are right there, there's no
+// way it should ever be way outside of the region". A shot's hand fix (derive.shaft.fix: a turn and a base offset, set against the
+// geometry of the run it was made on) is inherited by every later run of the shot; on a re-tracked run whose geometry already had its
+// base at the balls it turned the gauge 180 deg and moved it a quarter frame down, over the thigh. On every frame the character's
+// penis groups (all of them: a hand over the middle is painted as two) give the region: their tracked points. The gauge stays inside it
+// (REGION.MARGIN of its extent, plus half a width) with its base at the end nearer the character's own balls / sheath / knot / hips and
+// its axis through it (the entry may lie past the last points: they die as they go in); where it does not, the region wins: its axis (the drawn one when the region runs along it, else the points' principal direction), its
+// base end; the visible length stays the measured one, and the rail moves along (sh.region). Penis groups painted but under REGION.MIN_PTS of their points
+// visible on the frame: the nearest frame within GEO.HOLD_MS that shows them gives the region, none: no gauge. No penis groups (or no
+// frame within 60 ms): as drawn. An owner's hand fix (a turn, a length) is drawn where it keeps the gauge on the penis; the region wins. ----
+export const REGION = { MARGIN: 0.15, MIN_PTS: 3, ALONG: 1.3 };
+/** The penis region of shaft `name` on the frame nearest t -> {P ([x, y] square units), own ([x, y] square units: the base part's
+ *  center) | null} | {P: [], own: null} (painted, under REGION.MIN_PTS points visible within GEO.HOLD_MS) | null (no frame within 60 ms, no penis group). */
+export function regionAt(run, k, name, t, aspect = 16 / 9) {
+  const fr = run?.frames, T = fr?.t, groups = groupsOf(run, k), who = /^([a-z]+\d*)_/.exec(name || '')?.[1];
+  if (!T?.length || !fr.ov || !who) return null;
+  const i = Math.min(T.length - 1, lowerBound(T, t)), j0 = i > 0 && Math.abs(T[i - 1] - t) < Math.abs(T[i] - t) ? i - 1 : i;
+  if (Math.abs(T[j0] - t) > 60) return null;
+  const ids = (re) => new Set(Object.entries(groups).filter(([kk, g]) => re.test(kk) && Number.isInteger(g?.id)).map(([, g]) => g.id));
+  const pen = ids(new RegExp(`^sem_${who}_penis\\d*$`));
+  if (!pen.size) return null;
+  const at = (f) => (fr.ov[f]?.pts || []).filter((q) => pen.has(q[5]) && q[2] > 0).map((q) => [q[0] * aspect, q[1]]);
+  // hidden on this frame (the shaft pass outline may still place it): the nearest frame within GEO.HOLD_MS that shows it; none: hidden
+  let j = -1, P = [];
+  for (let s = 0; j < 0; s++) {
+    const near = [j0 - s, j0 + s].filter((f) => f >= 0 && f < T.length && Math.abs(T[f] - T[j0]) <= GEO.HOLD_MS);
+    if (!near.length) return { P: [], own: null };
+    for (const f of near) if (j < 0 && (P = at(f)).length >= REGION.MIN_PTS) j = f;
+  }
+  const pts = fr.ov[j]?.pts || [];
+  let own = null;
+  for (const p of OWN) {
+    const id = ids(new RegExp(`^sem_${who}_${p}(_[lr])?\\d*$`)), Q = pts.filter((q) => id.has(q[5]) && q[2] > 0);
+    if (Q.length) { own = [Q.reduce((a, q) => a + q[0] * aspect, 0) / Q.length, Q.reduce((a, q) => a + q[1], 0) / Q.length]; break; }
+  }
+  return { P, own };
+}
+/** Overlay sh kept inside its penis region at t (regionAt) -> sh, or sh re-placed by the region with region: {L (its extent: only what
+ *  SHOWS on this frame, never the full length), base, u (where it was measured: the rail is there), why} | null (painted, none of it visible on the frame). */
+export function inRegion(sh, run, t, aspect = 16 / 9) {
+  const k = sceneAt(run?.scenes || [], t), R = regionAt(run, Math.max(0, k), sh.name, t, aspect);
+  if (!R || !sh.base || !sh.entry) return sh;
+  if (!R.P.length) return null;   // the penis is painted but none of it shows: no gauge rather than one placed blind
+  const sq = (p) => [p[0] * aspect, p[1]], B = sq(sh.base), E = sq(sh.entry), { P } = R;
+  const lo = [Math.min(...P.map((q) => q[0])), Math.min(...P.map((q) => q[1]))], hi = [Math.max(...P.map((q) => q[0])), Math.max(...P.map((q) => q[1]))];
+  const ext = Math.hypot(hi[0] - lo[0], hi[1] - lo[1]), m = REGION.MARGIN * ext + (sh.w || 0) / 2;
+  const inside = (p) => p[0] >= lo[0] - m && p[0] <= hi[0] + m && p[1] >= lo[1] - m && p[1] <= hi[1] + m;
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const baseOk = !R.own || d(B, R.own) <= d(E, R.own) + 1e-9;
+  const c = [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length];
+  const spread = (u) => { let a = Infinity, b = -Infinity; for (const q of P) { const v = (q[0] - c[0]) * u[0] + (q[1] - c[1]) * u[1]; a = Math.min(a, v); b = Math.max(b, v); } return [a, b]; };
+  // the drawn base must sit at the region's base end too (a gauge on the tip piece of a penis painted in two stops at the hand)
+  const ud = sh.u && fin(sh.u[0]) ? sh.u : [1, 0], [r0, r1] = spread(ud), ends = [[c[0] + r0 * ud[0], c[1] + r0 * ud[1]], [c[0] + r1 * ud[0], c[1] + r1 * ud[1]]];
+  const rb = ends.reduce((p, q) => (d(q, R.own || B) < d(p, R.own || B) ? q : p));
+  // the entry may lie past the points: they die as they go in, so the region ends short of it. What must hold: the base on the penis at its
+  // base end, and the drawn axis running through it (the sample: 3 of 4 frames were cut back to the last points, every depth read 100)
+  const cv = [c[0] - B[0], c[1] - B[1]], through = cv[0] * ud[0] + cv[1] * ud[1] > 0 && Math.abs(cv[1] * ud[0] - cv[0] * ud[1]) <= m;
+  if (inside(B) && through && baseOk && d(B, rb) <= m) return sh;
+  // the axis: the drawn one where the region runs along it, else the points' principal direction
+  let u = sh.u && fin(sh.u[0]) ? sh.u : pca(P).u;
+  const [a0, b0] = spread(u), [a1, b1] = spread([-u[1], u[0]]);
+  if (b0 - a0 < REGION.ALONG * (b1 - a1)) u = pca(P).u;
+  let [s0, s1] = spread(u);
+  const end = (v) => [c[0] + v * u[0], c[1] + v * u[1]];
+  // the base: the end nearer the own base part; none painted: the end nearer the drawn base
+  const ref = R.own || B;
+  if (d(end(s1), ref) < d(end(s0), ref)) { u = [-u[0], -u[1]]; [s0, s1] = [-s1, -s0]; }
+  const L = s1 - s0, base = end(s0), vis = d(E, B), entry = [base[0] + vis * u[0], base[1] + vis * u[1]];
+  return { ...sh, base: [base[0] / aspect, base[1]], entry: [entry[0] / aspect, entry[1]], u, region: { L, base: sh.base, u: sh.u, why: !baseOk ? 'its base was the far end' : inside(B) && through ? 'it stopped short of the base end' : 'it lay outside the penis' } };
+}
+function shaftOverlay0(run, t, calib = null, { aspect = 16 / 9, motion = null, part = null, mask = null } = {}) {
+  const ins = insertedAt(run, t, calib, null, { aspect, motion, part, mask });
   if (!ins) return null;
-  const g = geomAt(shaftGeom(run, sceneAt(run?.scenes || [], t), ins.name, { aspect }), t, aspect);
+  const k = sceneAt(run?.scenes || [], t), pk = pickOf(run, Math.max(0, k), calib, aspect, motion, part, mask), what = part ? partWord(part) : 'penis';
+  const G = fixGeom(shaftGeom(run, k, ins.name, { aspect }), calib?.fix), pr = pairOf(run, k), tg = pr?.name === ins.name ? tongueAt(run, ins.name, G, t, aspect) : null;
+  if (tg) ins.tongue = tg;   // vNEXT: the tongue's contact, drawn in place of the entry
+  if (roundness(G, [t])[0] < END_ON) ins.endOn = true;   // end-on: a marker at the root, never the side-view shape
+  if (pk.reading === 'points') {
+    const r = railAt(pk.ctx, t, aspect), g = r && geomAt(pk.ctx.G, t, aspect), pos = railPos(r, aspect);
+    if (g && fin(pos)) return { ...ins, in: 1 - pos / 100, conf: r.low || r.held ? 0 : 1, base: g.base, entry: r.entry, u: g.u, w: r.w, reading: 'points',
+      state: r.held ? 'held' : r.low ? 'low' : 'seen', why: r.held ? `held: the ${what} group is not tracked here` : r.low ? `unsure: the ${what} points are not tracked here` : null };
+  }
+  const g = geomAt(G, t, aspect);
   if (!g) return null;
-  const wc = at(run.channels[`sem_${ins.name}_why`], t), state = g.held ? 'held' : ins.conf >= CONF_MIN && !whyBad(wc) ? 'seen' : 'low';   // paw-4c48.17: bound / few / lost: unsure
-  const why = g.held ? `held: the ${part ? partWord(part) : 'penis'} group is not tracked here` : state === 'low' ? `unsure (confidence ${ins.conf.toFixed(1)})` : null;
-  return { ...ins, base: g.base, entry: g.entry, w: g.w, state, why };
+  const wc = at(run.channels[`sem_${ins.name}_why`], t), state = g.held ? 'held' : pk.reading && ins.conf >= CONF_MIN && !whyBad(wc) ? 'seen' : 'low';   // paw-4c48.17: bound / few / lost: unsure
+  const why = g.held ? `held: the ${what} group is not tracked here` : state !== 'low' ? null : pk.reading ? `unsure (confidence ${ins.conf.toFixed(1)})` : `unsure: ${pk.why}`;
+  return { ...ins, base: g.base, entry: g.entry, u: g.u, w: g.w, state, why, reading: pk.reading === 'points' ? 'sam' : pk.reading, ...(run.scenes?.[Math.max(0, k)]?.shaft?.[ins.name]?.xray ? { xray: true } : {}) };   // paw-8sy52
+}
+
+// ---- vNEXT: a tongue on the shaft (sidecar pair measure, trackers/pawtrack/shaft.py pair_measure): the T run's mask pass tracks a
+// painted tongue with the shaft and stores raw facts in picture coordinates (sem_<shaft>_on_x / _on_y the contact's centroid, or the
+// tongue's nearest point when lifted; _on0x.. / _on1x.. the contact's ends; _on_ct contact amount, 0 = lifted; _on_gap; _on_conf).
+// Here they are read along the CORRECTED axis (shaftGeom + the owner's derive.shaft.fix: his axis, base and full length outrank the
+// sidecar's mask axis): pos = the contact's place from the base over the full length (0 base .. 1 tip; the hand-set full length,
+// else the visible length while the base is in the picture, nothing being inside), fromTip = its distance from the tip end in
+// shaft widths (always read: the tip is the end that shows). conf = the sidecar's x PAIR.LIFT_W while lifted. ----
+export const PAIR = Object.freeze({ LIFT_W: 0.7, EDGE: 0.01 });
+/** The tongue partner of run scene k's shafts -> {name (the shaft), tongue} | null. */
+export function pairOf(run, k) {
+  const recs = run?.scenes?.[Math.max(0, k)]?.shaft || {};
+  for (const [name, r] of Object.entries(recs)) if (r?.on?.name && run.channels?.[`sem_${name}_on_x`]) return { name, tongue: r.on.name };
+  return null;
+}
+/** The tongue on shaft `name` at t (G: the corrected geometry, fixGeom(shaftGeom(..))) -> {pos (NaN: no base-relative scale), fromTip,
+ *  contact (bool), conf, at ([x, y] the contact point, normalized), s (its place from the base, frame heights)} | null (not read). */
+export function tongueAt(run, name, G, t, aspect = 16 / 9) {
+  const C = run.channels, n0 = `sem_${name}_on_`, x = at(C[n0 + 'x'], t), y = at(C[n0 + 'y'], t), g = geomAt(G, t, aspect);
+  if (!g || !fin(x) || !fin(y) || !(g.w > 0)) return null;
+  const s = (x - g.base[0]) * aspect * g.u[0] + (y - g.base[1]) * g.u[1], i = stateIndex(G, t), Lf = G.Lfull && i >= 0 ? G.Lfull[i] : NaN;
+  const inPic = [g.base[0], g.base[1]].every((v) => v > PAIR.EDGE && v < 1 - PAIR.EDGE), full = fin(Lf) ? Lf : inPic ? g.L : NaN;
+  const contact = at(C[n0 + 'ct'], t) > 0, conf = (at(C[n0 + 'conf'], t) || 0) * (contact ? 1 : PAIR.LIFT_W);
+  return { pos: full > 0 ? s / full : NaN, fromTip: ((fin(Lf) ? Lf : g.L) - s) / g.w, contact, conf, at: [x, y], s };
+}
+
+// end-on: a shaft seen along its axis is never long; under END_ON widths (p90 of its visible length over its width, roundness) it
+// says nothing about insertion (lib/depth-seat.js: the shaft lead skips it, the size reading takes it; the overlay draws a marker)
+export const END_ON = 1.6;
+/** The p90 of shaft geometry G's visible length over its width within win ms of each time of t (NaN: no geometry there). */
+export function roundness(G, t, win = 2000) {
+  const out = new Float64Array(t.length).fill(NaN);
+  if (!G?.t?.length) return out;
+  const r = Float64Array.from(G.t, (_, i) => (G.src[i] && fin(G.L[i]) && G.w[i] > 0 ? G.L[i] / G.w[i] : NaN));
+  let a = 0, b = 0;
+  for (let q = 0; q < t.length; q++) {
+    while (a < G.t.length && G.t[a] < t[q] - win / 2) a++;
+    while (b < G.t.length && G.t[b] <= t[q] + win / 2) b++;
+    const s = [];
+    for (let i = a; i < b; i++) if (fin(r[i])) s.push(r[i]);
+    if (s.length >= 3) { s.sort((p, q2) => p - q2); out[q] = s[Math.floor(0.9 * (s.length - 1))]; }
+  }
+  return out;
 }
 
 // ================================================================================================================
@@ -293,7 +492,7 @@ export function shaftOverlay(run, t, calib = null, { aspect = 16 / 9, motion = n
 // the tracked one (pawtrack/shaft.py measure, fixed there too), so on a fat painted penis whose mask takes in the balls /
 // the partner at depth the drawn axis swung 15-30 deg once per stroke. Here, for every run (old ones included, no
 // re-track): the group's members on a reference frame (most visible, nearest its seed) give the axis (principal direction)
-// and the base end (nearest the owner's sheath > knot > balls > hips, else the sidecar's own choice, else away from the
+// and the base end (nearest the owner's balls > sheath > knot > hips (the balls always sit at the root), else the sidecar's own choice, else away from the
 // partner); per frame a similarity fit of the visible members (outliers refit out) carries base and axis rigidly; a spike of
 // the angle past SPIKE_DEG from its running median is replaced by the median (a rotation never flips 180: the reference is
 // oriented once); frames with under MIN_PTS shared members are held / interpolated (held: drawn faint). The visible length
@@ -325,8 +524,20 @@ function axisEvidence(R, X, fits, n) {
   return sd[b] >= GEO.EV_MIN && sd[b] >= GEO.EV_CONTRAST * across ? (b * Math.PI) / K : null;
 }
 const geoMemo = new WeakMap();
-const OWN = ['sheath', 'knot', 'balls', 'hips'], wrapPi = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
-function groupsOf(run, k) {
+/** paw-kdh5j: what shaftGeom / lenOf memoize shaft `name`'s readings under. Every compose copies the run (a source picked, a
+ *  channel added), so per run object they were measured again each time; the key is one object for all the copies whose shaft
+ *  channels, frames, scenes, notes and seeds are the same objects. */
+const geoKeys = new WeakMap();   // the shaft's length channel -> the last few [{deps, key}]
+function geoKey(run, name) {
+  const C = run.channels, n0 = `sem_${name}_`, len = C[n0 + 'len'];
+  if (!len) return run;
+  const deps = [run.frames, run.scenes, run.notes, run.groupSeeds, ...['bx', 'by', 'ex', 'ey', 'w'].map((x) => C[n0 + x])], had = geoKeys.get(len) || [];
+  let e = had.find((x) => x.deps.every((d, i) => d === deps[i]));
+  if (!e) geoKeys.set(len, [(e = { deps, key: {} }), ...had.slice(0, 3)]);
+  return e.key;
+}
+const OWN = ['balls', 'sheath', 'knot', 'hips'], wrapPi = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+export function groupsOf(run, k) {
   const g = run?.scenes?.[Math.max(0, k)]?.groups;
   if (g && typeof g === 'object') return g;
   return (run?.notes || []).find((x) => x?.code === 'group_labels' && (x.scene_index ?? 0) === Math.max(0, k))?.data?.groups || {};
@@ -361,7 +572,7 @@ function pca(P) {
   return { c, u: [Math.cos(th), Math.sin(th)], elong: Math.sqrt((tr + dd) / Math.max(1e-18, tr - dd)) };   // elong: long / wide (1 = round)
 }
 /** Spike filter in place: angles a (radians, NaN = none) -> each finite one further than SPIKE_DEG from the median of its
- *  +-WIN finite neighbours (unwrapped against it) becomes that median. -> the number replaced. */
+ *  +-WIN finite neighbors (unwrapped against it) becomes that median. -> the number replaced. */
 export function despike(a) {
   const lim = (GEO.SPIKE_DEG * Math.PI) / 180, src = Float64Array.from(a), idx = [];
   for (let i = 0; i < src.length; i++) if (fin(src[i])) idx.push(i);
@@ -378,18 +589,19 @@ export function despike(a) {
 /** The shaft's geometry over run scene k for shaft group `name` -> {t (frame times), bx, by (normalized image), ang (axis
  *  angle, square units: x scaled by aspect), L (visible length along the axis, frame heights), w (frame heights), src
  *  (2 = from the members, 1 = the stored channels, 0 = held / none), n (visible members), spikes, from ('members' | 'stored'),
- *  why (how the base end was chosen)} | null. Memoized per run object. */
+ *  why (how the base end was chosen)} | null. Memoized (geoKey). */
 export function shaftGeom(run, k, name, { aspect = 16 / 9 } = {}) {
   if (!run?.channels || !name) return null;
-  let m = geoMemo.get(run);
-  if (!m) geoMemo.set(run, (m = new Map()));
+  const own = geoKey(run, name);
+  let m = geoMemo.get(own);
+  if (!m) geoMemo.set(own, (m = new Map()));
   const key = `${k}|${name}|${aspect.toFixed(4)}`;
-  if (!m.has(key)) m.set(key, buildGeom(run, Math.max(0, k), name, aspect));
+  if (!m.has(key)) { const G = buildGeom(run, Math.max(0, k), name, aspect); m.set(key, G && steadyGeom(G, anchorScale(run, Math.max(0, k), name, G.t, aspect))); }
   return m.get(key);
 }
 function buildGeom(run, k, name, A) {
   const C = run.channels, n0 = `sem_${name}_`, sc = run.scenes?.[k], inSc = (t) => !sc || (t >= sc.start_ms && t < sc.end_ms);
-  const fr = run.frames, groups = groupsOf(run, k), gid = groups['sem_' + name]?.id, who = /^(c[12]|x)_/.exec(name)?.[1] || null;
+  const fr = run.frames, groups = groupsOf(run, k), gid = groups['sem_' + name]?.id, who = /^(c[12]|[bt](?:[2-9]|[1-9]\d+)|[ye][1-9]\d*|x)_/.exec(name)?.[1] || null;
   const own = sc?.shaft?.[name]?.role === 'part' ? [] : OWN;   // paw-4c48.19: a depth part's base: the sidecar's end (away from the receiver)
   // frame times: the run's frames inside the scene, else the shaft channel's
   const base = fr?.t?.length ? fr.t : C[n0 + 'len']?.t;
@@ -424,7 +636,7 @@ function buildGeom(run, k, name, A) {
     for (let i = 0; i < n; i++) if (fits[i] && X[i].size >= 0.9 * max && fin(sAng(i))) { const a = sAng(i) - Math.atan2(fits[i].zi, fits[i].zr); cx2 += Math.cos(2 * a); sy2 += Math.sin(2 * a); refA.push(a); }
     const nAx = refA.length, half = (x) => x - Math.PI * Math.round(x / Math.PI);
     // the doubled-angle mean, then the median of the lines around it (a glitch frame of the old pass does not pull it)
-    const centreOf = (id) => { const M = memb(id); for (let d = 0; d < n; d++) for (const i of [r - d, r + d]) if (i >= 0 && i < n && M[i].size) { const Q = [...M[i].values()]; return [Q.reduce((a, q) => a + q[0], 0) / Q.length, Q.reduce((a, q) => a + q[1], 0) / Q.length]; } return null; };
+    const centerOf = (id) => { const M = memb(id); for (let d = 0; d < n; d++) for (const i of [r - d, r + d]) if (i >= 0 && i < n && M[i].size) { const Q = [...M[i].values()]; return [Q.reduce((a, q) => a + q[0], 0) / Q.length, Q.reduce((a, q) => a + q[1], 0) / Q.length]; } return null; };
     const idOf = (w0, p) => { const re = new RegExp(`^sem_${w0}_${p}(_[lr])?\\d*$`); return Object.entries(groups).find(([kk, g]) => re.test(kk) && Number.isInteger(g?.id))?.[1].id; };
     const th0 = 0.5 * Math.atan2(sy2, cx2), samOk = nAx >= 3 && Math.hypot(cx2, sy2) > 0.5 * nAx;
     let th = samOk ? th0 + median(refA.map((a) => half(a - th0))) : Math.atan2(uP[1], uP[0]);
@@ -432,13 +644,13 @@ function buildGeom(run, k, name, A) {
     // paw-4c48.14: a group wider than it is long (little of the shaft visible on the reference frame) says nothing about the axis:
     // its principal direction is the WIDTH, and the sidecar's outline of so little is as wide. Then independent evidence, in
     // order: (1) the direction along which the visible members' extent changes over the shot (the shaft goes in along its axis),
-    // (2) the owner's base part (sheath / knot / balls / hips) towards the partner's receiving part, (3) the shot's stroke axis
+    // (2) the owner's base part (balls / sheath / knot / hips) towards the partner's receiving part, (3) the shot's stroke axis
     // (the first also overrules a confident shape or outline that lies more than 45 deg across it: the points going in and out
     // along a line are the most direct evidence there is)
     const ev = axisEvidence(R, X, fits, n), across = ev != null && Math.abs(half(ev - th)) > Math.PI / 4;
     if (elong < GEO.ELONG || across) {
-      const bq = who ? own.map((p) => idOf(who, p)).map((id) => (id != null ? centreOf(id) : null)).find(Boolean) : null;
-      const rq = who ? RECV_AXIS.flatMap((p) => ['c1', 'c2', 'x'].filter((w0) => w0 !== who).map((w0) => idOf(w0, p))).map((id) => (id != null ? centreOf(id) : null)).find(Boolean) : null;
+      const bq = who ? own.map((p) => idOf(who, p)).map((id) => (id != null ? centerOf(id) : null)).find(Boolean) : null;
+      const rq = who ? RECV_AXIS.flatMap((p) => ['c1', 'c2', 'x'].filter((w0) => w0 !== who).map((w0) => idOf(w0, p))).map((id) => (id != null ? centerOf(id) : null)).find(Boolean) : null;
       const deg = (run.notes || []).find((x) => x?.code === 'primary' && (x.scene_index ?? 0) === k)?.data?.axis?.deg ?? sc?.axis_deg;
       if (ev != null) { th = ev; axisFrom = 'where the visible points change over the shot'; }
       else if (bq && rq && Math.hypot(rq[0] - bq[0], rq[1] - bq[1]) > 1e-3) { th = Math.atan2(rq[1] - bq[1], rq[0] - bq[0]); axisFrom = 'its base towards the partner'; }
@@ -448,13 +660,13 @@ function buildGeom(run, k, name, A) {
     const s = new Map([...R].map(([j, q]) => [j, (q[0] - c[0]) * u[0] + (q[1] - c[1]) * u[1]]));
     let lo = Math.min(...s.values()), hi = Math.max(...s.values());
     const end = (v) => [c[0] + v * u[0], c[1] + v * u[1]];
-    // the base end: nearest the owner's sheath > knot > balls > hips (their members' centre on the reference frame or the
+    // the base end: nearest the owner's balls > sheath > knot > hips (their members' center on the reference frame or the
     // nearest), unless both ends are about as near (within 15 %); then the sidecar's direction on most frames; then away
     // from the partner's receiving parts
     let flip = null;
     for (const p of own) {
       if (!who || flip != null) break;
-      const id = idOf(who, p), q = id != null ? centreOf(id) : null;
+      const id = idOf(who, p), q = id != null ? centerOf(id) : null;
       if (!q) continue;
       const dl = Math.hypot(...sub(end(lo), q)), dh = Math.hypot(...sub(end(hi), q));
       if (Math.abs(dl - dh) > 0.15 * Math.max(dl, dh)) { flip = dh < dl; why = p; }
@@ -465,7 +677,7 @@ function buildGeom(run, k, name, A) {
       if (vote) { flip = vote < 0; why = 'the shaft pass'; }
     }
     if (flip == null && who) for (const p of RECEIVE) {
-      const id = ['c1', 'c2', 'x'].filter((w0) => w0 !== who).map((w0) => idOf(w0, p)).find((x) => x != null), q = id != null ? centreOf(id) : null;
+      const id = ['c1', 'c2', 'x'].filter((w0) => w0 !== who).map((w0) => idOf(w0, p)).find((x) => x != null), q = id != null ? centerOf(id) : null;
       if (q) { flip = Math.hypot(...sub(end(lo), q)) < Math.hypot(...sub(end(hi), q)); why = 'away from the partner'; break; }
     }
     if (flip) { u = [-u[0], -u[1]]; [lo, hi] = [-hi, -lo]; for (const [j, v] of s) s.set(j, -v); }
@@ -486,9 +698,23 @@ function buildGeom(run, k, name, A) {
       for (const j of X[i].keys()) if (s.has(j)) e = Math.max(e, s.get(j) - lo);
       if (e > 0) L[i] = e * Math.hypot(F.zr, F.zi);
     }
+    // a frame without a member fit (the points tracker's members turned over since the reference frame) is placed by the shaft
+    // pass's own outline where it measured one, never held: its base and axis, the zoom its width against the fitted frames'. An
+    // outline pointing against the placement before it (more than 90 deg) is the other end: that frame stays held. paw-8wf5c: the
+    // entry at the base (all in: no members left to fit) is placed by its base, the axis its neighbors' (as without members)
+    const wf = median(Array.from({ length: n }, (_, i) => (src[i] === 2 && sw[i] > 0 && scl[i] > 0 ? sw[i] / scl[i] : NaN)));
+    let prev = NaN;
+    for (let i = 0; i < n; i++) {
+      if (src[i]) { prev = ang[i]; continue; }
+      if (![sbx[i], sby[i], sex[i], sey[i]].every(fin)) continue;
+      if (!(Math.hypot((sex[i] - sbx[i]) * A, sey[i] - sby[i]) > 1e-9)) { bx[i] = sbx[i]; by[i] = sby[i]; src[i] = 1; scl[i] = wf > 0 && sw[i] > 0 ? sw[i] / wf : NaN; continue; }
+      const a = Math.atan2(sey[i] - sby[i], (sex[i] - sbx[i]) * A);
+      if (fin(prev) && Math.cos(a - prev) < 0) continue;
+      bx[i] = sbx[i]; by[i] = sby[i]; ang[i] = a; src[i] = 1; scl[i] = wf > 0 && sw[i] > 0 ? sw[i] / wf : NaN; prev = a;
+    }
   } else for (let i = 0; i < n; i++) if ([sbx[i], sby[i], sex[i], sey[i]].every(fin)) {
     bx[i] = sbx[i]; by[i] = sby[i]; src[i] = 1; scl[i] = fin(sw[i]) ? sw[i] : NaN;
-    if (Math.hypot((sex[i] - sbx[i]) * A, sey[i] - sby[i]) > 1e-9) ang[i] = Math.atan2(sey[i] - sby[i], (sex[i] - sbx[i]) * A);   // else: the neighbours' (all in)
+    if (Math.hypot((sex[i] - sbx[i]) * A, sey[i] - sby[i]) > 1e-9) ang[i] = Math.atan2(sey[i] - sby[i], (sex[i] - sbx[i]) * A);   // else: the neighbors' (all in)
   }
   if (from === 'stored') { const wm = median(Array.from(scl).filter((x) => x > 0)); for (let i = 0; i < n; i++) scl[i] = wm > 0 && scl[i] > 0 ? scl[i] / wm : src[i] ? 1 : NaN; }   // the zoom: the width against its median
   const spikes = despike(ang);
@@ -520,19 +746,50 @@ function buildGeom(run, k, name, A) {
   }
   return { t: T, bx, by, ang, L, w, sc: scl, src, n: nv, nMax: max, span, ratio, spikes, from, why, axisFrom };
 }
+/** paw-4c48.5: shaft part `name` seeded on several frames. Each seed's track ran its own shaft pass, so its visible share is
+ *  against ITS OWN full length, and the stored channel cross-fades them as they are (seed-stitch.js: a share is not aligned): a
+ *  handover steps the reading. Here the seeds in use, per run scene and take, are stitched again from the tracks kept in
+ *  run.groupSeeds with each one's share brought onto the outgoing one's by their median ratio around the handover, then onto the
+ *  first TRACKED seed's full length (the scene record's l_full_w and knot place are that call's). v (the stored share on raw.t) is
+ *  changed in place inside those slices. Seeds without a kept len track: nothing changes. */
+function alignSeeds(run, name, raw, v) {
+  const T = raw.t, sets = new Map();
+  for (const e of run.groupSeeds || []) {
+    if (e?.name !== name || !fin(e.t_ms) || e.own === null || !e.track?.ch?.len || !e.track.ch.x) continue;
+    const key = `${sceneAt(run.scenes || [], e.t_ms)}|${Array.isArray(e.take) ? e.take.join(':') : ''}`;
+    if (!sets.has(key)) sets.set(key, []);
+    sets.get(key).push(e);
+  }
+  for (const ents of sets.values()) {
+    if (ents.length < 2) continue;
+    const sc = run.scenes?.[sceneAt(run.scenes || [], ents[0].t_ms)], take = ents[0].take;
+    const a = Math.max(sc ? sc.start_ms : -Infinity, Array.isArray(take) ? take[0] : -Infinity), b = Math.min(sc ? sc.end_ms : Infinity, Array.isArray(take) ? take[1] : Infinity);
+    const i0 = lowerBound(T, a), i1 = lowerBound(T, b), Ts = Array.prototype.slice.call(T, i0, i1);
+    const on = (e, sfx) => { const out = new Float64Array(i1 - i0).fill(NaN), j0 = lowerBound(T, e.track.t0 - 1) - i0; e.track.ch[sfx].forEach((x, j) => { if (x != null && j0 + j >= 0 && j0 + j < out.length) out[j0 + j] = x; }); return out; };
+    const order = ents.map((_, j) => j).sort((p, q) => ents[p].t_ms - ents[q].t_ms);
+    // 'scale': the suffix seed-stitch.js aligns by a median ratio
+    const st = stitch(Ts, order.map((j) => ({ t: ents[j].t_ms, v: { x: on(ents[j], 'x'), scale: on(ents[j], 'len') } })), { sfx: ['scale'] });
+    const unit = st.off[order.indexOf(0)]?.scale;   // the stitch is on its first stretch's seed: onto the first tracked one's
+    if (!(unit > 0)) continue;
+    for (let q = 0; q < Ts.length; q++) if (fin(st.v.scale[q])) v[i0 + q] = st.v.scale[q] * unit;
+  }
+}
 const lenMemo = new WeakMap();
 /** The visible share channel of shaft `name` ({t, v}, sem_<name>_len's frames) with each frame's length taken along the
  *  corrected axis (shaftGeom ratio: the sidecar measured along the mask's own axis when it was within 45 deg of the tracked
- *  one; on those frames the share is re-scaled by the projection). Where no ratio is known: as stored. Every reader of the
+ *  one; on those frames the share is re-scaled by the projection). Where no ratio is known: as stored. A part seeded on
+ *  several frames: its seeds on one full length first (alignSeeds). Every reader of the
  *  visible length (depth, direction, the gauge, the strip, the marks) reads this one. */
 export function lenOf(run, name, aspect = 16 / 9) {
   const raw = run?.channels?.[`sem_${name}_len`];
   if (!raw?.t?.length) return raw;
-  let m = lenMemo.get(run);
-  if (!m) lenMemo.set(run, (m = new Map()));
+  const own = geoKey(run, name);
+  let m = lenMemo.get(own);
+  if (!m) lenMemo.set(own, (m = new Map()));
   const key = `${name}|${aspect.toFixed(4)}`;
   if (m.has(key)) return m.get(key);
   const v = Float64Array.from(raw.v, (x) => (x == null ? NaN : x)), scenes = run.scenes?.length ? run.scenes : [null];
+  alignSeeds(run, name, raw, v);
   scenes.forEach((sc, k) => {
     if (sc && !sc.shaft?.[name]) return;
     const G = shaftGeom(run, k, name, { aspect });
@@ -568,7 +825,7 @@ export function geomAt(G, t, aspect = 16 / 9) {
 // ================================================================================================================
 // paw-4c48 stage 1: ONE reading of the shaft per frame of a run scene, from the channels the sidecar already writes. Nothing
 // that makes the script reads it (the Knotting / Insertion / Pull-out modifiers, absolute depth, Autorange, the Machine and
-// fusion keep their own readers): it is what the Tracker lane's shaft strip shows and what the scorecard measures.
+// fusion keep their own readers): it is what the Tracker lane's shaft strip shows.
 // shaftState(run, k, {calib, aspect, grid}) for run scene k's shaft (shaftOf, the points fallback included: the overlay
 // draws it too), per frame on the channel's frame times (snapped to frame starts on the player clock when grid is given):
 //   vis    the visible share 0..1 (1 = all of it outside), re-mapped by the owner's out / hilt marks (insertedAt's rule)
@@ -591,19 +848,17 @@ export function geomAt(G, t, aspect = 16 / 9) {
 //          hysteresis (KNOT_HYS); hidden = in; all -1 without knotAt. (The stitched _knot channel of a multi-seed part
 //          is a cross-fade of states: never read.)
 //   free   tip free (1) / at the partner (0) / unknown (-1): the entry point's distance to the receiving partner's
-//          opening (anus > slit > hips > torso of the other character, image position = centre + camera) in shaft widths,
-//          against d0 = the median distance on deep confident frames (a hips centre is never AT the opening): free above
+//          opening (anus > slit > hips > torso of the other character, image position = center + camera) in shaft widths,
+//          against d0 = the median distance on deep confident frames (a hips center is never AT the opening): free above
 //          d0 + FREE_ON, back at the partner under d0 + FREE_OFF; hidden = not free.
 //   events [{t, kind}]: wentIn (free -> not), pulledOut (not -> free with vis >= OUT_VIS), knotIn (into in, last definite
 //          out) / knotOut (into out, last definite in), each state held >= HOLD frames; at the first frame of the new state.
-// Multi-seed parts (paw-o74b.1): the stitched sem_<n>_* channels are read as they are. The shaft pass does NOT know about
-// seeds: each seed's groups_only call ran its own pass, so its len is against ITS OWN full length; the stitch cross-fades
-// len / in / in_conf (kind 'none': no alignment) while bx / by / ex / ey are offset-aligned; the scene record (full length,
-// knot place) is the first call's. A handover can step the visible share (a child bead of paw-4c48).
-export const SHAFT = { HIDDEN_VIS: 0.4, HIDDEN_CONF: 0.2, FALL_MS: 400, KNOT_EPS: 0.05, KNOT_HYS: 0.03, KNOT_HALF: 0.05, FREE_ON: 3, FREE_OFF: 2, OUT_VIS: 0.8, MIN_MEMBERS: 3, MATCH_MS: 200, MAX_LAG_MS: 200, STRETCH_MS: 300, HOLD: 2 };
-/** The owner's truth marks (per shot): out / hilt are the calibration marks (derive.shaft), the rest scene.shaftTruth. */
-export const TRUTH_KINDS = ['out', 'hilt', 'wentIn', 'knotIn', 'knotOut', 'pulledOut'];
-export const EVENT_KINDS = ['wentIn', 'pulledOut', 'knotIn', 'knotOut'];
+// Multi-seed parts (paw-o74b.1): the shaft pass does NOT know about seeds: each seed's groups_only call ran its own pass, so
+// its len is against ITS OWN full length, and the stitch blends len / in / in_conf and bx / by / ex / ey as they are (each
+// seed ground truth at its frame, paw-2ydu); the scene record (full length, knot place) is the first call's. lenOf puts the seeds' shares on that
+// first call's full length (alignSeeds, paw-4c48.5); in / in_conf / knot are read as stored (in only for whether it is a number).
+export const SHAFT = { HIDDEN_VIS: 0.4, HIDDEN_CONF: 0.2, FALL_MS: 400, KNOT_EPS: 0.05, KNOT_HYS: 0.03, KNOT_HALF: 0.05, FREE_ON: 3, FREE_OFF: 2, OUT_VIS: 0.8, MIN_MEMBERS: 3, HOLD: 2 };
+/** The owner's calibration marks (out / hilt, derive.shaft) and the events, in words. */
 export const KIND_TEXT = { out: 'fully out', hilt: 'hilted', wentIn: 'went in', knotIn: 'knot in', knotOut: 'knot out', pulledOut: 'pulled out' };
 const RECEIVE = ['anus', 'slit', 'hips', 'torso'], BASE = ['sheath', 'balls', 'hips', 'torso'];
 const fin = Number.isFinite;
@@ -654,7 +909,7 @@ export function shaftState(run, k, { calib = null, aspect = 16 / 9, grid = null,
   }
   const { toVis, toLen } = shaftScale(run, s.name, calib, aspect);   // (the strip shows the visible share itself: marks only)
   const vis = Float64Array.from(len, (x) => (x === x ? toVis(x) : NaN)), conf = Float64Array.from(cf, (x) => (x === x ? x : 0));
-  const who = /^(c[12]|x)_/.exec(s.name)?.[1] || null, others = ['c1', 'c2', 'x'].filter((w) => w !== who);
+  const who = /^(c[12]|[bt](?:[2-9]|[1-9]\d+)|[ye][1-9]\d*|x)_/.exec(s.name)?.[1] || null, others = ['c1', 'c2', 'x'].filter((w) => w !== who);
   const camX = onT(C.cam_x, T), camY = onT(C.cam_y, T), img = (v, i, c) => v + (c[i] === c[i] ? c[i] : 0);
   // the shaft's body: the group itself, else its own base parts
   const own = (who ? BASE.map((p) => partKey(C, [who], [p])).filter(Boolean) : []).map((kk) => onT(C[kk + '_x'], T));
@@ -692,7 +947,7 @@ export function shaftState(run, k, { calib = null, aspect = 16 / 9, grid = null,
         let first = last;
         for (let q = j; q <= last; q++) if (seen(q)) { first = q; break; }
         const v = vis[last];
-        hiddenOk = v <= SHAFT.HIDDEN_VIS && (v - vis[first] < -0.01 || v <= 0.15) && free[last] !== 1;
+        hiddenOk = v <= SHAFT.HIDDEN_VIS && (v - vis[first] < -0.01 || v <= 0.15) && free[last] !== 1 && !s.rec.xray;   // paw-8sy52: an X-ray's mask never vanishes into the entry
       }
     }
     // paw-4c48.17: the sidecar's own reason where it says one (v4.50); else the app's inference as before
@@ -713,7 +968,8 @@ export function shaftState(run, k, { calib = null, aspect = 16 / 9, grid = null,
   let knotAt = null, knotFrom = null, knotWhy = null, half = SHAFT.KNOT_HALF;
   const rec = s.rec, rkn = rec.knot && fin(rec.knot.at_w) && fin(rec.l_full_w) && rec.l_full_w > 0 ? { at: rec.knot.at_w / rec.l_full_w, half: (rec.knot.half_w || 0) / rec.l_full_w } : null;
   if (rkn?.half > 0) half = rkn.half;
-  const kk = partKey(C, [who, ...others].filter(Boolean), ['knot']) || (C.sem_knot_x ? 'sem_knot' : null);
+  const twin = `sem_${s.name.replace(/(^|_)penis(\d*)$/, '$1knot$2')}`;   // paw-h09vt: its own knot section first (c2_penis2 -> c2_knot2)
+  const kk = (twin !== n0.slice(0, -1) && C[twin + '_x'] ? twin : null) || partKey(C, [who, ...others].filter(Boolean), ['knot']) || (C.sem_knot_x ? 'sem_knot' : null);
   let painted = null;
   if (kk) {
     const kx = onT(C[kk + '_x'], T), ky = onT(C[kk + '_y'], T), sh = [];
@@ -772,16 +1028,6 @@ export function shaftState(run, k, { calib = null, aspect = 16 / 9, grid = null,
   };
 }
 
-/** What 100 % visible means for state st, in words (the strip's tooltip; paw-4c48.7): the owner's mark, else the sidecar's
- *  full length (the 90th percentile of the frames with the tip free, or, never seen free, the 98th of the confident ones). */
-export function fullText(st) {
-  if (!st) return '';
-  const w = fin(st.rec?.l_full_w) ? ` (${st.rec.l_full_w} shaft widths)` : '';
-  return st.full === 'mark' ? 'full length: your "fully out" mark'
-    : st.full === 'seen' ? `full length: as long as it is seen with the tip free${w}`
-      : `full length: relative, the longest it is seen${w}; the tip is never seen free: mark "fully out here" where it is`;
-}
-
 /** The frame of state st nearest time t (index) | -1 (outside its frames by more than 60 ms). */
 export function stateIndex(st, t) {
   const T = st?.t;
@@ -799,10 +1045,6 @@ export function stateText(st, i) {
   return `${head}, ${knot}, ${tip}, confidence ${f.conf.toFixed(1)}${f.why ? `; ${f.state === 'low' ? 'why unsure' : 'why hidden'}: ${f.why}` : ''}`;
 }
 
-// ---- the scorecard (paw-4c48: what later stages are gated on). A pure function of the state, the accepted script and the
-//      owner's truth marks; unit-tested on synthetic channels (test/shaft-state.test.mjs). ----
-const sec = (ms) => `${(ms / 1000).toFixed(1)} s`;
-const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.round(p * (s.length - 1))] : NaN; };
 function pearson(x, y) {
   const m = x.length;
   if (m < 10) return NaN;
@@ -813,138 +1055,24 @@ function pearson(x, y) {
   for (let i = 0; i < m; i++) { const a = x[i] - mx, b = y[i] - my; sxy += a * b; sxx += a * a; syy += b * b; }
   return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : NaN;
 }
-/** Detected times D vs truth times Tr: nearest pairs first within tol, each used once. -> {truth, found, matched, medianMs
- *  (detected - truth, signed), misses, falseAlarms}. */
-export function matchEvents(D, Tr, tol = SHAFT.MATCH_MS) {
-  const pairs = [];
-  D.forEach((d, i) => Tr.forEach((t, j) => { if (Math.abs(d - t) <= tol) pairs.push([Math.abs(d - t), i, j, d - t]); }));
-  pairs.sort((a, b) => a[0] - b[0]);
-  const ud = new Set(), ut = new Set(), err = [];
-  for (const [, i, j, e] of pairs) if (!ud.has(i) && !ut.has(j)) { ud.add(i); ut.add(j); err.push(e); }
-  return { truth: Tr.length, found: D.length, matched: err.length, medianMs: err.length ? Math.round(median(err)) : null, misses: Tr.length - err.length, falseAlarms: D.length - err.length };
-}
-
-/**
- * One shot's scorecard. st = shaftState of the run scene under it (null: no shaft pass), [t0, t1) = the shot, script = the
- * accepted stroke ([{at, pos}]), truth = [{k, t}] (TRUTH_KINDS), calib = the shot's derive.shaft. -> {frames, seen, hidden,
- * low, lost (shares), lostBy {reason: share}, depth {r (signed, the largest |r| within +-MAX_LAG_MS), lagMs (+ = the shaft later), swing (p5-p95
- * of vis / of pos), n} | null, depthWhy, events {kind: matchEvents}, knot {at, from, sane, why}, calib {out, hilt}, source,
- * diagnosis [one line per bad stretch, then the scene's own notes]}.
- */
-export function shaftScore(st, { t0 = -Infinity, t1 = Infinity, script = [], truth = [], calib = null } = {}) {
-  const cal = { out: fin(calib?.out), hilt: fin(calib?.hilt) };
-  if (!st) return { frames: 0, seen: 0, hidden: 0, low: 0, lost: 0, lostBy: {}, depth: null, depthWhy: 'no shaft pass', events: {}, knot: null, calib: cal, source: null, diagnosis: ['no shaft pass on this shot: paint the penis and re-track'] };
-  const I = [];
-  for (let i = 0; i < st.t.length; i++) if (st.t[i] >= t0 && st.t[i] < t1) I.push(i);
-  const n = I.length || 1, cnt = { seen: 0, hidden: 0, low: 0, lost: 0 }, lostBy = {}, r3 = (x) => Math.round(x * 1000) / 1000;
-  for (const i of I) { cnt[st.state[i]]++; if (st.state[i] === 'lost') lostBy[st.why[i]] = (lostBy[st.why[i]] || 0) + 1; }
-  for (const k of Object.keys(lostBy)) lostBy[k] = r3(lostBy[k] / n);
-  const fm = I.length > 1 ? median(I.slice(1).map((i, q) => st.t[i] - st.t[I[q]])) : 1000 / 30;
-  // depth agreement: confident frames against the script (pos / 100) inside its first..last point
-  let depth = null, depthWhy = '';
-  const sc = (script || []).filter((p) => p.at >= t0 - 2000 && p.at <= t1 + 2000);
-  if (sc.length < 2) depthWhy = 'no accepted script over this shot';
-  else {
-    const pos = (t) => {
-      if (t < sc[0].at || t > sc[sc.length - 1].at) return NaN;
-      let j = 1; while (j < sc.length - 1 && sc[j].at < t) j++;
-      const a = sc[j - 1], b = sc[j];
-      return (a.pos + ((b.pos - a.pos) * (t - a.at)) / (b.at - a.at || 1)) / 100;
-    };
-    const S = I.map((i) => pos(st.t[i])), V = I.map((i) => (st.state[i] === 'seen' ? st.vis[i] : NaN)), L = Math.round(SHAFT.MAX_LAG_MS / fm);
-    let best = null;
-    for (let lag = -L; lag <= L; lag++) {   // V[q] against S[q - lag]: lag > 0 = the shaft reads later than the script
-      const x = [], y = [];
-      for (let q = 0; q < I.length; q++) { const p = q - lag; if (p >= 0 && p < I.length && V[q] === V[q] && S[p] === S[p]) { x.push(V[q]); y.push(S[p]); } }
-      const r = pearson(x, y);
-      if (r === r && (!best || Math.abs(r) > Math.abs(best.r))) best = { r, lag, m: x.length };
-    }
-    if (!best) depthWhy = 'fewer than 10 confident frames under the script';
-    else {
-      const x0 = [], y0 = [];
-      for (let q = 0; q < I.length; q++) if (V[q] === V[q] && S[q] === S[q]) { x0.push(V[q]); y0.push(S[q]); }
-      const dy = pct(y0, 0.95) - pct(y0, 0.05), sw = dy > 1e-6 ? (pct(x0, 0.95) - pct(x0, 0.05)) / dy : NaN;
-      depth = { r: Math.round(best.r * 100) / 100, lagMs: Math.round(best.lag * fm), swing: sw === sw ? Math.round(sw * 100) / 100 : null, n: best.m };
-    }
-  }
-  const events = {};
-  for (const kind of EVENT_KINDS) events[kind] = matchEvents(st.events.filter((e) => e.kind === kind && e.t >= t0 && e.t < t1).map((e) => e.t), (truth || []).filter((m) => m.k === kind && m.t >= t0 && m.t < t1).map((m) => m.t));
-  const knot = { at: st.knotAt == null ? null : Math.round(st.knotAt * 100) / 100, from: st.knotFrom, sane: st.knotAt != null, why: st.knotWhy };
-  const diagnosis = [];
-  for (let q = 0; q < I.length;) {
-    const i = I[q], s = st.state[i], w = st.why[i];
-    let e = q;
-    while (e + 1 < I.length && st.state[I[e + 1]] === s && st.why[I[e + 1]] === w) e++;
-    const dur = st.t[I[e]] - st.t[i] + fm;
-    if (s !== 'seen' && dur >= SHAFT.STRETCH_MS) diagnosis.push(s === 'hidden' ? `shaft hidden for ${sec(dur)} from ${sec(st.t[i])} (inferred fully in)` : s === 'low' ? `low confidence for ${sec(dur)} from ${sec(st.t[i])}` : `lost for ${sec(dur)} from ${sec(st.t[i])}: ${w}`);
-    q = e + 1;
-  }
-  const rec = st.rec || {};
-  if (rec.source !== 'sam') diagnosis.push(`no SAM reading: points fallback only${rec.note ? ` (${rec.note})` : ''}`);
-  if (rec.drift > 0) diagnosis.push(`SAM drifted in ${rec.drift} of ${rec.chunks ?? '?'} chunks (re-prompted)`);
-  if (rec.bound >= 0.1) diagnosis.push(`mask bound by too few points on ${Math.round(100 * rec.bound)} % of frames (read as unsure)`);   // paw-4c48.17
-  if (st.full === 'relative') diagnosis.push('tip never seen free, so the full length is relative: mark "fully out here" on a frame where it is');
-  if (st.knotWhy) diagnosis.push(`knot place rejected: ${st.knotWhy}`);
-  if (!st.receiver) diagnosis.push('no receiving part painted on the partner: tip free / went in / pulled out unknown');
-  return { frames: I.length, seen: r3(cnt.seen / n), hidden: r3(cnt.hidden / n), low: r3(cnt.low / n), lost: r3(cnt.lost / n), lostBy, depth, depthWhy, events, knot, calib: cal, source: rec.source || null, diagnosis };
-}
-
-/** The shots' scorecards pooled: shares weighted by frames, events summed (the median of the per-shot medians), median r. */
-export function scoreOverall(cards) {
-  const c = cards.filter((x) => x.frames), N = c.reduce((a, x) => a + x.frames, 0) || 1, w = (k) => Math.round((1000 * c.reduce((a, x) => a + x[k] * x.frames, 0)) / N) / 1000;
-  const events = {}, sum = (e, k) => e.reduce((a, x) => a + x[k], 0);
-  for (const kind of EVENT_KINDS) {
-    const e = cards.map((x) => x.events?.[kind]).filter(Boolean), ms = e.map((x) => x.medianMs).filter((x) => x != null);
-    events[kind] = { truth: sum(e, 'truth'), found: sum(e, 'found'), matched: sum(e, 'matched'), medianMs: ms.length ? Math.round(median(ms)) : null, misses: sum(e, 'misses'), falseAlarms: sum(e, 'falseAlarms') };
-  }
-  const rs = cards.map((x) => x.depth?.r).filter((x) => x != null);
-  return { shots: cards.length, withShaft: c.length, frames: c.reduce((a, x) => a + x.frames, 0), seen: w('seen'), hidden: w('hidden'), low: w('low'), lost: w('lost'), medianR: rs.length ? median(rs) : null, events,
-    knotsSane: cards.filter((x) => x.knot?.sane).length, knotsRejected: cards.filter((x) => x.knot?.why).length, calibrated: cards.filter((x) => x.calib.out || x.calib.hilt).length };
-}
-
-/** One compact line of a scorecard (the strip's readout). */
-export function scoreLine(c) {
-  if (!c?.frames) return 'no shaft pass';
-  const ev = EVENT_KINDS.map((k) => c.events[k]).filter((e) => e?.truth), m = ev.reduce((a, e) => a + e.matched, 0), tr = ev.reduce((a, e) => a + e.truth, 0);
-  return `${Math.round(100 * c.seen)}% seen · ${Math.round(100 * c.hidden)}% hidden · r ${c.depth ? c.depth.r.toFixed(2) : '–'}${tr ? ` · marks ${m}/${tr}` : ''}`;
-}
-
-/** One event kind's cell: "matched/truth ±ms faN" | '-'. */
-export const eventCell = (e) => (e && (e.truth || e.found) ? `${e.matched}/${e.truth}${e.medianMs != null ? ` ${e.medianMs >= 0 ? '+' : ''}${e.medianMs} ms` : ''}${e.falseAlarms ? ` fa ${e.falseAlarms}` : ''}` : '-');
-
-/** rows [{label, card}] + overall -> a plain text table (tab separated, one row per shot, its diagnosis lines under it). */
-export function scoreTable(rows, overall) {
-  const p = (x) => `${Math.round(100 * x)}%`;
-  const out = [['shot', 'frames', 'seen', 'hidden', 'low', 'lost', 'r', 'lag ms', 'swing', ...EVENT_KINDS.map((k) => KIND_TEXT[k]), 'knot', 'out/hilt'].join('\t')];
-  for (const { label, card: c } of rows) {
-    out.push(!c.frames ? [label, 0].join('\t') : [label, c.frames, p(c.seen), p(c.hidden), p(c.low), p(c.lost), c.depth?.r ?? '-', c.depth?.lagMs ?? '-', c.depth?.swing ?? '-', ...EVENT_KINDS.map((k) => eventCell(c.events[k])),
-      c.knot?.sane ? `${c.knot.at} (${c.knot.from})` : c.knot?.why ? 'rejected' : '-', `${c.calib.out ? 'out' : '-'}/${c.calib.hilt ? 'hilt' : '-'}`].join('\t'));
-    for (const d of c.diagnosis) out.push(`\t${d}`);
-  }
-  if (overall) out.push(['overall', overall.frames, p(overall.seen), p(overall.hidden), p(overall.low), p(overall.lost), overall.medianR ?? '-', '', '', ...EVENT_KINDS.map((k) => eventCell(overall.events[k])), `${overall.knotsSane} sane, ${overall.knotsRejected} rejected`, `${overall.calibrated} shots`].join('\t'));
-  return out.join('\n');
-}
 
 // ---- paw-4c48.8: the RAIL, the position bar laid along the shaft (features/video/PosBar.svelte "on the shaft"). Per shot a context
 //      (the shaft group, its geometry, the full length, the owner's marks), per frame (time-interpolated) the rail's two ends:
 //      pos 0 at the hilt (the base, or where the shaft reads "hilted" by the owner's mark), pos 100 at the tip (its full length,
 //      or the "fully out" mark), and the measured entry. ----
 export const RAIL_MIN = 0.3;   // confident over this share of the run scene: the rail is shown there
-/** paw-4c48.10: the shaft's readings of its visible share: 'sam' (the shaft pass's measured entry: the diamond as it was) |
- *  'points' (the share of the penis group's members still visible, against the most visible on any frame of the scene: on the
- *  owner's shots it follows his strokes where SAM does not, paw-72z). */
-export const READINGS = ['sam', 'points'];
 /** Run scene k's rail context -> {name, G (its L / sc: the reading's length drawn at the slow zoom), conf (per G frame), Lf (the
  *  full length at zoom 1, frame heights), a, b (the reading at hilted / fully out: depthScale), scale (how they were set), share,
  *  reading} | {why} (no usable shaft here, in words). reading 'points': the share of the members visible (conf 1 on a frame with
  *  its own member fit, else 0), the full length their extent; 'sam': SAM's visible share of its full length. motion: a stroke
- *  signal ({t, v}: fused) the extremes must agree with. */
-export function railContext(run, k, calib = null, { aspect = 16 / 9, reading = 'sam', motion = null, part = null } = {}) {
-  const s = shaftOf(run, k, { points: true, aspect, part }), G = s && shaftGeom(run, k, s.name, { aspect });
+ *  signal ({t, v}: fused) the extremes must agree with. mask [[t0, t1]] (the positioning ranges, paw-2lp7.1): never read for
+ *  the depth scale (nothing is calibrated on the move into position); holds: depthScale's (the rail shown or played as measured). */
+export function railContext(run, k, calib = null, { aspect = 16 / 9, reading = 'sam', motion = null, part = null, mask = null, holds = false } = {}) {
+  const s = shaftOf(run, k, { points: true, aspect, part }), G = s && fixGeom(shaftGeom(run, k, s.name, { aspect }), calib?.fix);
   if (!G) return { why: part ? `no ${partWord(part)} read in this shot` : 'no shaft read in this shot' };
   const what = part ? `the ${partWord(part)} points` : 'the penis points';
   // paw-4c48: lengths in a unit that does not breathe with the stroke (the reading's own share), drawn at a slow camera zoom (the
-  // members' fit scale low-passed well below the stroke rate: per frame it follows the stroke on the owner's shots and cancelled
+  // members' fit scale low-passed well below the stroke rate: per frame it follows the stroke on the owner's shots and canceled
   // it, paw-4c48.11); depth through depthScale (the extremes that agree with the motion; the owner's marks win)
   const n = G.t.length, z = slowZoom(G.t, G.sc);
   let x, conf, Lf, share;
@@ -969,11 +1097,14 @@ export function railContext(run, k, calib = null, { aspect = 16 / 9, reading = '
     Lf = median(fl);
   }
   const mark = (t) => { if (!fin(t)) return NaN; const j = stateIndex(G, t); return j >= 0 && Math.abs(G.t[j] - t) <= 60 && conf[j] >= CONF_MIN ? x[j] : NaN; };
-  const ds = depthScale(G.t, x, (i) => conf[i] >= CONF_MIN && G.src[i] > 0, { motion, hilt: mark(calib?.hilt), out: mark(calib?.out) });
+  const ds = depthScale(G.t, x, (i) => conf[i] >= CONF_MIN && G.src[i] > 0 && !(mask && inSpans(mask, G.t[i])), { motion, hilt: mark(calib?.hilt), out: mark(calib?.out), holds });
   const L = Float64Array.from(x, (q, i) => (fin(q) ? q * Lf * z[i] : G.L[i]));
+  // paw-wc45: the owner set the full length: pos 0 at the base, 100 at that length, the entry the measured one (the depth = the share of
+  // that length past the entry)
+  if (G.Lfull) return { name: s.name, G: { ...G, sc: Float64Array.from(G.Lfull, (q, i) => (fin(q) ? q : Lf * z[i])) }, conf, Lf: 1, a: 0, b: 1, scale: 'fix', share, reading, ...(part ? { part } : {}) };
   return { name: s.name, G: { ...G, L, sc: z }, conf, Lf, a: ds.a, b: ds.b, scale: ds.from, share, reading, ...(part ? { part } : {}) };
 }
-/** The rail at time t -> {D, O (normalised ends: pos 0 hilt, pos 100 tip), entry (the measured entry), w (frame heights), held
+/** The rail at time t -> {D, O (normalized ends: pos 0 hilt, pos 100 tip), entry (the measured entry), w (frame heights), held
  *  (no measured geometry here), low (an unsure reading)} | null (outside the scene). */
 export function railAt(ctx, t, aspect = 16 / 9) {
   const g = ctx?.G && geomAt(ctx.G, t, aspect);

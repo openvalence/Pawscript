@@ -1,17 +1,17 @@
-// loop-actions.js -- app-side loop actions (the pure maths is loops.js). Each user action is ONE app.transact:
+// loop-actions.js -- app-side loop actions (the pure math is loops.js). Each user action is ONE app.transact:
 // script edit on the loop's axis + the doc.loops update together, so a single undo reverts both.
 import { gen, trackingOf } from './deps.js';
-import { tl, scenesOf, newId, durOf } from './state.svelte.js';
+import { CEILING } from '../../lib/finish.js';
+import { tl, listOf, newId, durOf } from './state.svelte.js';
 import * as L from './loops.js';
-import { activeMaxSpeed } from './generate-logic.js';
 import { fmtMs } from '../../lib/video.js';
-import { gridOf, frameAt, frameTime, frameLen } from '../../lib/lane.js';
+import { gridOf, frameAt, frameTime, frameLen, playheadFrameStart } from '../../lib/lane.js';
 import { repeatsOf, picturesOf } from './repeats.svelte.js';
 import { shotLabel } from './shots.js';
 import { firstSeen, loopWords } from './loop-info.js';
+import { loopStates } from '../../lib/loop-average.js';
 import { loopLooks } from './loop-look.svelte.js';
 import { scriptOf as axisScript } from '../../lib/script-of.js';   // paw-x7w7: baked + live
-import { detectedMods } from './acts.js';
 
 /** The frame grid loops sit on (lane.js gridOf: the player's clock; paw-kxz4). */
 export const fmOf = (app) => gridOf(app.player);
@@ -21,10 +21,10 @@ export const periodFor = (app, loop) => L.periodOf(loop, fmOf(app));
 export const axisOf = (app, loop) => (loop.axis && app.doc.axes[loop.axis] ? loop.axis : app.doc.activeAxis);
 export const scriptOf = (app, loop) => axisScript(app, axisOf(app, loop));
 export const isStale = (app, loop) => L.needsRetile(scriptOf(app, loop), loop, periodFor(app, loop));
-/** paw-ef73.7: every loop's footage colour and words (loop-info.js), by id: {group, color (paw-llaa: its palette colour,
+/** paw-ef73.7: every loop's footage color and words (loop-info.js), by id: {group, color (paw-llaa: its palette color,
  *  loop-look.svelte.js), short, long, origin}. Shots by the Shot chip's numbering (shots.js shotLabel). */
 export function loopsInWords(app, light) {
-  const ix = repeatsOf(app), fm = fmOf(app) || 1000 / 30, list = scenesOf(app), looks = loopLooks(app, light);
+  const ix = repeatsOf(app), fm = fmOf(app) || 1000 / 30, list = listOf(app, 'shots'), looks = loopLooks(app, light);
   const shotAt = (t) => { const i = list.findIndex((s) => t >= s.start_ms && t < s.end_ms); return i >= 0 ? shotLabel(list, i) : ''; };
   const gs = [...looks.values()];
   return new Map(gs.map(({ l, group, color, pick }) => [l.id, { group, color, ...loopWords(l, {
@@ -37,21 +37,24 @@ export const isLooping = (app, loop) => !!app.player.loop && app.player.loop.t0 
 export function targetLoop(app) {
   const sel = getLoop(app, tl.loop);
   if (sel) return sel;
-  const t = app.player.timeMs;
+  const t = playheadFrameStart(app.player);
   return app.doc.loops.find((l) => t >= l.t0 && t < Math.max(l.t1, l.tiledTo || 0)) ?? null;
 }
 
 const put = (app, loop) => { app.doc.loops = app.doc.loops.map((l) => (l.id === loop.id ? loop : l)).sort((a, b) => a.t0 - b.t0); };
-const untiled = ({ tiledTo, srcKey, tiledHand, cont, shifted, ...rest }) => rest;
+const untiled = ({ tiledTo, endPos, srcKey, tiledHand, cont, shifted, ...rest }) => rest;
 
 /** Tile `loop` (+ option patch) up to `end` and store tiledTo / srcKey. quiet: no toasts (batch). -> result or null. */
 export function applyTiles(app, loop, end, label = 'Tile loop', patch = {}, quiet = false) {
   const lp = { ...loop, ...patch }, axis = axisOf(app, lp);
-  const r = L.buildTiles(axisScript(app, axis), lp, end, gen, { frameMs: fmOf(app), join: lp.join, vary: lp.variation, maxSpeed: activeMaxSpeed(app) || undefined });
+  const r = L.buildTiles(axisScript(app, axis), lp, end, gen, { frameMs: fmOf(app), join: lp.join, vary: lp.variation, maxSpeed: CEILING.maxSpeed });
   if (r.error) { app.toast(r.error, 'warn'); return null; }
   app.transact(label, () => {
     app.edit(label, axis, r.script);
-    put(app, r.tiles.length ? { ...lp, axis, tiledTo: r.end, srcKey: r.key } : untiled(lp));
+    // the cycle as it plays now: over live points the edit is a patch, and its joins move the cycle's first points (r.key, the cycle
+    // before it, never matched again: a loop was out of date the moment it was tiled)
+    const s = axisScript(app, axis);
+    put(app, r.tiles.length ? { ...lp, axis, tiledTo: r.end, endPos: (r.own && s.find((a) => a.at === r.end)?.pos) ?? null, srcKey: L.srcKey(s, lp, periodFor(app, lp)) } : untiled(lp));
   });
   if (!quiet) report(app, lp, r);
   return r;
@@ -70,11 +73,11 @@ function report(app, loop, r) {
 export async function tileLoop(app, id) {
   const loop = getLoop(app, id);
   if (!loop) return app.toast('Select a loop (or stand in one) first', 'quiet');
-  let end = L.tileTarget(loop, { range: app.doc.range, scenes: scenesOf(app), loops: app.doc.loops, dur: durOf(app) })?.end;
+  let end = L.tileTarget(loop, { range: app.doc.range, scenes: listOf(app, 'shots'), loops: app.doc.loops, dur: durOf(app) })?.end;
   if (end == null) {
     const P = periodFor(app, loop), { hi } = L.roomOf(app.doc.loops, loop, durOf(app));
     const n = await app.choose({
-      title: 'Tile loop', message: 'No range or scene end after the loop: tile how far?',
+      title: 'Tile loop', message: 'No range or shot end after the loop: tile how far?',
       choices: [{ id: '4', label: '4 more cycles' }, { id: '16', label: '16 more cycles', kind: 'primary' }, { id: 'all', label: hi < durOf(app) ? 'Up to the next loop' : 'To the end' }],
     });
     if (!n) return;
@@ -88,22 +91,11 @@ export async function tileLoop(app, id) {
 // the frames' prints, else on the repeated pictures), never across a modifier boundary or a spurt marker (loops.js fxStop); a
 // drag of the tiles' end goes where it is dragged (tiledHand). Passes that go on at another phase: an offer on the tiles' end.
 const MATCH_FRAMES = 1200;   // frames read at most (50 s at 24 fps)
-/** paw-d9pz: the first orgasm after c the tiles would run into: a Detect cumshots proposal, or the start of a shot the tagger
- *  saw an orgasm in when the shot holding t0 (the cycle) shows none. -> ms, else Infinity. */
-export function orgasmStop(scenes, c, t0) {
-  const org = (s) => detectedMods(s).includes('orgasm'), own = (scenes || []).find((s) => s.start_ms <= t0 && t0 < s.end_ms);
-  let e = Infinity;
-  for (const s of scenes || []) {
-    if (s.start_ms > c && s.start_ms < e && !(own && org(own)) && org(s)) e = s.start_ms;
-    for (const p of s.cum || []) if (p.t > c && p.t < e) e = p.t;
-  }
-  return e;
-}
-/** -> {end, why: null | 'differs' | 'modifier' | 'orgasm' | 'end', shift (frames: the cycle goes on that much later; 0 = no), k (the pass it goes on from)}.
+/** -> {end, why: null | 'differs' | 'modifier' | 'end', shift (frames: the cycle goes on that much later; 0 = no), k (the pass it goes on from)}.
  *  paw-d9pz: an automatic loop stops at its detected end (loop.auto.end); only a drag of the tiles' end goes past it. */
 export async function matchedEnd(app, loop, end, { k0 = 1, s0 = 0, look = end } = {}) {
   const grid = fmOf(app), fm = frameLen(grid) || 1000 / 30, P = periodFor(app, loop), c1 = L.cycleEnd(loop, P);
-  const stops = [['modifier', L.fxStop(app.doc.fx, c1)], ['orgasm', orgasmStop(scenesOf(app), c1, loop.t0)], ['end', loop.auto?.end > c1 ? loop.auto.end : Infinity]];
+  const stops = [['modifier', L.fxStop(app.doc.fx, c1)], ['end', loop.auto?.end > c1 ? loop.auto.end : Infinity]];
   const [kind, stop] = stops.reduce((a, b) => (b[1] < a[1] ? b : a));
   const e = Math.min(end, stop), why = stop < end ? kind : null, at = (f) => (frameLen(grid) ? frameTime(f, grid) : Math.round(f * fm));
   const f0 = frameLen(grid) ? frameAt(loop.t0, grid) : Math.round(loop.t0 / fm), F = Math.max(1, Math.round(P / fm));
@@ -129,19 +121,18 @@ export async function matchedEnd(app, loop, end, { k0 = 1, s0 = 0, look = end } 
 /** The end the passes may be read up to: the target with only the owner's own loops in the way (not the repeats' marks). */
 function lookEnd(app, loop) {
   const own = app.doc.loops.filter((l) => l.id === loop.id || !l.auto);
-  return L.tileTarget(loop, { range: null, scenes: scenesOf(app), loops: own, dur: durOf(app) })?.end ?? L.roomOf(own, loop, durOf(app)).hi;
+  return L.tileTarget(loop, { range: null, scenes: listOf(app, 'shots'), loops: own, dur: durOf(app) })?.end ?? L.roomOf(own, loop, durOf(app)).hi;
 }
 async function tileMatched(app, id, end, label) {
   const l0 = getLoop(app, id), m = l0 ? await busyHint(app, "Reading the loop's frames…", () => matchedEnd(app, l0, end, { look: Math.max(end, Math.min(lookEnd(app, l0), end + 3 * periodFor(app, l0))) })) : null, loop = getLoop(app, id);
   if (!loop || !m) return null;
   const cont = m.shift && !loop.shifted ? { at: m.end, shift: m.shift, k: m.k } : undefined;
-  if (m.end <= L.cycleEnd(loop, periodFor(app, loop))) { app.toast(m.why === 'modifier' ? 'Not tiled: a modifier or spurt marker right after the cycle' : m.why === 'orgasm' ? 'Not tiled: an orgasm right after the cycle' : 'Not tiled: the next pass already differs from the cycle', 'quiet'); return null; }
+  if (m.end <= L.cycleEnd(loop, periodFor(app, loop))) { app.toast(m.why === 'modifier' ? 'Not tiled: an effect or a spurt right after the cycle' : 'Not tiled: the next pass already differs from the cycle', 'quiet'); return null; }
   const r = applyTiles(app, loop, m.end, label, { tiledHand: undefined, cont, ...(loop.shifted && m.end <= loop.shifted.at ? { shifted: undefined } : {}) }, !!m.why);
   if (r && m.why) {
     const where = `Tiled ${r.tiles.length} repetition${r.tiles.length > 1 ? 's' : ''} to ${fmtMs(r.end)}`;
     const sh = cont ? ` (the same cycle ${Math.abs(cont.shift)} frame${Math.abs(cont.shift) > 1 ? 's' : ''} ${cont.shift > 0 ? 'later' : 'earlier'}: click the tiles' end to continue)` : '';
-    if (m.why === 'modifier') app.toast(`${where}: a modifier or spurt marker starts there (drag the tiles' end to go past it)`, 'ok');
-    else if (m.why === 'orgasm') app.toast(`${where}: an orgasm starts there (drag the tiles' end to go past it)`, 'ok');
+    if (m.why === 'modifier') app.toast(`${where}: an effect or a spurt starts there (drag the tiles' end to go past it)`, 'ok');
     else if (m.why === 'end') app.toast(`${where}: the detected loop ends there (drag the tiles' end to go past it)`, 'ok');
     else app.toast(`${where}: the pictures differ from the cycle after that${sh}`, 'ok', cont ? { action: { label: 'Continue shifted', run: () => continueShifted(app, id) } } : {});
   }
@@ -176,14 +167,25 @@ export async function retileLoop(app, id) {
   // a hand-dragged end or a shifted continuation keeps its extent; else only the passes that still match
   return loop.tiledHand || loop.shifted ? applyTiles(app, loop, loop.tiledTo, 'Re-tile loop') : tileMatched(app, id, loop.tiledTo, 'Re-tile loop');
 }
+/** The toast of a loop whose cycle was edited after it was tiled: once per loop, gone as soon as its tiles are up to date again (re-tiled,
+ *  undone, removed). -> (ids of the stale loops) => void */
+export function staleNotes(app) {
+  const said = new Map();   // loop id -> its toast
+  return (ids) => {
+    for (const [id, toast] of [...said]) if (!ids.includes(id)) { said.delete(id); if (![...said].some(([i, x]) => x === toast && ids.includes(i))) app.dismiss(toast); }   // two loops at once share one toast (the kit counts it)
+    for (const id of ids) if (!said.has(id)) said.set(id, app.toast('Loop cycle edited: its tiles are out of date', 'info', { timeout: 8000, action: { label: 'Re-tile', run: () => retileLoop(app, id) } }));
+  };
+}
 /** Re-tile every stale loop in one undo entry (each over its matching extent, as retileLoop). */
 export async function retileStale(app) {
   const stale = app.doc.loops.filter((l) => isStale(app, l));
   if (!stale.length) return app.toast('All tiled loops are up to date', 'quiet');
   const ends = new Map();
-  for (const l of stale) ends.set(l.id, l.tiledHand || l.shifted ? l.tiledTo : (await matchedEnd(app, l, l.tiledTo)).end);
-  app.transact(`Re-tile ${stale.length} loop${stale.length > 1 ? 's' : ''}`, () => { for (const l of stale) { const q = getLoop(app, l.id); if (q) applyTiles(app, q, ends.get(l.id), 'Re-tile loop', {}, true); } });
-  app.toast(`Re-tiled ${stale.length} loop${stale.length > 1 ? 's' : ''}`, 'ok');
+  for (const l of stale) { const e = l.tiledHand || l.shifted ? l.tiledTo : (await matchedEnd(app, l, l.tiledTo)).end; if (e > L.cycleEnd(l, periodFor(app, l))) ends.set(l.id, e); }   // no pass matches: its tiles stay, as in tileMatched
+  const n = ends.size, left = stale.length - n;
+  if (!n) return app.toast('Not tiled: the next pass already differs from the cycle', 'quiet');
+  app.transact(`Re-tile ${n} loop${n > 1 ? 's' : ''}`, () => { for (const [id, e] of ends) { const q = getLoop(app, id); if (q) applyTiles(app, q, e, 'Re-tile loop', {}, true); } });
+  app.toast(`Re-tiled ${n} loop${n > 1 ? 's' : ''}${left ? `. ${left} left as ${left > 1 ? 'they are: their' : 'it is: its'} next pass differs from the cycle` : ''}`, 'ok');
 }
 
 export function removeTiles(app, id) {
@@ -232,24 +234,6 @@ export function nudgeLoop(app, id, edge, dir) {
   const n = L.nudgeEdge(loop, edge, dir, fmOf(app), { lo, hi });
   if (n) setRegion(app, loop, n.t0, n.t1, 'Nudge loop', { coalesce: true });
 }
-export function snapLoop(app, id) {
-  const loop = getLoop(app, id);
-  if (!loop) return;
-  const n = L.snapToFrames(loop, fmOf(app));
-  if (!setRegion(app, loop, n.t0, n.t1, 'Snap loop to frames') && n.t0 === loop.t0 && n.t1 === loop.t1) app.toast('Already on frames', 'quiet');
-}
-
-/** The detection suggestion for the scene holding the loop (or null). */
-export function detectedFor(app, loop) {
-  const sc = scenesOf(app).find((s) => s.start_ms <= loop.t0 && loop.t0 < s.end_ms);
-  return sc ? L.suggestions([sc])[0] ?? null : null;
-}
-export function useDetected(app, id) {
-  const loop = getLoop(app, id), sug = loop && detectedFor(app, loop);
-  if (!sug) return app.toast('No detected period for this scene', 'quiet');
-  const r = L.regionAt(loop.t0, L.sugPeriod(sug, fmOf(app)), fmOf(app));
-  setRegion(app, loop, loop.t0, r.t1, 'Use detected loop period');
-}
 /** Click on a detected-period outline: a new frame-snapped loop region. */
 export function acceptSuggestion(app, sug) {
   const fm = fmOf(app), r = L.regionAt(sug.t0, L.sugPeriod(sug, fm), fm);
@@ -263,6 +247,14 @@ export function acceptSuggestion(app, sug) {
 
 /** Change join / variation; a tiled loop is re-tiled in the same undo entry. */
 /** paw-ef73.5: average the loop's passes on the tracker runs over it (on / off; one undo step, stored on the loop). */
+/** Whether and why the loop's passes are averaged (loop-average.js loopStates: his choice, else an automatic loop's default), on the
+ *  selected run if it covers the loop, else the first that does; null = no run over it. */
+export function avgState(app, loop) {
+  const tr = trackingOf(app), runs = (tr?.runs || []).filter((r) => !r.ref && r.range), sel = tr?.selected;
+  if (!loop || !runs.length) return null;
+  for (const r of sel && runs.includes(sel) ? [sel, ...runs] : runs) { const s = loopStates(r, [loop], repeatsOf(app), fmOf(app))[0]; if (s) return s; }
+  return null;
+}
 export function setLoopAvg(app, id, on) {
   const loop = getLoop(app, id);
   if (loop) app.transact(on ? 'Average the loop passes' : 'Stop averaging the loop passes', () => put(app, { ...loop, avg: !!on }));
@@ -279,18 +271,6 @@ export function togglePlayback(app, id) {
   if (!loop) return;
   if (isLooping(app, loop)) { app.player.setLoop(null); return; }
   app.player.setLoop(loop);
-  if (app.player.timeMs < loop.t0 || app.player.timeMs >= loop.t1) app.player.seek(loop.t0);
-}
-
-/** Select the next / previous loop from the playhead, seek to it and keep it in view. */
-export function gotoLoop(app, dir) {
-  const t = app.player.timeMs, list = app.doc.loops;
-  const l = dir > 0 ? list.find((x) => x.t0 > t + 1) : [...list].reverse().find((x) => x.t0 < t - 1);
-  if (!l) return app.toast(dir > 0 ? 'No loop after the playhead' : 'No loop before the playhead', 'quiet');
-  tl.loop = l.id;
-  // focus the Shots row the loop is drawn on (tl.focus follows DOM focus) so Enter / Delete / Alt+arrows act on the loop next
-  if (typeof document !== 'undefined') document.querySelector('[data-tl-lane="scenes"]')?.focus({ preventScroll: true });
-  app.player.seek(l.t0);
-  const v = app.view;
-  if (l.t0 < v.start || l.t1 > v.start + v.span) app.setView({ start: l.t0 - v.span * 0.2, span: Math.max(v.span, (l.t1 - l.t0) * 1.5) });
+  const t = playheadFrameStart(app.player);
+  if (t < loop.t0 || t >= loop.t1) app.player.seek(loop.t0);
 }

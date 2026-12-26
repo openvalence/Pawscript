@@ -53,7 +53,7 @@ try {
   else ok(ss && !ss.error && ss.served > 0 && /^avc1/.test(ss.codec), 'hover scrub decodes the frames (an H.264 copy of the VP8)');
   // ---- Groups: paint shot 1 and shot 2, C on shot 3 ----
   await ev(() => { app.setMode('scenes'); app.player.pause(); });
-  const det = await ev(async () => { const r = await __tr.detectScenes(); return { error: r?.error ?? null, cuts: app.doc.scenes.map((s) => s.start_ms) }; });
+  const det = await ev(async () => { const r = await __tr.detectScenes(); return { error: r?.error ?? null, cuts: app.doc.shots.map((s) => s.start_ms) }; });
   ok(det.cuts.join() === '0,5000,10000', `Detect: three shots ${JSON.stringify(det)}`);
   await ev(() => { for (const [k, v] of Object.entries({ autoFromRepeats: false, brush: 0.03, grow: false, snap: false, circle: false, askAfter: false, corner: 'tl', compact: true })) app.settings.set('tracking.groups.' + k, v); });
   await ev(() => { app.setMode('track'); app.player.pause(); app.player.seek(2500, { exact: true }); });

@@ -1,17 +1,16 @@
 // Jerk-, acceleration- and velocity-limited motion: exact move times, per-stroke checks and a device simulation.
-// Pure maths. Limits are {v, a, j} in ANY consistent unit system (mm, mm/s, mm/s^2, mm/s^3 or pos units); the
+// Pure math. Limits are {v, a, j} in ANY consistent unit system (mm, mm/s, mm/s^2, mm/s^3 or pos units); the
 // profile helpers in profiles.js (`toUnits`) give them in pos units. a and v must be finite; j may be Infinity.
 //
 // Conventions: a move is rest-to-rest (start and end velocity zero). At a turning point of a funscript the
 // device must reverse, so velocity there IS zero: each stroke between turning points is one rest-to-rest move.
 import { arrays, turns } from './util.js';
-import { toUnits, withStroke } from './profiles.js';
-import { kineticLoaded, loadKinetic, renderKinetic, kineticRun, FLAG_CLAMPED } from './kinetic/driver.js';
+import { kineticLoaded, renderKinetic, kineticRun, FLAG_CLAMPED } from './kinetic/driver.js';
 
 const JMAX = 1e18;
 const cbrt = Math.cbrt;
 
-/** Limits usable by the maths: j clamped, a capped so that a jerk-only ramp can still reach it before v (aEff <= sqrt(v j)). */
+/** Limits usable by the math: j clamped, a capped so that a jerk-only ramp can still reach it before v (aEff <= sqrt(v j)). */
 function norm({ v, a, j }) {
   if (!(v > 0) || !(a > 0) || !(j > 0)) throw new Error(`limits need v, a, j > 0, got ${JSON.stringify({ v, a, j })}`);
   const jj = Math.min(j, JMAX);
@@ -42,9 +41,6 @@ export function maxReach(T, limits) {
   for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (minMoveTime(m, limits) <= T) lo = m; else hi = m; }
   return lo;
 }
-
-/** Highest sustainable strokes (full cycles) per minute at an amplitude: two back-to-back rest-to-rest moves per cycle. */
-export const maxStrokesPerMin = (amplitude, limits) => 60 / (2 * minMoveTime(amplitude, limits));
 
 // ---- reach: distance covered from rest by full-throttle acceleration (end velocity free) ----
 function reachPlan(limits) {
@@ -241,19 +237,15 @@ export function simulateDevice(script, limits, opts = {}) {
   if ((engine === 'kinetic' || (engine === 'auto' && kineticLoaded())) && script.length >= 2) return simulateKinetic(script, limits, opts);
   return simulateScurve(script, limits, opts);
 }
-/** Load the planner (if it can be loaded) then simulate; falls back to scurve when it cannot. */
-export async function simulateDeviceAsync(script, limits, opts = {}) {
-  if (opts.engine !== 'scurve') await loadKinetic();
-  return simulateDevice(script, limits, opts);
-}
 
 // ---- the whole script's motion (the machine preview and the Machine panel) ----
 /**
- * planDevice(script, limits, {engine='auto', strokeMm}) -> a generator that yields between chunks (~4k planner ms each)
+ * planDevice(script, limits, {engine='auto', strokeMm, shape}) -> a generator that yields between chunks (~4k planner ms each)
  * and returns the motion over the whole script at 1 ms: { t0 (media ms of pos[0]), dtMs: 1, pos: Float32Array (units),
  * flags: Uint8Array | null (the planner's KINETIC_FLAG_* per ms), engine, anomalies }. This is what the machine does when
  * the script plays from its start: the planner carries history (an over-limit run stays on the side of the rail it began
  * on until a rest), so a render started anywhere else can be on the wrong half. Same engine choice as simulateDevice.
+ * shape: false = the tracker follows the script as given (device-model.js: a hard device's command script).
  */
 export function* planDevice(script, limits, opts = {}) {
   const engine = opts.engine ?? 'auto';
@@ -263,7 +255,7 @@ export function* planDevice(script, limits, opts = {}) {
     for (let i = 0; i < r.pos.length; i++) r.pos[i] *= g;
     return { t0: r.first, dtMs: 1, pos: r.pos, flags: r.flags, engine: 'kinetic', anomalies: r.anomalies };
   }
-  const s = simulateScurve(script, limits, { dtMs: 1, t1: (script.length ? script[script.length - 1].at : 0) + 1000 });
+  const s = simulateScurve(script, limits, { dtMs: 1, t1: (script.length ? script[script.length - 1].at : 0) + 1000, shape: opts.shape });
   return { t0: s.t[0], dtMs: 1, pos: Float32Array.from(s.pos), flags: null, engine: 'scurve', anomalies: {} };
 }
 
@@ -301,6 +293,24 @@ export function planScript(plan, tol = 0.05, { ints = false, from = -Infinity } 
   return out;
 }
 
+/** paw-3fts: the script with its stretch over [a, b] (from its last point at or before a to its first at or after b) as the
+ *  planner moves it (planDevice, at once; planScript 0.05 as the Machine panel plays it), the rest as it is. A stretch, not
+ *  the whole script: a fit simulates many candidates; the planner starts the stretch at rest on its first point. */
+export function planSpan(script, limits, a, b, opts = {}) {
+  let i = 0, j = script.length - 1;
+  while (i + 1 < script.length && script[i + 1].at <= a) i++;
+  while (j - 1 > i && script[j - 1].at >= b) j--;
+  if (j - i < 1) return script;
+  // the stretch rebased to start at 0: the planner steps every ms from media 0 (Kinetic segmentsOf), so a stretch left at
+  // 10 min would cost the whole 10 min per call (review of paw-3fts); it starts at rest on its first point either way
+  const base = script[i].at, it = planDevice(script.slice(i, j + 1).map((q) => ({ at: q.at - base, pos: q.pos })), limits, opts);
+  let r;
+  while (!(r = it.next()).done);
+  r.value.t0 += base;
+  const end = script[j].at, mid = planScript(r.value, 0.05, { from: base }).filter((q) => q.at <= end);
+  return [...script.slice(0, i), ...mid, ...script.slice(j + 1)];
+}
+
 /** The script's points the plan misses by more than tol units at their own time: [{at, pos (commanded), got (planned)}]. */
 export function planMisses(script, plan, tol = 2) {
   const out = [];
@@ -321,64 +331,4 @@ export function planClamps(plan, minMs = 10) {
     i = j;
   }
   return out;
-}
-
-/**
- * Following error of a simulation against the commanded script, over the simulated range.
- * -> { max, rms (pos units), lagAtExtremesMs: {n, mean, max, p90}, extremeShortfall: {mean, max} (pos units the device falls short of
- *      the commanded peak/valley) }. Extremes are the script's turning points (prominence >= minProm) inside the range; the device's
- *      extreme is searched within +-min(300 ms, half the neighbouring stroke).
- */
-export function trackingError(script, sim, { minProm = 10 } = {}) {
-  const { at, pos, n } = arrays(script);
-  const m = sim.t.length;
-  let max = 0, sq = 0, j = 0;
-  for (let i = 0; i < m; i++) {
-    const t = sim.t[i];
-    while (j < n && at[j] < t) j++;
-    const c = !n ? 50 : j === 0 ? pos[0] : j === n ? pos[n - 1] : pos[j - 1] + ((pos[j] - pos[j - 1]) * (t - at[j - 1])) / (at[j] - at[j - 1]);
-    const err = Math.abs(sim.pos[i] - c);
-    if (err > max) max = err;
-    sq += err * err;
-  }
-  const tp = turns(at, pos, minProm), lags = [], miss = [];
-  const t0 = sim.t[0], dt = sim.dtMs;
-  for (let q = 0; q < tp.idx.length; q++) {
-    const i = tp.idx[q], T = at[i];
-    const prev = q ? T - at[tp.idx[q - 1]] : Infinity, next = q + 1 < tp.idx.length ? at[tp.idx[q + 1]] - T : Infinity;
-    const w = Math.min(300, prev / 2, next / 2);
-    if (!Number.isFinite(w) || T - w < t0 || T + w > sim.t[m - 1]) continue;
-    const a = Math.round((T - w - t0) / dt), b = Math.round((T + w - t0) / dt);
-    let bi = a;
-    for (let s = a; s <= b; s++) if (tp.kind[q] === 1 ? sim.pos[s] > sim.pos[bi] : sim.pos[s] < sim.pos[bi]) bi = s;
-    lags.push(sim.t[bi] - T);
-    miss.push(Math.abs(pos[i] - sim.pos[bi]));
-  }
-  const sorted = Float64Array.from(lags).sort(), mean = (x) => (x.length ? x.reduce((s, v) => s + v, 0) / x.length : null);
-  return {
-    max, rms: m ? Math.sqrt(sq / m) : 0,
-    lagAtExtremesMs: { n: lags.length, mean: mean(lags), max: lags.reduce((m, v) => Math.max(m, v), -Infinity) === -Infinity ? null : lags.reduce((m, v) => Math.max(m, v), -Infinity), p90: sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(0.9 * sorted.length))] : null },
-    extremeShortfall: { mean: mean(miss), max: miss.length ? miss.reduce((m, v) => Math.max(m, v), 0) : null },
-  };
-}
-
-/**
- * "At which window size does this script start to get reshaped?": for each stroke length (mm) re-evaluate the script on the profile.
- * -> [{ strokeMm, strokes, reshaped, share (0..1), worstShortfallMs, worstShortfallUnits (analytic, a lower bound), rms, maxError, engine }]
- * rms / maxError are pos units from simulateDevice + trackingError (null with {tracking:false}). Cheap without tracking (strokes only).
- */
-export function sweepStroke(script, profile, lengths = [100, 150, 200, 250, 300], { tracking = true, engine = 'auto', minProm = 3, dtMs = 2 } = {}) {
-  return lengths.map((strokeMm) => {
-    const lim = toUnits(withStroke(profile, strokeMm));
-    const bad = strokeShortfalls(script, lim, { minProm });
-    let wu = 0, wm = 0;
-    for (const b of bad) { wm = Math.max(wm, b.shortfallMs); wu = Math.max(wu, b.shortfallUnits); }
-    const row = { strokeMm, strokes: bad.total, reshaped: bad.length, share: bad.total ? bad.length / bad.total : 0, worstShortfallMs: wm, worstShortfallUnits: wu, rms: null, maxError: null, engine: null };
-    if (tracking && script.length >= 2) {
-      const sim = simulateDevice(script, lim, { engine, dtMs });
-      const te = trackingError(script, sim);
-      row.rms = te.rms; row.maxError = te.max; row.engine = sim.engine;
-    }
-    return row;
-  });
 }

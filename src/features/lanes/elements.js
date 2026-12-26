@@ -1,8 +1,8 @@
 // elements.js -- the lane editor's selection modes (paw-5zpf, Blender's vertex / edge / face select): 1 Point, 2 Segment (the
-// line between two neighbouring points), 3 Stroke (a maximal run in one direction), 4 Cycle (low, high, low). Pure
+// line between two neighboring points), 3 Stroke (a maximal run in one direction), 4 Cycle (low, high, low). Pure
 // (test/lanes-elements.test.mjs). The selection stays a Set of point times, so every operation keeps working: an element is
 // selected when all its points are. An element is [i0, i1]: inclusive indices of a contiguous run of points.
-//   Stroke: consecutive segments with the same sign of change. A hold (two equal neighbours) is in no stroke: it ends the one
+//   Stroke: consecutive segments with the same sign of change. A hold (two equal neighbors) is in no stroke: it ends the one
 //   before it, and a stroke needs a change (a single point or a flat script has none).
 //   Cycle: an up stroke and the down stroke right after it (a hold at the top between them belongs to the cycle). A down
 //   stroke with no up stroke before it (the script starts high) is in no cycle.
@@ -81,9 +81,9 @@ export function hitElement(script, els, view, w, h, x, y, r = 6, maxCand = 48) {
   return best < 0 ? -1 : elementOfSegment(els, best);
 }
 
-/** The element's centre: mid time, the line's level there ({t, pos}). Box / circle select take an element whose centre is inside
- *  (Blender's face centres): a brush never has to cover a whole stroke. */
-export function centreOf(s, el) {
+/** The element's center: mid time, the line's level there ({t, pos}). Box / circle select take an element whose center is inside
+ *  (Blender's face centers): a brush never has to cover a whole stroke. */
+export function centerOf(s, el) {
   const t = (s[el[0]].at + s[el[1]].at) / 2;
   let i = el[0];
   while (i < el[1] && s[i + 1].at <= t) i++;
@@ -91,13 +91,13 @@ export function centreOf(s, el) {
   const p = s[i], q = s[i + 1], u = q.at > p.at ? (t - p.at) / (q.at - p.at) : 0;
   return { t, pos: p.pos + (q.pos - p.pos) * u };
 }
-/** Indices of the elements whose centre passes test(x, y) (px), among those overlapping times [t0, t1]. */
+/** Indices of the elements whose center passes test(x, y) (px), among those overlapping times [t0, t1]. */
 export function elementsWhere(s, els, view, w, h, t0, t1, test) {
   const out = [];
   let lo = 0, hi = els.length;
   while (lo < hi) { const m = (lo + hi) >> 1; if (s[els[m][1]].at < t0) lo = m + 1; else hi = m; }
   for (let k = lo; k < els.length && s[els[k][0]].at <= t1; k++) {
-    const c = centreOf(s, els[k]);
+    const c = centerOf(s, els[k]);
     if (test(msToX(view, w, c.t), posToY(h, c.pos))) out.push(k);
   }
   return out;

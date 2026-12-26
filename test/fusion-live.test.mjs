@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { channelPatch } from '../src/lib/runs-channel.js';
 import { fusedChannel } from '../src/lib/fusion.js';
 import { CASES } from './fusion-synth.mjs';
+import { docT } from './timeline-fixtures.mjs';
 
 /** Equal, NaN = NaN, typed arrays element by element; -> the first difference's path or null. */
 function diff(a, b, path = '$') {
@@ -78,14 +79,14 @@ before(async () => {
 });
 after(() => server?.close());
 
-test('the store: a drag is live until the pointer rests, is released or cancelled; one undo step on release', async () => {
+test('the store: a drag is live until the pointer rests, is released or canceled; one undo step on release', async () => {
   const sc = CASES.find((c) => c.id === 'handjob').make();
   const CH = Object.fromEntries(Object.entries(sc.run.channels).map(([k, c]) => [k, Array.from(c.t, (t, i) => [t, c.v[i] === c.v[i] ? c.v[i] : null])]));
   const TS = CH.who_pair_proj.map(([t]) => t);
-  const app = M.createMockApp({ doc: { ...M.sampleDoc(), scenes: [{ start_ms: 0, end_ms: 20000, tags: ['handjob'] }], ghosts: [] }, keys: false }), tr = T.trackingFor(app);
+  const app = M.createMockApp({ doc: { ...M.sampleDoc(), ...docT([{ start_ms: 0, end_ms: 20000, tags: ['handjob'] }]), ghosts: [] }, keys: false }), tr = T.trackingFor(app);
   app.loadBlocks({});
   tr.openVideo(app.doc.media?.path || null);
-  tr.job = async (label) => (label === 'track' ? { result: { samples: TS.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: 19900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: CH, notes: [] } } : { cancelled: true });
+  tr.job = async (label) => (label === 'track' ? { result: { samples: TS.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: 19900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: CH, notes: [] } } : { canceled: true });
   const id = (await tr.runTrack({ id: 'tapnext_points', name: 'TAPNext++', params: [] }, { start: 0, end: 20000 }, { axis: 'auto' }, null, [], { check: false })).run.id;
   const n0 = app.history.index, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(tr.fuseLive, null);

@@ -22,8 +22,14 @@
   let hover = $state(false), focused = $state(false);
 
   $effect(() => { if (!inline && !el.matches(':popover-open')) el.showPopover(); });
-  // An emptied stack cannot stay hovered (the toast under the pointer went away with it).
-  $effect(() => { if (!list.length) hover = focused = false; });
+  // An emptied stack cannot stay hovered (the toast under the pointer went away with it). A dismissed toast takes its focused
+  // button with it and no focusout comes: re-read both whenever the stack changes, else every countdown stays paused.
+  $effect(() => {
+    if (!list.length) { hover = focused = false; return; }
+    if (inline || !el) return;
+    focused = el.contains(document.activeElement);
+    hover = el.matches(':hover');
+  });
   $effect(() => { if (!inline) pauseToasts(hover || focused); });
 
   const ms = (node, token) => parseFloat(getComputedStyle(node).getPropertyValue(token)) || 0;
@@ -50,10 +56,10 @@
   {...rest}
 >
   {#each list as t (t.id)}
-    <div class="k-toast" class:kit-toast-host-more={t.actions?.length} data-kind={t.kind} animate:move out:leave>
+    <div class="k-toast" class:kit-toast-host-more={t.actions?.length || t.action?.label?.length > 12} data-kind={t.kind} animate:move out:leave>
       <span class="kit-toast-host-tone"><Icon name={ICON[t.kind] ?? 'info'} /></span>
       <p class="kit-toast-host-msg" {@attach tooltip(t.tip)}>{t.message}{#if t.count > 1}<span class="kit-toast-host-count k-num">×{t.count}</span>{/if}</p>
-      <!-- several actions: a row of their own under the message (the message keeps the width) -->
+      <!-- several actions, or one with a long label: a row of their own under the message (the message keeps the width) -->
       <span class="kit-toast-host-acts">
         {#if t.action}
           <Button variant="ghost" size="sm" onclick={() => run(t)}>{t.action.label}</Button>
@@ -79,11 +85,12 @@
 <style>
   .k-toast-host {
     position: fixed;
-    /* paw-ky2g: the app lifts it over the timeline when there is room (--toast-bottom) and cuts it to that room, oldest first */
-    inset: auto var(--space-6) var(--toast-bottom, var(--space-6)) auto;
+    /* the app puts it over the picture, or above the timeline (toastSpot(), position.js: --toast-right, --toast-bottom, --toast-width), and cuts it
+       to the room there, oldest first */
+    inset: auto var(--toast-right, var(--space-6)) var(--toast-bottom, var(--space-6)) auto;
     max-height: var(--toast-room, none);
     justify-content: flex-end;
-    width: min(360px, calc(100vw - 2 * var(--space-6)));
+    width: min(var(--toast-width, 360px), calc(100vw - 2 * var(--space-6)));
     margin: 0;
     padding: 0;
     border: 0;
@@ -102,7 +109,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-4);
-    min-height: calc(var(--ctl-h-sm) + 2 * var(--space-3) + 2px);
+    min-height: calc(var(--ctl-h-sm) + 2 * var(--space-3) + 2 * var(--bw));
     padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
     color: var(--tx);
     background: var(--bg-card);

@@ -4,22 +4,26 @@ Everything here reads the one command registry (`app.commands`); nothing binds k
 
 | File | What |
 |---|---|
-| `commands.js` | `palette.open` (Ctrl+K, Ctrl+Shift+P), `palette.help` (? = `Shift+/`), `palette.keys` (Ctrl+Alt+K; args `{focus: id, slot}` open it capturing keys for that command), `quick.open` (Shift+Q), `palette.close` (Esc, hidden, `when` an overlay is open) |
-| `modal.js` | `[{id:'palette', component: Palette}, {id:'palette.help', component: Help}, {id:'palette.keys', component: KeysModal}]` — mount once at top level with `{app}`; KeysModal is the keybinding editor as an overlay where there are no docks (Welcome screen) |
-| `panel.js` | `{id:'keys', title:'Shortcuts', dock:'bottom', order:90, component: KeysPanel}` (all modes) |
+| `commands.js` | `palette.open` (Ctrl+K, Ctrl+Shift+P), `palette.help` (? = `Shift+/`), `palette.keys` (Ctrl+Alt+K; args `{focus: id, slot}` open it capturing keys for that command), `palette.close` (Esc, hidden, `when` an overlay is open) |
+| `modal.js` | `[{id:'palette', component: Palette}, {id:'palette.help', component: Help}, {id:'palette.keys', component: KeysModal}, {id:'palette.quick', component: QuickHost}]` — mount once at top level with `{app}`; KeysModal is the keybinding editor as an overlay (there is no dock panel for it), QuickHost installs the right-click entries |
 | `state.svelte.js` | `ui.open` = `'palette' \| 'help' \| null` (one overlay at a time), `ui.query`, focus restore, `ui.focusKeys` |
 | `fuzzy.js` | pure scorer: contiguous (300+) > word starts (200+) > scattered; `match` (multi-word, multi-field), `rank` (ties by recency) |
-| `logic.js` | pure: menu grouping, prefix modes, time parsing, binding edits, conflict text, the Quick menu lists |
-| `quick.js`, `QuickHost.svelte` | the Quick menu and the right-click entries of every `[data-command]` element (below) |
+| `here.js` | the keys for what you are doing now: the top section of F1 and the palette's Here section (one list per tab, plus the Groups tool while it is open) |
+| `logic.js` | pure: menu grouping (the top bar's order, `menus.js`), prefix modes, time parsing, binding edits, conflict text, the Quick lists a Prop writes |
+| `quick.js`, `QuickHost.svelte` | the right-click entries of every `[data-command]` element (below) |
 | `Palette.svelte`, `Help.svelte`, `KeysPanel.svelte`, `Keys.svelte` (key caps), `palette.css` (shared `pp-` classes) | UI |
 
-Tests: `test/palette-fuzzy.test.mjs`, `test/palette-logic.test.mjs`, `test/quick-menu.test.mjs`; window check `dev/quick-check.mjs`. Harness: `dev/palette.html` (port 5201).
+Tests: `test/palette-fuzzy.test.mjs`, `test/palette-logic.test.mjs`, `test/palette-context.test.mjs`, `test/quick-menu.test.mjs`; window check `dev/quick-check.mjs`.
 
 ## Palette
 
-- Empty query: up to 5 recently run commands, then every non-hidden command grouped by menu. Disabled commands
-  are listed greyed with their keys; Enter on one only says it is unavailable.
-- Typing ranks by `fuzzy.js` over title, menu and id; each space-separated word must match (`edit und`).
+- Empty query: what applies here (`here.js`), up to 5 recently run commands, then every non-hidden command grouped by menu,
+  in the top bar's order (`menus.js` MENU_ORDER and its sections: Undo and Open come first). A command with no menu sits under
+  its feature's name. Disabled commands are listed grayed with their keys; Enter on one only says it is unavailable. A toggle
+  says On or Off; the footer shows the active row's tip, or why it is off. The per-model Download / Remove commands are left
+  out (Settings, Models has them).
+- Typing ranks by `fuzzy.js` over title, menu, id and aliases (`logic.js` SYNONYMS adds the words people type); each space-separated
+  word must match (`edit und`). A result's hint is its place in the menus (`Edit › Transform tools`).
 - Prefixes: `>` commands (default), `:` go to a time (`:1:23.5`, `:83s`, `:500ms`, `:2m`, `:+5`, `:-1.5s`;
   bare numbers are seconds; clamped to the duration).
   Seeking also scrolls `app.view` when the target is off screen.
@@ -32,7 +36,7 @@ Every command that has keys, by menu then group, in columns; filter by name, id 
 Conflicts are flagged: amber triangle when a user binding is involved, muted info icon when two defaults share
 a key (e.g. Esc: `palette.close` and `edit.escape`; their `when` decides).
 
-## Keybinding editor (dock panel `keys`)
+## Keybinding editor (overlay)
 
 - Search (fuzzy over title, menu, id, key text), **Find by key** (press a chord to list what it runs),
   filters All / Changed / Conflicts, **Reset all** (asks via `app.confirm`).
@@ -44,18 +48,13 @@ a key (e.g. Esc: `palette.close` and `edit.escape`; their `when` decides).
 - `×` removes a binding, the row's undo button resets it. A result equal to the defaults is stored as no
   override. Overrides persist via `app.commands.setKeys` (settings `keys.overrides`).
 
-## Quick menu (Shift+Q) and the right-click contract
+## The right-click contract
 
-Blender's Quick Favourites in this app's terms. One list of command ids per stage tab and one for the project page (settings
-`quick.lists`). Shift+Q opens the list that applies at the pointer (a kit context menu: title, key, a disabled row greyed
-with its why as its tip). Anything tied to a command carries `data-command="<id>"` (menu-bar rows via the kit MenuItem
-`command`, palette rows, kit buttons whose click runs that command with no arguments) and answers right click with
-Add to / Remove from Quick menu and Assign shortcut… / Change shortcut (currently X)… (this editor, capturing for it);
-a Quick menu row also Move up / Move down. Where the element has its own context menu these end it (kit `contextExtras`).
-A control not tied to a command gets nothing: tie it to one (and add `data-command`) to give it the entries.
-A setting drawn by `app/Prop.svelte` is a property instead (kit `property()`): Reset to default, Copy / Paste value, Show in
-Settings and Add to / Remove from Quick menu; in the list it is `setting:<key>`, its row shows the value, a boolean's row
-toggles it and any other opens Settings at the row (paw-m3b6).
+Anything tied to a command carries `data-command="<id>"` (menu-bar rows via the kit MenuItem `command`, palette rows, kit buttons
+whose click runs that command with no arguments) and answers right click with Assign shortcut… / Change shortcut (currently X)…
+(this editor, capturing for it). Where the element has its own context menu these end it (kit `contextExtras`). A control not tied
+to a command gets nothing: tie it to one (and add `data-command`) to give it the entry. The Quick menu (Shift+Q) is gone: the one
+Quick list is Quick transforms (the Inspector's panel).
 
 ## Needs from the shell
 

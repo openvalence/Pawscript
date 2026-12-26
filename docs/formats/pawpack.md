@@ -1,8 +1,11 @@
 # .pawpack (paw-2k9s)
 
-Specification text: CC BY 4.0; implementing it needs no licence ([README](README.md)).
+Specification text: CC BY 4.0; implementing it needs no license ([README](README.md)).
 
-File › Pack project writes one `.pawpack`: everything a friend needs to watch, play and keep working on a script.
+This is version 1. Pawscript now writes version 2, the [.paw](paw.md), and still opens every `.pawpack` 1.x as
+described here.
+
+File › Pack project wrote one `.pawpack`: everything a friend needs to watch, play and keep working on a script.
 File › Open (or a drop, or the project page) takes it back: unpacked into a folder named after it beside it (or a folder
 you pick when that place is read-only), every file's SHA-256 checked, then its project opens.
 
@@ -65,7 +68,7 @@ Example (written by Pawscript; `files` is completed by the shell):
 Caches (scrub cache, proxies, filmstrip, waveform, scan results), autosaves, backups, checkpoint history, usage logs,
 settings, absolute paths, the user's folder, the computer's name. Every absolute path in the project, the scripts and the
 runs' manifest becomes relative to the project / video folder, else just its file name (`app/pack.js scrubPaths`); the
-written text is then scanned (`privacyIssues`: drive / UNC paths, `Users\<name>`; the shell: the computer's name) and
+written text is then scanned (`privacyIssues`: drive / UNC paths, `Users\<name>`; the shell: the computer's name in a network path or in `user@computer`) and
 the pack is refused, nothing written, when anything is left.
 
 ## Later: the script inside the video

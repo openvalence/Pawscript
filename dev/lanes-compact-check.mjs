@@ -1,11 +1,12 @@
 // dev/lanes-compact-check.mjs -- paw-g56v: compact axis lanes and the overscroll / loop wrap, asserted on what is painted.
-//  (1) six axes: no header bar, each lane's canvas fills its row, the name gutter painted (vertical name, colour square), the
-//      buttons hidden until the lane is hovered, then lock / hide / solo / collapse (a strip, click opens it) work, a locked lane
+//  (1) six axes: no header bar, each lane's canvas fills its row, the name gutter painted (its header-column cell: name, color square), the
+//      buttons (in that cell) hidden until the lane is hovered, then lock / hide / solo / collapse (a strip, click opens it) work, a locked lane
 //      keeps its lock showing; the gutter drag reorders; the header's words are drawn behind the curve; lane heights >= 36.
 //  (2) time 0 panned to mid-lane: every timeline row on the time axis shows the hatched out-of-range band with a boundary line;
 //      the lane's pixels there differ from inside; (3) loop playback on over the whole video: the wrap ghost and its label painted
 //      on both sides, a click and a double-click there add no point and seek to the nearest end. No page error, no console error.
-//   CDP_* env from `node dev/test-app.mjs start ...`;  node dev/lanes-compact-check.mjs <clip.mp4> [<screenshot dir>]
+//   CDP_* env from `node dev/test-app.mjs start ...` (a fresh instance: (2) leaves the Scenes and Tracker rows unfolded, and the six lanes
+//   then get under 36 px);  node dev/lanes-compact-check.mjs <clip.mp4> [<screenshot dir>]
 import { connectTestApp } from './cdp-connect.mjs';
 const { browser, page: p } = await connectTestApp();
 let fails = 0;
@@ -19,7 +20,7 @@ await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000
 const AXES = ['stroke', 'surge', 'sway', 'twist', 'roll', 'pitch'];
 const ev = (f, a) => p.evaluate(f, a);
 const box = (sel) => ev((sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, sel);
-/** Mean luminance and the share of "coloured" pixels of a screen region (a PNG screenshot decoded in the page). */
+/** Mean luminance and the share of "colored" pixels of a screen region (a PNG screenshot decoded in the page). */
 async function region(r) {
   const png = await p.screenshot({ clip: { x: Math.round(r.x), y: Math.round(r.y), width: Math.max(1, Math.round(r.w)), height: Math.max(1, Math.round(r.h)) } });
   return ev(async (b64) => {
@@ -66,17 +67,19 @@ try {
   ok(L.length === 6 && L.every((l) => !l.hd), `six lanes, no header bar (${L.length})`);
   for (const l of L) {
     ok(l.base && Math.abs(l.base.h - l.canvas.h) < 1 && Math.abs(l.canvas.h - (l.row.h - 1)) <= 1.5, `${l.axis}: the curve takes the whole lane (row ${l.row.h.toFixed(0)}, canvas ${l.base?.h.toFixed(0)})`);
-    ok(l.gutter && Math.abs(l.gutter.w - 18) < 1 && Math.abs(l.gutter.h - l.canvas.h) < 1 && Math.abs(l.gutter.x - l.canvas.x) < 1, `${l.axis}: gutter ${l.gutter?.w}x${l.gutter?.h?.toFixed(0)} at the left edge`);
-    ok(l.nameText === l.axis && l.wm === 'vertical-rl' && l.name.h > 10 && l.name.w > 4 && l.name.h > l.name.w, `${l.axis}: name painted upright-vertical ${l.name?.w?.toFixed(0)}x${l.name?.h?.toFixed(0)}`);
-    ok(l.sw && l.sw.w >= 7 && l.sw.y > l.name.y && l.swBg !== 'rgba(0, 0, 0, 0)', `${l.axis}: colour square under the name (${l.swBg})`);
+    // ea45c45e (paw-168y.3): the gutter is the lane's cell in the timeline's header column (--row-head-w), its name written across
+    ok(l.gutter && l.gutter.w >= 60 && l.gutter.w <= 200 && Math.abs(l.gutter.h - l.canvas.h) < 1 && Math.abs(l.gutter.x - l.canvas.x) < 1, `${l.axis}: gutter ${l.gutter?.w}x${l.gutter?.h?.toFixed(0)} at the left edge`);
+    ok(l.nameText === l.axis && l.wm === 'horizontal-tb' && l.name.h > 10 && l.name.w > l.name.h, `${l.axis}: name painted across the header cell ${l.name?.w?.toFixed(0)}x${l.name?.h?.toFixed(0)}`);
+    ok(l.sw && l.sw.w >= 7 && l.sw.y > l.name.y && l.swBg !== 'rgba(0, 0, 0, 0)', `${l.axis}: color square under the name (${l.swBg})`);
     ok(l.canvas.h >= 36, `${l.axis}: lane height ${l.canvas.h.toFixed(0)} >= 36`);
   }
   const gp = await region({ ...L[0].gutter }), cp = await region({ x: L[0].canvas.x + 300, y: L[0].canvas.y, w: 18, h: L[0].canvas.h });
   ok(Math.abs(gp.lum - cp.lum) > 1, `gutter painted distinct from the lane (lum ${gp.lum.toFixed(1)} vs ${cp.lum.toFixed(1)})`);
-  // the header's words behind the curve
-  const words = await drawnTexts(() => { const a = window.app; a.select([a.doc.axes.stroke[3].at], 'stroke'); });
-  ok(words.includes('41 points') && words.includes('1 selected'), `the header's words drawn in the lane (${words.filter((t) => /point|selected/.test(t)).slice(0, 4).join(' | ')})`);
-  ok(!words.some((t) => t.startsWith('Empty lane')), 'no "Empty lane" hint');
+  // the header cell's words (they are no longer drawn in the lane, under the strokes)
+  const drawn = await drawnTexts(() => { const a = window.app; a.select([a.doc.axes.stroke[3].at], 'stroke'); });
+  const words = await ev(() => document.querySelector('.gutter .cnt')?.innerText || '');
+  ok(/1 of 41/.test(words), `the header says how many of its points are selected (${words.slice(0, 40)})`);
+  ok(!drawn.some((t) => t.startsWith('Empty lane')), 'no "Empty lane" hint');
   // buttons: hidden until the lane is hovered
   const vis = (axis, label) => ev(([axis, label]) => { const row = document.querySelector(`.gutter[data-axis=${axis}]`)?.closest('.lrow'); const b = row && [...row.querySelectorAll('.btns button')].find((x) => x.getAttribute('aria-label') === label); return b ? getComputedStyle(b).visibility : 'none'; }, [axis, label]);
   await p.mouse.move(800, 40); await wait(200);
@@ -86,7 +89,7 @@ try {
   ok((await vis('sway', 'Lock lane')) === 'visible' && (await vis('sway', 'Solo')) === 'visible', 'hover shows the buttons');
   const btnBox = (axis, label) => ev(([axis, label]) => { const row = document.querySelector(`.gutter[data-axis=${axis}]`)?.closest('.lrow'); const b = [...row.querySelectorAll('.btns button')].find((x) => x.getAttribute('aria-label') === label); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, right: r.right, top: r.top }; }, [axis, label]);
   const lb = await btnBox('sway', 'Lock lane');
-  ok(lb.right <= sway.canvas.x + sway.canvas.w && lb.right > sway.canvas.x + sway.canvas.w - 160 && lb.top < sway.canvas.y + 6, 'buttons sit at the lane\'s top-right edge');
+  ok(lb.right <= sway.gutter.x + sway.gutter.w && lb.x >= sway.gutter.x && lb.top >= sway.gutter.y && lb.y <= sway.gutter.y + sway.gutter.h, 'buttons sit in the lane\'s header cell (ea45c45e)');
   const flag = (name, axis) => ev(([n, a]) => !!window.app.settings.get('lanes.layout')?.[n]?.[a], [name, axis]);
   await p.mouse.click(lb.x, lb.y); await wait(200);
   ok(await flag('locked', 'sway'), 'lock button locks the lane');
@@ -117,8 +120,8 @@ try {
   const order = await ev(() => [...document.querySelectorAll('[data-area=timeline] .lrow')].map((r) => r.querySelector('[data-axis]')?.dataset.axis));
   ok(order[0] === 'pitch', `gutter drag reorders: ${order.join(' ')}`);
   // the gutter click picks the lane
-  const gs = await box('.gutter[data-axis=twist]');
-  await p.mouse.click(gs.x + 9, gs.y + gs.h / 2); await wait(200);
+  const gs = await box('.gutter[data-axis=twist]');   // on its name line: the hover buttons sit low in the cell
+  await p.mouse.click(gs.x + 9, gs.y + 6); await wait(200);
   ok((await ev(() => window.app.doc.activeAxis)) === 'twist', 'a gutter click makes it the lane being edited');
   await ev(() => window.app.settings.set('lanes.layout', { ...window.app.settings.get('lanes.layout'), order: [] }));
   await ev(() => window.app.setActiveAxis('stroke'));
@@ -133,7 +136,7 @@ try {
   const view = await ev(() => window.app.view);
   ok(view.start === -2000, `the view pans past the start (start ${view.start})`);
   const rows = await ev(() => [...document.querySelectorAll('[data-area=timeline] .stack > .row')].map((r) => {
-    const o = r.querySelector('[data-oob=pre]'), rr = r.getBoundingClientRect(), q = o?.getBoundingClientRect();
+    const o = r.querySelector('[data-oob=pre]'), rr = (o?.parentElement || r).getBoundingClientRect(), q = o?.getBoundingClientRect();   // the band's time area (the header column is left of it)
     return { name: r.querySelector('[data-tl-lane]')?.dataset.tlLane || (r.querySelector('.lrow') ? 'lanes' : r.querySelector('.tl .cv') ? 'tracker' : r.querySelector('.ov, canvas')?.className || '?'), n: r.querySelectorAll('[data-oob=pre]').length, w: rr.width, ow: q?.width, bg: o && getComputedStyle(o).backgroundImage, br: o && getComputedStyle(o).borderRightWidth };
   }));
   for (const r of rows) console.log(`     row ${r.name}: ${r.n} band(s), ${r.ow ? (r.ow / r.w * 100).toFixed(0) + '%' : '-'}`);
@@ -142,7 +145,7 @@ try {
     ok(r && r.n >= 1 && Math.abs(r.ow / r.w - 0.5) < 0.02 && /repeating-linear-gradient/.test(r.bg) && parseFloat(r.br) > 0, `${name}: the hatched out-of-range band covers the half before 0, boundary line ${r?.br}`);
   }
   ok(rows.find((x) => x.name === 'lanes')?.n === 6, 'every axis lane has the band');
-  const st0 = await box('.lrow .canvas');
+  const st0 = await box('.lrow .lbody');   // the lane's time area, right of its header cell
   const outA = await region({ x: st0.x + 40, y: st0.y + 4, w: st0.w / 2 - 60, h: st0.h - 8 }), inA = await region({ x: st0.x + st0.w / 2 + 20, y: st0.y + 4, w: st0.w / 2 - 40, h: st0.h - 8 });
   ok(Math.abs(outA.lum - inA.lum) > 1, `the out-of-range looks different (lum ${outA.lum.toFixed(1)} vs ${inA.lum.toFixed(1)})`);
   if (shots) await p.screenshot({ path: shots + '/lanes-2-zero-mid.png' });
@@ -152,7 +155,7 @@ try {
   const said = await drawnTexts(() => { const a = window.app; a.player.setLoop({ t0: 0, t1: a.durationMs }); });
   ok(said.includes('↻ end of loop'), 'the "↻ end of loop" label is drawn before 0');
   const loopCol = (await region({ x: st0.x + 40, y: st0.y + 4, w: st0.w / 2 - 60, h: st0.h - 8 })).col;
-  ok(loopCol > noLoopCol + 0.002, `the wrap ghost is painted in the out-of-range (coloured px ${(noLoopCol * 100).toFixed(2)}% -> ${(loopCol * 100).toFixed(2)}%)`);
+  ok(loopCol > noLoopCol + 0.002, `the wrap ghost is painted in the out-of-range (colored px ${(noLoopCol * 100).toFixed(2)}% -> ${(loopCol * 100).toFixed(2)}%)`);
   if (shots) await p.screenshot({ path: shots + '/lanes-3-loop-start.png' });
   const n0 = await ev(() => window.app.doc.axes.stroke.length);
   await ev(() => window.app.player.seek(1000));

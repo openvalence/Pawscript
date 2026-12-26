@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFunscript, serializeFunscript, stringifyFunscript, formatClock, parseClock, readMarks, axisName, axisPath, axisPaths, parseAxisFile, discoverAxes, exportTargets } from '../src/lib/io/index.js';
-import { funscriptDoc, exportTarget } from '../src/lib/runs.js';
-import { parseFunscript as legacyParse, marksOf } from '../src/lib/funscript.js';
+import { parseFunscript, serializeFunscript, formatClock, parseClock, readMarks, axisName, axisPath, parseAxisFile, discoverAxes } from '../src/lib/io/index.js';
+import { funscriptDoc } from '../src/lib/runs.js';
 import { isValid } from '../src/lib/core/script.js';
 
 function rng(seed) {
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
+
+const J = (f) => JSON.stringify(serializeFunscript(f));   // as a save writes it
 
 test('parse: tolerant of real-world mess, every repair noted', () => {
   const f = parseFunscript(JSON.stringify({
@@ -35,12 +36,10 @@ test('parse: BOM, objects, rejects non-funscripts', () => {
   assert.deepEqual(parseFunscript('{"actions":[]}').script, []);
 });
 
-test('inverted and range: consistent with funscript.js and runs.js funscriptDoc', () => {
+test('inverted and range: consistent with runs.js funscriptDoc', () => {
   const doc = { version: '1.0', inverted: true, range: 90, actions: [{ at: 0, pos: 10 }, { at: 500, pos: 90 }] };
   const f = parseFunscript(doc);
   assert.deepEqual(f.script, [{ at: 0, pos: 90 }, { at: 500, pos: 10 }]);
-  const legacy = legacyParse(doc);
-  assert.deepEqual(Array.from(legacy.pos, (p) => Math.round(p * 100)), f.script.map((a) => a.pos));
   assert.equal(f.meta.range, 90); assert.equal(f.meta.inverted, true);
   const out = serializeFunscript(f);
   assert.deepEqual(out, doc);
@@ -77,19 +76,19 @@ test('foreign keys survive byte-for-byte in value; only actions change (property
     const text = JSON.stringify(doc);
     const f = parseFunscript(text);
     assert.deepEqual(f.raw, JSON.parse(text), 'raw is the file');
-    const out = JSON.parse(stringifyFunscript(f));
+    const out = JSON.parse(J(f));
     const { actions: oa, ...oRest } = out, { actions: da, ...dRest } = JSON.parse(text);
     assert.deepEqual(oRest, dRest, 'every other key identical');
     assert.deepEqual(Object.keys(out), Object.keys(JSON.parse(text)), 'key order kept');
-    // parse . serialise = identity on semantics
-    const g = parseFunscript(stringifyFunscript(f));
+    // parse . serialize = identity on semantics
+    const g = parseFunscript(J(f));
     assert.deepEqual(g.script, f.script);
     assert.equal(g.meta.inverted, f.meta.inverted);
-    // serialise . parse is idempotent after the first normalisation
-    assert.equal(stringifyFunscript(g), stringifyFunscript(f));
+    // serialize . parse is idempotent after the first normalization
+    assert.equal(J(g), J(f));
     // editing the script changes only actions
     const edited = f.script.map((a) => ({ at: a.at, pos: 100 - a.pos }));
-    const e = JSON.parse(stringifyFunscript({ script: edited, meta: f.meta, raw: f.raw }));
+    const e = JSON.parse(J({ script: edited, meta: f.meta, raw: f.raw }));
     const { actions: ea, ...eRest } = e;
     assert.deepEqual(eRest, dRest);
     assert.equal(parseFunscript(e).script.length, edited.length);
@@ -97,39 +96,34 @@ test('foreign keys survive byte-for-byte in value; only actions change (property
   }
 });
 
-test('chapters and bookmarks: OFS-style metadata read; bookmarks written, chapters pass through untouched (paw-1w0x)', () => {
+test('bookmarks: OFS-style metadata read and written; a file\'s chapters are never read and never written (owner 2026-12-14)', () => {
   assert.equal(formatClock(3723456), '01:02:03.456'); assert.equal(parseClock('01:02:03.456'), 3723456);
   assert.equal(parseClock('02:03'), 123000); assert.ok(Number.isNaN(parseClock('x'))); assert.equal(parseClock(1500), 1500);
   const doc = { actions: [{ at: 0, pos: 0 }, { at: 60000, pos: 100 }], metadata: {
-    duration: 61, chapters: [{ name: 'B', startTime: '00:00:30.000', endTime: '00:01:00.000', keep: 1 }, { name: 'A', startTime: '00:00:00.000', endTime: '00:00:30.000' }],
+    duration: 61, chapters: [{ name: 'B', startTime: '00:00:30.000', endTime: '00:01:00.000', keep: 1 }, { name: 'A', startTime: '00:00:00.000', endTime: '00:00:30.000' }, 'junk'],
     bookmarks: [{ name: 'hi', time: '00:00:10.500', tag: 'z' }] } };
   const f = parseFunscript(doc);
-  assert.deepEqual(f.meta.chapters.map((c) => [c.id, c.name, c.t0, c.t1]), [['ch1', 'A', 0, 30000], ['ch2', 'B', 30000, 60000]]);
+  assert.equal('chapters' in f.meta, false, 'not read');
   assert.deepEqual(f.meta.bookmarks, [{ id: 'bm1', at: 10500, note: 'hi' }]);
   assert.equal(f.meta.durationMs, 61000);
-  assert.deepEqual(f.meta.chapters.map((c) => c.t0), marksOf(doc).slice(0, 2), 'agrees with funscript.js marksOf');
+  assert.deepEqual(Object.keys(readMarks(doc.metadata)), ['bookmarks']);
   // untouched metadata when no marks passed; extras on matching entries kept when passed
   assert.deepEqual(serializeFunscript(f).metadata, doc.metadata);
-  const chapters = [...f.meta.chapters, { id: 'new', t0: 40000, t1: 50000, name: 'C', color: '#ff0' }];
-  const out = serializeFunscript(f, { chapters, bookmarks: f.meta.bookmarks });
-  assert.deepEqual(out.metadata.chapters, doc.metadata.chapters, "chapters are never rewritten: the file's own list, order and keys");
+  const out = serializeFunscript(f, { bookmarks: f.meta.bookmarks, chapters: [{ t0: 0, t1: 1000, name: 'X' }] });
+  assert.deepEqual(out.metadata.chapters, doc.metadata.chapters, "the file's own list stays exactly, junk too; a chapters option is ignored");
   assert.equal(out.metadata.bookmarks[0].tag, 'z'); assert.equal(out.metadata.duration, 61);
-  assert.equal(readMarks(out.metadata).chapters.length, 2);
-  // a chapter without an endTime, an odd entry, unsorted: still exactly as the other tool wrote them
-  const odd = { actions: [{ at: 0, pos: 0 }], metadata: { chapters: [{ name: 'late', startTime: '00:00:20.000' }, 'junk', { name: 'early', startTime: '00:00:01.000', x: [1] }] } };
-  assert.deepEqual(serializeFunscript(parseFunscript(odd), { chapters: [], bookmarks: [] }).metadata.chapters, odd.metadata.chapters);
   // creates metadata only when there is something to write
-  assert.equal(serializeFunscript({ script: [], raw: { actions: [] } }, { chapters: [], bookmarks: [] }).metadata, undefined);
+  assert.equal(serializeFunscript({ script: [], raw: { actions: [] } }, { bookmarks: [] }).metadata, undefined);
+  assert.equal(serializeFunscript({ script: [], raw: { actions: [] } }, { chapters: [{ t0: 1000, t1: 2000, name: 'A' }] }).metadata, undefined, 'never written');
   assert.deepEqual(serializeFunscript({ script: [], raw: { actions: [] } }, { bookmarks: [{ id: 'b', at: 1000, note: 'n' }] }).metadata.bookmarks, [{ name: 'n', time: '00:00:01.000' }]);
 });
 
-test('axes: names both ways, discovery, export targets', () => {
+test('axes: names both ways, discovery', () => {
   assert.equal(axisName('R1'), 'roll'); assert.equal(axisName('Roll'), 'roll'); assert.equal(axisName(''), 'stroke'); assert.equal(axisName('L0'), 'stroke'); assert.equal(axisName('bogus'), null);
   assert.equal(axisPath('C:\\v\\clip.mp4', 'stroke'), 'C:\\v\\clip.funscript');
   assert.equal(axisPath('C:\\v\\clip.mp4', 'R1'), 'C:\\v\\clip.roll.funscript');
   assert.equal(axisPath('/v/my.clip.mkv', 'pitch', { alt: true }), '/v/my.clip.pawscript.pitch.funscript');
   assert.throws(() => axisPath('a.mp4', 'nope'), /unknown axis/);
-  assert.deepEqual(axisPaths('a.mp4', ['stroke', 'twist']), { stroke: 'a.funscript', twist: 'a.twist.funscript' });
   assert.deepEqual(parseAxisFile('/v/clip.roll.funscript'), { base: '/v/clip', axis: 'roll', alt: false });
   assert.deepEqual(parseAxisFile('clip.pawscript.funscript'), { base: 'clip', axis: 'stroke', alt: true });
   assert.equal(parseAxisFile('clip.mp4'), null);
@@ -144,11 +138,13 @@ test('axes: names both ways, discovery, export targets', () => {
   assert.deepEqual(d.other.sort(), ['/v/other.funscript', '/w/clip.twist.funscript']);
   assert.deepEqual(discoverAxes('clip.mp4', ['clip.funscript', 'clip.sway.funscript']).found.sway, { path: 'clip.sway.funscript', alt: false });
 
-  // same policy as runs.js exportTarget for the stroke axis
-  for (const [exists, over] of [[false, false], [true, false], [true, true]]) {
-    const mine = exportTargets('C:\\v\\clip.mp4', ['stroke'], exists ? ['c:/v/CLIP.funscript'] : [], over).stroke;
-    const theirs = exportTarget('C:\\v\\clip.mp4', exists, over);
-    assert.deepEqual(mine, theirs);
-  }
-  assert.equal(exportTargets('/v/clip.mp4', ['roll'], ['/v/clip.roll.funscript']).roll.script, '/v/clip.pawscript.roll.funscript');
+});
+
+test('axes: a video whose own name ends in an axis word', () => {
+  assert.deepEqual(parseAxisFile('/v/Solo.Twist.funscript', '/v/Solo.Twist.mp4'), { base: '/v/Solo.Twist', axis: 'stroke', alt: false });
+  assert.deepEqual(parseAxisFile('/v/Solo.Twist.pawscript.funscript', '/v/solo.twist.mp4'), { base: '/v/Solo.Twist', axis: 'stroke', alt: true });
+  assert.deepEqual(parseAxisFile('/v/Solo.Twist.funscript', '/v/Solo.mp4'), { base: '/v/Solo', axis: 'twist', alt: false });
+  const d = discoverAxes('/v/Solo.Twist.mp4', ['/v/Solo.Twist.funscript', '/v/Solo.Twist.twist.funscript', '/v/Solo.Twist.roll.funscript', '/v/Solo.funscript']);
+  assert.deepEqual(Object.fromEntries(Object.entries(d.found).map(([k, f]) => [k, f.path])), { stroke: '/v/Solo.Twist.funscript', twist: '/v/Solo.Twist.twist.funscript', roll: '/v/Solo.Twist.roll.funscript' });
+  assert.deepEqual(d.other, ['/v/Solo.funscript']);
 });

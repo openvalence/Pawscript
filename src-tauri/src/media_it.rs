@@ -8,8 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 fn have_ffmpeg() -> bool {
-  let t = ffmpeg::tools();
-  let ok = t.ffmpeg.is_some() && t.ffprobe.is_some();
+  let ok = [Tool::Ffmpeg, Tool::Ffprobe].into_iter().all(|t| ffmpeg::command(t).arg("-version").output().is_ok_and(|o| o.status.success()));
   if !ok {
     eprintln!("SKIP: ffmpeg/ffprobe not found");
   }
@@ -120,6 +119,42 @@ fn probe_waveform_frames_thumbnails() {
   assert_eq!(String::from_utf8_lossy(&probe).trim(), format!("{},{}", s.columns * s.tile_w, s.rows * s.tile_h));
 }
 
+/// Names people's videos and folders really have, a path past the old 260 limit, and a network path; the cache under them too.
+#[test]
+fn a_video_opens_whatever_its_name_and_folder() {
+  if !have_ffmpeg() {
+    return;
+  }
+  let t = tempfile::tempdir().unwrap();
+  let made = clip(t.path(), "made.mp4", true);
+  let job = Job::default();
+  let mut files = Vec::new();
+  for user in ["Юзер 山田 🐾 é's 50%", "مستخدم"] {
+    let dir = t.path().join(user);
+    let deep = dir.join("L".repeat(120)).join("M".repeat(120));
+    std::fs::create_dir_all(&deep).unwrap();
+    for n in ["100% #1 & more + [x] ; y {z}.mp4", "%41%03d.mp4", "Größe ß İı cafe\u{301}.mp4", "so close....mp4", "end .mp4", "-dash.MP4"] {
+      files.push((dir.clone(), dir.join(n)));
+    }
+    files.push((deep.clone(), deep.join(format!("{}.mp4", "夏".repeat(200)))));
+  }
+  #[cfg(windows)]
+  if let Some(r) = files[6].1.to_str().unwrap().strip_prefix(r"C:\").map(|r| PathBuf::from(format!(r"\\localhost\C$\{r}"))).filter(|p| p.parent().unwrap().is_dir()) {
+    files.push((files[0].0.clone(), r.with_file_name("net #1 100%.mp4")));
+  }
+  for (dir, v) in files {
+    std::fs::copy(&made, &v).unwrap();
+    let cache = Cache { root: dir.join("cache"), limit: LIMIT };
+    let at = |e: crate::error::Error| panic!("{}: {e}", v.display());
+    assert_eq!(media::probe(&cache, &job, &v).map_err(at).unwrap().video.unwrap().frame_count, 30);
+    assert_eq!(media::frame_times(&cache, &job, &v, &|_| {}).map_err(at).unwrap().len(), 30);
+    assert!(media::waveform(&cache, &job, &v, 1.0, &|_| {}).map_err(at).unwrap().len() > 24);
+    assert!(media::extract_frame(&cache, &job, &v, 1000.0, ImageFormat::Jpeg, Some(32)).map_err(at).unwrap().len() > 2);
+    let s = media::thumbnails(&cache, &job, &v, Some(48), Some(20), &|_| {}).map_err(at).unwrap();
+    assert!(Path::new(&s.levels[0].sheets[0]).is_file());
+  }
+}
+
 #[test]
 fn no_audio_cancel_and_missing_file() {
   if !have_ffmpeg() {
@@ -135,16 +170,16 @@ fn no_audio_cancel_and_missing_file() {
   std::fs::write(&junk, b"not a video at all").unwrap();
   assert_eq!(media::probe(&cache, &job, &junk).unwrap_err().code, "ffmpeg_failed");
 
-  // Cancel mid-strip: rejects with `cancelled` and leaves no partial cache entry.
+  // Cancel mid-strip: rejects with `canceled` and leaves no partial cache entry.
   let job = Arc::new(Job::default());
   let j2 = job.clone();
-  let canceller = std::thread::spawn(move || {
+  let canceler = std::thread::spawn(move || {
     std::thread::sleep(std::time::Duration::from_millis(300));
     j2.cancel();
   });
   let r = media::thumbnails(&cache, &job, &v, Some(40), Some(2000), &|_| {});
-  canceller.join().unwrap();
-  assert_eq!(r.unwrap_err().code, "cancelled");
+  canceler.join().unwrap();
+  assert_eq!(r.unwrap_err().code, "canceled");
   let left: Vec<_> = std::fs::read_dir(&cache.root).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().into_string().unwrap()).filter(|n| n.starts_with("thumbs")).collect();
   assert!(left.is_empty(), "{left:?}");
 }
@@ -204,6 +239,90 @@ fn proxy_of_a_late_starting_avi_starts_at_frame_zero() {
   }
 }
 
+/// paw-710j: an AVI with B-frames has packets with no pts (ffprobe N/A): the frame table takes their dts, so it has every
+/// frame (it had a third fewer), from 0 at the clip's rate.
+#[test]
+fn avi_with_b_frames_has_every_frame_in_its_table() {
+  if !have_ffmpeg() {
+    return;
+  }
+  let t = tempfile::tempdir().unwrap();
+  let cache = Cache { root: t.path().join("cache"), limit: LIMIT };
+  let v = t.path().join("bf.avi");
+  let o = v.to_string_lossy().into_owned();
+  ff(&["-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x48:r=10:d=3,format=gray,geq=lum='N*8',format=yuv420p", "-c:v", "mpeg4", "-q:v", "1", "-bf", "2", "-f", "avi", "-y", &o]);
+  let times = media::frame_times(&cache, &Job::default(), &v, &|_| {}).unwrap();
+  assert_eq!(times.len(), 30, "{times:?}");
+  assert!(times.iter().enumerate().all(|(k, t)| (t - k as f64 * 100.0).abs() < 0.5), "{times:?}");
+}
+
+/// The first sound above silence in a file, in s from its start (decoded as ffmpeg plays it: edit lists applied).
+fn click_s(f: &Path) -> f64 {
+  let raw = ffmpeg::output(&Job::default(), Tool::Ffmpeg, &args(["-v", "error", "-i", f.to_str().unwrap(), "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"])).unwrap();
+  let k = raw.chunks_exact(2).position(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs() > 3000).expect("a click");
+  k as f64 / 8000.0
+}
+
+/// paw-3qxk / paw-mtes: the proxy starts its picture at 0 (setpts); its sound moves by as much, so a click keeps its place
+/// against the picture: a file whose first frame is 100 ms after the container start (the click 0.9 s after it) and one whose
+/// sound leads by 0.25 s (a negative start: the click 0.75 s after the first frame).
+#[test]
+fn proxy_sound_keeps_its_place_against_the_picture() {
+  if !have_ffmpeg() {
+    return;
+  }
+  let enc = ffmpeg::output(&Job::default(), Tool::Ffmpeg, &args(["-hide_banner", "-encoders"])).unwrap();
+  if !String::from_utf8_lossy(&enc).contains("libx264") {
+    eprintln!("SKIP: ffmpeg has no libx264");
+    return;
+  }
+  let t = tempfile::tempdir().unwrap();
+  let cache = Cache { root: t.path().join("cache"), limit: LIMIT };
+  let job = Job::default();
+  let src = t.path().join("click.mp4");
+  let s = src.to_string_lossy().into_owned();
+  ff(&[
+    "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x48:r=10:d=3,format=gray,geq=lum='N*8',format=yuv420p",
+    "-f", "lavfi", "-i", "aevalsrc='if(between(t,1,1.05),0.8*sin(2*PI*440*t),0)':s=44100:d=3", "-c:v", "mpeg4", "-q:v", "1", "-c:a", "aac", "-shortest", "-y", &s,
+  ]);
+  let (late, lead) = (t.path().join("late.mp4"), t.path().join("lead.mkv"));
+  let (l, d) = (late.to_string_lossy().into_owned(), lead.to_string_lossy().into_owned());
+  ff(&["-v", "error", "-itsoffset", "0.1", "-i", &s, "-i", &s, "-map", "0:v", "-map", "1:a", "-c", "copy", "-y", &l]);
+  ff(&["-v", "error", "-i", &s, "-itsoffset", "-0.25", "-i", &s, "-map", "0:v", "-map", "1:a", "-c", "copy", "-avoid_negative_ts", "disabled", "-y", &d]);
+  for (v, want) in [(&late, 0.9), (&lead, 0.75)] {
+    let out = media::proxy(&cache, &job, v, Some(240), &|_: Event| {}).unwrap();
+    let p = media::probe(&cache, &job, Path::new(&out)).unwrap();
+    assert!(p.start_ms.abs() < 0.5, "{}: proxy starts at {} ms", v.display(), p.start_ms);
+    let c = click_s(Path::new(&out));
+    assert!((c - want).abs() < 0.015, "{}: click at {c} s in the proxy, want {want}", v.display());
+  }
+}
+
+/// paw-hujp: an audio lead (the container starts before the video: a negative start) does not move the frames. Chromium
+/// shows the first video frame at its own time and the app subtracts a start only when it is positive; the frame table and
+/// extract_frame count from there too (ffmpeg's own clock runs the lead ahead: Probe::lead_ms).
+#[test]
+fn audio_lead_keeps_frames_at_their_time() {
+  if !have_ffmpeg() {
+    return;
+  }
+  let t = tempfile::tempdir().unwrap();
+  let cache = Cache { root: t.path().join("cache"), limit: LIMIT };
+  let job = Job::default();
+  let v = clip(t.path(), "src.mp4", true);
+  let out = t.path().join("lead.mkv");
+  let (s, o) = (v.to_string_lossy().into_owned(), out.to_string_lossy().into_owned());
+  ff(&["-v", "error", "-i", &s, "-itsoffset", "-0.25", "-i", &s, "-map", "0:v", "-map", "1:a", "-c", "copy", "-avoid_negative_ts", "disabled", "-y", &o]);
+  let p = media::probe(&cache, &job, &out).unwrap();
+  assert!(p.start_ms < -200.0, "start {} ms", p.start_ms);
+  let times = media::frame_times(&cache, &job, &out, &|_| {}).unwrap();
+  assert!(times[0].abs() < 0.5 && (times[5] - 500.0).abs() < 0.5, "{times:?}");
+  for k in [0u32, 5, 12, 25] {
+    let l = luma(&media::extract_frame(&cache, &job, &out, k as f64 * 100.0 + 50.0, ImageFormat::Png, None).unwrap(), t.path());
+    assert!((l - 8.0 * k as f64).abs() < 4.0, "frame {k}: luma {l}");
+  }
+}
+
 /// VFR: the luma-coded 10 fps clip with frames 10..19 dropped (timestamps kept:
 /// a 1 s gap) and B-frames (packets arrive out of presentation order).
 #[test]
@@ -258,6 +377,7 @@ fn scrub_cache_all_intra_same_times_and_limit() {
   let v = clip(t.path(), "src.mp4", true);
   let (ev, emit) = events();
   let out = media::scrub_cache(&cache, &job, &v, &emit).unwrap();
+  assert!(job.is_below_normal(), "paw-o60v.7: a scrub cache build is a background transcode");
   assert!(matches!(ev.lock().unwrap().last(), Some(Event::Progress { fraction, .. }) if *fraction == 1.0));
   let flags = ffmpeg::output(&job, Tool::Ffprobe, &args(["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=flags", "-of", "csv=p=0", &out])).unwrap();
   let flags = String::from_utf8_lossy(&flags);
@@ -356,7 +476,7 @@ fn repeats_measure() {
     }
   }
 }
-/// Every frame's mean luma in presentation order (one grey pixel a frame, every frame as the file has it).
+/// Every frame's mean luma in presentation order (one gray pixel a frame, every frame as the file has it).
 fn lumas(v: &str) -> Vec<f64> {
   let raw = ffmpeg::output(&Job::default(), Tool::Ffmpeg, &args(["-v", "error", "-i", v, "-vf", "scale=1:1:flags=area", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"])).unwrap();
   raw.iter().map(|b| *b as f64).collect()

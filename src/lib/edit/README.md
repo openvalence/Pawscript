@@ -20,13 +20,13 @@ op(script, sel, opts) -> { script, ats }
   `replace`/`insert`, `repeatLastStroke`, `changeStrokeRate` fill `ripple`, `capSpeed`/`minSpacing` with `ripple: true`, paste
   `replace`/`insert`, `setPoint`/`numberKey` within their tolerance).
 - Collisions: ops that move times take `collide: 'moved'` (default; the moved point wins, later moved wins among moved, may reorder
-  past unselected points) or `'clamp'` (selected points stay strictly between their unselected neighbours, order preserved, nothing
+  past unselected points) or `'clamp'` (selected points stay strictly between their unselected neighbors, order preserved, nothing
   is lost). Times are clamped to >= 0, pos clamped to 0..100, everything rounded to integers.
 - Selection helpers (`group: 'select'`, `selection: true`) return `{ script: <same array>, ats }` - only the new selection matters.
-- Random ops (`jitter`, `humanise`) are seeded by `(seed, original at)`: reproducible, and one action's offset does not depend on which
+- Random ops (`jitter`, `humanize`) are seeded by `(seed, original at)`: reproducible, and one action's offset does not depend on which
   others are selected.
 - Not in the `{script, ats}` shape: `copy(script, sel) -> snippet`, `cut(...) -> {script, ats: [], snippet}`,
-  `paste(script, snippet, at, {mode}) -> {script, ats}`, `pasteScaled(script, snippet, {t0,t1,mode})`, `patternFill(script, sel, {snippet|source, period, seam})`.
+  `paste(script, snippet, at, {mode}) -> {script, ats}`.
   A snippet is `{ origin, duration, actions: [{at relative to origin, pos}] }`, a plain value (copy->paste `replace` at `origin` is the identity
   for a contiguous selection).
 - Helpers: `turns(script, minProminence=0, {endpoints=true}) -> [{i, kind:'top'|'bottom'}]`, `strokes(script, minProminence=0) -> [{i0, i1, dir (+1 up/-1 down), amplitude, durationMs, speed}]`,
@@ -34,16 +34,16 @@ op(script, sel, opts) -> { script, ats }
 - API-only options (not representable as form fields, so not in `OPS`): `quantize({times})` (VFR frame times), `snapToTimes({times, tolerance})`,
   `envelope({curve:'custom', points:[[u,gain],...]})`, `repeatSelection`'s `until` (0 = off in the form), paste/pattern-fill snippets.
 
-## OPS catalogue
+## OPS catalog
 
 ```js
 OPS = [{ id, title, group, params: [Param], apply(script, sel, params) -> {script, ats}, playhead?: key, selection?: true }]
 Param = { key, label, type: 'number'|'bool'|'choice', default, min, max, step, unit }   // number
       | { key, label, type: 'choice', default, choices: string[] } | { key, label, type: 'bool', default }
-getOp(id), runOp(id, script, sel, params)   // missing params take their catalogue defaults
+getOp(id), runOp(id, script, sel, params)   // missing params take their catalog defaults
 ```
 
-`apply` fills missing params with the catalogue defaults, so a form may send only what the user changed. `playhead: 'at'` means the UI should
+`apply` fills missing params with the catalog defaults, so a form may send only what the user changed. `playhead: 'at'` means the UI should
 fill that param with the playhead time (the op ignores the selection for the point itself). Entries with `selection: true` change only the
 selection. Groups: points, amplitude, time, density, speed, rhythm, variation, select. Ids and param keys are stable: add, never rename.
 
@@ -71,7 +71,7 @@ selection. Groups: points, amplitude, time, density, speed, rhythm, variation, s
 | `invert` | Invert (100 - pos) | - |
 | `remapRange` | Remap range | `lo` 0..100 (0); `hi` 0..100 (100); `trim` 0..49 % (0) |
 | `limitRange` | Limit range | `lo` 0..100 (0); `hi` 0..100 (100); `mode` clamp\|compress (clamp) |
-| `normalise` | Normalise to full range | `trim` 0..49 % (0) |
+| `normalize` | Normalize to full range | `trim` 0..49 % (0) |
 | `envelope` | Amplitude envelope | `from` 0..5 (1); `to` 0..5 (0.5); `curve` linear\|easeIn\|easeOut\|easeInOut\|sine (linear); `pivot` center\|top\|bottom\|mean\|mid\|custom (center); `value` 0..100 (50) |
 | `alignExtremes` | Align tops / bottoms | `which` both\|tops\|bottoms (both); `to` value\|mean (value); `topValue` 0..100 (100); `bottomValue` 0..100 (0); `strength` 0..1 (1); `minProminence` 0..100 (0) |
 | `extremes` | Expand / soften extremes | `amount` -50..50 (5); `which` both\|tops\|bottoms (both); `relative` bool (false); `minProminence` 0..100 (0) |
@@ -87,8 +87,8 @@ selection. Groups: points, amplitude, time, density, speed, rhythm, variation, s
 | `reverse` | Reverse in time | - |
 | `rippleInsert` | Insert time (ripple) (playhead: `at`) | `at` 0..1000000000 ms (0); `duration` 0..3600000 ms (1000) |
 | `rippleDelete` | Delete time (ripple) | - |
-| `quantize` | Quantise to frames | `frameMs` 1..1000 ms (33.333); `origin` 0..1000 ms (0) |
-| `equaliseSpacing` | Equalise spacing | `collide` moved\|clamp (moved) |
+| `quantize` | Quantize to frames | `frameMs` 1..1000 ms (33.333); `origin` 0..1000 ms (0) |
+| `equalizeSpacing` | Equalize spacing | `collide` moved\|clamp (moved) |
 
 ### density
 
@@ -106,7 +106,7 @@ selection. Groups: points, amplitude, time, density, speed, rhythm, variation, s
 
 | id | title | options (default) |
 |---|---|---|
-| `capSpeed` | Cap speed | `maxSpeed` 10..2000 pos/s (400); `method` pull\|retime (pull); `ripple` bool (false) |
+| `capSpeed` | Cap speed | `maxSpeed` 10..2000 pos/s (`CEILING`, 800); `method` pull\|retime (pull); `ripple` bool (false) |
 | `capKinematics` | Cap to device kinematics | `profile` built-in id (nucleus-capstan); `strokeMm` 50..400 mm (200); `method` pull\|retime (pull); `ripple` bool (false); `minProminence` 0..100 (3). Limits = `toUnits(withStroke(profile, strokeMm))` (speed-only for profiles without kinematics); pull = per rest-to-rest stroke the reached amplitude is clamped to `maxReach(T)`, retime = `cascadeRetime` with `minMoveTime` per move |
 | `minSpacing` | Enforce minimum spacing | `minGapMs` 1..5000 ms (50); `method` push\|drop (push); `ripple` bool (false); `keep` first\|extreme (first) |
 
@@ -126,7 +126,7 @@ selection. Groups: points, amplitude, time, density, speed, rhythm, variation, s
 | id | title | options (default) |
 |---|---|---|
 | `jitter` | Jitter | `timeMs` 0..500 ms (10); `amp` 0..50 (2); `seed` 0..1000000000 (1); `distribution` uniform\|gaussian (uniform); `collide` clamp\|moved (clamp); `keepEnds` bool (false) |
-| `humanise` | Humanise | `preset` subtle\|natural\|loose (natural); `amount` 0..3 (1); `seed` 0..1000000000 (1); `keepEnds` bool (true) |
+| `humanize` | Humanize | `preset` subtle\|natural\|loose (natural); `amount` 0..3 (1); `seed` 0..1000000000 (1); `keepEnds` bool (true) |
 
 ### select
 
@@ -145,7 +145,7 @@ selection. Groups: points, amplitude, time, density, speed, rhythm, variation, s
 - Range selection `{t0,t1}` vs `{ats}`: ops that need a span (stretch, reverse, fitDuration, envelope, repeatSelection, rippleDelete) use the
   range for a range selection and first..last selected action for an `ats` selection.
 - `simplify`, `thinMinGap`, `smooth`, `addMidpoints`, `subdivide` work per contiguous run of selected actions; `thinMinGap` does not check the
-  gap to unselected neighbours; `capSpeed` 'pull' only changes selected actions and does not re-check the action after the selection.
+  gap to unselected neighbors; `capSpeed` 'pull' only changes selected actions and does not re-check the action after the selection.
 - `halfTime`/`doubleTime` work on cycles (bottom-top-bottom) between turning points of the *selected* actions (`minProminence` filters noise);
   leading/trailing partial cycles are left alone.
 - `repeatLastStroke` ("Q"): finds the last complete cycle (or single stroke) ending at/before `at` and places it starting at `at`.
@@ -153,6 +153,6 @@ selection. Groups: points, amplitude, time, density, speed, rhythm, variation, s
 
 ## Tests and timings
 
-`test/edit-basic.test.mjs` (hand-computed cases per op, edges), `test/edit-props.test.mjs` (2500 seeded random scripts x every catalogue op:
+`test/edit-basic.test.mjs` (hand-computed cases per op, edges), `test/edit-props.test.mjs` (2500 seeded random scripts x every catalog op:
 validity, no mutation, unselected untouched; inverse pairs; invariants; timings). Run with `npm run check`.
 On a 100 000-action script, whole-script, default params: simple transforms 3-20 ms, simplify ~140 ms, smooth ~60 ms, everything else < 40 ms.

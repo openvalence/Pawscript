@@ -1,4 +1,4 @@
-// anatomy.js -- the internal path for the Machine view: a 3D centreline following typical adult anorectal and
+// anatomy.js -- the internal path for the Machine view: a 3D centerline following typical adult anorectal and
 // colonic anatomy, to scale in mm (pure, no DOM). A planning model, not a measurement of any body and not guidance on
 // what is safe for a person; applied to fantasy characters it is a human-derived model scaled by their height.
 //
@@ -35,14 +35,14 @@ export const ANATOMY = Object.freeze({
   postureTilt: 40,       // how far the rail levers the canal dorsally from its natural line (it points toward the
                          // umbilicus, ~40 deg ventral of the spine's line on all fours); opens the flexure by that, deg
   sacralRise: 45,        // the most the rectum rises dorsally above the canal's line (the sacral hollow), mm at 175 cm
-  bellyDepth: 88,        // how far below the canal's line the path's centre can go before the abdominal wall stops it
+  bellyDepth: 88,        // how far below the canal's line the path's center can go before the abdominal wall stops it
                          // (the toy beyond shows as the belly bulge), mm at 175 cm
   sag: 22,               // on all fours the sigmoid hangs on its mesentery toward the belly wall (the abdominal contents
                          // rest on it): its loop drawn this much lower; the descending colon, fixed to the back wall,
                          // half as much, mm at 175 cm (paw-3f9 / paw-bii: without it a deep toy ran mid-abdomen, 50-60 mm
                          // above even a slim belly, and its form never reached the skin)
-  flankX: 85,            // how far to either side the path's centre can go (the flanks), mm at 175 cm
-  deepCeil: -5,          // past the rectosigmoid junction the path's centre stays this far below the canal's line (up =
+  flankX: 85,            // how far to either side the path's center can go (the flanks), mm at 175 cm
+  deepCeil: -5,          // past the rectosigmoid junction the path's center stays this far below the canal's line (up =
                          // +): the sigmoid and colon lie in the abdomen, the spine and back muscles above, mm at 175 cm
   flexureLen: 40,        // arc over which the flexure turns (a sling: curvature eased in and out), mm
   sacralTurn: 75,        // the rectum follows the sacral hollow (concave forward), turning back toward the head, deg
@@ -78,8 +78,6 @@ export function restAngles(scale = 1, open = 1) {
 /** Total drawn length of the path (mm) for a body scale. */
 export const pathLength = (scale = 1) => (ANATOMY.rsJunction + ANATOMY.rsLen + ANATOMY.sigmoidLen + ANATOMY.descendingLen) * scale;
 
-/** The segments, by arc length: 0 canal, 1 rectum, 2 sigmoid, 3 descending colon. */
-export const SEGMENTS = Object.freeze(['anal canal', 'rectum', 'sigmoid colon', 'descending colon']);
 export function segmentAt(s, scale = 1) {
   const A = ANATOMY, k = scale;
   return s < A.canalLen * k ? 0 : s < A.rsJunction * k ? 1 : s < (A.rsJunction + A.rsLen + A.sigmoidLen) * k ? 2 : 3;
@@ -169,14 +167,14 @@ export function restPath(scale = 1, { open = 1, side = SIDE, step = 4 } = {}) {
   return out;
 }
 
-/** The resting path of a modelled body (paw-27u0): its colon's own centre line (pts: [[x, y, z], ...] mm in the
+/** The resting path of a modeled body (paw-27u0): its colon's own center line (pts: [[x, y, z], ...] mm in the
  *  simulation's frame, from the anorectal junction up the rectum, sigmoid and descending colon; meshbody.js) after
  *  the anal canal, which the rail holds straight along +y for ANATOMY.canalLen; a smooth Hermite joins the canal's end
- *  to the centre line 35 mm on (the flexure, about as long as ANATOMY.flexureLen). Sampled like restPath; its `side` is where the colon ends up (-1 the receiver's left).
+ *  to the center line 35 mm on (the flexure, about as long as ANATOMY.flexureLen). Sampled like restPath; its `side` is where the colon ends up (-1 the receiver's left).
  *  The bends' physics (bendsAt, restAngles) stay ANATOMY's. */
 export function meshPath(pts, scale = 1, { step = 4 } = {}) {
   const k = scale, c = ANATOMY.canalLen * k, h = 0.25;
-  // a moving average, three passes (the centre line is from bins of the mesh: a few mm of noise, and a bin straddling a
+  // a moving average, three passes (the center line is from bins of the mesh: a few mm of noise, and a bin straddling a
   // tight turn cuts its corner)
   const avg = (P) => P.map((_, i) => { const a = Math.max(0, i - 2), b = Math.min(P.length - 1, i + 2), s = [0, 0, 0]; for (let j = a; j <= b; j++) for (let q = 0; q < 3; q++) s[q] += P[j][q] / (b - a + 1); return s; });
   const sm = avg(avg(avg(pts)));
@@ -204,7 +202,7 @@ export function meshPath(pts, scale = 1, { step = 4 } = {}) {
   return frames(out);
 }
 
-/** A modelled body's own bend positions on its resting path (paw-kkmv, paw-jgcj): the anal canal (ANATOMY.canalLen),
+/** A modeled body's own bend positions on its resting path (paw-kkmv, paw-jgcj): the anal canal (ANATOMY.canalLen),
  *  the rectosigmoid junction (the arc nearest rsPoint, framed mm: where its rectum ends), the start of the descending
  *  colon (past the junction, where the path first reaches 85 % of its reach to its side: up the flank, fixed to the
  *  back wall). Rewrites rest.seg by them (0 canal, 1 rectum, 2 sigmoid, 3 descending colon). -> {canal, rs, desc,
@@ -223,7 +221,7 @@ export function bodyBends(rest, rsPoint, scale = 1) {
   return { canal: c, rs, desc, descTurn, bends: [c, rs], windows: [[c, c + A.flexureLen * scale], [rs, rs + A.rsLen * scale]] };
 }
 
-/** Transported (rotation-minimising) frames U, V along a sampled path from its tangents, starting at x / z; and the
+/** Transported (rotation-minimizing) frames U, V along a sampled path from its tangents, starting at x / z; and the
  *  curvature components ka, kb from the change of tangent per step. Mutates path. */
 export function frames(path) {
   const { n, T, U, V, ka, kb, step } = path;
@@ -270,7 +268,7 @@ export function restRadius(s, scale = 1) {
 
 /** The wall's radius (mm) at arc length s with the toy's tip at depth d: the empty lumen (lumen(s); the resting lumen
  *  by default), opened around the toy wherever the toy is (its radius at that point, a little clearance), and to the
- *  ring aperture at the opening. The toy rides the path's centreline, so the wall never lets it through. toyR(x) = the
+ *  ring aperture at the opening. The toy rides the path's centerline, so the wall never lets it through. toyR(x) = the
  *  toy's radius x mm from its tip. */
 export function wallRadius(s, d, toyR, aperture = 0, scale = 1, lumen = null) {
   let r = lumen ? lumen(s) : restRadius(s, scale);

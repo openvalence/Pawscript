@@ -73,10 +73,11 @@ test('a stroke train whose second half is inverted: flipping that half gives one
     const n = fixed.points0.at.length;
     assert.ok(Math.abs(n - truth.at.length) <= 1, `${model} ph ${ph}: ${n} turns, the true train has ${truth.at.length} (flopped ${flopped.at.length})`);
     assert.deepEqual(fixed.flipSpans, [[tb, r.range.end]]);
-    // far from the boundary the fixed train is the true one, mirrored about the scene's middle: same times
+    // far from the boundary the fixed train is the true one, mirrored about the scene's middle: the same turns, each within half a
+    // frame (the strokes step's sub-frame turn time reads the scene's own range)
     const far = (a) => Math.abs(a - tb) > 600;
     const tf = Array.from(fixed.points0.at).filter(far), tt = Array.from(truth.at).filter(far);
-    assert.deepEqual(tf, tt, `${model} ph ${ph}: same turns away from the join`);
+    assert.ok(tf.length === tt.length && tf.every((x, k) => Math.abs(x - tt[k]) <= 17), `${model} ph ${ph}: same turns away from the join: ${tf} / ${tt}`);
     // the lane trace is the flipped signal: after the join it follows the truth (up to the scene-range mirror)
     assert.ok(fixed.lane && fixed.lane.t.length > 0);
   }

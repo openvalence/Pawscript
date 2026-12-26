@@ -1,5 +1,5 @@
 // paw-m3b6: a control bound to a command (data-command="id", or app/cmd.js cmd(app, 'id')) names a registered command: a typo
-// would be a button that is greyed for ever and a right click that offers nothing. Every command list the app registers
+// would be a button that is grayed for ever and a right click that offers nothing. Every command list the app registers
 // (boot.js: every feature's commands.js, the project's, the shell's core; app.svelte.js: tabs, editor, usage) against every
 // literal id in src (a template id like `timeline.mod.toggle.${k}` must match at least one). Also: kit Button keeps a
 // disabled bound control hoverable and right-clickable (aria-disabled, the press ignored), paw-z0ym.
@@ -65,13 +65,16 @@ test('every control bound to a command names a registered one', () => {
   assert.deepEqual(bad, []);
 });
 
-test('kit Button: a disabled bound control is aria-disabled (hover, tooltip and right click work); others stay natively disabled', async () => {
+test('kit Button: a disabled control that is bound or has a tip is aria-disabled (hover, tooltip and right click work); others stay natively disabled', async () => {
   const { render } = await import('svelte/server');
   const { default: Button } = await import(new URL('ui/kit/Button.svelte', root));
   const html = (props) => render(Button, { props: { label: 'x', ...props } }).body;
   const bound = html({ disabled: true, 'data-command': 'edit.undo' });
   assert.match(bound, /aria-disabled="true"/);
   assert.doesNotMatch(bound, /\sdisabled(=|\s|>)/);
+  const tipped = html({ disabled: true, tip: 'Open a video first' });
+  assert.match(tipped, /aria-disabled="true"/, 'a disabled button that explains itself can be hovered');
+  assert.doesNotMatch(tipped, /\sdisabled(=|\s|>)/);
   assert.match(html({ disabled: true }), /\sdisabled(=""|\s|>)/);
   assert.doesNotMatch(html({ 'data-command': 'edit.undo' }), /disabled/);
 });
@@ -92,7 +95,7 @@ test('keyWhen: where the keys reach a command; its button / menu row (run) work 
   assert.deepEqual(ran, ['t.k', 't.k']);
 });
 
-test('cmd(): run, greyed with the why, pressed from checked, the key from the registry, data-command', async () => {
+test('cmd(): run, grayed with the why, pressed from checked, the key from the registry, data-command', async () => {
   const { cmd } = await import(new URL('app/cmd.js', root));
   const ran = [];
   let on = false;

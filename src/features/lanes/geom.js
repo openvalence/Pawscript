@@ -1,6 +1,6 @@
 // geom.js -- pure lane geometry: pos<->y, hit testing, box selection, LOD envelope, transform box, snapping.
-// x is CSS px from the lane's left edge, y CSS px from its top. Time maths comes from the shared viewport (lib/lane.js).
-import { msToX, xToMs, lowerBound as lbNum, frameAt, frameTime, frameLen } from '../../lib/lane.js';
+// x is CSS px from the lane's left edge, y CSS px from its top. Time math comes from the shared viewport (lib/lane.js).
+import { msToX, xToMs, lowerBound as lbNum, frameAt, frameTime, frameLen, nearestFrameTime } from '../../lib/lane.js';
 import { lowerBound } from '../../lib/core/script.js';
 import { maxReach, minMoveTime } from '../../lib/analyze/kinematics.js';
 
@@ -17,15 +17,16 @@ export const COLLAPSED_H = 22, MIN_H = 36, MAX_H = 640, SHORT_MIN_H = 28, GUTTER
 export function laneHeights(pref, avail, minH = MIN_H, shortMin = SHORT_MIN_H) {
   const sum = pref.reduce((a, b) => a + b, 0);
   if (!sum) return pref.slice();
+  const first = pref.findIndex((p) => p > 0);
   if (sum > avail) {
     const n = pref.filter((p) => p > 0).length, room = Math.max(shortMin, Math.floor(avail / n));
     const floor = (p) => Math.min(minH, p, room), hs = pref.map((p) => (p ? Math.max(floor(p), Math.floor((p * avail) / sum)) : 0));
     // the floor can push the total past avail: take the excess back from lanes still above their floor
     let over = hs.reduce((a, b) => a + b, 0) - avail;
     for (let i = 0; over > 0 && i < hs.length; i++) { const t = Math.min(over, Math.max(0, hs[i] - floor(pref[i]))); hs[i] -= t; over -= t; }
+    if (over < 0) hs[first] -= over;   // the px the floors rounded off: else the first lane jumped by them when a drag made room
     return hs;
   }
-  const first = pref.findIndex((p) => p > 0);
   return pref.map((p, i) => (i === first ? p + avail - sum : p));
 }
 
@@ -110,12 +111,12 @@ export function boxSelect(script, view, w, h, x0, y0, x1, y1) {
 
 /**
  * Level of detail. Draw a polyline when there are few enough actions in view; else a per-pixel-column
- * envelope. Handles appear once actions are at least `handlePx` apart on average.
+ * envelope. Handles (rings) appear once actions are at least `handlePx` apart on average; from half of that on, plain dots.
  */
 export function lod(count, w, handlePx = 12) {
-  // heat: speed colours only where segments are wide enough (>= 3 px) to read as colour, not as speckle
+  // heat: speed colors only where segments are wide enough (>= 3 px) to read as color, not as speckle
   // envelope from 2 px per action: denser polylines only overlap into a solid block
-  return { envelope: count > w * 0.5, handles: count * handlePx <= w, heat: count * 3 <= w };
+  return { envelope: count > w * 0.5, handles: count * handlePx <= w, dots: count * handlePx <= w * 2, heat: count * 3 <= w };
 }
 
 /**
@@ -145,7 +146,7 @@ export function envelope(script, i0, i1, view, w, h, speeds, bufs) {
 
 /** The start (ms, integer) of the frame nearest t; fms: the frame grid (lane.js: the player's clock, or a frame length), paw-kxz4:
  *  the video's real frames. Points snap only when asked (setting edit.snapFrames, Shift off); stored points keep their ms. */
-export const snapFrame = (t, fms) => (frameLen(fms) ? frameTime(frameAt(t + frameLen(fms) / 2, fms), fms) : Math.round(t));
+export const snapFrame = (t, fms) => (fms?.fold ? nearestFrameTime(t, fms) : frameLen(fms) ? frameTime(frameAt(t + frameLen(fms) / 2, fms), fms) : Math.round(t));   // a fold grid (lib/fold.js): drawings 1-3 frames long
 /** The frame containing t (the ruler's numbering), 0 without a grid. */
 export const frameOf = (t, fms) => (frameLen(fms) ? frameAt(t, fms) : 0);
 
@@ -204,7 +205,7 @@ export function hitHandle(r, x, y, tol = 6, out = 0) {
 }
 
 /**
- * New box for dragging handle `hd` of box `b` to (t, pos). symmetric = scale about the centre.
+ * New box for dragging handle `hd` of box `b` to (t, pos). symmetric = scale about the center.
  * lim = {tMin, tMax, minSpan}: the time edges stay within [tMin, tMax] and the span >= minSpan (so no two
  * selected points merge). Pos may flip (dragging the top below the bottom inverts).
  */

@@ -100,6 +100,24 @@ pub struct Probe {
   pub webview_playable: bool,
 }
 
+impl Probe {
+  /// paw-hujp: how far ffmpeg's clock runs ahead of the app's (ms). ffmpeg counts from the container start (`-ss`, decoded
+  /// timestamps), also when an audio lead (Opus pre-skip, AAC priming) makes it negative; Chromium shows the first video frame
+  /// at its own time then, and the app subtracts the start only when it is positive. So the app's clock = raw - max(0, start),
+  /// and an app time t is ffmpeg's t + lead.
+  pub fn lead_ms(&self) -> f64 {
+    (-self.start_ms).max(0.0)
+  }
+  /// The cache key suffix of anything timed on the app's clock: empty unless there is a lead (other files keep their caches).
+  pub fn lead_key(&self) -> String {
+    if self.lead_ms() > 0.0 {
+      format!(" lead={}", self.lead_ms())
+    } else {
+      String::new()
+    }
+  }
+}
+
 fn num(v: &Value) -> Option<f64> {
   match v {
     Value::Number(n) => n.as_f64(),
@@ -253,25 +271,26 @@ pub fn probe(cache: &Cache, job: &Job, path: &Path) -> Result<Probe> {
 pub fn frame_times_args(path: &Path, stream_index: u32) -> Vec<OsString> {
   let st = stream_index.to_string();
   [
-    args(["-v", "error", "-protocol_whitelist", "file", "-select_streams", st.as_str(), "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0"]),
+    args(["-v", "error", "-protocol_whitelist", "file", "-select_streams", st.as_str(), "-show_entries", "packet=pts_time,dts_time,flags", "-of", "csv=p=0"]),
     vec![input_arg(path)],
   ]
   .concat()
 }
 
-/// One `pts_time,flags` csv line -> pts in ms; None for N/A or a discard-flagged
-/// packet (edit-list priming, never shown).
+/// One `pts_time,dts_time,flags` csv line -> pts in ms, else its dts (paw-710j: an AVI with B-frames has packets with no pts;
+/// its dts are the frame slots); None for neither or a discard-flagged packet (edit-list priming, never shown).
 pub fn packet_ms(line: &str) -> Option<f64> {
   let mut f = line.trim().split(',');
-  let pts: f64 = f.next()?.trim().parse().ok()?;
+  let time = |x: Option<&str>| x.and_then(|x| x.trim().parse::<f64>().ok()).filter(|t| t.is_finite());
+  let (pts, dts) = (time(f.next()), time(f.next()));
   if f.next().is_some_and(|flags| flags.contains('D')) {
     return None;
   }
-  pts.is_finite().then_some(pts * 1000.0)
+  pts.or(dts).map(|t| t * 1000.0)
 }
 
 /// Presentation order (packets come in decode order), duplicates removed, shifted
-/// so the file's start time is 0 (the timeline extract_frame and the player use).
+/// so the file's start time is 0 (the timeline extract_frame and the player use; never below 0: Probe::lead_ms).
 pub fn finish_times(mut t: Vec<f64>, start_ms: f64) -> Vec<f64> {
   t.sort_by(f64::total_cmp);
   t.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
@@ -284,7 +303,8 @@ pub fn frame_times(cache: &Cache, job: &Job, path: &Path, emit: &(dyn Fn(Event) 
   let Some(v) = &p.video else {
     return Err(Error::new("no_video", format!("{}: no video stream", path.display())));
   };
-  let key = Cache::key(path, "frametimes", &format!("v1 s={}", v.stream_index))?;
+  let key = Cache::key(path, "frametimes", &format!("v2 s={}{}", v.stream_index, p.lead_key()))?;   // v2: dts for packets with no pts (paw-710j)
+  let start = p.start_ms.max(0.0);
   if let Some(dir) = cache.get(&key) {
     if let Ok(b) = fs::read(dir.join("times.f64")) {
       return Ok(b.chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect());
@@ -308,7 +328,7 @@ pub fn frame_times(cache: &Cache, job: &Job, path: &Path, emit: &(dyn Fn(Event) 
       }
       pending.drain(..end);
       if let Some(last) = times.last() {
-        th.emit(emit, "frame_times", (last - p.start_ms) / dur);
+        th.emit(emit, "frame_times", (last - start) / dur);
       }
       Ok(())
     },
@@ -317,7 +337,7 @@ pub fn frame_times(cache: &Cache, job: &Job, path: &Path, emit: &(dyn Fn(Event) 
   if let Some(ms) = packet_ms(&String::from_utf8_lossy(&pending)) {
     times.push(ms);
   }
-  let times = finish_times(times, p.start_ms);
+  let times = finish_times(times, start);
   if times.is_empty() {
     return Err(Error::new("no_frame", format!("{}: the video stream has no frames", path.display())));
   }
@@ -624,7 +644,7 @@ fn black_frame(job: &Job, w: u32, h: u32, out: &Path) -> Result<()> {
 }
 
 /// Composes one sheet from its frame files (filling any frame ffmpeg could not
-/// decode with its neighbour, or black), then deletes the frame files.
+/// decode with its neighbor, or black), then deletes the frame files.
 fn compose_sheet(job: &Job, strip: &Strip, level: usize, sheet: usize, dir: &Path) -> Result<PathBuf> {
   let per = strip.per_sheet();
   let n = strip.levels[level].count;
@@ -659,7 +679,7 @@ pub fn workers() -> usize {
 /// Extracts one level's frames on a worker pool, composing each sheet as soon as
 /// all its frames exist, in order. `done` counts frames across levels for progress.
 #[allow(clippy::too_many_arguments)]
-fn extract_level(job: &Job, path: &Path, strip: &mut Strip, level: usize, dir: &Path, done: &AtomicUsize, total: usize, emit: &(dyn Fn(Event) + Sync)) -> Result<()> {
+fn extract_level(job: &Job, path: &Path, lead: f64, strip: &mut Strip, level: usize, dir: &Path, done: &AtomicUsize, total: usize, emit: &(dyn Fn(Event) + Sync)) -> Result<()> {
   let n = strip.levels[level].count;
   let per = strip.per_sheet();
   let sheets = n.div_ceil(per);
@@ -682,10 +702,10 @@ fn extract_level(job: &Job, path: &Path, strip: &mut Strip, level: usize, dir: &
       let (next, abort, ok_frames, times, soft_err) = (&next, &abort, &ok_frames, &times, &soft_err);
       s.spawn(move || loop {
         let i = next.fetch_add(1, Ordering::SeqCst);
-        if i >= n || abort.load(Ordering::SeqCst) || job.is_cancelled() {
+        if i >= n || abort.load(Ordering::SeqCst) || job.is_canceled() {
           break;
         }
-        match ffmpeg::output(job, Tool::Ffmpeg, &frame_args(path, times[i], tw, th_px, &frame_file(dir, level, i))) {
+        match ffmpeg::output(job, Tool::Ffmpeg, &frame_args(path, times[i] + lead, tw, th_px, &frame_file(dir, level, i))) {
           Ok(_) => drop(ok_frames.fetch_add(1, Ordering::SeqCst)),
           // One undecodable spot must not fail the strip: the gap is filled at compose time.
           Err(e) if e.code == "ffmpeg_failed" => *soft_err.lock().unwrap_or_else(|p| p.into_inner()) = Some(e),
@@ -752,7 +772,7 @@ pub fn thumbnails(cache: &Cache, job: &Job, path: &Path, height: Option<u32>, co
   };
   let duration = if v.duration_ms > 0.0 { v.duration_ms } else { p.duration_ms };
   let mut strip = plan_strip(duration, v.display_width, v.display_height, height, count);
-  let key = Cache::key(path, "thumbs", &format!("v1 {}x{} n={}", strip.tile_w, strip.tile_h, strip.levels.last().map_or(0, |l| l.count)))?;
+  let key = Cache::key(path, "thumbs", &format!("v1 {}x{} n={}{}", strip.tile_w, strip.tile_h, strip.levels.last().map_or(0, |l| l.count), p.lead_key()))?;
   if let Some(dir) = cache.get(&key) {
     if let Some(s) = fs::read(dir.join("strip.json")).ok().and_then(|b| serde_json::from_slice::<Strip>(&b).ok()) {
       if s.levels.iter().flat_map(|l| &l.sheets).all(|p| Path::new(p).is_file()) {
@@ -764,7 +784,7 @@ pub fn thumbnails(cache: &Cache, job: &Job, path: &Path, height: Option<u32>, co
   let total: usize = strip.levels.iter().map(|l| l.count).sum();
   let done = AtomicUsize::new(0);
   for level in 0..strip.levels.len() {
-    extract_level(job, path, &mut strip, level, &building.dir, &done, total, emit)?;
+    extract_level(job, path, p.lead_ms(), &mut strip, level, &building.dir, &done, total, emit)?;
   }
   write_atomic(&building.dir.join("strip.json"), &serde_json::to_vec(&strip).unwrap_or_default())?;
   building.finish()?;
@@ -833,7 +853,7 @@ pub fn extract_frame(cache: &Cache, job: &Job, path: &Path, time_ms: f64, format
   };
   // VFR: the average frame length says nothing about where frames are; use the real table (cached).
   let seek = if v.is_vfr { table_seek_ms(&frame_times(cache, job, path, &|_| {})?, time_ms) } else { display_seek_ms(time_ms, v.frame_ms) };
-  let bytes = ffmpeg::output(job, Tool::Ffmpeg, &extract_args(path, seek, format, max_width))?;
+  let bytes = ffmpeg::output(job, Tool::Ffmpeg, &extract_args(path, seek + p.lead_ms(), format, max_width))?;
   if bytes.is_empty() {
     return Err(Error::new("no_frame", format!("{}: no frame at {time_ms} ms", path.display())));
   }
@@ -872,8 +892,11 @@ pub fn proxy_threads() -> usize {
   std::thread::available_parallelism().map_or(4, |n| n.get() / 2).clamp(2, 8)
 }
 
-pub fn proxy_args(path: &Path, height: u32, out: &Path) -> Vec<OsString> {
+/// `shift_s`: how far the first video frame sits after the container start (s): the sound moves back with the picture (paw-3qxk,
+/// paw-mtes), what then falls before 0 is cut.
+pub fn proxy_args(path: &Path, height: u32, out: &Path, shift_s: f64) -> Vec<OsString> {
   let t = proxy_threads().to_string();
+  let af = format!("asetpts=PTS-{shift_s:.6}/TB,atrim=start=0");
   // paw-ef73.15: the first frame at 0 (setpts) and no B-frames. A source whose first video timestamp is not 0 (an AVI
   // with B-frames reads one frame late in ffmpeg) made a proxy the <video> shows one frame late, while the app's clock
   // and the scrubber (frames from 0) did not: a scrub showed frame N, the real seek when it stopped N - 1.
@@ -887,6 +910,7 @@ pub fn proxy_args(path: &Path, height: u32, out: &Path) -> Vec<OsString> {
       "-fps_mode", "passthrough", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-g", "30", "-bf", "0", "-threads", t.as_str(), "-c:a", "aac", "-b:a", "128k",
       "-ac", "2", "-movflags", "+faststart", "-y",
     ]),
+    if shift_s > 0.0005 { args(["-af", af.as_str()]) } else { vec![] },
     vec![out.into()],
   ]
   .concat()
@@ -894,23 +918,26 @@ pub fn proxy_args(path: &Path, height: u32, out: &Path) -> Vec<OsString> {
 
 pub fn proxy(cache: &Cache, job: &Job, path: &Path, height: Option<u32>, emit: &(dyn Fn(Event) + Sync)) -> Result<String> {
   let height = even(height.unwrap_or(720).clamp(144, 2160) as f64);
-  let key = Cache::key(path, "proxy", &format!("v2 h={height}"))?;   // v2 (paw-ef73.15): proxies made before start at 0, no B-frames
+  let p = probe(cache, job, path)?;
+  if p.video.is_none() {
+    return Err(Error::new("no_video", format!("{}: no video stream", path.display())));
+  }
+  // the setpts below starts the picture at 0: the sound moves by as much (the first frame's time from the container start)
+  let shift_s = if p.has_audio { frame_times(cache, job, path, &|_| {})?.first().map_or(0.0, |t0| (t0 + p.lead_ms()) / 1000.0) } else { 0.0 };
+  let moved = if shift_s > 0.0005 { format!(" a={shift_s:.6}") } else { String::new() };   // other proxies keep their cache entry
+  let key = Cache::key(path, "proxy", &format!("v2 h={height}{moved}"))?;   // v2 (paw-ef73.15): proxies made before start at 0, no B-frames
   if let Some(dir) = cache.get(&key) {
     let f = dir.join("proxy.mp4");
     if f.is_file() {
       return Ok(path_str(&f));
     }
   }
-  let p = probe(cache, job, path)?;
-  if p.video.is_none() {
-    return Err(Error::new("no_video", format!("{}: no video stream", path.display())));
-  }
   let building = cache.begin(&key)?;
   let out = building.dir.join("proxy.mp4");
   job.below_normal();   // paw-mh1a: a background transcode: below-normal priority on Windows
   let dur = (p.duration_ms / 1000.0).max(0.001);
   let th = std::sync::Mutex::new(Throttle::new());
-  ffmpeg::run(job, Tool::Ffmpeg, &proxy_args(path, height, &out), |_| Ok(()), |t| th.lock().unwrap().emit(emit, "proxy", t / dur))?;
+  ffmpeg::run(job, Tool::Ffmpeg, &proxy_args(path, height, &out, shift_s), |_| Ok(()), |t| th.lock().unwrap().emit(emit, "proxy", t / dur))?;
   let dir = building.finish()?;
   th.lock().unwrap().emit(emit, "proxy", 1.0);
   Ok(path_str(&dir.join("proxy.mp4")))
@@ -955,7 +982,7 @@ pub fn remux_h264_args(path: &Path, out: &Path) -> Vec<OsString> {
 /// An MP4 of the first video track the webview's frame reader can read (path in the cache). A codec MP4 holds and WebCodecs
 /// decodes (`remux_copies`) is stream-copied (key `remux v1`); any other codec, a copy ffmpeg refuses, or `h264` (the front end
 /// found the copy undecodable: 10-bit H.264, HEVC without a system decoder) is transcoded (`remux v1 h264`: below-normal
-/// priority, cancellable). Same frames and times either way.
+/// priority, cancelable). Same frames and times either way.
 pub fn remux(cache: &Cache, job: &Job, path: &Path, h264: bool, emit: &(dyn Fn(Event) + Sync)) -> Result<String> {
   let p = probe(cache, job, path)?;
   let Some(v) = &p.video else {
@@ -999,17 +1026,19 @@ fn remux_with(cache: &Cache, job: &Job, path: &Path, duration_ms: f64, h264: boo
 /// All-intra H.264 copy of the first video track (every frame a keyframe, so a hover-scrub jump decodes one
 /// frame): source timestamps (`-fps_mode passthrough`), source size capped at 2160 lines, no audio. 4:2:0
 /// 8-bit always (10-bit / 4:2:2 sources are converted: Chromium's software H.264 decoder takes nothing else;
-/// colour tags are carried over, HDR is not tone-mapped). x264 CRF 18 fastdecode (`-g 1`), or NVENC constant
-/// QP 19 (`-g 0` is ffmpeg's NVENC intra-only: the driver refuses `-g 1 -bf 0`).
+/// color tags are carried over, HDR is not tone-mapped). x264 CRF 18 fastdecode (`-g 1`), or NVENC constant
+/// QP 19 (`-g 0` is ffmpeg's NVENC intra-only: the driver refuses `-g 1 -bf 0`). paw-o60v.7: decoder, filters and
+/// x264 capped to `proxy_threads` (NVENC encodes on the GPU: only its decoder and filters are capped).
 pub fn scrub_args(path: &Path, out: &Path, nvenc: bool, height: u32) -> Vec<OsString> {
+  let t = proxy_threads().to_string();
   let vf = format!("scale=-2:'min({height},trunc(ih/2)*2)'");
   let enc: &[&str] = if nvenc {
     &["-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "constqp", "-qp", "19"]
   } else {
-    &["-c:v", "libx264", "-preset", "faster", "-crf", "18", "-tune", "fastdecode"]
+    &["-c:v", "libx264", "-preset", "faster", "-crf", "18", "-tune", "fastdecode", "-threads", t.as_str()]
   };
   [
-    args(["-nostdin", "-v", "error", "-progress", "pipe:2", "-nostats", "-protocol_whitelist", "file", "-i"]),
+    args(["-nostdin", "-v", "error", "-progress", "pipe:2", "-nostats", "-filter_threads", t.as_str(), "-protocol_whitelist", "file", "-threads", t.as_str(), "-i"]),
     vec![input_arg(path)],
     args(["-map", "0:v:0", "-an", "-sn", "-dn", "-vf", vf.as_str(), "-fps_mode", "passthrough"]),
     args(enc.iter().copied()),
@@ -1055,7 +1084,7 @@ fn scrub_name(h: Option<u32>) -> String {
 /// The cached all-intra copy (path of `scrub.mp4`, or `scrub-<height>.mp4` for a smaller one). paw-mh1a: when the full
 /// size alone would pass the cache limit, the copy is made smaller (`scrub_heights`, sized from how fast the full one grew)
 /// instead of refused, so the open video always has one; the front end reads the height from the name. Errors:
-/// `too_large` only when even 144 lines would not fit, `no_video`, `ffmpeg_failed`, `cancelled`.
+/// `too_large` only when even 144 lines would not fit, `no_video`, `ffmpeg_failed`, `canceled`.
 pub fn scrub_cache(cache: &Cache, job: &Job, path: &Path, emit: &(dyn Fn(Event) + Sync)) -> Result<String> {
   let key_of = |h: Option<u32>| Cache::key(path, "scrub", &h.map_or("v1".into(), |h| format!("v1 h={h}")));
   let hit = |h: Option<u32>| -> Result<Option<String>> {
@@ -1075,6 +1104,7 @@ pub fn scrub_cache(cache: &Cache, job: &Job, path: &Path, emit: &(dyn Fn(Event) 
       return Ok(f); // made smaller before: it stays that size
     }
   }
+  job.below_normal(); // paw-o60v.7: a background transcode, as the proxy
   let dur = (p.duration_ms / 1000.0).max(0.001);
   let mut h: Option<u32> = None;
   loop {
@@ -1163,6 +1193,13 @@ mod tests {
       assert!(has(["-map", "0:v:0"]) && a.contains(&"-an".to_string()) && has(["-movflags", "+faststart"]) && a.last().unwrap() == "o.mp4");
       assert!(a.contains(&"scale=-2:'min(2160,trunc(ih/2)*2)'".to_string()));
       assert!(scrub_args(Path::new("x.mkv"), Path::new("o.mp4"), nvenc, 720).iter().any(|x| x == "scale=-2:'min(720,trunc(ih/2)*2)'"));
+      // paw-o60v.7: decoder and filters capped to proxy_threads() before the input on both encoders; x264 capped too (NVENC encodes on the GPU)
+      let t = proxy_threads().to_string();
+      let at = |k: &str| a.iter().enumerate().filter(|(_, x)| *x == k).map(|(i, _)| (i, a[i + 1].clone())).collect::<Vec<_>>();
+      let (th, ft, input) = (at("-threads"), at("-filter_threads"), a.iter().position(|x| x == "-i").unwrap());
+      assert_eq!(th.len(), if nvenc { 1 } else { 2 }, "{a:?}");
+      assert!(th[0].0 < input && th.iter().skip(1).all(|(i, _)| *i > input) && th.iter().chain(&ft).all(|(_, v)| *v == t), "{a:?}");
+      assert!(ft.len() == 1 && ft[0].0 < input, "{a:?}");
       if nvenc {
         assert!(has(["-c:v", "h264_nvenc"]) && has(["-rc", "constqp"]) && has(["-qp", "19"]) && !a.contains(&"libx264".to_string()));
       } else {
@@ -1290,7 +1327,7 @@ mod tests {
     let e: Vec<String> = extract_args(Path::new("x.mp4"), 5500.0, ImageFormat::Png, None).iter().map(|s| s.to_string_lossy().into_owned()).collect();
     let ss: Vec<&String> = e.iter().enumerate().filter(|(_, x)| *x == "-ss").map(|(i, _)| &e[i + 1]).collect();
     assert_eq!(ss, vec!["3.500000", "2.000000"]); // input seek 2 s early, then exact decode-and-discard
-    let p: Vec<String> = proxy_args(Path::new("x.mkv"), 720, Path::new("o.mp4")).iter().map(|s| s.to_string_lossy().into_owned()).collect();
+    let p: Vec<String> = proxy_args(Path::new("x.mkv"), 720, Path::new("o.mp4"), 0.0).iter().map(|s| s.to_string_lossy().into_owned()).collect();
     assert!(p.windows(2).any(|w| w == ["-fps_mode", "passthrough"]) && p.contains(&"0:a:0?".to_string()));
     assert!(p.windows(2).any(|w| w == ["-bf", "0"]) && p.iter().any(|x| x.ends_with(",setpts=PTS-STARTPTS")), "proxy: frame 0 at 0, no B-frames");
     // paw-mh1a: decoder, filters and x264 capped to proxy_threads() (half the cores, 2..=8), decoder threads before the input
@@ -1301,6 +1338,9 @@ mod tests {
     assert_eq!(th.len(), 2, "decoder and encoder threads");
     assert!(th[0].0 < input && th[1].0 > input && th.iter().chain(&ft).all(|(_, v)| *v == t.to_string()), "{p:?}");
     assert!(ft.len() == 1 && ft[0].0 < input);
+    assert!(!p.contains(&"-af".to_string()), "no sound shift for a file whose picture starts with the container");
+    let s: Vec<String> = proxy_args(Path::new("x.mkv"), 720, Path::new("o.mp4"), 0.1).iter().map(|s| s.to_string_lossy().into_owned()).collect();
+    assert!(s.windows(2).any(|w| w == ["-af", "asetpts=PTS-0.100000/TB,atrim=start=0"]) && s.last().unwrap() == "o.mp4", "{s:?}");
     let r: Vec<String> = remux_args(Path::new("x.webm"), Path::new("o.mp4")).iter().map(|s| s.to_string_lossy().into_owned()).collect();
     assert!(r.windows(2).any(|w| w == ["-c", "copy"]) && r.windows(2).any(|w| w == ["-movflags", "+faststart"]) && r.last().unwrap() == "o.mp4");
     // paw-b88b: copied only when MP4 holds it and WebCodecs decodes it; else H.264 at the source's times, capped like the proxy
@@ -1320,19 +1360,22 @@ mod tests {
 
   #[test]
   fn frame_time_parsing() {
-    assert_eq!(packet_ms("1.033333,K__"), Some(1033.333));
-    assert_eq!(packet_ms("0.000000,__D"), None); // discarded (edit-list priming)
-    assert_eq!(packet_ms("N/A,K__"), None);
+    assert_eq!(packet_ms("1.033333,1.000000,K__"), Some(1033.333));
+    assert_eq!(packet_ms("0.000000,-0.033333,__D"), None); // discarded (edit-list priming)
+    assert_eq!(packet_ms("N/A,0.033333,K__"), Some(33.333)); // paw-710j: an AVI B-frame packet: its dts
+    assert_eq!(packet_ms("N/A,N/A,K__"), None);
     assert_eq!(packet_ms("2.5"), Some(2500.0));
     // decode order with B-frames -> presentation order; a duplicate dropped; start shifted to 0
     assert_eq!(finish_times(vec![1100.0, 1300.0, 1200.0, 1200.0, 1400.0], 1100.0), vec![0.0, 100.0, 200.0, 300.0]);
+    // paw-qwqn: an NTSC frame on a half ms stays exactly x.5 (29.97 frame 15), so the app's Math.round gives 501, the sidecar's rule
+    assert_eq!(finish_times(vec![packet_ms("0.500500,__").unwrap()], 0.0), vec![500.5]);
     let t = [0.0, 100.0, 200.0, 1000.0, 1100.0];
     assert_eq!(table_seek_ms(&t, 0.0), 0.0);
     assert_eq!(table_seek_ms(&t, 150.0), 50.0); // shows frame 1 (100): seek between 0 and 100
     assert_eq!(table_seek_ms(&t, 999.0), 150.0); // gap: still frame 2 (200)
     assert_eq!(table_seek_ms(&t, 1000.0), 600.0); // exactly on frame 3
     let a: Vec<String> = frame_times_args(Path::new("v.mkv"), 2).iter().map(|s| s.to_string_lossy().into_owned()).collect();
-    assert!(a.windows(2).any(|w| w == ["-select_streams", "2"]) && a.contains(&"packet=pts_time,flags".to_string()));
+    assert!(a.windows(2).any(|w| w == ["-select_streams", "2"]) && a.contains(&"packet=pts_time,dts_time,flags".to_string()));
   }
 
   #[test]

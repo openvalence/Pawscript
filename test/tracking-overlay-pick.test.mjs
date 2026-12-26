@@ -39,3 +39,13 @@ test('follow playhead: every scene\'s run as the video plays, whatever is select
   assert.equal(overlayPick({ runs: [A], selected: A, t: 1000, visible: () => false }), null, 'hidden ghosts draw nothing');
   assert.equal(overlayPick({ runs: [{ ...A, tag: 'camera' }], t: 1000 }), null, 'the camera reference never draws');
 });
+
+test('paw-v0yw: closing Groups hands the pointer back to the Track tab\'s pick tool by its own rule, whatever the tracker takes', async () => {
+  const { pickToolOn } = await import('../src/features/tracking/overlay-pick.js');
+  const app = { mode: 'track', doc: { media: { path: 'v.mp4' } } };
+  assert.equal(pickToolOn(app, { busy: '', tracker: { roi: 'none' } }), true, 'a whole-frame tracker: group pick, labels, gauge still on');
+  assert.equal(pickToolOn(app, { busy: 'track' }), false);
+  assert.equal(pickToolOn({ ...app, mode: 'refine' }, {}), false);
+  const fs = await import('node:fs');
+  for (const f of ['GroupsOverlay', 'TrackingOverlay']) assert.match(fs.readFileSync(`src/features/tracking/${f}.svelte`, 'utf8'), /pickToolOn\(app, tr\)/, f);
+});

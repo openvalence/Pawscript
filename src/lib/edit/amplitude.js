@@ -47,7 +47,7 @@ export function limitRange(script, sel, opts) {
   return mapPos(script, sel, (p) => (mode === 'compress' ? a + (p / 100) * (b - a) : clamp(p, a, b)));
 }
 
-export const normalise = (script, sel, opts) => remapRange(script, sel, { lo: 0, hi: 100, trim: 0, ...O(opts) });
+export const normalize = (script, sel, opts) => remapRange(script, sel, { lo: 0, hi: 100, trim: 0, ...O(opts) });
 
 const CURVES = {
   linear: (u) => u, easeIn: (u) => u * u, easeOut: (u) => 1 - (1 - u) * (1 - u),

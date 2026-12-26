@@ -1,5 +1,5 @@
 // paw-yx6q part 2: grow is the smooth blob on the limb, never "little arms that reach everywhere". SAM's larger levels take in
-// similar-coloured thin things touching the part; a dab stepped up to them. Now a dab steps back down from a level whose arms
+// similar-colored thin things touching the part; a dab stepped up to them. Now a dab steps back down from a level whose arms
 // reach out (grow.js hasArms), arms that reach out are opened away, ears / fingers / a compact larger level stay, the stroke stays.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

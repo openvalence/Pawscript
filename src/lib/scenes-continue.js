@@ -1,108 +1,58 @@
-// scenes-continue.js -- "the action continues behind a cutaway", pure. A scene with `continues` (true = set by hand,
-// false = the user said no, 'auto' = a proposal, never stored) continues the action of the last scene before the run
-// of member scenes right before it: cutaways (tag 'offscreen': nothing to track, bridged) and internal views (x-ray /
-// cross-section: the act itself, tracked). A, B (offscreen), A' (continues) = one action, B a cutaway.
-// Proposals: a scene right after a member run with an off-screen scene in it (the user said so: no fingerprint needed),
-// or after an internal-view run between two scenes of the same act; else a 16x16 grey fingerprint of each scene's
-// first / last frame (A's end ≈ A''s start, B differs from both) or A' the same footage as A re-framed (a crop link,
-// lib/crop-match.js, paw-3uyu: then B, not A', is the cutaway). The bridge fills a cutaway with `follow` strokes
-// carried from the turns on both sides (gen README). A blank cutaway (view 'blank': a black / white screen, Detect
-// scenes) is a member too, but the viewer sees nothing there: its bridge holds (holdScript) instead of carrying strokes,
-// and a proposal never turns it off-screen. Structure scenes (intro / idle / after / outro, timeline/acts.js) get a
-// generated ghost the same way: holdScript (intro, idle, outro) or afterScript (after).
-// What is internal / which act a scene shows comes from the caller (timeline/acts.js isInternal / sceneKind); the
-// defaults read the raw `tags` (the user's diff, acts.js). 'offscreen' is never detected, so the raw tag is the truth.
-// A camera split (scene.split 'camera', continues true: pawtrack camera.py) is the same shot: no member between, so no
-// cutaway and no bridge; runs-channel.js carries the level across it.
-// Scenes contain shots (paw-2zy, timeline/shots.js): a list entry is a shot and `join: true` puts it in the scene
-// before. A scene's off-screen / blank / internal shots between two of its visible shots are a continuation exactly
-// like the old `continues` link (which stays: proposals still write continues 'auto' on the live list, never stored).
-// paw-2lp7.4 (the owner: "cutaway is to something not action; off screen is not on screen but continuing"): ONE bridge. An
-// off-screen shot is bridged; a cutaway (view 'cutaway') is bridged exactly the same only while an action region covers it
-// (`carried`, set by timeline/regions.js withCarried: OFF reads it), else it is an intermission and nothing is carried.
-// ponytail: knows the view ids 'internal' / 'offscreen' / 'cutaway' and the camera ids by name; the vocabulary is timeline/acts.js TAG_CATEGORIES.
+// scenes-continue.js -- "the action continues behind a cutaway", pure, on the timeline T (timeline/read.js). A continuation is a
+// stretch of members (an internal view: the act itself, tracked; a cutaway the action carries through: bridged; a blank: a black /
+// white screen, its bridge holds) between two visible shots of ONE action run, so the same act marked again is a tracker split,
+// never joined. The bridge fills a carried cutaway with `follow` strokes carried from the turns on both sides (gen README). Shots
+// with an ending (intro / idle / after / outro, read.js shotEnding) get a generated ghost the same way: holdScript (intro, idle,
+// outro) or afterScript (after). Also: the shot fingerprints' times and distance, the timing fill, the internal-view tracker default.
 import { GENERATORS, finish } from './gen/generators.js';
+import { actionRuns, shotView, shotCarried } from '../features/timeline/read.js';
 import { resolveSegment, CLIMAX_FIT } from './gen/recipes.js';
-import { turns } from './edit/strokes.js';
+import { turns, turnsIn } from './edit/strokes.js';
 
-const CAMERA = new Set(['static', 'reciprocal', 'pan', 'zoom', 'orbit', 'handheld', 'pov']);
-const VIEWS = new Set(['internal', 'offscreen', 'cutaway', 'blank']);
 const INTERNAL = (s) => !!s?.tags?.includes('internal');
-const KIND = (s) => s?.tags?.map((t) => t?.id ?? t).find((t) => t[0] !== '-' && !VIEWS.has(t) && !CAMERA.has(t)) ?? null;   // entries may be {id, t0, t1}
-// paw-2lp7.4: a cutaway with an action region over it (`carried`, timeline/regions.js withCarried) is off-screen here: one bridge
-const OFF = (s) => !!s?.tags?.includes('offscreen') || (!!s?.carried && !!s?.tags?.includes('cutaway'));
-const BLANK = (s) => (s?.kind === 'blank' && !s?.tags?.some((t) => t === '-blank' || t === 'offscreen' || t === 'cutaway' || t === 'internal')) || !!s?.tags?.includes('blank');
-/** Has the user tagged scene s with something of its own (not a view; a cutaway mark is his decision too)? Fingerprints
- *  never make such a scene off-screen. */
-const own = (s) => !!s.tags?.some((t) => t[0] !== '-' && t !== 'offscreen' && t !== 'internal' && t !== 'blank' && !CAMERA.has(t?.id ?? t));
-/** s tagged off-screen (and not removed): as the user wrote it. */
-const offscreen = (s) => ({ ...s, tags: [...(s.tags || []).filter((t) => t !== '-offscreen' && t !== 'offscreen'), 'offscreen'] });
-const member = (s, internal, blank = BLANK) => internal(s) || OFF(s) || blank(s);
 
-/** The continuation ending at scene i: {a, b0, b1, c, internal: [member indices that are internal views]} (action,
- *  first / last member, continuing scene), else null (i does not continue, or no member / no action before it). */
-export function cutawaySpan(scenes, i, { internal = INTERNAL, blank = BLANK } = {}) {
-  const s = scenes[i];
-  if (!s?.continues && s?.join !== true) return null;
-  let j = i - 1;
-  // a shot joined to its scene (timeline/shots.js): the cutaways are the scene's own shots, so each must be joined too
-  while (j >= 0 && member(scenes[j], internal, blank)) { if (!s.continues && scenes[j].join !== true) return null; j--; }
-  if (j < 0 || j === i - 1) return null;
-  const ins = [];
-  for (let k = j + 1; k < i; k++) if (internal(scenes[k])) ins.push(k);
-  return { a: j, b0: j + 1, b1: i - 1, c: i, internal: ins };
+const MEMBERS = new Set(['internal', 'offscreen', 'blank']);
+/** Is shot i of T a member (an internal view, a carried cutaway, a blank)? */
+const memberAt = (T, i) => MEMBERS.has(shotView(T, i));
+/** The continuations of timeline T: each stretch of members strictly inside an action run (read.js actionRuns), {a, b0, b1, c,
+ *  internal: [its internal views]} with a / c the visible shots around it. A stretch at a run's edge continues nothing. */
+export function continuations(T) {
+  const out = [];
+  for (const [lo, hi] of actionRuns(T)) {
+    for (let i = lo; i <= hi; i++) {
+      if (!memberAt(T, i)) continue;
+      let j = i;
+      while (j < hi && memberAt(T, j + 1)) j++;
+      if (i > lo && j < hi) out.push({ a: i - 1, b0: i, b1: j, c: j + 1, internal: Array.from({ length: j - i + 1 }, (_, k) => i + k).filter((k) => shotView(T, k) === 'internal') });
+      i = j;
+    }
+  }
+  return out;
 }
-/** Every continuation of the list, in order. */
-export const continuations = (scenes, o) => scenes.map((_, i) => cutawaySpan(scenes, i, o)).filter(Boolean);
 /**
- * paw-2lp7.4: what the bridge fills, {a, b0, b1, c, internal} with a / c = -1 for a side it does not read: every continuation
- * (both sides, as off-screen always was: reading only the action the shot sits in lost on the owner's shots,
- * experiments/cutaway/RESULTS.md), then each run of off-screen shots no continuation holds, from the shots around it that
- * exist (an off-screen shot that starts an action region joined to the shot after it, at the video's start or end; not
- * from a shot the owner said does not continue). Before paw-2lp7.4 those had no bridge at all (paw-ef73.8; the old fills
- * 'before' / 'after' stood in). A one-sided bridge carries that side's rate on.
+ * paw-2lp7.4: what the bridge fills on timeline T, {a, b0, b1, c, internal} with a / c = -1 for a side it does not read: every
+ * continuation, then each run of carried cutaways no continuation holds (at the edge of its action run), from the visible shots
+ * around it that exist, in its run or the next (both sides, as off-screen always was: reading only the action the shot sits in
+ * lost on the owner's shots, experiments/cutaway/RESULTS.md); one-sided at the video's start or end. A one-sided bridge carries
+ * that side's rate on.
  */
-export function bridgeRuns(scenes, o = {}) {
-  const internal = o.internal ?? INTERNAL, blank = o.blank ?? BLANK, isMember = (s) => member(s, internal, blank);
-  const out = continuations(scenes, o);
+export function bridgeRuns(T) {
+  const out = continuations(T), n = (T?.shots || []).length;
   const held = new Set(out.flatMap((x) => Array.from({ length: x.b1 - x.b0 + 1 }, (_, k) => x.b0 + k)));
-  for (let i = 0; i < scenes.length; i++) {
-    if (held.has(i) || !OFF(scenes[i])) continue;
+  const off = (i) => shotCarried(T, i) && !held.has(i);
+  for (let i = 0; i < n; i++) {
+    if (!off(i)) continue;
     let j = i;
-    while (j + 1 < scenes.length && OFF(scenes[j + 1]) && !held.has(j + 1)) j++;
-    const a = i > 0 && !isMember(scenes[i - 1]) ? i - 1 : -1, n = scenes[j + 1], c = n && !isMember(n) && n.continues !== false ? j + 1 : -1;
+    while (j + 1 < n && off(j + 1)) j++;
+    const a = i > 0 && !memberAt(T, i - 1) ? i - 1 : -1, c = j + 1 < n && !memberAt(T, j + 1) ? j + 1 : -1;
     if (a >= 0 || c >= 0) out.push({ a, b0: i, b1: j, c, internal: [] });
     i = j;
   }
   return out.sort((x, y) => x.b0 - y.b0);
 }
 
-/** Scene i continues the previous action (on) or not: on writes true and makes scene i-1 a cutaway (tag offscreen)
- *  unless it is an internal view; off writes false (a "no" a later proposal respects). -> a new list, or null when i < 2. */
-export function setContinues(scenes, i, on, { internal = INTERNAL, blank = BLANK } = {}) {
-  if (!(i >= 2 && i < scenes.length)) return null;
-  return scenes.map((s, k) => (k === i ? { ...s, continues: !!on } : on && k === i - 1 && !member(s, internal, blank) ? offscreen(s) : s));
-}
-/** Scenes lo..hi are one action: the inner ones cutaways (offscreen) unless internal views (kept, tracked), their own
- *  `continues` dropped; hi continues. -> a new list, or null when there is no inner scene. */
-export function markAction(scenes, lo, hi, { internal = INTERNAL, blank = BLANK } = {}) {
-  if (!(lo >= 0 && hi < scenes.length && hi - lo >= 2)) return null;
-  return scenes.map((s, k) => {
-    if (k === hi) return { ...s, continues: true };
-    if (k <= lo || k > hi) return s;
-    const { continues, ...rest } = s;   // eslint-disable-line no-unused-vars
-    return internal(s) || blank(s) ? rest : offscreen(rest);
-  });
-}
+// ---- fingerprints ----
 
-// ---- proposals ----
-
-/** RGBA bytes of a 16x16 picture -> Float32Array(256) of luma 0..1. */
-export function grey16(rgba) {
-  const out = new Float32Array(256);
-  for (let i = 0; i < 256; i++) out[i] = (0.299 * rgba[4 * i] + 0.587 * rgba[4 * i + 1] + 0.114 * rgba[4 * i + 2]) / 255;
-  return out;
-}
 /** Mean absolute difference of two fingerprints (0 = same picture, 1 = black vs white); NaN if one is missing. */
 export function printDist(a, b) {
   if (!a || !b) return NaN;
@@ -116,83 +66,8 @@ export function printTimes(s, k = 2) {
   const inset = Math.min(120, (s.end_ms - s.start_ms) / 4), a = s.start_ms + inset, b = s.end_ms - inset;
   return Array.from({ length: k }, (_, i) => Math.round(a + ((b - a) * i) / (k - 1)));
 }
-
-// paw-3uyu: measured on the owner's projects (experiments/cropscene/RESULTS.md); kept as they were.
-export const CONTINUE_FIT = { same: 0.1, differ: 0.15 };
-/**
- * prints[i] = {first, last} (grey16) per scene. -> start_ms of every scene c that looks like it continues a scene a
- * across the inserts between (1 .. gap - 1 of them): c's start ≈ a's end (<= same) or c and a are the same footage
- * re-framed (crop(a, c): lib/crop-match.js cropLink, paw-3uyu), the inserts differ from both (>= differ, and no crop
- * link with a / c). An insert that is itself a crop of a shot before a is the action going on, never a cutaway (the
- * owner: "this is not a cutaway, it's a crop on the prev scene"). Left to right, nearest a first; a proposed scene is
- * never the cutaway of the next. Only where the user has not decided (continues == null) and no insert has a tag of
- * its own (an off-screen tag is fine) or is an internal view. crop(i, j) (i < j) -> a link | null; without it (and
- * gap 2) this is the first / last print rule alone. dist(i, j): i's last print vs j's first (the experiment's hook).
- * -> [{a, c, crop (the a-c link when that is what matched, else null)}].
- */
-export function proposeSpans(scenes, prints, { same = CONTINUE_FIT.same, differ = CONTINUE_FIT.differ, internal = INTERNAL, crop = null, gap = crop ? 3 : 2,
-  dist = (i, j) => printDist(prints[i]?.last, prints[j]?.first) } = {}) {
-  const out = [], link = (i, j) => crop?.(Math.min(i, j), Math.max(i, j)) || null;
-  const before = (k, a) => { for (let j = Math.max(0, k - gap); j < a; j++) if (link(j, k)) return true; return false; };   // k re-frames a shot before a
-  const apart = (x, y) => dist(x, y) >= differ;   // NaN (no print): not apart
-  for (let c = 2; c < scenes.length; c++) {
-    if (scenes[c].continues != null) continue;
-    for (let a = c - 2; a >= Math.max(0, c - gap); a--) {
-      const ins = Array.from({ length: c - a - 1 }, (_, n) => a + 1 + n);
-      if (ins.some((k) => own(scenes[k]) || internal(scenes[k]))) break;   // never demote an internal view
-      const L = link(a, c);
-      if (!(dist(a, c) <= same || L) || !apart(a, a + 1) || !apart(c - 1, c) || ins.some((k) => link(a, k) || link(k, c) || before(k, a))) continue;
-      out.push({ a, c, crop: dist(a, c) <= same ? null : L });
-      c++;   // c+1's cutaway would be c: A W A W proposes once, A W A W A twice
-      break;
-    }
-  }
-  return out;
-}
-/** proposeSpans as the start_ms of each continuing scene (the older shape). */
-export const proposeContinues = (scenes, prints, o) => proposeSpans(scenes, prints, o).map((p) => scenes[p.c].start_ms);
-/** The scenes as drawn and bridged, proposals applied as continues 'auto' (never stored: the document keeps only the
- *  user's decisions): a scene after a member run that has an off-screen scene in it, or after a run of internal views
- *  whose act (non-null) is the scene's before them; then each fingerprint proposal (a start_ms in `starts`) with its
- *  cutaway off-screen. Same list when none applies. */
-export function withProposals(scenes, starts, { internal = INTERNAL, kind = KIND, blank = BLANK } = {}) {
-  let out = scenes;
-  for (let c = 1; c < scenes.length; c++) {
-    if (scenes[c].continues != null || scenes[c].join === true || member(scenes[c], internal, blank)) continue;   // joined: already one scene
-    let j = c - 1, off = false;
-    while (j >= 0 && member(scenes[j], internal, blank)) { off ||= OFF(scenes[j]); j--; }   // a blank is detected, not the user's word: needs the same act
-    if (j < 0 || j === c - 1) continue;
-    const k = kind(scenes[j]);
-    if (!off && (!k || kind(scenes[c]) !== k)) continue;
-    if (out === scenes) out = [...scenes];
-    out[c] = { ...scenes[c], continues: 'auto' };
-  }
-  if (!starts?.size) return out;
-  for (let c = 2; c < scenes.length; c++) {
-    if (!starts.has(scenes[c].start_ms) || out[c].continues != null || scenes[c].join === true) continue;
-    const ta = starts.get?.(scenes[c].start_ms), a = ta == null ? c - 2 : scenes.findIndex((s) => s.start_ms === ta);   // a Map: start_ms -> the action's start (paw-3uyu: 1-2 inserts)
-    const ins = a >= 0 && a < c - 1 ? scenes.slice(a + 1, c) : [];
-    if (!ins.length || ins.some((b, n) => own(b) || internal(b) || out[a + 1 + n].continues)) continue;
-    if (out === scenes) out = [...scenes];
-    out[c] = { ...out[c], continues: 'auto' };
-    ins.forEach((b, n) => { if (!OFF(b) && !blank(b)) out[a + 1 + n] = offscreen(b); });
-  }
-  return out;
-}
-
 // ---- the bridge ----
 
-/** Turning points ({at, pos, kind 'top'|'bottom'}) of a Script with at in [t0, t1]; a hold counts once (its arrival).
- *  paw-uiu: a reversal counts once the script has turned back by `minProm` pos (default 10 % of the span's p5..p95, at
- *  least 4; lib/edit/strokes.js turns), so a dense, wobbly script gives its strokes' turns, not every wiggle. */
-export function turnsIn(script, t0, t1, minProm = null) {
-  let a = script.findIndex((p) => p.at >= t0), b = script.findLastIndex((p) => p.at <= t1);
-  if (a < 0 || b < a) return [];
-  a = Math.max(0, a - 1); b = Math.min(script.length - 1, b + 1);   // a turn at the window's edge needs its neighbours
-  const seg = script.slice(a, b + 1), ps = seg.map((p) => p.pos).sort((x, y) => x - y);
-  const P = minProm ?? Math.max(4, 0.1 * (ps[Math.floor(0.95 * (ps.length - 1))] - ps[Math.floor(0.05 * (ps.length - 1))]));
-  return turns(seg, P, { endpoints: false }).map((x) => ({ at: seg[x.i].at, pos: seg[x.i].pos, kind: x.kind })).filter((x) => x.at >= t0 && x.at <= t1);
-}
 const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 /**
@@ -227,11 +102,11 @@ export function bridgeScript(before, after, t0, t1, { from = -Infinity, to = Inf
 export const FILL_MODES = ['timing'];
 /** Turns a side needs: three = two half-strokes, so a rate and a depth both come from it. */
 export const FILL_MIN_TURNS = 3;
-/** Runs of consecutive off-screen shots with the timing option -> [{lo, hi, a, c, mode: 'timing'}]; a, c = the nearest shots
- *  before lo / after hi without it (-1 / scenes.length when none). A timing option on a shot that is not bridged (an
- *  intermission cutaway, a shot back in the action) does nothing. */
-export function fillSpans(scenes) {
-  const out = [], filled = (k) => scenes[k]?.fill === 'timing' && OFF(scenes[k]);
+/** Runs of consecutive carried cutaways with the timing option on timeline T -> [{lo, hi, a, c, mode: 'timing'}]; a, c = the
+ *  nearest shots before lo / after hi without it (-1 / shots.length when none). A timing cutaway with no action under it (muted,
+ *  not bridged) does nothing. */
+export function fillSpans(T) {
+  const scenes = T?.shots || [], out = [], filled = (k) => scenes[k]?.cutaway === 'timing' && shotCarried(T, k);
   scenes.forEach((s, i) => {
     if (!filled(i)) return;
     const last = out[out.length - 1];

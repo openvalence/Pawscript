@@ -28,12 +28,12 @@ test('S both axes about the middle; X locks time (S X 2 doubles the duration); Y
   const lvl = scalePoints(s, g, { fx: 1, fy: 0.5 });
   assert.deepEqual(lvl.script.slice(1, 4), S([1000, 65], [2000, 35], [3000, 65]));
   assert.deepEqual(lvl.clamped, []);
-  // time x2 about 2000 would put 1000 -> 0 and 3000 -> 4000: limited by the neighbours (0 + 1, 4000 - 1)
+  // time x2 about 2000 would put 1000 -> 0 and 3000 -> 4000: limited by the neighbors (0 + 1, 4000 - 1)
   const lim = timeFactorLimits(s, g);
   assert.ok(lim[1] < 2 && lim[1] > 1.99, `limited just under 2 (${lim})`);
   const wide = S([0, 0], [1000, 80], [2000, 20], [3000, 80], [9000, 0]);
   const t2 = scalePoints(wide, pivots(wide, idx, 'middle'), { fx: 2, fy: 1 });
-  assert.deepEqual(t2.script.map((p) => p.at), [0, 1, 2000, 3999, 9000], 'the start held 1 ms after its neighbour; one factor for all');
+  assert.deepEqual(t2.script.map((p) => p.at), [0, 1, 2000, 3999, 9000], 'the start held 1 ms after its neighbor; one factor for all');
   assert.equal(t2.fx, 1999 / 1000, 'the factor actually used');
   // amounts from the state machine: S X 2 / S Y .5
   assert.deepEqual(amounts(feed(begin('scale', { axes: 'xy' }), 'X', '2')), { f: 2, fx: 2, fy: 1 });

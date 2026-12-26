@@ -38,7 +38,7 @@ const fms = info.frameMs, at = (n) => Math.round(n * fms);   // where a cut at f
 async function setCuts(cuts) {
   const B = [0, ...cuts, info.count];
   const list = B.slice(0, -1).map((n, i) => ({ start_ms: at(n), end_ms: i === B.length - 2 ? info.dur : at(B[i + 1]) }));
-  await ev((l) => { app.transact('check cuts', () => { app.doc.scenes = l; }); app.player.seek(0); }, list);
+  await ev((l) => { app.transact('check cuts', () => { window.__pawDev.setScenes(l); }); app.player.seek(0); }, list);
   await wait(300);
 }
 const lane = () => ev(() => { const e = document.querySelector('[data-tl-lane="filmstrip"]'), r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: e.clientWidth, h: e.clientHeight, view: { ...app.view } }; });
@@ -71,7 +71,7 @@ function rectsAt(L, xs, { first = false, last = false } = {}) {
   return out;
 }
 /** Read until the row says every tile on screen is its exact frame (__pawFilmLog; a build without it: two reads agree) and
- *  nothing is unreadable, or the time runs out: {got, ms}. A neighbour standing in while a frame decodes is not the answer. */
+ *  nothing is unreadable, or the time runs out: {got, ms}. A neighbor standing in while a frame decodes is not the answer. */
 async function settle(L, rects, maxMs = 15000) {
   const t0 = Date.now();
   let prev = null, got = null;
@@ -135,7 +135,7 @@ console.log('static:'); for (const r of rows.filter((r) => r.label === 'static')
   await page.mouse.up(); await wait(200);
   await page.mouse.move(L.x + 10, L.y - 150); await wait(150);   // off the row: its hover tip (thumbnail + shot line) sits over the tiles
   L = await lane();
-  const moved = await ev(() => app.doc.scenes.map((s) => s.start_ms));
+  const moved = await ev(() => app.doc.shots.map((s) => s.start_ms));
   const nc = Math.round(moved.find((t) => Math.abs(t - at(c + 1)) <= 1) / fms);
   let rects = rectsAt(L, [X(L, at(c + 1))]), r = await settle(L, rects);
   rects.forEach((q, i) => judge('dropped +1', nc === c + 1 ? c + 1 : NaN, q, r.got[i]));

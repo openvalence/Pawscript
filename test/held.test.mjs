@@ -188,3 +188,12 @@ test('paw-o60v.5: partMotion in place gives the Array sort + quantile version, n
     assert.deepEqual(partMotion(X, Y), old(X, Y), `case ${k}`);
   }
 });
+
+test('a retimed held shot takes a reason code (sem_*_why) from the nearer drawing, never a fraction between two', () => {
+  const d = schedule('3'), run = runOf(pair(d), { jitter: 0 });
+  run.channels.sem_c2_hips_why = channelOf(T.map((ms, i) => [ms, d[i] % 2 ? 5 : 0]));   // lib/shaft.js WHY: LOST / SEEN by drawing
+  const v = Array.from(heldRun(run, [], 16 / 9).run.channels.sem_c2_hips_why.v);
+  assert.deepEqual(v.filter((c) => c !== 0 && c !== 5), [], 'only codes that were sent');
+  const x = Array.from(heldRun(run, [], 16 / 9).run.channels.sem_c2_hips_y.v);
+  assert.ok(x.some((y, i) => Math.abs(y - run.channels.sem_c2_hips_y.v[i]) > 1e-6), 'the positions are still retimed');
+});

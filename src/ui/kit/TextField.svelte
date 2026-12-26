@@ -4,11 +4,12 @@
   <TextField bind:value placeholder="Search chapters" icon="search" clearable />
 -->
 <script>
+  import { tooltip } from './tooltip.js';
   import Icon from './Icon.svelte';
   import { listen } from './fields.js';
 
   let {
-    value = $bindable(''), placeholder = '', icon, clearable = false, type = 'text', invalid = false, size = 'md',
+    tip, value = $bindable(''), placeholder = '', icon, clearable = false, type = 'text', invalid = false, size = 'md',
     disabled = false, readonly = false, label = '', full = false, inputEl = $bindable(),
     oninput, onchange, onenter, class: cls = '', ...rest
   } = $props();
@@ -31,7 +32,7 @@
   }
 </script>
 
-<div class="k-text-field {cls}" data-size={size} class:kit-text-field-invalid={invalid} class:kit-text-field-disabled={disabled} class:kit-text-field-readonly={readonly} class:kit-text-field-full={full}>
+<div class="k-text-field {cls}" data-size={size} class:kit-text-field-invalid={invalid} class:kit-text-field-disabled={disabled} class:kit-text-field-readonly={readonly} class:kit-text-field-full={full} {@attach tooltip(tip)}>
   {#if icon}<Icon name={icon} size={size === 'sm' ? 14 : 16} class="kit-text-field-lead" />{/if}
   <input
     bind:this={inputEl}

@@ -1,4 +1,4 @@
-// dev/check-all.mjs -- every real-window check (dev/*-check.mjs, tips-e2e / mods-e2e / shell-e2e) against test instances
+// dev/check-all.mjs -- every real-window check (dev/*-check.mjs, tips-e2e / shell-e2e) against test instances
 // started here with dev/test-app.mjs (hidden desktop, fake sidecar), one table at the end, exit 1 on any failure: the release
 // gate. Not part of `npm test` (it needs the Tauri shell and takes a while).
 //
@@ -46,37 +46,34 @@ const own = (o, f) => { const d = join(o, 'clip'); mkdirSync(d, { recursive: tru
 const CHECKS = [
   C('onboard', 'fresh instance (first-run hints), any clip', [(f, o) => [own(o, f.cfr30)]], { first: true }),
   // synthetic runs, no clip
-  ...['anchor-strokes', 'detail-render', 'direction', 'fuse-depth', 'fusion-how', 'fusion-pad', 'fusion-panel', 'fusion-runs', 'held', 'override',
+  ...['detail-render', 'direction', 'fuse-depth', 'fusion-how', 'fusion-pad', 'fusion-panel', 'fusion-runs', 'held',
     'polarity', 'runsel', 'smart-cusp', 'smart-default'].map((n) => C(n, 'synthetic run, no clip', [() => []])),
   C('smart-flip', 'synthetic run on a clip > 13 s (F needs a video, 0d33bfa)', [(f, o) => [own(o, f.cfr2997)]]),
   C('fusion-jitter', 'synthetic run (panel phase)', [() => ['panel']]),
   // any clip
   ...['boot-store', 'commit', 'continuous', 'keys-focus', 'lanes-resize', 'timeline-resize', 'areas', 'feedback-app', 'seeder-app',
-    'qa-keys-retrack', 'acttrack', 'paint-target'].map((n) => C(n, 'cfr30 copy', [(f, o) => [own(o, f.cfr30)]])),
+    'qa-keys-retrack', 'paint-target'].map((n) => C(n, 'cfr30 copy', [(f, o) => [own(o, f.cfr30)]])),
   C('lanes-compact', 'cfr30 copy', [(f, o) => [own(o, f.cfr30), o]]),
-  ...['axes', 'axes-solo', 'dancing', 'tailtypes', 'posbar', 'sr6view', 'part-depth', 'shaft-strip'].map((n) =>
+  ...['axes', 'axes-solo', 'posbar', 'sr6view', 'part-depth', 'shaft-strip'].map((n) =>
     C(n, 'clip >= 8 s', [(f, o) => [own(o, f.cfr30), o]])),
   C('bake', 'cfr30 (copied by the check)', [(f, o) => [own(o, f.cfr30), o]]),
+  C('stash-library', 'its own ffmpeg clips and the fake Stash, started in the check', [(f, o) => [o]]),
+  C('library-paw', 'its own ffmpeg clips', [(f, o) => [o]]),
   C('runranges', 'cfr30 (copied by the check)', [(f, o) => [own(o, f.cfr30), o, o]]),
-  C('stroker', 'clip >= 13 s (it seeks to 12.7 s), Machine panel 3D', [(f, o) => [own(o, f.t16), o]]),
+  C('stroker', 'clip >= 32 s, Machine panel 3D', [(f, o) => [own(o, f.t32), o]]),
   C('tips-e2e', 'clip >= 10 s', [(f, o) => [own(o, f.cfr30), o]]),
   C('shell-e2e', 'clip >= 9 s, own folder', [(f, o) => [own(o, f.cfr30), o]]),
   C('furry', 'makes its own clip', [(f, o) => [o]]),
   C('relink', 'makes its own clips in a dir', [(f, o) => [join(o, 'dir')]]),
   C('pack', 'makes its own clip; python zipfile', [(f, o) => [join(o, 'dir')]]),
   // longer clips
-  ...['anchors', 'pov', 'tracker-panel', 'mods-e2e'].map((n) => C(n, 'clip > 20 s (cfr2997)', [(f, o) => [own(o, f.cfr2997), ...(n === 'mods-e2e' || n === 'tracker-panel' ? [o] : [])]])),
-  C('actions', '60 s clip (12 shots of 5 s)', [(f, o) => [own(o, f.cfr2997), '--shots', o]]),
-  C('positioning', 'clip >= 15 s', [(f, o) => [own(o, f.assist60), '--shots', o]]),
-  C('cutaway', 'assist60', [(f, o) => [own(o, f.assist60), '--shots', o]]),
-  C('scene-mods', 'testsrc2 40 s', [(f, o) => [own(o, f.t40), o]]),
-  C('edge-follow', 'testsrc2 40 s (drags held at a row edge: the view follows)', [(f, o) => [own(o, f.t40)]]),
-  C('selkeys', 'testsrc2 40 s (A toggles, B box, C circle select on the points and the Modifiers row; Alt+C cutaway)', [(f, o) => [own(o, f.t40)]]),
+  ...['anchors', 'tracker-panel'].map((n) => C(n, 'clip > 20 s (cfr2997)', [(f, o) => [own(o, f.cfr2997), ...(n === 'tracker-panel' ? [o] : [])]])),
+  C('one-home', 'testsrc2 40 s (paw-bmlb6.3: every modifier on the Actions row: added in every tab, its grammar, 1 / 3 / 6 overlapping)', [(f, o) => [own(o, f.t40), o]]),
+  C('selkeys', 'testsrc2 40 s (A toggles, B box, C circle select on the points and the Hand edits row; Alt+C cutaway)', [(f, o) => [own(o, f.t40)]]),
   C('rapid', 'testsrc2 40 s (paw-5zpf: selection modes 1-4, active element, Alt / Ctrl click, pivot, S / R, E, F, keymap presets)', [(f, o) => [own(o, f.t40), '--shots', o]]),
   C('sim-rail', 'testsrc2 16 s 30 fps', [(f, o) => [own(o, f.t16), o]]),
   // generated content
   C('tracklane', 'index clip 20 s (make-index-clip 20 30 600)', [(f, o) => [own(o, f.index20), '--shot', join(o, 'lane.png')]]),
-  C('runbar', 'synthetic runs on the index clip (F needs a video)', [(f, o) => [own(o, f.index20), '--shots', join(o, 'shots')]]),   // paw-k8pe
   C('menus', 'index clip 20 s (make-index-clip 20 30 600)', [(f, o) => [own(o, f.index20), o]]),
   C('quick', 'index clip 20 s (make-index-clip 20 30 600)', [(f, o) => [own(o, f.index20), o]]),
   C('palette', 'index clip 20 s (make-index-clip 20 30 600)', [(f, o) => [own(o, f.index20), o]]),
@@ -99,7 +96,6 @@ const CHECKS = [
   C('seedmarks', 'groups-hide --make (one shot, 4 s)', [(f, o) => [own(o, f.hide), o]]),
   C('roi', 'groups-hide --make (one shot, 4 s): Track ROI = one painted part (paw-x8we)', [(f, o) => [own(o, f.hide), o]]),
   C('groups-seed2', 'clip + FAKE_REQ_LOG (emptied first)', [(f, o) => [own(o, f.hide), o, f.reqlog]], { pre: (f) => rmSync(f.reqlog, { force: true }) }),
-  C('modrun', 'orange bar toward a blue box (ffmpeg)', [(f, o) => [own(o, f.modrun), o]]),
   C('vp8-frames', 'VP8 WebM (vp8-frames --make)', [(f, o) => [own(o, f.vp8), o]]),
   C('shot-land', 'frame-number bars clip (ffmpeg geq)', [(f, o) => [own(o, f.shotland)]]),
   C('filmstrip-cut', 'index clip 104 s 45 fps, band at 600', [(f, o) => [own(o, f.index104mid)]], { slow: true }),
@@ -107,7 +103,7 @@ const CHECKS = [
   C('overlay-sync', 'cfr24 / cfr30 / cfr60 in a dir', [(f, o) => { for (const n of ['cfr24', 'cfr30', 'cfr60']) own(o, f[n]); return [join(o, 'clip')]; }]),
   // (alone: its seeks per drag count the 120 ms rests, which the CDP moves get on a loaded PC: 19 seeks once beside three shards)
   C('ruler-scrub', 'cfr30 / cfr24 in a dir', [(f, o) => { for (const n of ['cfr30', 'cfr24']) own(o, f[n]); return [join(o, 'clip')]; }], { alone: true }),
-  // pictures (the labelling workspace); groups-loosen (a notch under 150 ms: 178 once beside three shards) and groups-perf (frame
+  // pictures (the labeling workspace); groups-loosen (a notch under 150 ms: 178 once beside three shards) and groups-perf (frame
   // time, long tasks) measure budgets: alone
   ...['autoname', 'groups-loosen', 'groups-suggest-sam', 'limbs', 'groups-perf'].map((n) => C(n, '1080p orange disc picture', [(f, o) => [f.picsDisc, o]], ['groups-loosen', 'groups-perf'].includes(n) ? { alone: true } : {})),
   C('groups-alt', '1080p orange disc picture', [(f) => [f.picsDisc]]),
@@ -116,7 +112,6 @@ const CHECKS = [
   // restarts with the same id (app data kept)
   C('linkfill', 'loop clip; prepare, restart, check', [(f, o) => ['prepare', own(o, f.loopfill), o], 'restart', (f, o) => ['check', join(o, 'clip', 'loopfill.mp4'), o]]),
   C('loopcrop', 'make_loopclips.py; prepare, restart, check', [(f, o) => ['prepare', own(o, f.loopcrop), o], 'restart', (f, o) => ['check', join(o, 'clip', 'loopcrop.mp4'), o]]),
-  C('regions', 'assist60; prepare, restart, check', [(f, o) => ['prepare', own(o, f.assist60), o], 'restart', (f, o) => ['check', join(o, 'clip', 'assist60.mp4'), o]]),
   C('smoke', 'clip >= 14 s + FAKE_REQ_LOG; prepare, restart, check', [(f, o) => ['prepare', own(o, f.cfr2997), f.reqlog], 'restart', (f, o) => ['check', join(o, 'clip', 'cfr2997.mp4'), f.reqlog]]),
   // (a clip > 4 s: it seeks to 4 s; groups-hide's clip is exactly 4 s long)
   C('groups-mseed', 'clip > 4 s + FAKE_REQ_LOG; run, restart, reopen', [(f, o) => ['run', own(o, f.cfr30), o, f.reqlog], 'restart', (f, o) => ['reopen', join(o, 'clip', 'cfr30.mp4'), o, f.reqlog]]),
@@ -139,7 +134,6 @@ const CHECKS = [
   C('machine-stage', 'vite :5200, dev/shell.html', [(f, o) => [`http://localhost:${VPORT}/dev/shell.html`, o]], { group: 'vite' }),
   // not run here
   C('dataset', 'old-layout migration with a manual step between phases', [], { skip: 'manual step (move the labels folder by hand between phases)' }),
-  C('shots', 'an old flat .pawproj (not in the repo)', [], { skip: 'its fixture (an old flat project) is not in the repo' }),
   C('no-stock-toys', 'a dist built with the stock toy library emptied', [], { skip: 'needs the public build (dev/share/build-nas.ps1)' }),
   C('paint-perf', 'the big generated project (10-min 1080p, 126 MB runs)', [], { skip: 'measurement on dev/perf/big-project.mjs; run by hand with --assert' }),
   C('playback-app', 'device server', [], { skip: 'prints a dump, asserts nothing' }),
@@ -173,6 +167,7 @@ function fixtures() {
   f.reqlog = join(DIR, 'reqlog.jsonl');
   const src = (d, extra = '') => ['-f', 'lavfi', '-i', `testsrc2=s=640x360:r=30:d=${d}${extra}`];
   f.t16 = make('t16.mp4', (p) => ff(...src(16), ...X264, p));
+  f.t32 = make('t32.mp4', (p) => ff(...src(32), ...X264, p));
   f.t40 = make('t40.mp4', (p) => ff(...src(40), ...X264, p));
   for (const [k, h] of [['ta', 0], ['tb', 120], ['tc', 240]]) f[k] = make(k + '.mp4', (p) => ff(...src(10), '-vf', `hue=h=${h}`, ...X264, p));
   f.index20 = make('index20.mp4', (p) => sh(node, ['dev/make-index-clip.mjs', p, '20', '30', '600']));
@@ -191,9 +186,8 @@ function fixtures() {
   const viaPy = (script, args) => (p) => { const raw = p + '.raw.mp4'; sh(PY, ['-I', script, raw, ...args], { CLIP_SHOT_S: '5' }); ff('-i', raw, ...X264, '-g', '1', p); rmSync(raw, { force: true }); };
   f.cropscene = make('cropscene.mp4', viaPy('experiments/cropscene/make_clips.py', ['A', 'I', 'A16']));
   f.loopcrop = make('loopcrop.mp4', viaPy('experiments/cropscene/make_loopclips.py', ['A', 'F0', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'A18']));
-  // ponytail: the next four are made to the checks' stated geometry; their headers give no exact command
+  // ponytail: the next three are made to the checks' stated geometry; their headers give no exact command
   f.peek = make('peek.mp4', (p) => ff('-f', 'lavfi', '-i', 'color=c=0x2040a0:s=1280x720:r=30:d=4', '-vf', "drawbox=x='100+200*t':y=250:w=240:h=200:color=0xff8000:t=fill", ...X264, '-g', '1', p));
-  f.modrun = make('modrun.mp4', (p) => ff('-f', 'lavfi', '-i', 'color=c=0x303030:s=1280x720:r=30:d=8', '-vf', "drawbox=x=900:y=300:w=160:h=160:color=0x2060ff:t=fill,drawbox=x='300+500*abs(sin(t*1.6))':y=360:w=400:h=40:color=0xff8000:t=fill", ...X264, '-g', '1', p));
   const dock = (s, bg) => (p) => ff('-f', 'lavfi', '-i', `color=c=${bg}:s=${s}:r=30:d=6`, '-vf', 'drawbox=x=iw*0.3:y=ih*0.35:w=iw*0.2:h=ih*0.25:color=0xff8000:t=fill,drawbox=x=iw*0.55:y=ih*0.3:w=iw*0.12:h=ih*0.15:color=0x20c040:t=fill', ...X264, p);
   f.dockWide = make('dock-wide.mp4', dock('1280x720', '0x101838'));
   f.dockTall = make('dock-tall.mp4', dock('720x1280', '0x101838'));
@@ -229,7 +223,7 @@ async function start(group, id) {
 }
 function stop() { if (inst) testApp(['stop', '--dir', inst.dir]); inst = null; }
 async function restart() { const { group, id } = inst; stop(); await start(group, id); }
-const cdpEnv = () => ({ CDP_PORT: String(inst.cdpPort), CDP_EXPECT_URL: inst.url, CDP_TEST_ID: inst.id });
+const cdpEnv = () => ({ CDP_PORT: String(inst.cdpPort), CDP_EXPECT_URL: inst.url, CDP_TEST_ID: (inst.testId ?? inst.id) });
 /** wait until the instance's page answers as the app (cargo may still be building), then reload it; clean (a check starts on an
  *  instance an earlier check used): the area layout back to the default first */
 async function ready(ms, clean = false) {
@@ -239,7 +233,7 @@ async function ready(ms, clean = false) {
     const page = b?.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith(inst.url));
     // the window loaded while --src's build had emptied its dist (a 404: chrome-error://, never inst.url again): load it again
     if (!page) await b?.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('chrome-error://'))?.goto(inst.url).catch(() => {});
-    const ok = page && (await page.evaluate(() => window.__pawscriptTestId).catch(() => null)) === inst.id;
+    const ok = page && (await page.evaluate(() => window.__pawscriptTestId).catch(() => null)) === (inst.testId ?? inst.id);
     if (ok) {
       // the browser's input state outlives a CDP connection: a button or a modifier a check left down (it failed mid-drag)
       // would reach the next check (a tip never shows while a button is held), so let go of everything first
@@ -314,7 +308,7 @@ async function vite() {
   viteProc = await createServer({ root, logLevel: 'error', cacheDir: join(DIR, 'vite-cache'), server: { port: +VPORT, strictPort: false, hmr: false, watch: null } });
   try { await viteProc.listen(); } catch (e) { console.log(`  vite did not listen from :${VPORT}: ${e.message}`); viteProc = null; return false; }
   VPORT = String(viteProc.httpServer.address().port);
-  // its first page is transformed on demand (deps optimised into a fresh cache): seconds under load, so asked until it answers
+  // its first page is transformed on demand (deps optimized into a fresh cache): seconds under load, so asked until it answers
   let why = '';
   for (const t0 = Date.now(); Date.now() - t0 < 60e3; await new Promise((r) => setTimeout(r, 1000))) {
     why = await fetch(`http://localhost:${VPORT}/dev/tracking.html`, { signal: AbortSignal.timeout(30e3) }).then((r) => r.ok || 'HTTP ' + r.status, (e) => e.cause?.code || e.message);

@@ -1,24 +1,39 @@
 // follow.svelte.js -- the app's "what the machine follows" (paw-rtby; paw-x7w7). The script itself (lib/finish.js finalOf over
 // lib/script-of.js scriptOf: baked + live runs, fills and bridges, in every tab), and in the Track tab, while a track runs, its
-// live trace put in on the active axis (follow.js followBase), so the machine preview and the position bar follow the tracker
+// live trace put in on the active axis (follow.js followIn), so the machine preview and the position bar follow the tracker
 // as it goes. Device playback reads finalOf: the same script without the running trace.
 import { rooted } from './rooted.svelte.js';
 import { finalOf, finalScript, docOf } from './finish.js';
-import { followBase, liveScript } from './follow.js';
+import { followIn, liveScript } from './follow.js';
 import { peekTracking } from '../features/tracking/tracking.svelte.js';
 
 const NONE = Object.freeze([]);
+/** paw-juql: the running trace goes into the final at most this often. The tracker's batches come every few frames (one shot of
+ *  the fake tracker: 76 in 2 s), and each is a whole final (the joins at every cut, every modifier): on a 75 min project with 400
+ *  shots that was a third of the main thread while a Track ran. The last batch always goes in (the timer trails it). */
+const BEAT_MS = 100;
 
 class Follow {
-  constructor(app) { this.app = app; }
+  #beat = $state(0);
+  #timer = 0;
+  constructor(app) {
+    this.app = app;
+    $effect(() => {
+      const tr = app.mode === 'track' ? peekTracking(app) : null;
+      if (!tr?.live) return;
+      tr.tick;
+      if (!this.#timer) this.#timer = setTimeout(() => { this.#timer = 0; this.#beat++; }, BEAT_MS);
+    });
+  }
+  destroy() { clearTimeout(this.#timer); }
   /** The active axis with the running track's trace in it: {axis, script (final), spans} | null (no track running). */
   withLive = $derived.by(() => {
     const app = this.app, tr = app.mode === 'track' ? peekTracking(app) : null;
     if (!tr?.live) return null;
-    tr.tick;
+    this.#beat;   // not tr.tick: a batch's frames wait for the next beat
     const axis = app.doc.activeAxis, d = docOf(app, axis), ls = liveScript(tr.live.frames);
     if (!ls.length) return null;
-    const r = followBase(d.axes[axis], [{ t0: ls[0].at, t1: ls[ls.length - 1].at, script: ls, kind: 'live', name: 'live' }]);
+    const r = followIn(app, axis, [{ t0: ls[0].at, t1: ls[ls.length - 1].at, script: ls, kind: 'live', name: 'live' }]);
     if (!r.spans.length) return null;
     return { axis, script: finalScript({ ...d, axes: { [axis]: r.script } }, axis, app.finishEnv?.() ?? {}), spans: r.spans };
   });

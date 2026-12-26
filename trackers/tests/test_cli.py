@@ -31,8 +31,7 @@ def test_list():
     code, ev, _ = run({"cmd": "list"})
     assert code == 0 and len(ev) == 1 and ev[0]["type"] == "result"
     trackers = {t["id"]: t for t in ev[0]["trackers"]}
-    assert {"lk_box", "lk_two_point", "template"} <= trackers.keys()
-    assert trackers["lk_two_point"]["roi"] == "points"
+    assert "lk_box" in trackers and not {"lk_two_point", "template"} & trackers.keys()  # paw-s57x: never run, gone
     keys = {"key", "label", "type", "default", "min", "max", "choices"}
     for t in trackers.values():
         assert all(set(p) - {"hint"} == keys for p in t["params"])  # hint: optional (v4.10)
@@ -48,6 +47,15 @@ def test_list():
 def test_error_contract():
     code, ev, err = run({"cmd": "track", "video": "nope.mp4", "tracker": "nope", "start_ms": 0, "end_ms": 1, "roi": None, "params": {}})
     assert code != 0 and ev[-1]["type"] == "error" and "nope" in ev[-1]["message"] and "Traceback" in err
+
+
+@pytest.mark.parametrize("cuts", [None, [], [DUR_MS + 2000]])
+def test_track_past_the_end_is_an_error(video, cuts):
+    """paw-8gvq: a range with no frames in it is the same clear error whether the app sent cuts (no scan pass) or not."""
+    req = {"cmd": "track", "video": video, "tracker": "lk_box", "start_ms": DUR_MS + 1000, "end_ms": DUR_MS + 5000, "roi": BOX,
+           "params": {}, **({} if cuts is None else {"cuts": cuts})}
+    code, ev, err = run(req)
+    assert code != 0 and ev[-1]["type"] == "error" and "no decodable video frames" in ev[-1]["message"], ev[-1]
 
 
 def test_scenes(video):
@@ -70,8 +78,6 @@ def test_probe(video):
 @pytest.mark.parametrize("tracker,roi,params,sign", [
     ("lk_box", BOX, {}, -1),
     ("lk_box", BOX, {"axis": "auto"}, -1),
-    ("template", BOX, {}, -1),
-    ("lk_two_point", TWO, {}, +1),
 ])
 def test_track(video, tracker, roi, params, sign):
     code, ev, err = run({"cmd": "track", "video": video, "tracker": tracker, "start_ms": 0,

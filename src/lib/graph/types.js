@@ -6,6 +6,8 @@
 //   signal  { i0: int, dt: int, v: Float32Array, range?: [lo, hi] }   sample k at t = (i0 + k) * dt; NaN = unknown
 //   spans   Span[] = { t0, t1, kind?, label?, value?, data? }, sorted by t0 then t1, half-open, t0 === t1 = point
 //   number  finite JS number (booleans as 0/1)
+//   map     { w: int, h: int, v: Float32Array (0..1, row-major), cell?: number }   a 2D grid (the dataset painter's mask chains);
+//           cell = picture px per heat patch cell (1 on the patch grid), so areas read in patch cells at any size
 
 import { posAt, lowerBound } from '../core/script.js';
 
@@ -13,11 +15,12 @@ export const TYPES = Object.freeze({
   script: Object.freeze({ label: 'Script', color: 'sky' }),
   signal: Object.freeze({ label: 'Signal', color: 'green' }),
   spans: Object.freeze({ label: 'Spans', color: 'yellow' }),
-  number: Object.freeze({ label: 'Number', color: 'grey' }),
+  number: Object.freeze({ label: 'Number', color: 'gray' }),
+  map: Object.freeze({ label: 'Map', color: 'orange' }),
   any: Object.freeze({ label: 'Any', color: 'violet' }),
 });
 
-/** The four concrete types (everything but 'any'). */
+/** The four concrete types 'any' ports resolve to (map is not one: no generic node takes a map). */
 export const VALUE_TYPES = Object.freeze(['script', 'signal', 'spans', 'number']);
 
 /** Signal grid rates the graph accepts (Hz). */
@@ -86,7 +89,7 @@ export function makeSignal(i0, n, dt, fill = NaN) {
   return { i0, dt, v };
 }
 
-/** Linear between samples; NaN outside the signal or where a needed neighbour is NaN. */
+/** Linear between samples; NaN outside the signal or where a needed neighbor is NaN. */
 export function signalAt(sig, t) {
   if (!sig || !sig.v) return NaN;
   const x = t / sig.dt - sig.i0;
@@ -127,33 +130,6 @@ export function sampleScript(script, grid) {
     if (a.at === t || j === m - 1) { v[k] = a.pos; continue; }
     const b = script[j + 1];
     v[k] = a.pos + ((b.pos - a.pos) * (t - a.at)) / (b.at - a.at);
-  }
-  return sig;
-}
-
-/**
- * An irregular series (e.g. tracker samples, `t` sorted ascending ms) resampled onto `grid`, as v*scale+offset.
- * NaN outside the series, where a bracketing source sample is NaN, or where the bracketing gap exceeds maxGapMs.
- */
-export function resampleSeries(t, v, grid, { maxGapMs = Infinity, scale = 1, offset = 0 } = {}) {
-  const { i0, n, dt } = grid;
-  const sig = makeSignal(i0, n, dt, NaN);
-  const m = Math.min(t.length, v.length);
-  if (!m) return sig;
-  const out = sig.v;
-  let j = 0;
-  for (let k = 0; k < n; k++) {
-    const tg = (i0 + k) * dt;
-    if (tg < t[0] || tg > t[m - 1]) continue;
-    while (j < m - 1 && t[j + 1] <= tg) j++;
-    let x;
-    if (t[j] === tg || j === m - 1) x = v[j];
-    else {
-      const gap = t[j + 1] - t[j];
-      if (gap > maxGapMs) continue;
-      x = v[j] + ((v[j + 1] - v[j]) * (tg - t[j])) / gap;
-    }
-    out[k] = x * scale + offset; // NaN stays NaN
   }
   return sig;
 }
@@ -215,63 +191,6 @@ export function flattenSpans(spans) {
   return out.concat(points).sort(bySpan);
 }
 
-/** Disjoint union (touching spans merge); a merged span keeps the kind/label of its earliest member. Points inside a span are absorbed. */
-export function unionSpans(a, b = []) {
-  const list = normSpans([...(a || []), ...(b || [])]);
-  const ivs = [];
-  for (const s of list) {
-    if (isPoint(s)) continue;
-    const last = ivs[ivs.length - 1];
-    if (last && s.t0 <= last.t1) { if (s.t1 > last.t1) last.t1 = s.t1; } else ivs.push({ ...s });
-  }
-  const points = [];
-  for (const s of list) {
-    if (!isPoint(s)) continue;
-    if (spanIndexAt(ivs, s.t0) >= 0) continue;
-    if (points.length && points[points.length - 1].t0 === s.t0) continue;
-    points.push(s);
-  }
-  return ivs.concat(points).sort(bySpan);
-}
-
-/** Disjoint intersection; kind/label (and the other fields) from `a`. Points survive where the other side covers them. */
-export function intersectSpans(a, b) {
-  const fa = flattenSpans(a), ub = unionSpans(b);
-  const ia = fa.filter((s) => !isPoint(s)), ib = ub.filter((s) => !isPoint(s));
-  const out = [];
-  let j = 0;
-  for (const s of ia) {
-    while (j < ib.length && ib[j].t1 <= s.t0) j++;
-    for (let k = j; k < ib.length && ib[k].t0 < s.t1; k++) {
-      const t0 = Math.max(s.t0, ib[k].t0), t1 = Math.min(s.t1, ib[k].t1);
-      if (t0 < t1) out.push(t0 === s.t0 && t1 === s.t1 ? s : { ...s, t0, t1 });
-    }
-  }
-  const seen = new Set();
-  for (const p of fa) if (isPoint(p) && (spanIndexAt(ib, p.t0) >= 0 || ub.some((q) => isPoint(q) && q.t0 === p.t0))) { out.push(p); seen.add(p.t0); }
-  for (const q of ub) {
-    if (!isPoint(q) || seen.has(q.t0)) continue;
-    const k = spanIndexAt(ia, q.t0);
-    if (k >= 0) { out.push({ ...ia[k], t0: q.t0, t1: q.t0 }); seen.add(q.t0); }
-  }
-  return out.sort(bySpan);
-}
-
-/** The gaps inside [t0, t1) not covered by any (non-point) span. */
-export function invertSpans(spans, t0, t1) {
-  const u = unionSpans(spans).filter((s) => !isPoint(s));
-  const out = [];
-  let at = t0;
-  for (const s of u) {
-    if (s.t1 <= at) continue;
-    if (s.t0 >= t1) break;
-    if (s.t0 > at) out.push({ t0: at, t1: s.t0 });
-    at = Math.max(at, s.t1);
-  }
-  if (at < t1) out.push({ t0: at, t1 });
-  return out;
-}
-
 // binary search over disjoint, sorted, non-point spans: index of the one containing t, else -1
 function spanIndexAt(ivs, t) {
   let lo = 0, hi = ivs.length - 1;
@@ -307,23 +226,6 @@ export function spanAt(spans, t) {
   return null;
 }
 
-/** The `at`s of `script` inside any span ([t0, t1); a point matches at === t0). */
-export function spansToAts(script, spans) {
-  const out = new Set();
-  for (const s of spans || []) {
-    let i = lowerBound(script, s.t0);
-    if (s.t0 === s.t1) { if (i < script.length && script[i].at === s.t0) out.add(s.t0); continue; }
-    for (; i < script.length && script[i].at < s.t1; i++) out.add(script[i].at);
-  }
-  return out;
-}
-
-/** Sorted, de-duplicated points at the given times. */
-export function atsToSpans(ats, kind) {
-  const ts = [...new Set([...(ats || [])].map((x) => Math.round(x)).filter(Number.isFinite))].sort((a, b) => a - b);
-  return ts.map((t) => (kind === undefined ? { t0: t, t1: t } : { t0: t, t1: t, kind }));
-}
-
 // ---------------------------------------------------------------- readouts, checks, sizes
 
 /** Time-cursor readout: script -> posAt, signal -> signalAt, spans -> spanAt, number -> value. */
@@ -333,7 +235,7 @@ export function valueAt(type, value, t) {
   if (type === 'signal') return signalAt(value, t);
   if (type === 'spans') return spanAt(value, t);
   if (type === 'number') return value;
-  return null;
+  return null;   // map: no time cursor
 }
 
 const group3 = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -377,6 +279,13 @@ export function summarize(type, value) {
     const a = Math.abs(value);
     return String(+value.toFixed(a >= 1000 ? 0 : a >= 10 ? 1 : 3));
   }
+  if (type === 'map') {
+    const v = value.v;
+    if (!v.length) return `${value.w}×${value.h}`;
+    let lo = Infinity, hi = -Infinity, on = 0;
+    for (let i = 0; i < v.length; i++) { const x = v[i]; if (x < lo) lo = x; if (x > hi) hi = x; if (x >= 0.5) on++; }
+    return `${value.w}×${value.h} · ${fmtNum(lo, 1)}–${fmtNum(hi, 1)} · ${Math.round((on * 100) / v.length)}% on`;
+  }
   return String(value);
 }
 
@@ -416,6 +325,12 @@ export function checkValue(type, value) {
     if (!Number.isFinite(value)) return `the number is not finite (${value})`;
     return '';
   }
+  if (type === 'map') {
+    if (!value || typeof value !== 'object') return 'expected a map';
+    if (!Number.isInteger(value.w) || !Number.isInteger(value.h) || value.w < 0 || value.h < 0) return 'map size is not two integers';
+    if (!(value.v instanceof Float32Array) || value.v.length !== value.w * value.h) return 'map cells are not a Float32Array of w × h';
+    return '';
+  }
   if (type === 'any') {
     for (const t of VALUE_TYPES) if (!checkValue(t, value)) return '';
     return 'not a script, signal, spans or number';
@@ -426,7 +341,7 @@ export function checkValue(type, value) {
 /** The concrete type of a value, or null (used to resolve 'any' at run time). */
 export function typeOfValue(value) {
   if (typeof value === 'number') return 'number';
-  if (value && value.v instanceof Float32Array) return 'signal';
+  if (value && value.v instanceof Float32Array) return Number.isInteger(value.w) ? 'map' : 'signal';
   if (Array.isArray(value)) { const f = value[0]; return f && typeof f === 'object' ? ('at' in f ? 'script' : 't0' in f ? 'spans' : null) : null; }
   return null;
 }
@@ -438,6 +353,7 @@ export function bytesOf(type, value) {
   if (type === 'signal') return 4 * (value.v ? value.v.length : 0) + 32;
   if (type === 'spans') return 64 * value.length + 16;
   if (type === 'number') return 8;
+  if (type === 'map') return 4 * (value.v ? value.v.length : 0) + 32;
   const t = typeOfValue(value);
   return t ? bytesOf(t, value) : 64;
 }

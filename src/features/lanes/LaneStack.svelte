@@ -1,5 +1,5 @@
 <script>
-  // The lane editor: a toolbar, then one canvas per axis (paw-g56v: no header bar; its controls sit over the canvas, LaneHeader),
+  // The lane editor: one canvas per axis (its toolbar: lane.js `bar`, over the whole timeline stack, paw-168y.4) (paw-g56v: no header bar; its controls sit over the canvas, LaneHeader),
   // all spanning the full row width so every timeline row shares one x-axis. Lanes never scroll: when preferred heights exceed the
   // space they shrink in proportion (geom.js laneHeights: down to MIN_H, or SHORT_MIN_H when space is short; below that the stack
   // scrolls); spare space goes to the first expanded lane. A collapsed lane is a COLLAPSED_H strip.
@@ -10,7 +10,6 @@
   import { xToMs } from '../../lib/lane.js';
   import LaneView from './LaneView.svelte';
   import LaneHeader from './LaneHeader.svelte';
-  import LaneToolbar from './LaneToolbar.svelte';
   import ContextMenu from './ContextMenu.svelte';
   import PointPopover from './PointPopover.svelte';
   import { tooltip } from '../../ui/kit/tooltip.js';
@@ -20,14 +19,13 @@
 
   let { app, height = undefined, grow = undefined } = $props();   // grow(px): this row's bottom edge (Timeline), -> px applied
   const st = lanes(app);
-  // the toolbar's height follows the kit's density tokens: measured, not assumed
-  let boxH = $state(0), barH = $state(34), root = $state(null);
+  let boxH = $state(0), root = $state(null);
 
   const ids = $derived(st.ids());
   const trackAxis = $derived(TrackLane && app.mode === 'track' ? (ids.includes('stroke') ? 'stroke' : ids[0]) : null);   // the axis the runs are made for
   const nShut = $derived(ids.filter((id) => st.flag('collapsed', id)).length);
-  // less the toolbar, the collapsed strips and each row's 1 px top border
-  const avail = $derived(Math.max(0, (typeof height === 'number' ? height : boxH) - barH - nShut * COLLAPSED_H - ids.length));
+  // less the collapsed strips and each row's 1 px top border
+  const avail = $derived(Math.max(0, (typeof height === 'number' ? height : boxH) - nShut * COLLAPSED_H - ids.length));
   const heights = $derived(laneHeights(ids.map((id) => (st.flag('collapsed', id) ? 0 : st.height(id))), avail));
   // reorder: drag a lane's gutter (or a collapsed strip) onto another lane row; the drop line shows above / below it
   let over = $state(null);   // {id, where: 'before' | 'after'}
@@ -80,7 +78,7 @@
   // hover scrub: the playhead follows the mouse over the lanes (no button held, not while playing or Space-panning; not while
   // the Groups tool is open: player.hoverHold, paw-iwb7)
   function hoverMove(e) {
-    if (!st.hoverScrub || e.buttons || st.spaceHeld || app.player.playing || app.player.hoverHold || e.pointerType === 'touch') return;
+    if (!st.hoverScrubs || e.buttons || st.spaceHeld || e.pointerType === 'touch') return;
     const c = e.target.closest?.('.lane'); if (!c) return;   // the lane itself (paw-unuy: not the strips / inspector band under the combined lane)
     const r = c.getBoundingClientRect(), t = xToMs(app.view, r.width, e.clientX - r.left);
     if (!Number.isFinite(t)) return;
@@ -101,7 +99,6 @@
 </script>
 
 <div class="stack kit-root" bind:this={root} bind:clientHeight={boxH} style:height={typeof height === 'number' ? height + 'px' : '100%'} onpointermove={hoverMove} onpointerleave={() => { app.player.scrubTime = null; app.player.scrubEnd?.(); }}>
-  <div class="bar" bind:offsetHeight={barH}><LaneToolbar {app} /></div>
   {#each ids as id, i (id)}
     <div class="lrow" class:collapsed={!heights[i]} class:over-before={over?.id === id && over.where === 'before'} class:over-after={over?.id === id && over.where === 'after'}
       role="group" aria-label="{id} lane" ondragover={(e) => dragover(e, id)} ondragleave={() => (over = null)} ondrop={(e) => drop(e, id)}>
@@ -109,9 +106,13 @@
         <div style:height={COLLAPSED_H + 'px'}><LaneHeader {app} axis={id} /></div>
       {:else}
         <div class="canvas" style:height={heights[i] + 'px'}>
-          {#if id === trackAxis}
-            <TrackLane {app}>{#snippet lane(under, claim, band)}<LaneView {app} axis={id} {under} {claim} edge={band} /><LaneHeader {app} axis={id} />{/snippet}</TrackLane>
-          {:else}<LaneView {app} axis={id} /><LaneHeader {app} axis={id} />{/if}
+          <!-- paw-168y.1: the lane's cell in the timeline's header column (app/Timeline.svelte --row-head-w), its canvas right of it -->
+          <div class="lhead"><LaneHeader {app} axis={id} cell /></div>
+          <div class="lbody">
+            {#if id === trackAxis}
+              <TrackLane {app}>{#snippet lane(under, claim, band)}<LaneView {app} axis={id} {under} {claim} edge={band} />{/snippet}</TrackLane>
+            {:else}<LaneView {app} axis={id} />{/if}
+          </div>
         </div>
         {#if i !== lastOpen || grow}
           <div class="split" role="separator" aria-orientation="horizontal" aria-label="Resize {id} lane"
@@ -126,11 +127,12 @@
 <PointPopover {app} />
 
 <style>
-  .bar { flex: none; }
   .stack { display: flex; flex-direction: column; min-height: 0; overflow: hidden auto; background: var(--bg); user-select: none; }
   .lrow { position: relative; flex: none; border-top: var(--bw) solid var(--line-1); }
-  .bar + .lrow { border-top: none; }
-  .canvas { position: relative; }
+  .lrow:first-child { border-top: none; }
+  .canvas { position: relative; display: flex; }
+  .lhead { position: relative; flex: none; width: var(--row-head-w, 104px); container: lanehead / size; overflow: hidden; }   /* paw-o3o6t: LaneHeader's buttons lay out by its height and never leave it */
+  .lbody { position: relative; flex: 1 1 0; min-width: 0; }
   .split { position: absolute; left: 0; right: 0; bottom: -3px; height: 6px; cursor: ns-resize; z-index: 2; }
   /* inside the stack: overhanging it would make it scroll. paw-s3ex: the section's bottom edge is an area border (Areas .border,
      z-index 2) whose hit band reaches 4 px up over this grip: above it, the press is the grip's (it sizes the lane, the border

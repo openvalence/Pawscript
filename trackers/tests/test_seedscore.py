@@ -146,7 +146,8 @@ def test_train_returns_the_score_and_an_unchanged_set_costs_nothing(tmp_path, mo
     monkeypatch.setattr(seeder, "ensure_features", fake_features)
     sd = str(tmp_path / "seed")
     r = seeder.train(sd, [str(lib)])
-    assert r["changed"] and r["score"]["sources"] == 4 and r["score"]["parts"]["penis"]["n"] == 8 and r["score"]["overall"]["found"] > 0.25   # degenerate synthetic head (blobs cover the frame): only "it was scored"
+    assert r["changed"] and r["score"]["sources"] == 4 and r["score"]["parts"]["penis"]["n"] == 8 and r["score"]["overall"]["found"] is not None   # degenerate synthetic head (blobs cover the frame): only "it was scored"
+    assert r["score"]["path"] == "suggest without SAM" and r["score"]["overall"]["lost"] is not None, "v4.66: Train scores Suggest's path (no picture here: no SAM)"
     calls = []
     monkeypatch.setattr(seedscore, "score", lambda *a, **k: calls.append(1))
     again = seeder.train(sd, [str(lib)])
@@ -164,3 +165,19 @@ def _rle(mask):
             v, n = x, 1
     out += [int(v), n]
     return {"w": mask.shape[1], "h": mask.shape[0], "rle": out}
+
+
+def test_joins_and_growth_are_reported():
+    """v4.66: one outline over two painted heads is a merge and both are lost; a quarter-size penis has ratio / coverage 0.25; who on found."""
+    a, b, c = box_mask(.05, .1, .2, .4), box_mask(.21, .1, .36, .4), box_mask(.6, .5, .8, .9)
+    f = {"id": "f", "src": "f", "W": 320, "H": 180, "groups": [{"part": "head", "who": "c1", "mask": a}, {"part": "head", "who": "c2", "mask": b},
+                                                                {"part": "penis", "who": "c2", "mask": c}]}
+    quarter = box_mask(.6, .5, .7, .7)
+    rows, fr = seedscore.evaluate({"f": [{"part": "head", "mask": a | b | box_mask(.2, .1, .21, .4), "c": (.2, .25), "who": "c1"},
+                                         {"part": "penis", "mask": quarter, "c": (.65, .6), "who": "c2"}]}, [f])
+    agg = seedscore._agg(rows, fr)
+    assert fr[0]["merges"] == 1 and abs(agg["lost"] - 2 / 3) < 1e-9 and agg["merges"] == 1
+    pen = next(r for r in rows if r["part"] == "penis")
+    assert abs(pen["ratio"] - 0.25) < 0.02 and abs(pen["cov"] - 0.25) < 0.02 and pen["who_ok"] and not pen["lost"]
+    rows, fr = seedscore.evaluate({"f": [{"part": "head", "mask": a, "c": (.12, .25)}, {"part": "head", "mask": b, "c": (.28, .25)}]}, [f])
+    assert fr[0]["merges"] == 0 and seedscore._agg(rows, fr)["lost"] == 0 and seedscore._agg(rows, fr)["who"] is None, "separate outlines: no join; no who given"

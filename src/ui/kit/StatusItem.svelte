@@ -1,14 +1,15 @@
 <!--
-  StatusItem: one fact in a StatusBar. The tone colours only the icon (the -ink tokens); text stays quiet.
+  StatusItem: one fact in a StatusBar. The tone colors only the icon (the -ink tokens); text stays quiet.
   With `onclick` it is a button (same metrics, a hover fill, Enter / Space). Numbers: wrap in .k-num.
   <StatusItem icon="warning" tone="warn" tip="Variable frame rate">VFR</StatusItem>
+  `shortcut` (a chord) goes to the tooltip as its key.
   <StatusItem icon="dot" tone="ok" onclick={openDevice}>Handy connected</StatusItem>
 -->
 <script>
   import Icon from './Icon.svelte';
   import { tooltip } from './tooltip.js';
 
-  let { icon, tone = 'neutral', tip, onclick, children, class: cls = '', ...rest } = $props();
+  let { icon, tone = 'neutral', tip, shortcut, onclick, children, class: cls = '', ...rest } = $props();
 </script>
 
 {#snippet body()}
@@ -17,9 +18,9 @@
 {/snippet}
 
 {#if onclick}
-  <button type="button" class="k-status-item kit-status-item-t-{tone} {cls}" {onclick} {...rest} {@attach tooltip({ text: tip, placement: 'top' })}>{@render body()}</button>
+  <button type="button" class="k-status-item kit-status-item-t-{tone} {cls}" {onclick} {...rest} {@attach tooltip({ text: tip, shortcut, placement: 'top' })}>{@render body()}</button>
 {:else}
-  <span class="k-status-item kit-status-item-t-{tone} {cls}" {...rest} {@attach tooltip({ text: tip, placement: 'top' })}>{@render body()}</span>
+  <span class="k-status-item kit-status-item-t-{tone} {cls}" {...rest} {@attach tooltip({ text: tip, shortcut, placement: 'top' })}>{@render body()}</span>
 {/if}
 
 <style>

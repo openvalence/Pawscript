@@ -1,6 +1,6 @@
 # Layout and data — `data` family
 
-`SplitPane`, `Splitter`, `ScrollArea`, `VirtualList`, `Tree`, `DataTable`; pure helpers in `data.js`
+`Splitter`, `ScrollArea`, `VirtualList`, `DataTable`; pure helpers in `data.js`
 (tested in `test/kit-data.test.mjs`). Demo: `/dev/kit.html?demo=data` (`&theme=light|contrast`,
 `&density=compact|comfortable`).
 
@@ -10,41 +10,6 @@ selected row is `--sel-bg` (`--sel-bg-hover` under the pointer); the keyboard's 
 `class` and spreads the other attributes (`id`, `aria-*`, `style`, `data-*`).
 
 ---
-
-## SplitPane
-
-Two panes and a splitter. `size` is the primary pane in px; the other pane takes the rest.
-
-| Prop | Default | |
-|---|---|---|
-| `direction` | `'horizontal'` | `'horizontal'` side by side, `'vertical'` stacked |
-| `size` | `defaultSize` | bindable; what the person asked for. What is drawn is held inside `min`/`max`/`minOther` (`clampSplit`), so the pane grows back when the window does |
-| `defaultSize` | `240` | double-click resets to it |
-| `min` / `max` | `80` / `Infinity` | the primary pane |
-| `minOther` | `80` | the other pane |
-| `primary` | `'first'` | **addition**: `'second'` sizes the second pane (a right sidebar, a bottom panel); it stays put as the window resizes |
-| `collapsible` | `false` | Enter toggles; a drag under half of `min` closes it, past it reopens |
-| `collapsed` | `false` | bindable; a closed pane is `inert` and clips (its content keeps its width, anchored to the outer edge) |
-| `label` | `'Resize'` | the splitter's aria-label |
-| `onresize(size, e?)` | | on every change, collapse included (read `collapsed` too) — persist here |
-| `oncommit(size)` | | once per drag / key / reset |
-| `first`, `second` | | snippets; each pane is a one-cell grid, a single child fills it |
-
-The root needs a size from its parent (it is `width/height: 100%`). Only the snap open/closed animates
-(`--t-move`); dragging is immediate.
-
-```svelte
-<SplitPane bind:size={side} bind:collapsed min={160} max={420} minOther={320} collapsible
-           onresize={(px) => localStorage.setItem('side', JSON.stringify({ px, collapsed }))}>
-  {#snippet first()}<ProjectPanel />{/snippet}
-  {#snippet second()}
-    <SplitPane direction="vertical" primary="second" bind:size={bottom} defaultSize={220} min={96}>
-      {#snippet first()}<Timeline />{/snippet}
-      {#snippet second()}<Problems />{/snippet}
-    </SplitPane>
-  {/snippet}
-</SplitPane>
-```
 
 ## Splitter
 
@@ -118,33 +83,6 @@ Keys (listbox): Up/Down, Home/End, PageUp/PageDown (a viewport less one row), En
 </VirtualList>
 ```
 
-## Tree
-
-WAI-ARIA tree with flat DOM (`aria-level`, `aria-setsize`, `aria-posinset`, `aria-expanded`), roving
-tabindex, single selection that follows focus. Indent 16 px per level with a faint `--line-1` guide under
-each ancestor's chevron; the chevron turns 90° at `--t-move`. Not virtualized (fine to a few thousand
-visible nodes).
-
-| Prop | Default | |
-|---|---|---|
-| `nodes` | `[]` | `{ id, label, icon?, children? }[]` |
-| `expanded` | `new Set()` | bindable Set of ids (replaced, not mutated, on change) |
-| `selected` | `null` | bindable id |
-| `label` | | aria-label |
-| `row` | | snippet `(node, { level, open, expandable, setsize, posinset })` replacing icon + label |
-| `onselect(node, e)` | | **addition** |
-| `onactivate(node, e)` | | Enter, double-click |
-| `ontoggle(node, open)` | | **addition** |
-
-Keys: Up/Down, Home/End, PageUp/PageDown; Right opens a closed branch, else moves to its first child; Left
-closes an open branch, else moves to the parent; Enter activates; typing jumps to the next label that
-starts with it (`createTypeahead`). Mouse: click selects, the chevron toggles, double-click toggles a branch
-and activates.
-
-```svelte
-<Tree {nodes} bind:expanded bind:selected label="Project" onactivate={(n) => reveal(n.id)} />
-```
-
 ## DataTable
 
 `role="grid"`, sticky header on `--bg-raised` inside the scroller (it scrolls sideways with the body),
@@ -196,5 +134,4 @@ Enter activates.
 
 `selectRows(selected, keys, index, anchor, { toggle, range, multiple })` → `{ selected, anchor }` ·
 `compareValues(a, b)` · `nextSort(sort, key)` · `sortRows(rows, sort, columns)` · `trackOf(width)` ·
-`minWidthOf(columns)` · `flattenTree(nodes, expanded)` → `[{ node, level, setsize, posinset, parent,
-expandable, open }]`.
+`minWidthOf(columns)`.

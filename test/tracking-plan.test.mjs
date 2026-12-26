@@ -1,27 +1,29 @@
-// Track tagged scenes in the tracking store: Run tracks the action pieces only (never the off-screen scene), links each
-// run to its scenes (camera default signal), the bridge appears over the cutaway, re-plan says done, cancel stops after
-// the running piece; manual T over an off-screen scene leaves it out; scenes mode 'one' tracks the range as drawn.
+// Track every action in the tracking store: Run tracks the action pieces only (never the cutaway, paw-b4iv.4: it
+// continues, bridged), links each run to its scenes (camera default signal), the bridge appears over the cutaway, re-plan
+// says done, cancel stops after the running piece; manual T over a cutaway leaves it out (the left-out shots grouped by
+// kind); scenes mode 'one' tracks the range as drawn.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { docT, base } from './timeline-fixtures.mjs';
 
-test('tracking store: Track tagged scenes and the manual-T split', async () => {
+test('tracking store: Track every action and the manual-T split', async () => {
   const { fileURLToPath } = await import('node:url');
   const { createServer } = await import('vite');
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
   try {
     const M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
-    const scenes = [{ start_ms: 0, end_ms: 10100, tags: ['pan'], camera: [{ t0: 0, t1: 4000, kind: 'static' }, { t0: 4000, t1: 10100, kind: 'pan' }] }, { start_ms: 10100, end_ms: 13900, tags: ['offscreen'] }, { start_ms: 13900, end_ms: 24500, continues: true },
+    const scenes = [{ start_ms: 0, end_ms: 10100, tags: ['pan'], camera: [{ t0: 0, t1: 4000, kind: 'static' }, { t0: 4000, t1: 10100, kind: 'pan' }], moves: [{ id: 'p1', kind: 'pan', t0: 4000, t1: 10100 }] }, { start_ms: 10100, end_ms: 13900, tags: ['cutaway'] }, { start_ms: 13900, end_ms: 24500, continues: true },
       { start_ms: 24500, end_ms: 30000, tags: ['internal'] }];
-    const doc = { ...M.sampleDoc(), axes: { stroke: [] }, activeAxis: 'stroke', ghosts: [], scenes };
+    const doc = { ...M.sampleDoc(), axes: { stroke: [] }, activeAxis: "stroke", ghosts: [], ...docT(scenes), marks: [base('act', 0, { t1: 24500 })] };   // Task 2.4: one action marked over S1..S3 carries S2
     const be = M.mockBackend(), sent = [];
     let hold = null;   // a promise the next track waits on (cancel test)
     be.sidecar = async (req) => {
       sent.push(req);
-      if (req.cmd !== 'track') return { result: null, error: 'no', cancelled: false };
+      if (req.cmd !== 'track') return { result: null, error: 'no', canceled: false };
       if (hold) await hold;
       const pairs = [], points = [];
       for (let t = req.start_ms, k = 0; t < req.end_ms; t += 200, k++) { pairs.push([t, 0.5 + 0.4 * Math.sin(t / 150)]); if (k % 2 === 0) points.push({ at: t, pos: (k / 2) % 2 ? 90 : 10 }); }
-      return { result: { samples: pairs, points, scenes: [], channels: { proj_cam: pairs } }, error: null, cancelled: false };
+      return { result: { samples: pairs, points, scenes: [], channels: { proj_cam: pairs } }, error: null, canceled: false };
     };
     const app = M.createMockApp({ doc, keys: false, backend: be }), tr = T.trackingFor(app);
     const toasts = []; const toast = app.toast.bind(app); app.toast = (m, ...r) => { toasts.push(m); return toast(m, ...r); };
@@ -38,14 +40,14 @@ test('tracking store: Track tagged scenes and the manual-T split', async () => {
     await tr.runPlanned(plan);
     assert.deepEqual(own().map((r) => [r.start_ms, r.end_ms, r.params.box_points]), [[0, 10100, 1024], [13900, 24500, 1024]]);   // never across S2
     assert.ok(!sent.some((r) => r.cmd === 'track' && r.start_ms < 13900 && r.end_ms > 10100));
-    assert.deepEqual(own()[0].cuts, [{ t_ms: 4000, kind: 'soft', why: 'camera: pan' }]);   // v4.9: the pan inside S1 is a soft cut (re-seed, own normalisation)
+    assert.deepEqual(own()[0].cuts, []);   // paw-s57x: the pan inside S1 is no cut
     assert.deepEqual(own()[1].cuts, []);
     const runs = tr.runs.filter((r) => !r.tag);
     assert.deepEqual(tr.links.map((l) => [l.t0, l.run, l.channel]), [[0, runs[0].id, 'proj_cam'], [13900, runs[1].id, 'primary'], [24500, runs[2].id, 'primary']]);   // pan -> proj_cam; S2 unlinked
     assert.deepEqual(sent.filter((r) => r.cmd === 'track' && r.start_ms === 24500).map((r) => [r.roi.w, r.params.box_points, r.params.box_seed]), [[1, 512, 'grid']]);
     assert.equal(tr.bridges.length, 1);                                     // the bridge reads the linked runs around S2
     assert.deepEqual([tr.bridges[0].t0, tr.bridges[0].t1], [10100, 13900]);
-    assert.ok(toasts.some((m) => /Track tagged scenes: 3 runs · 1 skipped · 2 done/.test(m)));
+    assert.ok(toasts.some((m) => /Track every action: 3 runs · 1 skipped · 2 done/.test(m)));
     assert.equal(tr.planOpen, false);                                       // nothing needs a box: the grid covered S4
     assert.equal(tr.roi, null);                                             // the drawn box went to its runs
     // re-plan: done; force: track again
@@ -75,7 +77,7 @@ test('tracking store: Track tagged scenes and the manual-T split', async () => {
     hold = null; release();
     await running;
     assert.equal(own().length, 1);
-    assert.ok(toasts.some((m) => /Track tagged scenes: stopped after 1 of 3/.test(m)));
+    assert.ok(toasts.some((m) => /Track every action: stopped after 1 of 3/.test(m)));
 
     // manual T over S1..S3: S2 is left out, two pieces with the panel's tracker
     sent.length = 0; app.setMode?.('track');
@@ -83,8 +85,9 @@ test('tracking store: Track tagged scenes and the manual-T split', async () => {
     tr.roi = { kind: 'box', x: 0.3, y: 0.3, w: 0.3, h: 0.3, t_ms: 5000 };
     await tr.track();
     assert.deepEqual(own().map((r) => [r.tracker, r.start_ms, r.end_ms]), [['tapnext_points', 0, 10100], ['tapnext_points', 13900, 24500]]);
-    assert.ok(toasts.some((m) => /Left out S2 \(off-screen\)/.test(m)));
-    assert.match(tr.notice, /2 of 2 pieces tracked/);
+    assert.ok(toasts.some((m) => /Not tracked: cutaway 2/.test(m)), JSON.stringify(toasts));
+    assert.match(tr.notice, /Tracked 2 of 2 · 1 shot not tracked/);
+    assert.deepEqual(tr.leftOut, [{ kind: 'cutaway', why: 'bridged from the shots around it', shots: [{ n: 2, at: 12000 }] }]);
     // scenes mode 'one': the range as drawn, no cuts
     sent.length = 0;
     app.settings.set('tracking.scenes', 'one');

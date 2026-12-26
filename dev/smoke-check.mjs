@@ -1,15 +1,15 @@
 // dev/smoke-check.mjs -- paw-p42x: a smoke test of the Track tab at HEAD on a SAVED project after a RESTART, the owner's way, in
 // YOUR test instance (node dev/test-app.mjs start ... with FAKE_REQ_LOG=<file> in its environment; the CDP_* env it prints). Every
 // page exception and console error fails it (an exception in a Svelte effect leaves a tool half-mounted or crashes the interface).
-//   1. prepare: a generated clip opened alone; 30 shots: scene A = shots 0 + 1 joined by a camera move, its groups painted on two
-//      frames (one in each shot) that repeat a part (c1_hips on both: paw-o74b.1, one part seeded twice); 26 short shots; scene
-//      B = shots 28 + 29 (a camera move), its groups on shot 28 plus a part seeded later on shot 29 (the second seed); a modifier
-//      (Alt+Shift+O); Track ROI (track.run, the fake sidecar), F (a flip); optional owner-like settings (--settings <json>: layout, lanes.*,
+//   1. prepare: a generated clip opened alone; 28 shots (Task 6.3: no camera splits, a take is one shot): take A = shot 0, its
+//      groups painted on two frames that repeat a part (c1_hips on both: paw-o74b.1, one part seeded twice); 26 short shots; take
+//      B = shot 27, its groups on its first frame plus a part seeded later (the second seed); an effect
+//      (a Reshape over scene A: b4c1797f deleted timeline.mod.toggle.*); Track ROI (track.run, the fake sidecar), F (a flip); optional owner-like settings (--settings <json>: layout, lanes.*,
 //      tracking.groups.* ...); saved beside the clip (.pawproj + .pawruns).
 //   2. (restart the app with the same --id) check: open it from Recent, Track tab; on shot 1 G: the dock is up beside the picture,
 //      the overlay is mounted, scene A's parts dimmed from its two seed frames (hips once, with both frames); C opens Copy from... (and
 //      never lanes.copy), Esc closes it; Go there + a real stroke paints (one undo step); 2 / Tab peek / A / Esc reach the tool;
-//      on shot 28 / 29 the second seed is listed as seeded on another frame; Ctrl+T (Track ROI): scene A's groups in ONE request with B's first
+//      on shot 28 the second seed is listed as seeded on another frame; Ctrl+T (Track ROI): scene A's groups in ONE request with B's first
 //      frame, A's second frame (hips again + tail) and B's later part added (groups only); F flips; a lane grip drag; the Scenes
 //      filmstrip paints.
 //   node dev/smoke-check.mjs prepare <clip.mp4> <FAKE_REQ_LOG file> [--settings owner.json]
@@ -65,10 +65,10 @@ try {
     await ev(([D, gA, gB]) => {
       app.setMode('track'); app.player.pause();
       const S = (a, b, x = {}) => ({ start_ms: a, end_ms: b, ...x });
-      const shots = [S(0, 3000, { groups: gA }), S(3000, 5000, { join: true, split: 'camera', groups: gA })];
+      const shots = [S(0, 5000, { groups: gA })];
       for (let k = 0; k < 26; k++) shots.push(S(5000 + k * 250, 5250 + k * 250));
-      shots.push(S(11500, 13000, { groups: gB }), S(13000, D, { join: true, split: 'camera', groups: gB }));
-      app.doc.scenes = shots;
+      shots.push(S(11500, D, { groups: gB }));
+      window.__pawDev.setScenes(shots);
       app.settings.set('tracking.scenes', 'document');
       const tr = window.__pawDev.trackingFor(app);
       tr.selectTracker('fake.groups');
@@ -76,9 +76,10 @@ try {
     }, [D, [grp('c1', 'hips', A1, 0.2, 0.3), grp('c2', 'penis', A1, 0.5, 0.5), grp('c1', 'hips', A2, 0.22, 0.32), grp('c1', 'tail', A2, 0.7, 0.2)],
       [grp('c1', 'hips', B1, 0.3, 0.3), grp('c2', 'penis', B1, 0.5, 0.6), { name: 'unassigned_1', poly: SQ(0.1, 0.7), pinned: true, t_ms: B1, source: 'user' }, grp('c2', 'balls', B2, 0.55, 0.75)]]);
     await page.waitForFunction(() => window.__pawDev.trackingFor(app).trackerId === 'fake.groups', null, { timeout: 15000 });
-    ok((await ev(() => app.doc.scenes.length)) === 30, '30 shots');
-    await seek(2000); await ev(() => document.activeElement?.blur?.()); await press('Alt+Shift+O');
-    ok((await ev(() => (app.doc.fx || []).length)) >= 1, `a modifier over scene A (${await ev(() => JSON.stringify((app.doc.fx || []).map((e) => e.kind)))})`);
+    ok((await ev(() => app.doc.shots.length)) === 28, '28 shots');
+    // an effect over it (b4c1797f)
+    await seek(2000); await ev(() => app.transact('Reshape', () => { app.doc.fx = [...(app.doc.fx || []), { id: 'smoke-fx', kind: 'shape', t0: 1000, t1: 4000, params: {} }]; }));
+    ok((await ev(() => (app.doc.fx || []).length)) >= 1, `an effect over scene A (${await ev(() => JSON.stringify((app.doc.fx || []).map((e) => e.kind)))})`);
     await ev(() => app.commands.run('track.run', { all: true })); await wait(1500); await busyDone(); await wait(800);
     const rq = requests();
     console.log('     requests:', JSON.stringify(rq.map((r) => ({ only: r.groups_only, groups: r.groups.map((g) => `${g.name}@${g.t_ms}`) }))));
@@ -122,8 +123,8 @@ try {
     // dev/check-all.mjs gives this check 1000 ms is 32 ms into frame 29, past the Groups tool's 25 ms slack: no groups on it)
     [A1, A2, B1, B2] = await ev((ts) => ts.map((t) => Math.round(app.player.clock.timeOf(app.player.clock.frameAt(t)))), [1000, 4000, 11800, 13500]);
     await page.waitForFunction(() => window.__pawDev.trackingFor(app).runs.length > 0, null, { timeout: 20000 }).catch(() => {});
-    const st = await ev(() => ({ shots: app.doc.scenes.length, runs: window.__pawDev.trackingFor(app).runs.length, fx: (app.doc.fx || []).length, flips: window.__pawDev.trackingFor(app).runs.map((r) => JSON.stringify(r.flips || null)) }));
-    ok(st.shots === 30 && st.runs === 1 && st.fx >= 1 && st.flips[0] !== 'null', `reopened: ${JSON.stringify(st)}`);
+    const st = await ev(() => ({ shots: app.doc.shots.length, runs: window.__pawDev.trackingFor(app).runs.length, fx: (app.doc.fx || []).length, flips: window.__pawDev.trackingFor(app).runs.map((r) => JSON.stringify(r.flips || null)) }));
+    ok(st.shots === 28 && st.runs === 1 && st.fx >= 1 && st.flips[0] !== 'null', `reopened: ${JSON.stringify(st)}`);
     await ev(() => { app.setMode('track'); const tr = window.__pawDev.trackingFor(app); tr.selectTracker('fake.groups'); if (tr.runs[0]) tr.select(tr.runs[0].id); app.doc.range = { t0: 0, t1: app.durationMs }; });
     await seek(2000); await ev(() => document.activeElement?.blur?.());
 
@@ -139,7 +140,7 @@ try {
     if (rail.rail) { await page.locator('[data-testid="groups-collapse"]').click(); await wait(500); ok(await ev(() => !document.querySelector('[data-testid="groups-tools"]').classList.contains('col')), 'a narrow stage row folds the dock to its rail; one click opens it'); }
     let g = await G();
     ok(g.on && g.groups.length === 0 && g.others.length === 4, `scene A off its seed frames: its four seeds are on other frames (${JSON.stringify(g)})`);
-    // "Seeded on other frames" is a section of the Groups list popover since 6543984: opened, read, closed
+    // "Painted on other frames" is a section of the Groups list popover since 6543984: opened, read, closed
     const others = async () => {
       await page.locator('[data-testid="groups-list-open"]').click(); await page.locator('[data-testid="groups-others"]').waitFor({ timeout: 3000 }).catch(() => {});
       const r = await ev(() => [...document.querySelectorAll('[data-testid="groups-others"] .grp')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
@@ -147,7 +148,7 @@ try {
       return r;
     };
     const rows = await others();
-    ok(rows.length === 3 && rows.filter((r) => /hips/.test(r)).length === 1 && rows.some((r) => /hips.*f\d+ f\d+/.test(r)), `"Seeded on other frames": hips listed once with both frames (${JSON.stringify(rows)})`);
+    ok(rows.length === 3 && rows.filter((r) => /hips/.test(r)).length === 1 && rows.some((r) => /hips.*f\d+ f\d+/.test(r)), `"Painted on other frames": hips listed once with both frames (${JSON.stringify(rows)})`);
     ok(g.onFrame && (await ev(() => !!document.querySelector('[data-testid="groups-add-here"]'))), 'off the seed frames: painting here adds a seed, Go there offered');
     // C: Copy from... never lanes.copy
     await ev(() => { window.__notes.length = 0; });
@@ -189,14 +190,14 @@ try {
     }
     ok(pick, 'A over a group opens the picker');
     if (pick) await press('Escape');
-    // shot 28 / 29: the second seed is listed as seeded on another frame
+    // shot 28, its later frame: the second seed is listed as seeded on another frame
     await seek(B2); await wait(500);
     g = await G();
-    ok(g.groups.length === 1 && g.others.length === 3, `shot 29: its own part, the take's others listed (${JSON.stringify([g.groups, g.others])})`);
-    ok((await others()).length === 3, '"Seeded on other frames" lists them');
+    ok(g.groups.length === 1 && g.others.length === 3, `shot 28 at its later frame: its own part, the others listed (${JSON.stringify([g.groups, g.others])})`);
+    ok((await others()).length === 3, '"Painted on other frames" lists them');
     await seek(B1); await wait(500);
     g = await G();
-    ok(g.groups.length === 3 && g.others.length === 1, `shot 28: its three, the later one listed (${JSON.stringify([g.groups, g.others])})`);
+    ok(g.groups.length === 3 && g.others.length === 1, `shot 28 at its first frame: its three, the later one listed (${JSON.stringify([g.groups, g.others])})`);
     await press('Escape');
     ok(!(await G()).on, 'Esc closes the tool');
 
@@ -210,11 +211,14 @@ try {
     console.log('     requests:', JSON.stringify(rq.map((r) => ({ only: r.groups_only, groups: r.groups.map((x) => `${x.name}@${x.t_ms}`) }))));
     ok(rq.length === 3 && !rq[0].groups_only && rq[0].groups.filter((x) => x.t_ms === A1).length === 2 && rq[1]?.groups_only && rq[1].groups.length === 2 && rq[2]?.groups_only && rq[2].groups.length === 1, 'Ctrl+T (nothing new for the run: a new run): scene A from its first frame, its second frame and B\'s later part added');
     ok(!(await ev(() => window.__pawDev.trackingFor(app).error)), `no tracking error (${await ev(() => window.__pawDev.trackingFor(app).error)})`);
-    // F
+    // F flips the run that PLAYS at the playhead (0d33bfa0), not the selected one: the Ctrl+T run above has no script points, so
+    // it takes no range (paw-m477k) and the reopened run still plays scene A
     await seek(2000); await ev(() => document.activeElement?.blur?.());
-    const f0 = await ev(() => JSON.stringify(window.__pawDev.trackingFor(app).selected?.flips || null));
+    const playing = () => ev(() => { const t = window.__pawDev.trackingFor(app), at = t.runRanges.find((x) => x.t0 <= 2000 && 2000 < x.t1); return JSON.stringify([at?.run, t.run(at?.run)?.flips ?? null]); });
+    const f0 = await playing();
     await press('f');
-    ok((await ev(() => JSON.stringify(window.__pawDev.trackingFor(app).selected?.flips || null))) !== f0, 'F flips');
+    const f1 = await playing();
+    ok(f1 !== f0, `F flips the run playing at the playhead (${f0} -> ${f1})`);
     // a lane grip
     // the last lane's grip: down, else up (a layout at a limit holds one way: dev/lanes-resize-check.mjs covers which)
     const sizes = () => ev(() => [document.querySelector('.areas > [data-area=timeline]')?.getBoundingClientRect().height, ...[...document.querySelectorAll('[data-area=timeline] .lrow .canvas')].map((e) => Math.round(e.getBoundingClientRect().height))].join(' '));
@@ -228,8 +232,8 @@ try {
     ok(g1 && z2 !== z0, `a lane grip drag resizes (timeline, lanes: ${z0} -> ${z2})`);
     // the filmstrip paints
     await ev(() => app.setMode('scenes')); await wait(2500);
-    const film = await ev(() => { const l = document.querySelector('[data-tl-lane="filmstrip"]'); const c = l?.querySelector('canvas'); if (!c) return { lane: !!l, colours: 0 }; try { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 4 * 97) s.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4)); return { lane: true, colours: s.size }; } catch (e) { return { lane: true, colours: -1, err: String(e) }; } });
-    ok(film.lane && film.colours > 20, `the Scenes filmstrip paints (${JSON.stringify(film)})`);
+    const film = await ev(() => { const l = document.querySelector('[data-tl-lane="filmstrip"]'); const c = l?.querySelector('canvas'); if (!c) return { lane: !!l, colors: 0 }; try { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 4 * 97) s.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4)); return { lane: true, colors: s.size }; } catch (e) { return { lane: true, colors: -1, err: String(e) }; } });
+    ok(film.lane && film.colors > 20, `the Scenes filmstrip paints (${JSON.stringify(film)})`);
     await ev(() => app.setMode('track'));
   }
   const errs = await ev(() => (window.__notes || []).filter((k) => k === 'app:error').length);

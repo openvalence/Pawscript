@@ -3,7 +3,7 @@
 // an orange and a green box on blue; make it with --make <clip.mp4>). Asserts on what the overlay canvas paints in a thin
 // band along each painted group's outline (the run's own points sit inside the groups, never on that band):
 //  1. two groups painted with the brush on frame 30 (1 s), the tool closed: their outlines are painted on frame 30 AND on
-//     frame 75 (no run yet: today's behaviour, unchanged);
+//     frame 75 (no run yet: today's behavior, unchanged);
 //  2. T (fake.groups): on frame 75 nothing of them is painted, and a click there reaches the video's canvas (the groups do
 //     not take it: the document and the tool are unchanged); on frame 30, the seed frame, they are painted;
 //  3. the Groups tool on, on frame 75: painted (the tool shows them everywhere);
@@ -38,7 +38,7 @@ const band = () => ev(() => {
   const cv = document.querySelector('[data-testid="video-stage"] canvas.ov'), r = cv.getBoundingClientRect(), k = cv.width / r.width;
   const v = document.querySelector('[data-testid="video-stage"] video').getBoundingClientRect(), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
   const seen = new Set(); let n = 0;
-  for (const g of (app.doc.scenes || []).flatMap((s) => s.groups || [])) {
+  for (const g of (app.doc.shots || []).flatMap((s) => s.groups || [])) {
     const P = g.poly.map(([x, y]) => [v.x - r.x + x * v.width, v.y - r.y + y * v.height]);
     P.forEach((a, i) => {
       const b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -62,7 +62,7 @@ try {
   await ev((D) => {
     for (const [k, v] of Object.entries({ autoFromRepeats: false, brush: 0.04, grow: false, snap: false, circle: false, askAfter: false })) app.settings.set('tracking.groups.' + k, v);
     app.setMode('track'); app.player.pause();
-    app.doc.scenes = [{ start_ms: 0, end_ms: D }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: D }]);
     app.settings.set('tracking.trails', 'off');
     const tr = __pawDev.trackingFor(app);
     tr.runs = []; app.doc.ghosts = (app.doc.ghosts || []).filter((g) => g.source?.kind !== 'tracker');
@@ -76,7 +76,7 @@ try {
   await scribble(0.656, 0.389, 0.04, 0.07);   // the green box (760..920, 200..360)
   await ev(() => { const G = __pawDev.groupsFor(app); G.assign(0, { who: 'c1', part: 'tail' }); G.assign(1, { who: 'c1', part: 'balls' }); });
   await wait(300);
-  const names = await ev(() => (app.doc.scenes[0].groups || []).map((g) => `${g.name}@${g.t_ms}`).join());
+  const names = await ev(() => (app.doc.shots[0].groups || []).map((g) => `${g.name}@${g.t_ms}`).join());
   ok(/c1_tail@\d+,c1_balls@\d+/.test(names), 'two groups painted on the seed frame: ' + names);
   await toolOn(false); await wait(500);
 
@@ -95,11 +95,11 @@ try {
   await seek(OTHER); const post1 = await band(); await shot('3-other-tracked');
   ok(post1 < Math.max(20, pre1 * 0.05), `tracked, another frame: nothing of the painted groups (${post1} px on their outlines, ${pre1} before)`);
   // a click on where a group was: the video's canvas gets it, the groups do not
-  const before = await ev(() => JSON.stringify(app.doc.scenes[0].groups.map((g) => [g.name, g.t_ms, g.poly])) + '|' + __pawDev.groupsFor(app).active);
+  const before = await ev(() => JSON.stringify(app.doc.shots[0].groups.map((g) => [g.name, g.t_ms, g.poly])) + '|' + __pawDev.groupsFor(app).active);
   await ev(() => { window.__hideHit = null; document.addEventListener('pointerdown', (e) => { window.__hideHit = e.target.matches?.('canvas.ov') ? 'canvas.ov' : e.target.tagName + '.' + e.target.className; }, { capture: true, once: true }); });
   await page.mouse.click(...at(0.297, 0.486)); await wait(300);
   const hit = await ev(() => window.__hideHit), tool = await ev(() => app.player.overlays.activeTool?.id || null);
-  const after = await ev(() => JSON.stringify(app.doc.scenes[0].groups.map((g) => [g.name, g.t_ms, g.poly])) + '|' + __pawDev.groupsFor(app).active);
+  const after = await ev(() => JSON.stringify(app.doc.shots[0].groups.map((g) => [g.name, g.t_ms, g.poly])) + '|' + __pawDev.groupsFor(app).active);
   ok(hit === 'canvas.ov' && tool !== 'tracking.groups' && before === after && !(await ev(() => __pawDev.groupsFor(app).on)), `a click there reaches the video (target ${hit}, active tool ${tool}), the groups are unchanged`);
 
   await seek(SEED); const post0 = await band(); await shot('4-seed-tracked');

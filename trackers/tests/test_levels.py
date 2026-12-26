@@ -8,11 +8,11 @@ import pytest
 
 import make_video as mv
 from pawtrack import cli, levels
-from pawtrack.levels import apply_levels, auto_levels, levelled
+from pawtrack.levels import apply_levels, auto_levels, leveled
 
 
 def scene(lo, hi, n=8, seed=0, bgr=(1, 1, 1), size=(90, 160)):
-    """Frames of a gradient + noise between lo and hi, tinted bgr (1 = grey)."""
+    """Frames of a gradient + noise between lo and hi, tinted bgr (1 = gray)."""
     rng = np.random.default_rng(seed)
     out = []
     for k in range(n):
@@ -21,7 +21,7 @@ def scene(lo, hi, n=8, seed=0, bgr=(1, 1, 1), size=(90, 160)):
     return out
 
 
-def test_dark_low_contrast_is_stretched_with_caps_honoured():
+def test_dark_low_contrast_is_stretched_with_caps_honored():
     adj, rec = auto_levels(scene(3, 15))
     assert rec["applied"] and rec["gain"] == levels.MAX_GAIN and "gain" in rec["capped"]
     assert rec["gamma"] >= levels.GAMMA_RANGE[0]
@@ -36,7 +36,7 @@ def test_normal_footage_is_identity():
     assert apply_levels(f, None) is f
 
 
-def test_greyscale_gets_no_saturation_and_colour_does():
+def test_grayscale_gets_no_saturation_and_color_does():
     assert auto_levels(scene(60, 200))[0] is None or auto_levels(scene(60, 200))[0]["sat"] == 1.0
     tint = (0.9, 0.95, 1.0)
     adj, rec = auto_levels(scene(20, 90, bgr=tint))
@@ -44,8 +44,17 @@ def test_greyscale_gets_no_saturation_and_colour_does():
     f = scene(20, 90, bgr=tint)[0]
     h = lambda im: int(np.median(cv2.cvtColor(im, cv2.COLOR_BGR2HSV)[..., 0]))
     assert abs(h(apply_levels(f, adj)) - h(f)) <= 2                 # hue kept
-    adj, _ = auto_levels(scene(20, 90))                             # grey: the luma moves, the colour does not
+    adj, _ = auto_levels(scene(20, 90))                             # gray: the luma moves, the color does not
     assert adj["sat"] == 1.0
+
+
+def test_saturation_is_the_same_pixels_as_scaling_s_alone():
+    """paw-ky19b: the one 3-channel LUT equals splitting S out, scaling it and stacking H, S, V back."""
+    f = cv2.GaussianBlur(np.random.default_rng(1).integers(0, 256, (90, 160, 3), dtype=np.uint8), (0, 0), 2)
+    adj = {"lut": np.round(255 * (np.arange(256) / 255) ** 0.8).astype(np.uint8), "sat": 1.37}
+    hsv = cv2.cvtColor(cv2.LUT(f, adj["lut"]), cv2.COLOR_BGR2HSV)
+    s = cv2.LUT(hsv[..., 1], np.clip(np.arange(256) * adj["sat"], 0, 255).astype(np.uint8))
+    assert np.array_equal(apply_levels(f, adj), cv2.cvtColor(np.dstack([hsv[..., 0], s, hsv[..., 2]]), cv2.COLOR_HSV2BGR))
 
 
 def test_letterbox_bars_are_ignored():
@@ -77,7 +86,7 @@ def test_pure_black_frames_are_skipped():
 def test_wrapper_applies_one_lut_to_every_frame_and_scenes_differ():
     adj, _ = auto_levels(scene(3, 15))
     fr = scene(10, 50, n=5, seed=3)
-    out = list(levelled(((k, f) for k, f in enumerate(fr)), adj))
+    out = list(leveled(((k, f) for k, f in enumerate(fr)), adj))
     for (_, o), f in zip(out, fr):
         assert np.array_equal(o, cv2.LUT(f, adj["lut"]))
     adj2, _ = auto_levels(scene(60, 200))
@@ -148,5 +157,6 @@ def test_levels_leave_coordinates_alone(dark_video):
 
 def test_param_is_listed_with_every_tracker():
     res = cli.cmd_list({}, lambda e: None)
-    assert all(any(q["key"] == "input_levels" and q["default"] == "auto" for q in t["params"]) for t in res["trackers"])
+    want = lambda t: "off" if t["id"] == "flow_field" else "auto"   # paw-9nvi.8: flow_field's own default (the lab's raw frames)
+    assert all(any(q["key"] == "input_levels" and q["default"] == want(t) for q in t["params"]) for t in res["trackers"])
     json.dumps(res["trackers"][0]["params"])

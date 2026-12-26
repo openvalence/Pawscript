@@ -1,0 +1,40 @@
+{
+ "v": 1,
+ "checkpoints": [
+  {
+   "id": "1797990686210",
+   "at": 1797990686210,
+   "label": "Published v1",
+   "auto": false,
+   "kind": "publish",
+   "version": 1,
+   "key": "d4de9a3d:15483",
+   "changes": [
+    {
+     "scope": {
+      "kind": "project",
+      "label": "Project"
+     },
+     "lines": [
+      "Review marks set aside changed",
+      "+567 points on stroke",
+      "orgasm added at 0:02.000",
+      "orgasm added at 0:12.000",
+      "spurt marker added at 0:13.000",
+      "spurt marker added at 0:14.500",
+      "spurt marker added at 0:16.000",
+      "knotting added at 0:22.000",
+      "… 14 more"
+     ]
+    }
+   ],
+   "sum": {
+    "pts": {
+     "stroke": 567
+    },
+    "runs": [],
+    "shots": 0
+   }
+  }
+ ]
+}

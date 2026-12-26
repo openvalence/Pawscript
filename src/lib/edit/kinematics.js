@@ -1,6 +1,6 @@
 // Cap a selection to a device profile's kinematics (speed + acceleration + jerk, lib/analyze/kinematics.js), not just
 // its chord speed (capSpeed). Limits come from the profile (toUnits(withStroke(profile, strokeMm))); a profile without
-// kinematics degrades to its max speed with unbounded a / j, so this is capSpeed with a different parameterisation.
+// kinematics degrades to its max speed with unbounded a / j, so this is capSpeed with a different parameterization.
 import { selInfo, O, fin } from './util.js';
 import { cascadeRetime } from './speed.js';
 import { turns } from './strokes.js';

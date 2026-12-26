@@ -23,7 +23,7 @@ const { DevicePreview } = await import('../src/app/device-preview.svelte.js');
 const { reactive: proxyState, cell } = await import('./fixtures/reactive.svelte.js');
 
 const settings = new Settings(null);
-const kin = { id: 'p', name: 'P', kinematics: { strokeMm: 100, vMax: 400, aMax: 4000, jMax: 40000 } };
+const kin = { id: 'p', name: 'P', limits: 'planner', kinematics: { strokeMm: 100, vMax: 400, aMax: 4000, jMax: 40000 } };   // a planner profile: Kinetic2 (paw-fdryc: a hard one follows its own device model)
 const stroke = (n) => Array.from({ length: n }, (_, i) => ({ at: i * 200, pos: i % 2 ? 90 : 10 }));
 const tabs = cell(null);   // tabs.current: the shown tab's app
 const mkApp = () => {
@@ -56,4 +56,19 @@ test('paw-upot: a hidden tab does not plan on a script change; shown again, it p
   tabs.current = B; await settle();
   assert.ok(plans > before, 'shown: it plans');
   A.dp.toggle(false); A.dp.destroy(); B.dp.destroy();
+});
+
+test('paw-3fts: plannedSpan (the Machine knot fit\'s drive) plans the stretch with the planner in use, at the given stroke', async () => {
+  const { planSpan, toUnits, withStroke, loadKinetic } = await import('../src/lib/analyze/index.js');
+  assert.ok(await loadKinetic());
+  const A = mkApp(), s = stroke(200);
+  const got = A.dp.plannedSpan(s, 180, 10000, 14000);
+  assert.deepEqual(got, planSpan(s, toUnits(withStroke(kin, 180)), 10000, 14000, { engine: 'kinetic' }));
+  assert.notDeepEqual(got, planSpan(s, toUnits(withStroke(kin, 180)), 10000, 14000, { engine: 'scurve' }), 'Kinetic, once loaded');
+  assert.equal(A.dp.plannedSpan(s, 180, 10000, 14000, { id: 'g', name: 'G' }), s, 'no kinematics: the script itself');
+  // paw-fdryc: a hard device with kinematics never runs Kinetic2: its command script (PCHIP) through the tracker
+  const { playScript, deviceLimits } = await import('../src/lib/analyze/index.js');
+  const hard = { ...kin, limits: undefined }, run = withStroke(hard, 180);
+  assert.deepEqual(A.dp.plannedSpan(s, 180, 10000, 14000, hard), planSpan(playScript(s, run), deviceLimits(run), 10000, 14000, { engine: 'scurve', shape: false }));
+  A.dp.destroy();
 });

@@ -43,7 +43,7 @@ const load = (ch) => page.evaluate(({ ch, END }) => {
   app.setMode('track');
   app.doc.media = { ...app.doc.media, width: 1920, height: 1080, hash: { algo: 'q1', value: 'heldcheck0001' } };
   app.doc.project = { ...(app.doc.project || {}), path: 'C:\\pawtest\\held-check.pawproj' };
-  app.doc.scenes = [{ start_ms: 0, end_ms: END, tags: ['penetration'] }];
+  window.__pawDev.setScenes([{ start_ms: 0, end_ms: END, tags: ['penetration'] }]);
   const T = ch.who_pair_proj.map(([t]) => t);
   const run = D.makeRun({ n: 1, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: END }, roi: null,
     result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: END - 100, pos: 100 }], scenes: [{ start_ms: 0, end_ms: END, sign: 1 }], channels: ch, notes: [] },
@@ -60,11 +60,12 @@ const lane = () => page.evaluate(() => { const r = TR.runs[0]; return r.lane ? A
 const stored = () => page.evaluate(() => Array.from(TR.runs[0].channels.sem_c2_hips_y.v.slice(0, 120)));
 // 145370e (paw-p8o2): the shot's Adjust strip (its Drawings row) lives only in the band under the stroke lane: unfold it (its ▾)
 const openBand = async () => {
-  await page.waitForSelector('[data-testid="inspector-more"]:not([disabled])', { timeout: 15000 });
-  await page.evaluate(() => { if (!document.querySelector('[data-testid="derive-strip"]')) document.querySelector('[data-testid="inspector-more"]')?.click(); });
+  await page.waitForSelector('[data-testid="run-range"]', { timeout: 15000 });
+  await page.evaluate(() => { if (!document.querySelector('[data-testid="derive-strip"]')) document.querySelector('[data-testid="run-range"] .body')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); });
   await page.waitForSelector('[data-testid="derive-strip"]', { timeout: 10000 });
 };
 try {
+  await page.evaluate(() => app.project.close({ anyway: true })).catch(() => {});   // a reload reopens the last document (an earlier check's video): start empty
   await page.reload();
   await page.waitForFunction(() => window.app?.doc && window.__pawDev, null, { timeout: 30000 });
   await load(chans('2', 'm'));
@@ -89,7 +90,7 @@ try {
   await shot('held-row', row);
   const on = await lane(), s0 = await stored(), n0 = await page.evaluate(() => app._history.entries.length);
   await chip.click(); await page.waitForTimeout(800);
-  const n1 = await page.evaluate(() => app._history.entries.length), d = await page.evaluate(() => { const s = app.doc.scenes[0]; return (s.derives && s.derives[RID]) || s.derive || null; });
+  const n1 = await page.evaluate(() => app._history.entries.length), d = await page.evaluate(() => { const s = app.doc.shots[0]; return (s.derives && s.derives[RID]) || s.derive || null; });
   ok(n1 === n0 + 1 && d?.held === false, `off in one undo step: derive ${JSON.stringify(d)}`);
   ok((await chip.innerText()).trim() === 'twos / threes: as tracked' && (await chip.getAttribute('aria-pressed')) === 'false', `the chip reads "${(await chip.innerText()).trim()}"`);
   const off = await lane();

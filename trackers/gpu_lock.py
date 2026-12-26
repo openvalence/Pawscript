@@ -1,6 +1,7 @@
 """Shared VRAM budget, machine-wide.  Usage:  python trackers/gpu_lock.py [--gb N] <command> [args...]
 
 Reserves N GB of VRAM (default 12), waits until it fits, runs the command, releases.
+--free instead of a command prints what a job of N GB would leave free now (JSON) and starts nothing.
 Several jobs run side by side as long as their reservations fit; nothing is admitted that
 would push the card into system-memory fallback (everything gets ~10x slower and the
 owner's Sunshine remote session suffers).
@@ -29,10 +30,23 @@ BUSY_S = 0.6
 MAX_JOB_GB = 16.0
 
 
+# an AMD card has no nvidia-smi: Windows' GPU counters and the display adapters' memory size
+# ponytail: the largest dedicated use over all adapters stands for the discrete card's (an iGPU's carve-out is far smaller)
+WDDM = r"""$u = ((Get-Counter '\GPU Adapter Memory(*)\Dedicated Usage').CounterSamples | Measure-Object CookedValue -Maximum).Maximum
+$k = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0*'
+$t = (Get-ItemProperty $k -Name HardwareInformation.qwMemorySize -ErrorAction SilentlyContinue | Measure-Object HardwareInformation.qwMemorySize -Maximum).Maximum
+"$u $t" """
+
+
 def smi():
-    out = subprocess.check_output(
-        ["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"], text=True)
-    used, total = (float(x) / 1024 for x in out.strip().splitlines()[0].split(","))
+    """(used GB, total GB) of the card."""
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"], text=True)
+        used, total = (float(x) / 1024 for x in out.strip().splitlines()[0].split(","))
+    except FileNotFoundError:
+        out = subprocess.check_output(["powershell", "-NoProfile", "-Command", WDDM], text=True, timeout=60)
+        used, total = (float(x) / 2**30 for x in out.split())
     return used, total
 
 
@@ -62,15 +76,16 @@ def _cpu_s(pid):
 def owner_sidecars():
     """PIDs of the tracker sidecars that belong to the owner's running app: a python process whose command line
     names pawtrack and that has pawscript.exe among its ancestors (an agent's own tracker job is a child of this
-    script, not of the app; the test app runs a fake sidecar). [] when the app is closed or the query fails."""
+    script, not of the app; the test app runs a fake sidecar). [] when the app is closed, None when the process list
+    cannot be read (paw-kavbm: one accent in any command line on the PC used to read as "no app")."""
     try:
         out = subprocess.check_output(
             ["powershell", "-NoProfile", "-Command",
-             "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress"],
-            text=True, timeout=20, stderr=subprocess.DEVNULL)
-        rows = json.loads(out)
+             "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress"],
+            timeout=20, stderr=subprocess.DEVNULL)
+        rows = json.loads(out.decode("utf-8-sig", "replace"), strict=False)
     except Exception:
-        return []
+        return None
     rows = rows if isinstance(rows, list) else [rows]
     by = {r["ProcessId"]: r for r in rows}
 
@@ -90,10 +105,10 @@ def owner_sidecars():
 
 def owner_busy():
     """Is the owner's app tracker working right now (not merely holding a warm model)? CPU use of its sidecar(s)
-    over BUSY_S. Errs to False only when there is no sidecar; a sidecar that cannot be read counts as busy."""
+    over BUSY_S. Errs to False only when there is no sidecar; a sidecar or a process list that cannot be read counts as busy."""
     pids = owner_sidecars()
     if not pids:
-        return False
+        return pids is None
     a = {p: _cpu_s(p) for p in pids}
     time.sleep(BUSY_S)
     for p in pids:
@@ -134,6 +149,16 @@ def fits(entries, gb, total):
     return used + pending + gb + RESERVE_GB <= total
 
 
+def free(gb):
+    """What a new job of gb would leave free now, after what is in use and every reservation, waiters included; starts
+    nothing (dev/remote/labjob.py picks a machine by it)."""
+    used, total = smi()
+    entries = ledger(dict)
+    held = sum(e["gb"] for e in entries.values() if e.get("wait") or time.time() - e["t"] < 90)
+    return {"free_gb": round(total - used - held - RESERVE_GB - gb, 2), "waiting": sum(1 for e in entries.values() if e.get("wait")),
+            "owner_busy": owner_busy()}
+
+
 STARVE_S = 180  # a job that has waited this long goes first: later arrivals may no longer slip past it
 
 
@@ -141,6 +166,9 @@ def main():
     args, gb = sys.argv[1:], 12.0
     if args[:1] == ["--gb"]:
         gb, args = float(args[1]), args[2:]
+    if args == ["--free"]:
+        print(json.dumps(free(gb)))
+        return
     if not args:
         sys.exit(__doc__)
     if gb > MAX_JOB_GB:
@@ -164,7 +192,7 @@ def main():
         if busy:
             ledger(lambda entries: entries.__setitem__(me, {"gb": gb, "t": t0, "wait": True}))
         if said != busy + 1:
-            print(f"gpu_lock: waiting for {gb:g} GB of VRAM" + (" (the owner's tracker is working)" if busy else ""), file=sys.stderr, flush=True)
+            print(f"gpu_lock: waiting for {gb:g} GB of VRAM" + (" (the owner's tracker is working, or the process list could not be read)" if busy else ""), file=sys.stderr, flush=True)
             said = busy + 1
         time.sleep(3)
     env = dict(os.environ, PAWSCRIPT_GPU_FRACTION=str(gb / total), PAWSCRIPT_GPU_BYTES=str(int(gb * 2**30)))

@@ -7,11 +7,12 @@
 //   2. every folded section starts closed, opens, remembers its state over a reload (settings tracking.panel.open), closes again;
 //      the closed camera fold's header names a non-default camera removal;
 //   3. the deleted buttons' surviving copies work: Track (the shot chips' Track, T), Track ROI (the chips' button, Ctrl+T), Cancel
-//      (the status bar's x, Esc), Range (the Tracker row's shot strip sets it, Esc clears it), Stabilise (the Shot popover);
+//      (the status bar's x, Esc), Range (the Tracker row's shot strip sets it, Esc clears it);
 //   4. the fusion pad drags (one undo step) and the panel survives a weight at 0; ui:ctl names the control and the surface.
 //   node dev/tracker-panel-check.mjs <clip.mp4> [<screenshot dir>]
+// Task 2.1: actions-strip.js is gone; the shot band is the whole Shots row now (no header strip, no action bands).
+const stripLayout = () => ({ sh: -1, y1: 0, main: { y0: 0, y1: 0 }, layers: [] });
 import { connectTestApp } from './cdp-connect.mjs';
-import { runCtl } from './run-bar.mjs';
 import { CASES } from '../test/fusion-synth.mjs';
 
 const [clip, shots] = process.argv.slice(2);
@@ -51,14 +52,14 @@ async function resize(w, h) {
   await wait(900);
 }
 // paw-p8o2: the shot's Adjust strip lives only in the band under the stroke lane: unfold it (its ▾) when it is folded
-const openBand = async () => { await page.evaluate(() => { if (!document.querySelector('[data-testid="derive-strip"]')) document.querySelector('[data-testid="inspector-more"]')?.click(); }); await page.waitForTimeout(300); };
+const openBand = async () => { await page.evaluate(() => { if (!document.querySelector('[data-testid="derive-strip"]')) document.querySelector('[data-testid="run-range"] .body')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); }); await page.waitForTimeout(300); };
 async function setup() {
   await ev((chans) => {
     const D = window.__pawDev, tr = D.trackingFor(app);
     window.TR = tr;
     app.layout.reset(); app.setMode('track'); app.showPanel?.('tracking');
     tr.runs = []; app.doc.ghosts = []; tr.select('');
-    app.doc.scenes = [{ start_ms: 0, end_ms: 20000, tags: ['handjob'] }, { start_ms: 20000, end_ms: app.durationMs }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: 20000, tags: ['handjob'] }, { start_ms: 20000, end_ms: app.durationMs }]);
     const T = chans.who_pair_proj.map(([t]) => t);
     const run = D.makeRun({ n: 7, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: 20000 }, roi: null,
       result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: 19900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: chans, notes: [] },
@@ -138,7 +139,7 @@ try {
   await openBand();   // paw-p8o2: the shot's folds (camera, strokes, ...) are the band's now, the setup ones the panel's
   const folds = () => ev(() => [...document.querySelectorAll(':is(.tk.k-scroll, [data-testid="inspector-more-body"]) .k-section[data-fold]')].map((s) => ({ id: s.dataset.fold, title: s.querySelector('.kit-section-title')?.textContent.trim(), open: s.hasAttribute('data-open') })));
   const f0 = await folds();
-  ok(f0.length === 6 && f0.every((f) => !f.open), `${f0.length} folds, all closed by default: ${f0.map((f) => f.title).join(', ')}`);
+  ok(f0.length === 5 && f0.every((f) => !f.open), `${f0.length} folds, all closed by default: ${f0.map((f) => f.title).join(', ')}`);   // c78dea02: the run's Details are a button on its row, not a fold
   for (const f of f0) {
     const head = page.locator(`:is(.tk.k-scroll, [data-testid="inspector-more-body"]) .k-section[data-fold="${f.id}"] > .kit-section-head .kit-section-trigger`);
     await head.scrollIntoViewIfNeeded(); await head.click(); await wait(350);
@@ -177,8 +178,8 @@ try {
   ok(ch0 === 'Camera removal' && /zoom · 50 %/.test(ch1) && (await camHead()) === 'Camera removal', `the closed camera fold says what is set: "${ch0}" -> "${ch1}" -> "${await camHead()}"`);
   // ---- 3. the deleted buttons are gone from the panel; their surviving copies work ----
   const panelText = await page.locator('.tk.k-scroll').innerText();
-  const gone = await ev(() => { const root = document.querySelector('.tk.k-scroll'); const words = [...root.querySelectorAll('button')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()); return ['Track T', 'Track', 'Track ROI', 'Cancel', 'Scene at playhead', 'Whole video', 'Stabilise', 'Stabilize'].filter((w) => words.some((x) => x === w || x.startsWith(w + ' ') && w !== 'Track')); });
-  ok(!gone.length, `the panel has no Track / Track ROI / Cancel / Scene at playhead / Whole video / Stabilise button${gone.length ? ': still ' + gone.join(', ') : ''}`);
+  const gone = await ev(() => { const root = document.querySelector('.tk.k-scroll'); const words = [...root.querySelectorAll('button')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()); return ['Track T', 'Track', 'Track ROI', 'Cancel', 'Scene at playhead', 'Whole video', 'Stabilize', 'Stabilize'].filter((w) => words.some((x) => x === w || x.startsWith(w + ' ') && w !== 'Track')); });
+  ok(!gone.length, `the panel has no Track / Track ROI / Cancel / Scene at playhead / Whole video / Stabilize button${gone.length ? ': still ' + gone.join(', ') : ''}`);
   ok(!/Range\s/.test(panelText.split('\n')[0] || ''), 'no Range section at the top');
   // Track (the grid): the shot chips' Track and T call gridFrame; Track ROI: the chips' button and Ctrl+T track the one painted part
   // (paw-x8we: trackPart; the fake sidecar lists no grid tracker: canGrid / canTrack say yes here, one part is painted, the call
@@ -204,27 +205,17 @@ try {
   // its click); Esc (nothing selected) clears it
   await ev(() => { TR.select(''); app.doc.range = null; });
   await wait(300);
-  const sp = await ev(() => { const cv = document.querySelector('[data-tl-lane="scenes"] canvas'), r = cv.getBoundingClientRect(), v = window.app.view, sh = Math.max(20, Math.round(r.height * 0.58)); return { x: r.left + ((10000 - v.start) / v.span) * r.width, y: r.top + (sh + 1 + r.height) / 2 }; });   // the Shots strip: under the Actions strip (actions-strip.js stripLayout)
-  await page.mouse.click(sp.x, sp.y); await wait(300);
-  const r1 = await ev(() => app.doc.range);
-  ok(!!r1 && r1.t0 === 0 && r1.t1 === 20000, `a click on the shot in the Shots strip sets the range to the shot: ${JSON.stringify(r1)}`);
+  const sp = await ev(() => { const cv = document.querySelector('[data-tl-lane="scenes"] canvas'), r = cv.getBoundingClientRect(), v = window.app.view; return { x: r.left + ((10000 - v.start) / v.span) * r.width, top: r.top, h: r.height }; });   // the Shots strip: under the Actions strip (actions-strip.js stripLayout)
+  await page.mouse.click(sp.x, sp.top + (stripLayout(sp.h, 0).y1 + sp.h) / 2); await wait(300);   // the shot band (the whole row since Task 2.1)
+  const r1 = await ev(() => ({ shots: [...__pawDev.tl.shots], range: app.doc.range, shot: [app.doc.shots[0].start_ms, Math.min(app.doc.shots[0].end_ms, app.doc.media.durationMs)] }));   // (the setup's shot runs past the clip)
+  // 45fbd6b1 (paw-qkji): a shot click sets the range to the shot too (Track takes it)
+  ok(r1.shots.includes(0) && r1.range?.t0 === r1.shot[0] && r1.range?.t1 === r1.shot[1], `a click on the shot in the Shots strip selects the shot and sets the range to it: ${JSON.stringify(r1)}`);
   ok(await ev(() => app.commands.keysFor('range.in')[0] === 'I' && app.commands.keysFor('range.out')[0] === 'O' && app.commands.keysFor('edit.escape').includes('Escape')), 'I / O set it, Esc clears it (keys unchanged)');
   // edit.escape is "clear selection, then range": the click on the shot may also have selected it, so a second Esc can be needed
   await ev(() => app.commands.run('edit.escape')); await wait(200);
   if (await ev(() => app.doc.range)) { await ev(() => app.commands.run('edit.escape')); await wait(200); }
   ok((await ev(() => app.doc.range)) === null, 'edit.escape cleared the range (after the selection)');
   await ev(() => TR.select(RID)); await wait(300);
-  // Stabilise: the Shot popover's button toggles it
-  await page.locator('[data-chip="shot"]').click(); await wait(400);
-  const stab = page.locator('.k-popover button', { hasText: /Stabili[sz]e/ });   // American spelling since the copy pass (31c75a5)
-  ok((await stab.count()) === 1, 'the Shot popover has Stabilise');
-  const s0 = await ev(() => TR.stabilised);
-  if (await stab.count()) { await stab.click(); await wait(300); }
-  ok((await ev(() => TR.stabilised)) === !s0, `Stabilise toggles the preview (${s0} -> ${!s0})`);
-  const fa = await ev(() => window.__notes.filter(([k]) => k === 'chips:firstAction').map(([, d]) => d));
-  ok(fa.length === 1 && fa[0].chip === 'shot' && fa[0].ms >= 0 && /Stabili[sz]e/.test(fa[0].c), `popover time-to-first-action logged: ${JSON.stringify(fa)}`);
-  await page.keyboard.press('Escape'); await wait(300);
-  if (await ev(() => TR.stabilised)) await ev(() => TR.toggleStabilise(false));
 
   // ---- 4. the fusion pad and a weight at 0 ----
   await page.locator('.tk.k-scroll').evaluate((el) => (el.scrollTop = 0));
@@ -237,7 +228,7 @@ try {
   await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down();
   for (let k = 1; k <= 6; k++) { await page.mouse.move(bb.x + bb.width / 2 + k * 6, bb.y + bb.height / 2 - k * 5); await wait(40); }
   await page.mouse.up(); await wait(400);
-  const padV = await ev(() => (app.doc.scenes[0].derives?.[RID] ?? app.doc.scenes[0].derive)?.fuse?.pad || null);
+  const padV = await ev(() => (app.doc.shots[0].derives?.[RID] ?? app.doc.shots[0].derive)?.fuse?.pad || null);
   ok(!!padV && padV.x > 0 && padV.y > 0 && (await ev(() => app._history.index)) - h0 === 1, `a pad drag writes the pad, one undo step: ${JSON.stringify(padV)}`);
   const rel = panel.locator('[data-testid="fuse-rel"] .wt').first();
   await rel.scrollIntoViewIfNeeded();
@@ -247,11 +238,9 @@ try {
   await page.mouse.up(); await wait(500);
   const rows = await panel.locator('[data-testid="fuse-rel"]').allInnerTexts();
   ok((await panel.count()) === 1 && rows.some((t) => /×0/.test(t) && /out/.test(t)), `a weight dragged to 0: the panel stays, that row reads "×0 out": ${rows.map((t) => t.replace(/\s+/g, ' ')).join(' | ')}`);
-  const ctl = await ev(() => window.__notes.filter(([k]) => k === 'ui:ctl').map(([, d]) => `${d.s}:${d.c}`));
+  const ctl = await ev(() => window.__notes.filter(([k]) => k === 'ui:ctl').map(([, d]) => `${d.on}:${d.c}`));
   ok(ctl.some((c) => /^panel\.fusion:Fusion pad/.test(c)) && ctl.some((c) => /^panel\.fusion:Weight/.test(c)) && ctl.some((c) => /^chips:/.test(c)), `ui:ctl names control and surface: ${[...new Set(ctl)].slice(0, 12).join(', ')}`);
-  await runCtl(page);   // paw-k8pe: the run's row is the lane toolbar's on the Track tab (its tail in a … popover)
-  const carrier = await ev(async () => { const b = [...document.querySelectorAll('.pick button.chip')].find((x) => x.textContent.trim() === 'auto'); b?.click(); await new Promise((r) => setTimeout(r, 300)); return window.__notes.filter(([k]) => k === 'tracking:carrier').map(([, d]) => d); });
-  ok(carrier.length >= 1, `a baseline edit is logged: ${JSON.stringify(carrier)}`);
+  // (the baseline's tracking:carrier note went with the baseline: d22fffc3, Where / Size)
   const win = await ev(() => app.usage.log.some((e) => e.kind === 'ui:window'));
   ok(win, 'the window size is logged (ui:window)');
 } catch (e) {

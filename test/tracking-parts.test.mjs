@@ -25,10 +25,10 @@ test('v4.6 pinned groups: chips (hips, balls, penis), defaults _proj / balls _sc
   assert.deepEqual(chipVariants(run, 'sem_hips_proj'), ['sem_hips_proj', 'sem_hips_rel', 'sem_hips_scale']);
   assert.deepEqual(chipVariants(run, 'sem_balls_scale'), ['sem_balls_scale', 'sem_balls_proj', 'sem_balls_rel']);
   assert.deepEqual(pickerChannels(names(['sem_hips_proj', 'sem_hips_n'])), ['primary', 'sem_hips_proj']);   // alone: still the set
-  // names: "hips (seeded)" with or without the scene record; its evidence; presence greys below 50 %
+  // names: "hips (seeded)" with or without the scene record; its evidence; presence grays below 50 %
   assert.equal(labelOf({}, 'sem_hips_proj'), 'hips (seeded)');
   assert.equal(labelOf({ sem_balls: { label: 'balls', source: 'cam' } }, 'sem_balls_scale'), 'balls (seeded)');
-  assert.equal(labelText({ label: 'hips', source: 'cam', score: 0.62, points: 6 }), 'seeded from the tagger (CAM) · tag 62% · 6 points');
+  assert.equal(labelText({ label: 'hips', source: 'cam', score: 0.62, points: 6 }), 'seeded from the tagger · tag 62% · 6 points');
   const pr = { channels: { sem_hips_n: channelOf([[0, 0.1], [10, 0], [20, 0], [30, 0.1], [40, 0], [50, 0]]) } };
   assert.equal(groupPresence(pr, groupOfChannel('sem_hips_proj').key), 2 / 6);
   // why panel: "sem_hips_proj · hips (seeded)", presence in the numbers

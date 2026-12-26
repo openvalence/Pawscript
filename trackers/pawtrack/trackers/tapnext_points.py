@@ -20,25 +20,42 @@ from pawtrack.points import CACHE, CHANNELS, common_params, fetch, group_total, 
 CK = {"256": ("https://storage.googleapis.com/dm-tapnet/tapnextpp/tapnextpp_ckpt.pt", "tapnextpp_ckpt.pt"),
       "512": ("https://storage.googleapis.com/gresearch/tapnextpp/tapnextpp_512.ckpt", "tapnextpp_512.ckpt")}
 _MODELS = {}
+_READING = {}   # size -> the Future of a model being read ahead (read_ahead)
+
+
+def _read(size):
+    """The model on the CPU, its weights read (~3.5 s warm)."""
+    import torch
+    from tapnet.tapnext import tapnext_torch
+    url, name = CK[size]
+    ck = fetch(url, CACHE / "tapnext" / name,
+               "TAPNext++ checkpoint (Apache-2.0, Google DeepMind, https://github.com/google-deepmind/tapnet), 2.5 GB")
+    m = tapnext_torch.TAPNext(image_size=(256, 256))  # positions are always in 256-px model space
+    sd = torch.load(ck, map_location="cpu", weights_only=True, mmap=True)
+    sd = sd.get("state_dict", sd)
+    m.load_state_dict({k.removeprefix("tapnext."): v for k, v in sd.items()})
+    return m
+
+
+def read_ahead(size):
+    """Start reading a model that is not loaded yet in a thread, while the scene is read and the tagger looks at it: CPU memory only,
+    the GPU gets it where it always did (load_model). A checkpoint still to be downloaded is left to load_model, which reports it."""
+    if size not in _MODELS and size not in _READING and (CACHE / "tapnext" / CK[size][1]).exists():
+        from concurrent.futures import ThreadPoolExecutor
+        ex = ThreadPoolExecutor(1)
+        _READING[size] = ex.submit(_read, size)
+        ex.shutdown(wait=False)
 
 
 def load_model(size, dev):
     """Once per process (pawtrack serve keeps it). v4.43 stages "model read" (tapnet import, construction, weights:
     ~3.5 s warm) and "model gpu" (~0.4 s), then the stage that was running comes back. The checkpoints are Lightning
     files of 2.4 GB of which 0.9 GB are the weights (the rest optimizer state): mmap reads only the weights' pages."""
-    import torch
     if size not in _MODELS:
         from pawtrack import vram
         with sub("model read"):
-            from tapnet.tapnext import tapnext_torch
-            url, name = CK[size]
-            ck = fetch(url, CACHE / "tapnext" / name,
-                       "TAPNext++ checkpoint (Apache-2.0, Google DeepMind, https://github.com/google-deepmind/tapnet), 2.5 GB")
-            m = tapnext_torch.TAPNext(image_size=(256, 256))  # positions are always in 256-px model space
-            sd = torch.load(ck, map_location="cpu", weights_only=True, mmap=True)
-            sd = sd.get("state_dict", sd)
-            m.load_state_dict({k.removeprefix("tapnext."): v for k, v in sd.items()})
-            del sd
+            f = _READING.pop(size, None)
+            m = f.result() if f else _read(size)
             stage("model gpu")
             with vram.loading(f"tapnext_points:{size}", lambda: _MODELS.pop(size, None)):
                 _MODELS[size] = m.to(dev).eval()
@@ -162,7 +179,7 @@ def auto_size(parts, have512=True, room=None, need512=0.0):
 
 @register("tapnext_points", "TAPNext++ points (clicks or box)", roi="box_or_points", channels=CHANNELS,
           params=common_params() + [
-              param("model", "Model input size", "choice", "auto", choices=["auto", *CK],
+              param("model", "Model input size", "choice", "256", choices=["256", "auto"],
                     hint="auto: 256, or 512 when the smallest painted part is under 2.7 % of the frame across (its "
                          "outline's short side). 512 only helps small parts and is 3.6x slower with twice the VRAM"),
               param("chunk", "Frames per forward call (speed; 1 = strictly per frame)", "int", 8, 1, 32)])
@@ -186,4 +203,5 @@ def track(frames, roi, p):
         print("pawtrack: CUDA not available, TAPNext++ runs on CPU (slow)", file=sys.stderr)
     run = lambda fr, seed, reseed=None: run_tapnext(fr, seed, p["model"], chunk=p["chunk"], reseed=reseed)
     S = int(p["model"])
+    read_ahead(p["model"])
     yield from wrap(run, roi, frames, p, lambda vp, cf: float(np.nanmean(cf)), local_support=True, work_wh=(S, S))

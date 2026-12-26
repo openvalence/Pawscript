@@ -10,7 +10,7 @@ WH = (64, 48)
 
 
 def threes(n_draw=30, step=3):
-    """A 16 x 32 px block moving 1.5 px per drawing, every drawing shown `step` frames, plus +-2 grey of noise."""
+    """A 16 x 32 px block moving 1.5 px per drawing, every drawing shown `step` frames, plus +-2 gray of noise."""
     rng = np.random.default_rng(0)
     out = []
     for k in range(n_draw):

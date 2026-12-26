@@ -1,10 +1,10 @@
-"""Points pipeline: local range (and its floor), sub-frame turns, invert, activity gate flags, span labels; the score command."""
+"""Points pipeline: local range (and its floor), sub-frame turns, invert, span labels; the score command."""
 import numpy as np
 import pytest
 
 from pawtrack.cli import process_scene
 from pawtrack.loops import FOLD_PARAMS
-from pawtrack.pipeline import PIPE_PARAMS, _subframe, apply_gate, finish_range, gate_states, to_points
+from pawtrack.pipeline import PIPE_PARAMS, _range, _subframe, finish_range, local_normalize, to_points
 from pawtrack.registry import coerce
 from test_cli import run
 
@@ -27,6 +27,33 @@ def test_local_range_keeps_small_strokes():
     glob = strokes(to_points(T, v, {**P, "pipe_norm_window_ms": 0}))
     loc = strokes(to_points(T, v, P))
     assert glob < 0.3 * n_turns and loc > 0.9 * n_turns, (glob, loc)
+
+
+def test_local_range_edges_match_the_middle():
+    """A steady stroke of constant size: the first and last strokes of the scene, and those on either side of a soft cut,
+    get the middle's range width, so they come out as tall as the middle ones and not pinned flat at 0 / 100."""
+    fs, per, win = 30, 0.7, 90
+    t = np.arange(0, 21, 1 / fs)
+    k = int(per * fs)  # samples per stroke
+    n = len(t)
+    pinned = lambda y, a: int(np.count_nonzero((y[a:a + k] >= 0.999) | (y[a:a + k] <= 0.001)))
+    for phase in (0.0, np.pi / 2):  # starts at a peak, starts mid-stroke
+        for travel in (0.0, 0.03):  # slow camera travel: the range stays the stroke's
+            v = 0.3 * np.cos(2 * np.pi * t / per + phase) + travel * t
+            lo, hi = _range(v, win)
+            w = hi - lo
+            assert np.all(np.abs(w / w[n // 2] - 1) < 0.02), (phase, travel, w[0] / w[n // 2], w[-1] / w[n // 2])
+        y = local_normalize(v - travel * t, win)
+        for e in (0, k, n - k):
+            assert abs(y[e:e + k].max() - y[n // 2:n // 2 + k].max()) < 0.02, (phase, e)
+            assert abs(y[e:e + k].min() - y[n // 2:n // 2 + k].min()) < 0.02, (phase, e)
+            assert pinned(y, e) <= pinned(y, n // 2) + 1, (phase, e, pinned(y, e), pinned(y, n // 2))
+    cut = 300  # soft cut: the stroke restarts mid-stroke
+    v = np.r_[0.3 * np.cos(2 * np.pi * t[:cut] / per), 0.3 * np.sin(2 * np.pi * t[:n - cut] / per)]
+    y = local_normalize(v, win, [cut], 15)
+    for e in (cut - k, cut + 8):
+        assert pinned(y, e) <= pinned(y, cut // 2) + 1, (e, pinned(y, e), pinned(y, cut // 2))
+        assert abs(np.ptp(y[e:e + k]) - np.ptp(y[cut // 2:cut // 2 + k])) < 0.02, e
 
 
 def test_local_range_floor_keeps_a_hold_still():
@@ -56,54 +83,25 @@ def test_invert_flips_samples_and_points():
     assert all(abs(x["pos"] + y["pos"] - 100) <= 1 for x, y in zip(pa, pb))
 
 
-def energy():
-    """still 0-5 s, active 5-20 s, still 20-24 s, active 24-50 s, still 50-60 s"""
-    e = np.full(len(T), 20.0)
-    e[(T < 5000) | ((T >= 20000) & (T < 24000)) | (T >= 50000)] = 0.5
-    return e
-
-
-def test_gate_states():
-    st = gate_states(T, energy(), P)
-    at = lambda ms: st[np.searchsorted(T, ms)]
-    assert (at(1000), at(10000), at(22000), at(30000), at(55000)) == ("idle", "active", "still", "active", "idle")
-    st = gate_states(T, energy(), {**P, "pipe_gate_min_ms": 6000})  # inside span too short now
-    assert st[np.searchsorted(T, 22000)] == "active" and st[np.searchsorted(T, 55000)] == "idle"
-    st = gate_states(T, energy(), P, [{"start_ms": 0, "end_ms": 5000, "state": "carry"},
-                                      {"start_ms": 30000, "end_ms": 31000, "state": "idle"}])
-    assert st[np.searchsorted(T, 1000)] == "carry" and st[np.searchsorted(T, 30500)] == "idle"
-    assert set(gate_states(T, energy(), {**P, "pipe_gate": "off"})) == {"active"}
-    with pytest.raises(ValueError):
-        gate_states(T, energy(), P, [{"start_ms": 0, "end_ms": 1, "state": "nope"}])
-
-
 def strokes800():
     return [{"at": int(a), "pos": 90 if k % 2 else 10} for k, a in enumerate(np.arange(0, 60000, 400))]
 
 
-def moving():
-    return [np.full((4, 4), 100.0) + (i % 7) * 10 for i in range(len(T))]  # always "moving": no still spans
+def test_label_states_are_checked():
+    with pytest.raises(ValueError):
+        finish_range(list(T), strokes800(), [{"start_ms": 0, "end_ms": 1, "state": "nope"}], [])
 
 
-def test_automatic_spans_only_flag():
-    """paw-dnrv: the gate's own idle / still spans are events; the points stay as tracked."""
-    pts = strokes800()
-    ev = []
-    out = apply_gate(pts, T, gate_states(T, energy(), P), ev)
-    assert [e["kind"] for e in ev] == ["idle", "still", "idle"] and all(e["end_ms"] > e["t_ms"] for e in ev)
-    assert out == pts
-
-
-def test_labelled_idle_holds_and_carry_keeps_the_rhythm():
+def test_labeled_idle_holds_and_carry_keeps_the_rhythm():
     pts = strokes800()
     ev = []
     labels = [{"start_ms": 0, "end_ms": 5000, "state": "idle"}, {"start_ms": 20000, "end_ms": 24000, "state": "carry"}]
     gap = [q for q in pts if not 20000 <= q["at"] < 24000]
-    out = finish_range([(list(T), moving())], gap, P, labels, ev)
+    out = finish_range(list(T), gap, labels, ev)
     assert [e["kind"] for e in ev] == ["idle", "carry"]
     assert len({q["pos"] for q in out if q["at"] < 5000}) == 1  # a hold
     car = [q for q in out if 20000 < q["at"] < 24000]
-    assert len(car) >= 6 and abs(np.median(np.diff([q["at"] for q in car])) - 400) <= 2  # the neighbour's rhythm
+    assert len(car) >= 6 and abs(np.median(np.diff([q["at"] for q in car])) - 400) <= 2  # the neighbor's rhythm
     assert {q["pos"] for q in car} <= {10, 90}
     ats = [q["at"] for q in out]
     assert ats == sorted(set(ats))
@@ -113,7 +111,7 @@ def test_a_stroke_gap_is_left_as_tracked():
     """paw-dnrv: no automatic carry: a 6 s gap between turns is not filled with a guessed rhythm."""
     pts = [q for q in strokes800() if not 20000 < q["at"] < 26000]
     ev = []
-    assert finish_range([(list(T), moving())], pts, P, None, ev) == pts and ev == []
+    assert finish_range(list(T), pts, None, ev) == pts and ev == []
 
 
 def test_score_command():
@@ -137,7 +135,7 @@ def test_orgasm_and_climax_labels_only_flag():
     pts = strokes800()
     ev = []
     labels = [{"start_ms": 24000, "end_ms": 30000, "state": "climax"}, {"start_ms": 30000, "end_ms": 40000, "state": "orgasm"}]
-    out = finish_range([(list(T), moving())], pts, P, labels, ev)
+    out = finish_range(list(T), pts, labels, ev)
     assert [e["kind"] for e in ev] == ["climax", "orgasm"] and ev[1]["t_ms"] == pytest.approx(30000, abs=42)
     assert out == pts
 

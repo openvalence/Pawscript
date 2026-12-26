@@ -1,8 +1,11 @@
 """Progress events on a wall-clock cadence (PROTOCOL.md `progress`): at most one per `every` seconds while a loop
-runs (so at least one a second), and one at once on every stage change, with `"stage"` when one is set.
+runs (so at least one a second; paw-svg5: four a second, so the timeline's live data trails the work by a quarter
+second), and one at once on every stage change, with `"stage"` when one is set.
 `stage(name)` is the hook a tracker calls (model load, groups) without knowing the job's emitter: cmd_track installs
 the job's Progress as CURRENT for its duration (one job at a time per process, as `pawtrack serve` runs them).
-v4.43 (paw-mhme): every stage's wall time is kept (`table()`): cmd_track writes it to stderr at the end."""
+v4.43 (paw-mhme): every stage's wall time is kept (`table()`): cmd_track writes it to stderr at the end.
+paw-svg5: `sample(t_ms, v)` / `cut(t_ms)` queue a frame's value and a cut found; the next event that goes out carries
+them (`trace` [[t_ms, v], ...], `cuts` [t_ms, ...]) and clears them, so each is sent once, batched at the cadence."""
 import time
 from contextlib import contextmanager
 
@@ -10,12 +13,25 @@ CURRENT = None
 
 
 class Progress:
-    def __init__(self, emit, total=0, every=0.5):
+    def __init__(self, emit, total=0, every=0.25):
         self.emit, self.total, self.every = emit, int(total), every
         self.done, self.name, self.last = 0, None, float("-inf")
         self.pull = "tracking"  # the stage frames pulled before a tracker's first output count under (v4.43)
+        self.base = 0  # the frames done before this scene
+        self.tracked = None  # the scene's frames a streaming tracker says are done (tracked()); None = the frames it pulled
         self.t0 = self.t = time.monotonic()
         self.spent = {}  # stage -> seconds (a stage repeats per scene: summed)
+        self.trace, self.cuts = [], []  # paw-svg5: queued for the next event
+        self.keeps = False  # paw-0z9: a Track that has frames to track: a stop that keeps them can be asked (stop)
+        self.stop = False   # asked (serve's cancel with keep): no frame more, what is tracked is finished as the result
+
+    def sample(self, t_ms, v):
+        """A frame's live value (paw-svg5: frame change, the tagger's tag count ...), sent with the next event."""
+        self.trace.append([int(t_ms), None if v is None else round(float(v), 3)])
+
+    def cut(self, t_ms):
+        """A cut just found (paw-svg5), sent with the next event."""
+        self.cuts.append(int(t_ms))
 
     def __call__(self, done=None, total=None, stage=None, force=False, extra=None):
         if done is not None:
@@ -32,6 +48,10 @@ class Progress:
         ev = {"type": "progress", "done": self.done, "total": max(self.total, self.done)}
         if self.name:
             ev["stage"] = self.name
+        if self.trace:
+            ev["trace"], self.trace = self.trace, []
+        if self.cuts:
+            ev["cuts"], self.cuts = self.cuts, []
         self.emit({**ev, **extra} if extra else ev)
 
     def _clock(self):
@@ -52,15 +72,39 @@ def stage(name):
         CURRENT(stage=name)
 
 
-def beat():
+def beat(**extra):
     """paw-eeod: work goes on (a tracker's output frame): a progress event at the cadence with the same counts, so the
-    app's stall watchdog hears from a scene that is tracked before any of its rows go out."""
+    app's stall watchdog hears from a scene that is tracked before any of its rows go out. extra: fields of this event."""
     if CURRENT is not None:
-        CURRENT()
+        CURRENT(extra=extra)
+
+
+def tracked(n):
+    """The scene's first n frames are tracked: they are its done count, not the frames pulled (the held-drawings check reads up
+    to 5 s ahead of the tracker: counted as done, that burst made the time left far too short)."""
+    if CURRENT is not None:
+        CURRENT.tracked, CURRENT.done = n, CURRENT.base + n
+
+
+def stopping():
+    """paw-0z9: the owner stopped this Track and keeps what is tracked: a loop over frames ends here."""
+    return CURRENT is not None and CURRENT.stop
+
+
+def due():
+    """Whether the running job's next event would go out now (what costs something to make is made only then)."""
+    return CURRENT is not None and time.monotonic() - CURRENT.last >= CURRENT.every
+
+
+def sample(t_ms, v):
+    """paw-svg5: a frame's live value for the running job (no-op outside a track)."""
+    if CURRENT is not None:
+        CURRENT.sample(t_ms, v)
 
 
 def pulling(name):
-    """v4.43: the frames the tracker pulls from now on count under this stage (a buffering tracker: "reading")."""
+    """v4.43: the frames the tracker pulls from now on count under this stage (a buffering tracker: "reading"). paw-s00ph:
+    None = its pulls are no progress (it reads ahead of its work: SAM's prefetch); its rows are."""
     if CURRENT is not None:
         CURRENT.pull = name
         CURRENT(stage=name)

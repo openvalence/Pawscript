@@ -65,7 +65,7 @@ LOOP_P, LOOP_CYCLES, LOOP_FPS = 24, 10, 24  # 24-frame cycle = 12 drawings shown
 
 
 def loop_y(i):
-    """Blob centre y at frame i of the loop clip: drawing d = (i mod P) // 2 (held for 2 frames)."""
+    """Blob center y at frame i of the loop clip: drawing d = (i mod P) // 2 (held for 2 frames)."""
     return CY + AMP * np.sin(2 * np.pi * ((i % LOOP_P) // 2) / (LOOP_P // 2))
 
 

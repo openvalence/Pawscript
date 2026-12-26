@@ -1,7 +1,7 @@
 """Bodies -> parts: per-group similarity motion model of a point set (numpy / scipy), used by pawtrack.groups.
 
-Model. Per frame, a group's high-passed displacements d_i are fitted by least squares with a linearised similarity
-transform about the members' reference centre c (reference r_i = the low-passed position, i.e. position - d):
+Model. Per frame, a group's high-passed displacements d_i are fitted by least squares with a linearized similarity
+transform about the members' reference center c (reference r_i = the low-passed position, i.e. position - d):
     d_i ~ t + a (r_i - c) + b perp(r_i - c),   perp(x, y) = (-y, x)
 t = translation, a = relative scale change (~ log scale: > 0 = the group grows on screen, e.g. toward the camera),
 b = rotation in radians (> 0 = clockwise on screen). The fit starts from the members' median displacement (an
@@ -11,14 +11,14 @@ its body's rigid motion.
 
 Parts (window_parts, per window of groups.group_tracks). A body's members whose RMS residual over the window is
 > OUT_K x the body's median are its outliers. The outliers are clustered by the correlation of their residual
-series (average linkage, cut CUT); a cluster of >= PART_MIN points whose spread (RMS distance to its centre) is
+series (average linkage, cut CUT); a cluster of >= PART_MIN points whose spread (RMS distance to its center) is
 < PART_SPREAD x the body's becomes a part of the body: a compact piece with its own motion on top of the body's
 (a tail, a hand, a flapping penis). The outliers left are split into spatial clumps (points within NEAR_K x the
-body's median neighbour spacing linked); a clump that passes the same size / spread test and whose residual is
+body's median neighbor spacing linked); a clump that passes the same size / spread test and whose residual is
 >= OWN_EXPL explained by a similarity of its own (a contraction or a twist: its points move apart / around, so they
 do not correlate) is a part too. At most MAX_PARTS per body; the other outliers are unassigned. With FOLD (off by
 default) a smaller group that is compact, sits on the body (one of its points within NEAR_K x the body's median
-neighbour spacing of a body member) and carries the body's motion (regression of its displacement on the body
+neighbor spacing of a body member) and carries the body's motion (regression of its displacement on the body
 model's prediction at its points: beta in BETA) is first folded into the body, then goes through the same part
 test; without it an appendage whose own motion is >~3 x the body's is clustered as a body of its own. The body's
 centroid comes from its inliers only (no part, no outlier; on frames where a member's residual is > FRAME_K x the
@@ -42,6 +42,7 @@ PART_MIN = 3      # points a part needs
 PART_SPREAD = 0.5  # a part's spread < this x its body's
 CUT = 0.6         # part clustering cut on 1 - correlation of the residual series (as groups.CORR_CUT)
 NEAR_K, BETA = 2.0, (0.5, 1.5)  # folding a small group into a body (docstring)
+FIT_BLOCK = 512   # frames fitted at once
 OWN_EXPL = 0.5    # a spatial clump of outliers is a part when a similarity of its own explains >= this of its residual
 FOLD = False      # fold small riding groups into their body (docstring); off: on the gold set it cost label
                   # stability (changes +6 %, extra ids +8 %) for no F1 (experiments/groups/RESULTS.md "Bodies -> parts")
@@ -81,17 +82,20 @@ def _fit(d, r, w, cols=None, z=None):
 
 
 def predict(p, c, r):
-    """Model displacement at reference positions r (T,M,2) of params p (T,4) about centre c (T,2)."""
+    """Model displacement at reference positions r (T,M,2) of params p (T,4) about center c (T,2)."""
     u = r - c[:, None]
     return p[:, None, :2] + p[:, None, 2:3] * u + p[:, None, 3:4] * np.stack([-u[..., 1], u[..., 0]], 2)
 
 
 def fit(d, r, w):
     """d (T,M,2) displacement, r (T,M,2) reference positions, w (T,M) bool members visible.
-    -> params (T,4) [tx, ty, a, b] (NaN on frames with < MIN_PTS members), centre (T,2), resid (T,M) (NaN where
+    -> params (T,4) [tx, ty, a, b] (NaN on frames with < MIN_PTS members), center (T,2), resid (T,M) (NaN where
     not w). Computed on the columns that are ever members (a pinned group, a body: a fraction of the scene's points),
     bit-identical to the fit over all of them (paw-v0oe: _rowsum)."""
     w = np.asarray(w, bool)
+    if len(w) > FIT_BLOCK:   # paw-txgrc: every frame is fitted alone; a stretch at a time, a long shot's re-seeded points only cost where they live
+        p, c, res = zip(*(fit(d[i:i + FIT_BLOCK], r[i:i + FIT_BLOCK], w[i:i + FIT_BLOCK]) for i in range(0, len(w), FIT_BLOCK)))
+        return np.concatenate(p), np.concatenate(c), np.concatenate(res)
     width, cols, z = w.shape[1], np.flatnonzero(w.any(0)), None
     if len(cols) < width:
         d, r, w, z = d[:, cols], r[:, cols], w[:, cols], np.zeros((len(w), width))

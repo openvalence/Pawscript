@@ -11,7 +11,7 @@ const sine = (hz) => T.map((ms) => Math.sin(2 * Math.PI * hz * ms / 1000));
 const halves = (ms, f) => T.map((t) => { const k = Math.floor(t / ms), u = (t % ms) / ms, y = f(u); return k % 2 ? 1 - y : y; });
 const between = (pts, a, b) => pts.filter((p) => p.at > a && p.at < b);
 const interior = (pts) => pts.filter((p) => p.at > 1500 && p.at < T[N - 1] - 1500);
-/** Per half-stroke (consecutive turn / end points): the points strictly between. maxSpeed 0 so no turn is relabelled. */
+/** Per half-stroke (consecutive turn / end points): the points strictly between. maxSpeed 0 so no turn is relabeled. */
 function perHalf(pts) {
   const A = pts.map((p, i) => [p, i]).filter(([p]) => p.why === 'turn' || p.why === 'end').map(([, i]) => i), out = [];
   for (let q = 1; q < A.length; q++) out.push(pts.slice(A[q - 1] + 1, A[q]));

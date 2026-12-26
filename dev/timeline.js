@@ -2,7 +2,7 @@
 // a stack laid out like the shell's (full-width rows, shared width) with the shell's FallbackLane as the
 // reference point lane (drawn by lib/lane.js drawLane, like the lanes agent's), and the timeline panels.
 //   ?big=1        60 min doc with 100 000 stroke actions        ?stack=shell   the shell's own Timeline stack
-//   ?minutes=N    doc length                                      ?only=plan,ruler  just those lanes (+ reference)
+//   ?minutes=N    doc length                                      ?only=actions,ruler  just those lanes (+ reference)
 // window.app, window.tl, window.H are set for Playwright.
 import '../src/ui/kit/theme.css';
 import '../src/style.css';
@@ -12,7 +12,7 @@ import commands from '../src/features/timeline/commands.js';
 import lanes from '../src/features/timeline/lane.js';
 import panels from '../src/features/timeline/panel.js';
 import { tl } from '../src/features/timeline/state.svelte.js';
-import { makeSegment } from '../src/features/timeline/plan.js';
+import { fromScenes } from '../src/features/timeline/from-scenes.js';
 import FallbackLane from '../src/app/FallbackLane.svelte';
 
 const q = new URLSearchParams(location.search);
@@ -29,12 +29,7 @@ if (big) {   // 100 000 actions: strokes with drifting tempo
   doc.axes.stroke = s.filter((a, i) => !i || a.at > s[i - 1].at);
 }
 
-// A story plan across the video (fractions of the duration).
-const story = [['idle', 0, 0.03], ['fade-in', 0.03, 0.08], ['foreplay', 0.08, 0.18], ['oral', 0.18, 0.3], ['offscreen', 0.3, 0.35],
-  ['penetration', 0.42, 0.62, { intensity: 0.8 }], ['penetration', 0.62, 0.7, { intensity: 1 }], ['knotting', 0.7, 0.78], ['climax', 0.78, 0.84], ['afterglow', 0.84, 0.95], ['outro', 0.95, 1]];
-doc.plan = story.map(([kind, a, b, params], i) => makeSegment({ id: 'seg' + i, t0: Math.round(a * dur), t1: Math.round(b * dur), kind, params }));
-
-// Synthetic scene detection (into doc.scenes, like the tracking feature): cuts every 15-60 s; some loop, some described.
+// Synthetic scene detection (old scene shape, through from-scenes.js into doc.shots / marks): cuts every 15-60 s; some loop, some described.
 const scenes = [];
 for (let t = 0; t < dur;) {
   const e = Math.min(dur, t + Math.round(15000 + r() * 45000));
@@ -47,7 +42,8 @@ for (let t = 0; t < dur;) {
   t = e;
 }
 
-doc.scenes = scenes;
+const conv = fromScenes(scenes);
+Object.assign(doc, { shots: conv.shots, marks: conv.marks });
 const app = createMockApp({ commands, doc });
 app.setView({ start: 0, span: dur });
 window.app = app; window.tl = tl;
@@ -91,8 +87,8 @@ document.getElementById('redo').onclick = () => app.redo();
 const info = document.getElementById('info'), out = document.getElementById('out');
 const fmt = (ms) => (ms / 1000).toFixed(3) + 's';
 (function loop() {
-  info.textContent = `t ${fmt(app.player.timeMs)}  view ${fmt(app.view.start)} +${fmt(app.view.span)}  actions ${app.script.length}  plan ${app.doc.plan.length}  focus ${tl.focus}  undo: ${app.history.undoLabel || '-'}`;
-  out.textContent = JSON.stringify({ t: app.player.timeMs, view: app.view, plan: app.doc.plan.length, chapters: app.doc.chapters.length, undo: app.history.undoLabel });
+  info.textContent = `t ${fmt(app.player.timeMs)}  view ${fmt(app.view.start)} +${fmt(app.view.span)}  actions ${app.script.length}  focus ${tl.focus}  undo: ${app.history.undoLabel || '-'}`;
+  out.textContent = JSON.stringify({ t: app.player.timeMs, view: app.view, marks: app.doc.marks.length, undo: app.history.undoLabel });
   requestAnimationFrame(loop);
 })();
 

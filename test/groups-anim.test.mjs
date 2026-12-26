@@ -36,6 +36,6 @@ test('the overlay starts no animation of its own per draw: no requestAnimationFr
   const src = readFileSync(new URL('../src/features/tracking/GroupsOverlay.svelte', import.meta.url), 'utf8');
   const draw = src.slice(src.indexOf('  function draw(ctx, env)'), src.indexOf('  // ---- the cursor canvas'));
   assert.ok(draw.length > 500 && !/requestAnimationFrame|setInterval|setTimeout/.test(draw), 'draw() schedules nothing');
-  assert.ok(/animation: gmarch/.test(src) && /animation: gpulse/.test(src) && /prefers-reduced-motion/.test(src), 'the pulse and the dashes are CSS and honour reduced motion');
+  assert.ok(/animation: gmarch/.test(src) && /animation: gpulse/.test(src) && /prefers-reduced-motion/.test(src), 'the pulse and the dashes are CSS and honor reduced motion');
   assert.ok(/tracking\.groups\.pulse/.test(src), 'a setting turns the pulse off');
 });

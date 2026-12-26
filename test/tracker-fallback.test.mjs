@@ -1,10 +1,10 @@
-// paw-vdr4: CoTracker3 is an optional, user-installed tracker (non-commercial licence; never in the public build). When the
-// sidecar does not list it, a stored pick, a fresh start and a programmatic track (director, api) go to TAPNext++ (Optical
+// paw-vdr4: CoTracker3 is an optional, user-installed tracker (non-commercial license; never in the public build). When the
+// sidecar does not list it, a stored pick, a fresh start and a programmatic track (the api) go to TAPNext++ (Optical
 // flow (box) on a machine without an NVIDIA GPU) with one plain note, and an old CoTracker run still reads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { trackerFor } from '../src/lib/protocol.js';
+import { trackerFor, pickTracker } from '../src/lib/protocol.js';
 import { makeRun, newFrames, appendFrames } from '../src/lib/runs.js';
 import { encodeRuns, decodeRuns } from '../src/lib/runs-file.js';
 
@@ -12,6 +12,15 @@ const P = (key, d = 0) => ({ key, label: key, type: 'int', default: d, min: null
 const TAP = { id: 'tapnext_points', name: 'TAPNext++ points (clicks or box)', roi: 'box_or_points', channels: [], gpu: true, params: [P('box_points', 64)] };
 const LK = { id: 'lk_box', name: 'Optical flow (box)', roi: 'box', channels: ['raw_px'], params: [] };
 const PUBLIC = [LK, { id: 'lk_two_point', name: 'Optical flow (distance between 2 points)', roi: 'points', channels: [], params: [] }, TAP];
+
+test('pickTracker (the camera check): roi none first, else lk_box (or any box tracker) on the whole frame', () => {
+  assert.deepEqual(pickTracker([{ id: 'fake.none', name: 'Fake whole-frame', roi: 'none' }, LK]), { tracker: 'fake.none', name: 'Fake whole-frame', roi: null });
+  assert.deepEqual(pickTracker(PUBLIC), { tracker: 'lk_box', name: 'Optical flow (box)', roi: { kind: 'box', x: 0, y: 0, w: 1, h: 1 } });
+  assert.equal(pickTracker([{ id: 'template', roi: 'box' }]).tracker, 'template');
+  assert.equal(pickTracker([{ id: 'p', roi: 'points' }]), null);
+  assert.equal(pickTracker([]), null);
+  assert.equal(pickTracker([{ id: 'flow_field', roi: 'none' }, LK]).tracker, 'lk_box');   // its camera is taken out
+});
 
 test('trackerFor: a listed pick stays; CoTracker3 not listed -> TAPNext++ (no NVIDIA: Optical flow) with one note', () => {
   assert.deepEqual(trackerFor(PUBLIC, 'lk_two_point'), { id: 'lk_two_point', note: '' });
@@ -57,7 +66,7 @@ async function store({ last = '', gpu = null } = {}) {
   return { server, app, tr, toasts, sent };
 }
 
-test('the store: a stored CoTracker3 pick falls back once (note, setting rewritten); a director track runs on TAPNext++ without CoTracker params', async () => {
+test('the store: a stored CoTracker3 pick falls back once (note, setting rewritten); an api track runs on TAPNext++ without CoTracker params', async () => {
   const { server, app, tr, toasts, sent } = await store({ last: 'cotracker_points', gpu: { state: 'ok', name: 'NVIDIA GeForce RTX 4070' } });
   try {
     assert.equal(tr.trackerId, 'tapnext_points');
@@ -89,6 +98,7 @@ test('the store: no NVIDIA GPU -> Optical flow (box); a fresh start -> TAPNext++
 test('a plan never defaults to CoTracker3 even when it is installed: an exposed shot tracks with TAPNext++', async () => {
   const { planTracks } = await import('../src/lib/track-plan.js');
   const trackers = [{ id: 'cotracker_points', roi: 'box_or_points' }, LK, TAP];   // the sidecar lists them alphabetically
-  const p = planTracks([{ start_ms: 0, end_ms: 5000, tags: ['exposed'] }], { trackers, trackerId: 'lk_box', exposed: () => true, grid: { points: 512 } });
+  const { fromScenes } = await import('./timeline-fixtures.mjs');
+  const p = planTracks(fromScenes([{ start_ms: 0, end_ms: 5000, tags: ['exposed'] }]), { trackers, trackerId: 'lk_box', grid: { points: 512 } });
   assert.equal(p[0].tracker, 'tapnext_points');
 });

@@ -7,6 +7,9 @@ export const rnd = (v) => Math.round(v) + 0;
 export const pos100 = (v) => clampPos(v) + 0;
 export const fin = (v, d) => (Number.isFinite(v) ? v : d);
 export const O = (o) => o || {};
+/** [first, last] of some times (a selection's ats Set), or null when empty. One loop: spread into Math.min / max throws past
+ *  ~125k values (paw-3h8xa). */
+export function timesSpan(ts) { let lo = Infinity, hi = -Infinity; for (const t of ts) { if (t < lo) lo = t; if (t > hi) hi = t; } return lo <= hi ? [lo, hi] : null; }
 
 /** Selected-index mask for a selection: {ats}, {t0,t1} (either may be omitted) or null (everything). */
 export function selMask(script, sel) {
@@ -86,7 +89,7 @@ export function compose(script, m, moved) {
   return { script: mergeWin(base, mv), ats: mv.map((a) => a.at) };
 }
 
-/** Clamp new times of selected indices between their unselected neighbours, keeping their order. */
+/** Clamp new times of selected indices between their unselected neighbors, keeping their order. */
 export function clampTimes(script, idx, targets) {
   const n = script.length, out = targets.map(rnd);
   for (let k = 0; k < idx.length;) {
@@ -106,7 +109,7 @@ export function clampTimes(script, idx, targets) {
 }
 
 /** Retime (and optionally re-pos) the selected actions. fAt(a, k, info) -> new at; fPos(a, k, info) -> new pos.
- *  collide: 'moved' (moved point wins, may reorder) | 'clamp' (stay between unselected neighbours). */
+ *  collide: 'moved' (moved point wins, may reorder) | 'clamp' (stay between unselected neighbors). */
 export function retime(script, sel, fAt, { collide = 'moved', fPos } = {}) {
   const info = selInfo(script, sel);
   if (!info.n) return { script, ats: [] };
@@ -198,7 +201,7 @@ export const EASE = {
   easeOut: (u) => 1 - (1 - u) * (1 - u),
   easeInOut: (u) => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u)),
 };
-/** Easing by name. twoSpeed: the first `split` of the time is travelled `ratio` times faster than the rest. */
+/** Easing by name. twoSpeed: the first `split` of the time is traveled `ratio` times faster than the rest. */
 export function easeFn(name = 'linear', { ratio = 2, split = 0.5 } = {}) {
   if (name === 'twoSpeed') {
     const s = clamp(split, 0.01, 0.99), r = Math.max(0.01, ratio), f1 = (r * s) / (r * s + (1 - s));

@@ -18,7 +18,7 @@ SHIPPED = dict(seedsam.POLICY)
 def neutral_policy(monkeypatch):
     """The shipped per-part table and drift rule are tested on their own below; the older tests run the plain walk-up."""
     monkeypatch.setattr(seedsam, "POLICY", {})
-    monkeypatch.setattr(seedsam, "CENTRE_MAX", None)
+    monkeypatch.setattr(seedsam, "CENTER_MAX", None)
 
 
 def blob(x0, y0, x1, y1):
@@ -171,7 +171,7 @@ def fake_predict(answers):
     """predict(points, labels, box): the masks `answers(points, labels)` returns, all three at 0.9."""
     calls = []
 
-    def predict(pts, lab, box, single=False):
+    def predict(pts, lab, box, single=False, prior=None):
         calls.append((pts.copy(), lab.copy(), box))
         ms = answers(pts, lab)
         return np.stack(ms).astype(np.float32), np.full(len(ms), 0.9)
@@ -231,10 +231,47 @@ def test_the_knot_is_not_a_negative_in_the_penis_prompt():
     pr = fake_predict(lambda p, l: (seen.append((p.copy(), l.copy())), [blob(20, 40, 120, 50)] * 3)[1])
     penis, knot, hips = reg("penis", blob(20, 40, 120, 50), 0.9, peak=(.4, .5)), reg("knot", blob(90, 38, 115, 52), 0.85, peak=(.65, .5)), reg("hips", blob(130, 10, 155, 80), 0.9, peak=(.9, .5))
     seedsam.refine([penis, knot, hips], (W, H), pr)
+    inside = lambda m, ps: [bool(m[int(y * H), int(x * W)]) for x, y in ps]
     pts, lab = seen[0]
     neg = pts[lab == 0]
-    assert len(neg) == 1 and abs(neg[0][0] - .9) < 1e-3, "only the hips' peak"
-    assert [p for p in seen[1][0][seen[1][1] == 0]] and not any(abs(p[0] - .4) < 1e-3 for p in seen[1][0][seen[1][1] == 0]), "the knot's negatives do not include the penis"
+    assert 0 < len(neg) <= seedsam.NEG_PER and all(inside(hips["mask"], neg)), "only the hips' points: the knot sits on the penis"
+    assert abs(neg[0][0] - .9) < 1e-3, "the neighbor's peak first"
+    kneg = seen[1][0][seen[1][1] == 0]
+    assert len(kneg) and not any(inside(penis["mask"], kneg)), "the knot's negatives do not include the penis"
+
+
+def test_spread_negatives_prompt_sam_are_recorded_and_the_swallow_guard_keeps_the_peaks():
+    seen = []
+    hips = reg("hips", blob(110, 5, 155, 85), 0.9, peak=(.83, .5))   # elongated: its peak and two more interior points
+    tail = reg("tail", blob(10, 10, 40, 80), 0.5, peak=(.15, .5))     # unconfident: no peak negative, still spread ones
+    pen = reg("penis", blob(45, 25, 95, 65), 0.9)
+    wide = blob(8, 10, 98, 80)   # holds the tail, not the hips
+    pr = fake_predict(lambda p, l: (seen.append((p.copy(), l.copy())), [wide])[1])
+    out, rec = seedsam.refine([pen, hips, tail], (W, H), pr)
+    pts, lab = seen[0]
+    neg = pts[lab == 0]
+    assert len(neg) > 2, "interior points of the nearest blobs, the unconfident tail's too"
+    assert any(wide[int(y * H), int(x * W)] for x, y in neg), "the answer holds a prompted negative"
+    st = next(o for o in out if o["part"] == "penis")
+    assert st["mask_from"] == "sam", "a mask over a spread point but no confident peak is not refused as a swallow"
+    assert np.allclose(np.array(st["sam"]["neg"]), neg), "sam['neg'] holds what SAM was asked, for the loosen and dab tools"
+
+
+def test_the_heat_prior_goes_to_the_heads_blobs_but_thighs_and_tagger_parts():
+    priors = []
+
+    def predict(pts, lab, box, single=False, prior=None):
+        priors.append(prior)
+        return np.stack([blob(55, 35, 90, 55)]).astype(np.float32), np.array([0.9])
+    heat = np.zeros((H, W), np.float32)
+    heat[35:55, 55:90] = 0.9
+    m = blob(55, 35, 90, 55)
+    for part, src in (("penis", "seeder"), ("thighs", "seeder"), ("tail", "tagger"), ("penis", None)):
+        seedsam.refine([{**reg(part, m, heat=heat), **({"src": src} if src else {})}], (W, H), predict)
+    p = priors[0]
+    assert p is not None and p.shape == (seedsam.PRIOR_SIDE, seedsam.PRIOR_SIDE)
+    assert p[int(45 / H * p.shape[0]), int(72 / W * p.shape[1])] > 0 > p[5, 5], "positive inside the blob where the heat clears THR, negative outside"
+    assert priors[1:] == [None, None, None], "thighs (PRIOR_SKIP), a tagger region and an unmarked region get no prior"
 
 
 def test_regions_carry_the_peak_and_the_heat_for_the_prompts():
@@ -274,12 +311,12 @@ def test_suggest_draws_head_and_cam_parts_with_sam_and_marks_them(monkeypatch):
             return h
     drawn = {"penis": blob(18, 38, 68, 62), "tail": blob(118, 8, 140, 20)}
     from pawtrack import seedsam as S
-    monkeypatch.setattr(S, "sam_predict", lambda pred, rgb, size, key=None: (lambda pts, lab, box, single=False: (
+    monkeypatch.setattr(S, "sam_predict", lambda pred, rgb, size, key=None: (lambda pts, lab, box, single=False, prior=None: (
         np.stack([drawn["tail" if pts[0][0] > 0.6 else "penis"].astype(np.float32)] * 3), np.full(3, 0.9))))
     from pawtrack import segment
     monkeypatch.setattr(segment, "_fit", lambda b: b)
     bgr = np.zeros((90, 160, 3), np.uint8)
-    out = partlabel.suggest(bgr, head=Head(), who_split="position", head_shape="sam")
+    out = partlabel.suggest(bgr, head=Head(), head_shape="sam")
     by = {g["name"].split("_")[-1] if "_" in g["name"] else g["name"]: g for g in out}
     pen = next(g for g in out if "penis" in g["name"])
     tail = next(g for g in out if "tail" in g["name"])
@@ -289,9 +326,9 @@ def test_suggest_draws_head_and_cam_parts_with_sam_and_marks_them(monkeypatch):
     assert 0.1 < min(xs) and max(xs) < 0.45, "SAM's outline of the penis, not the head's 16 px blob"
     assert partlabel.LAST["sam"]["sam"] == 2
     # head_shape 'head': blobs, marked as such
-    out = partlabel.suggest(bgr, head=Head(), who_split="position", head_shape="head")
+    out = partlabel.suggest(bgr, head=Head(), head_shape="head")
     assert next(g for g in out if "penis" in g["name"])["mask_from"] == "head" and next(g for g in out if "tail" in g["name"])["mask_from"] == "cam"
-    assert not partlabel.LAST
+    assert "sam" not in partlabel.LAST   # no SAM drawing (the bodies split still records its `who`)
 
 
 def test_clean_mask_smoothing_keeps_the_area(tmp_path):
@@ -319,7 +356,7 @@ def test_refine_applies_the_part_level_head_single_and_sub(monkeypatch):
     sub, part = blob(70, 40, 80, 50), blob(58, 33, 98, 58)
     seen = []
 
-    def predict(pts, lab, box, single=False):
+    def predict(pts, lab, box, single=False, prior=None):
         seen.append(single)
         return np.stack([sub, part]).astype(np.float32), np.array([0.9, 0.9])
     monkeypatch.setattr(seedsam, "POLICY", {"hips": "head", "thighs": "single", "torso": "sub"})
@@ -334,7 +371,7 @@ def test_refine_applies_the_part_level_head_single_and_sub(monkeypatch):
 
 
 def test_refine_drops_a_sam_mask_that_drifted_off_the_locator(monkeypatch):
-    monkeypatch.setattr(seedsam, "CENTRE_MAX", 0.06)
+    monkeypatch.setattr(seedsam, "CENTER_MAX", 0.06)
     r = reg("penis", blob(60, 35, 100, 60))
     near = fake_predict(lambda p, l: [blob(56, 32, 100, 60)])
     far = fake_predict(lambda p, l: [blob(60, 20, 135, 85)])   # holds the peak but its interior point is ~35 px away (0.2 of the diagonal)
@@ -347,6 +384,7 @@ def test_refine_drops_a_sam_mask_that_drifted_off_the_locator(monkeypatch):
 def test_the_shipped_policy_names_only_known_parts_and_levels():
     assert set(SHIPPED.values()) <= {"part", "sub", "single", "head"}
     assert set(SHIPPED) <= set(seeder.PARTS) and SHIPPED["hips"] == "head"
+    assert SHIPPED["penis"] == SHIPPED["balls"] == "single" and seedsam.PRIOR_SKIP == {"thighs", "thigh"}   # taxonomy v3: thigh is the old thighs
 
 
 def test_fit_size_cuts_hips_off_its_siblings_and_down_to_the_typical_area():

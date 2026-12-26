@@ -3,7 +3,7 @@
   // Columns are recomputed only when the pyramid / view / width change; the playhead is a DOM overlay.
   import CanvasLane from './CanvasLane.svelte';
   import { theme, drawRange, drawCuts, drawHint } from './draw.js';
-  import { scenesOf } from './state.svelte.js';
+  import { listOf } from './state.svelte.js';
   import { boundaryTimes } from './shots.js';
   import { loadWaveform, wavePeaks } from './deps.js';
   import { pyramidPeak } from './wave-logic.js';
@@ -36,7 +36,7 @@
     const T = theme(), v = app.view;
     ctx.clearRect(0, 0, w, h);
     drawRange(ctx, v, w, h, app.doc.range);
-    const B = boundaryTimes(scenesOf(app));   // paw-p2p0: lines at the cuts, none at a camera move
+    const B = boundaryTimes(listOf(app, 'shots'));
     if (!pyr) { drawHint(ctx, h, msg); return; }
     if (memo.pyr !== pyr || memo.start !== v.start || memo.span !== v.span || memo.w !== w) {
       memo = { pyr, start: v.start, span: v.span, w, cols: wavePeaks(pyr, v.start, v.start + v.span, w) };
@@ -57,4 +57,4 @@
   }
 </script>
 
-<CanvasLane {app} lane="waveform" {paint} label="Audio waveform" tag={pyr ? 'Audio' : null} hoverText={() => detail || null} />
+<CanvasLane {app} lane="waveform" {paint} label="Audio waveform" hoverText={() => detail || null} />

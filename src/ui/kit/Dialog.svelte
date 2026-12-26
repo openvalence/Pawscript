@@ -14,7 +14,7 @@
 
   onclose(reason) fires on user closes only: 'escape' | 'backdrop' | 'close' (the × button) | whatever the
   footer passes to close(reason) | an action's value. Setting `open = false` yourself closes without it.
-  `message` + `actions` render a plain text body and a button row without snippets (dialog.js confirm()).
+  `message` + `actions` render a plain text body and a button row without snippets.
   `modal={false}` shows it in place with show(): no backdrop, no trap, focus is not moved.
   A modal dialog is modal for the keyboard too: no keydown leaves it, so app shortcuts on window cannot edit what is
   behind it (fields inside still type: nothing is prevented). `passKeys` lets keys bubble on, for an overlay whose
@@ -43,8 +43,9 @@
     onclose?.(reason);
   }
 
+  const usable = (n) => n.ariaDisabled !== 'true';
   const initial = () => el.querySelector('[autofocus], [data-autofocus]')
-    ?? (body && tabbables(body)[0]) ?? (foot && tabbables(foot).at(-1)) ?? el;
+    ?? (body && tabbables(body).find(usable)) ?? (foot && tabbables(foot).findLast(usable)) ?? el;
 
   $effect(() => {
     if (!open || !el) return;
@@ -190,6 +191,7 @@
   .kit-dialog-foot {
     flex: none;
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
     gap: var(--gap);

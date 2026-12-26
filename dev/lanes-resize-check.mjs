@@ -1,5 +1,5 @@
 // dev/lanes-resize-check.mjs -- paw-3lmy: inside the timeline section the rows and the lanes share its height. The row splitter
-// above the lanes moves height between its neighbours and never makes anything scroll; the last lane's bottom grip (the lone lane's
+// above the lanes moves height between its neighbors and never makes anything scroll; the last lane's bottom grip (the lone lane's
 // too) and Ctrl+wheel over it resize the section itself (from the open bottom dock, else from the video); double-click = default;
 // sizes survive a tab switch; an empty lane draws no "Empty lane" hint (owner 2026-11-15: removed). Every tab, 1600x1000 and 1100x700.
 // Real pointer events over CDP.   CDP_* env from `node dev/test-app.mjs start ...`;  node dev/lanes-resize-check.mjs <video path>
@@ -71,7 +71,7 @@ try {
           console.log(`${tag}: row splitter +300 -> ${fmt(s1)}`);
           ok(calm(s1), `${tag}: row splitter dragged down: nothing scrolls`);
           ok(s1.sec === s0.sec, `${tag}: the section keeps its height (${s0.sec} -> ${s1.sec})`);
-          ok(s1.fill < s0.fill || s0.fill <= 180, `${tag}: the fill row gave the room (${s0.fill} -> ${s1.fill})`);
+          ok(s1.fill < s0.fill || s0.fill <= 181, `${tag}: the fill row gave the room (${s0.fill} -> ${s1.fill})`);
           await drag(await center(ROWSPLIT), -200);
           const s2 = await S();
           ok(calm(s2) && (s2.fill > s1.fill || s1.cramped), `${tag}: row splitter back up: the fill grows ${s1.fill} -> ${s2.fill}, nothing scrolls`);

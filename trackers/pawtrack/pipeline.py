@@ -10,7 +10,7 @@ from pawtrack.registry import param
 PIPE_PARAMS = [
     param("pipe_smooth_ms", "Smoothing window (ms)", "int", 150, 0, 2000),
     param("pipe_min_prominence", "Min stroke size (0-1)", "float", 0.04, 0.0, 1.0),
-    param("pipe_norm_window_ms", "Local range window (ms, 0 = whole scene)", "int", 3000, 0, 60000),
+    param("pipe_norm_window_ms", "Local range window (ms, 0 = whole shot)", "int", 3000, 0, 60000),
     param("pipe_norm_floor", "Local range floor (x median stroke)", "float", 0.75, 0.0, 2.0,   # measured: PROTOCOL v4.62
           hint="Near-still windows are not stretched (0 = off)"),
     param("pipe_pos_min", "Output min pos", "int", 0, 0, 100),
@@ -28,7 +28,7 @@ PIPE_PARAMS = [
 
 HOLD_TOL = 0.05  # share of the (local) range
 BLEND_MS = 500   # soft cut: the two segments' ranges cross-fade over this (no step at the cut)
-SEG_MIN_MS = 1500  # soft cut: a normalisation segment shorter than this joins the one before (its own range would be noise)
+SEG_MIN_MS = 1500  # soft cut: a normalization segment shorter than this joins the one before (its own range would be noise)
 
 
 def normalize(v):
@@ -37,14 +37,16 @@ def normalize(v):
     return np.full_like(v, 0.5) if hi - lo < 1e-9 else (v - lo) / (hi - lo)
 
 
-def local_normalize(v, win, starts=(), blend=1, floor=0.0):
+def local_normalize(v, win, starts=(), blend=1, floor=0.0, seat=False):
     """Rolling robust range (p5..p95 over `win` samples, smoothed) -> 0..1, so a stroke counts by
     its size relative to the strokes around it, not to the scene's whole range (drift, camera
     residue or one big move would otherwise squash every other stroke under the prominence).
     starts (sample indices, v4.9 soft cuts): each segment gets its own range (no window reaches across a start; win 0 =
     the segment's p5..p95), the ranges cross-faded over `blend` samples at each start so the output does not step.
     floor (v4.62, units of v): a range under it counts as `floor` wide, so a near-still window is not stretched to
-    full strokes."""
+    full strokes.
+    seat (paw-jxtzt): such a window also keeps the place its values have beside the strokes around it; without, it is
+    centered on itself, so a hold longer than the window reads 0.5."""
     starts = sorted(i for i in set(starts) if 0 < i < len(v))
     if not starts:
         lo, hi = _range(v, win)
@@ -56,7 +58,12 @@ def local_normalize(v, win, starts=(), blend=1, floor=0.0):
             for i in starts:
                 near[max(0, i - blend // 2):i + blend // 2 + 1] = True
             lo, hi = (np.where(near, uniform_filter1d(x, blend, mode="nearest"), x) for x in (lo, hi))
-    return np.clip(0.5 + (v - (hi + lo) / 2) / np.maximum(hi - lo, max(floor, 1e-9)), 0.0, 1.0)
+    c, w = (hi + lo) / 2, hi - lo
+    weak = w < floor
+    if seat and weak.any() and not weak.all():
+        i = np.arange(len(v))
+        c = np.where(weak, np.clip(np.interp(i, i[~weak], c[~weak]), hi - floor / 2, lo + floor / 2), c)
+    return np.clip(0.5 + (v - c) / np.maximum(w, max(floor, 1e-9)), 0.0, 1.0)
 
 
 def _alternate(v, peaks, valleys):
@@ -85,9 +92,13 @@ def _range(v, win):
     if win <= 0:
         return np.full(len(v), np.percentile(v, 5)), np.full(len(v), np.percentile(v, 95))
     win = min(win, len(v))
-    lo = uniform_filter1d(percentile_filter(v, 5, size=win, mode="nearest"), win, mode="nearest")
-    hi = uniform_filter1d(percentile_filter(v, 95, size=win, mode="nearest"), win, mode="nearest")
-    return lo, hi
+    lo, hi = (percentile_filter(v, q, size=win, mode="nearest") for q in (5, 95))
+    a, b = win // 2, len(v) - 1 - (win - 1) // 2  # first / last center whose window holds only real samples
+    c, w = (hi + lo) / 2, hi - lo
+    # padded copies of v[0] / v[-1] shrink an edge window's width: hold the nearest full window's (PROTOCOL v4.65).
+    # The center stays the edge window's own: holding it too lags a drifting edge.
+    w[:a], w[b + 1:] = w[a], w[b]
+    return tuple(uniform_filter1d(x, win, mode="nearest") for x in (c - w / 2, c + w / 2))
 
 
 def pca_axis(xy):
@@ -106,7 +117,7 @@ ROLL_Q = 90  # a clear window's variance >= 1/4 of this percentile of the window
 
 def rolling_axes(xy, win=ROLL_WIN, hop=ROLL_HOP, deg=ROLL_DEG):
     """Principal axis per sliding window (win frames, hop apart; each window's sign kept continuous with the one before)
-    -> per frame (axis (n, 2) unit, centre (n, 2)), cross-faded with triangular weights; None when one scene-wide axis
+    -> per frame (axis (n, 2) unit, center (n, 2)), cross-faded with triangular weights; None when one scene-wide axis
     will do: fewer than two windows, or the clear windows' axes (anisotropy >= 2, variance >= 1/4 of the windows'
     ROLL_Q percentile) span <= deg degrees. A turntable / orbit shot turns the stroke axis in the image; this follows it
     (groups.pair_dist uses it).
@@ -191,7 +202,7 @@ def _rdp(t, y, eps):
 
 
 def to_points(t, v, p, bounds=()):
-    """t: ms (sorted), v: 0..1 -> [{"at", "pos"}]. bounds (ms, v4.9): soft cuts, each starts its own normalisation
+    """t: ms (sorted), v: 0..1 -> [{"at", "pos"}]. bounds (ms, v4.9): soft cuts, each starts its own normalization
     segment (local_normalize starts)."""
     t = np.asarray(t, float)
     v = np.asarray(v, float)
@@ -221,7 +232,7 @@ def to_points(t, v, p, bounds=()):
     if (p.get("pipe_norm_window_ms", 0) > 0 or starts) and n > 3:
         w, fl = p.get("pipe_norm_window_ms", 0), p.get("pipe_norm_floor", 0)
         floor = fl * stroke_amp(v, p["pipe_min_prominence"]) if fl > 0 else 0.0
-        v = local_normalize(v, max(3, int(w / dt)) if w > 0 else 0, starts, max(1, int(BLEND_MS / dt)), floor)
+        v = local_normalize(v, max(3, int(w / dt)) if w > 0 else 0, starts, max(1, int(BLEND_MS / dt)), floor, seat=bool(p.get("flow_stops")))
 
     turns = _alternate(v, find_peaks(v, prominence=p["pipe_min_prominence"])[0],
                        find_peaks(-v, prominence=p["pipe_min_prominence"])[0])
@@ -261,13 +272,8 @@ def to_points(t, v, p, bounds=()):
     return [{"at": at, "pos": int(round(ps))} for at, ps in out]
 
 
-# ---------------------------------------------------------------- activity gate (whole track range)
+# ---------------------------------------------------------------- span labels (whole track range)
 
-GATE_PARAMS = [
-    param("pipe_gate", "Activity gate", "choice", "motion", choices=["off", "motion"]),
-    param("pipe_gate_motion", "Min motion (grey levels)", "float", 4.0, 0.0, 100.0),
-    param("pipe_gate_min_ms", "Min still span (ms)", "int", 2000, 0, 600000),
-]
 STATES = ("active", "idle", "carry", "climax", "orgasm")
 
 
@@ -279,6 +285,22 @@ def cadence_turns(ts, thumbs):
     scene's motion period (loops.detect_period, f0 / 2.5 .. 2.5 f0); every local max / min. Empty without a period.
     The eval's keyframe detector d_period_pcahp, which beat every point-track signal on stroke timing in fast and
     normal windows (experiments/fastmotion/RESULTS.md)."""
+    xb = cadence_signal(ts, thumbs)["x"]
+    if xb is None:
+        return np.zeros(0)
+    return np.asarray(ts, float)[turns_of(xb)]
+
+
+def turns_of(x):
+    """Frame indices of every local max / min of a cadence signal, in order."""
+    return np.sort(np.r_[find_peaks(x)[0], find_peaks(-x)[0]])
+
+
+def cadence_signal(ts, thumbs, period=None, band=2.5, smooth_s=0.06, new=None):
+    """cadence_turns' continuous signal: {"x": the band-passed first principal component per frame (None without a
+    period), "period_frames", "fps", "lo" / "hi" (Hz, the band)}. period: frames instead of detect_period's; band: the
+    pass band is f0 / band .. f0 * band; smooth_s: the gaussian sigma (s) before the band-pass; new: the held mask
+    (loops.held_frames "new") instead of the automatic one. The defaults are cadence_turns'."""
     from scipy.ndimage import gaussian_filter1d
     from scipy.signal import butter, sosfiltfilt
     from scipy.sparse.linalg import svds
@@ -286,37 +308,40 @@ def cadence_turns(ts, thumbs):
     from pawtrack.loops import detect_period, held_frames, retime
     ts = np.asarray(ts, float)
     n = len(ts)
-    none = np.zeros(0)
+    out = {"x": None, "period_frames": None, "fps": None, "lo": None, "hi": None}
     if n < 16 or ts[-1] <= ts[0]:
-        return none
-    P = detect_period(thumbs)["period_frames"]
+        return out
+    P = period or detect_period(thumbs)["period_frames"]
+    out["period_frames"] = P
     if not P or n < 3 * P:
-        return none
-    fps = 1000 * (n - 1) / (ts[-1] - ts[0])
+        return out
+    fps = out["fps"] = 1000 * (n - 1) / (ts[-1] - ts[0])
     X = np.asarray(thumbs, np.float32).reshape(n, -1)
     X = X - uniform_filter1d(X, max(3, int(round(2 * fps))), axis=0, mode="nearest")
     X = X - X.mean(0)
     if X.std() < 1e-6:
-        return none
+        return out
     u, s, _ = svds(X.astype(np.float64), k=1, random_state=0)
     x = u[:, 0] * s[0]
-    h = held_frames(list(thumbs))
-    if h["step"] >= 2:
-        x = retime(ts, x, h["new"])
-    x = gaussian_filter1d(x, max(0.5, 0.06 * fps), mode="nearest")
+    if new is None:
+        h = held_frames(list(thumbs))
+        new = h["new"] if h["step"] >= 2 else None
+    if new is not None:
+        x = retime(ts, x, np.asarray(new, bool))
+    x = gaussian_filter1d(x, max(0.5, smooth_s * fps), mode="nearest")
     f0 = fps / P
-    lo, hi = f0 / 2.5, min(f0 * 2.5, 0.45 * fps)
+    lo, hi = f0 / band, min(f0 * band, 0.45 * fps)
     if hi <= lo:
-        return none
-    xb = sosfiltfilt(butter(2, [lo, hi], "bandpass", fs=fps, output="sos"), x)
-    return ts[np.sort(np.r_[find_peaks(xb)[0], find_peaks(-xb)[0]]).astype(int)]
+        return out
+    out.update(x=sosfiltfilt(butter(2, [lo, hi], "bandpass", fs=fps, output="sos"), x), lo=lo, hi=hi)
+    return out
 
 
 def cadence_fill(points, cad, min_gap_ms=60):
     """Add the strokes a tracker missed. points: one scene's extremes-only points; cad: cadence_turns. A cadence turn
-    whose cell (halfway to its neighbour cadence turns) holds no point is a missed turn. A run of m missed turns
+    whose cell (halfway to its neighbor cadence turns) holds no point is a missed turn. A run of m missed turns
     between two points becomes alternating extremes (the opposite side of the point before first), cut to the
-    parity that keeps the points alternating (both neighbours on one side -> odd, else even). Positions: the 10th /
+    parity that keeps the points alternating (both neighbors on one side -> odd, else even). Positions: the 10th /
     90th percentile of the points' pos within 3 s; nothing closer than min_gap_ms to a point. Pure: no thumbs."""
     if len(points) < 3 or len(cad) < 2:
         return points
@@ -351,46 +376,6 @@ def cadence_fill(points, cad, min_gap_ms=60):
     return keep
 
 
-def motion_energy(ts, thumbs):
-    """Per frame: RMS grey-level difference to the frame ~125 ms earlier (so animation on twos/
-    threes doesn't read as still), on the 64 px loop thumbnails. NaN for the first frames of a scene."""
-    e = np.full(len(thumbs), np.nan)
-    if len(thumbs) < 2:
-        return e
-    k = max(1, round(125 / (float(np.median(np.diff(ts))) or 1.0)))
-    th = np.asarray(thumbs, np.float32)
-    if len(th) > k:
-        e[k:] = np.sqrt(((th[k:] - th[:-k]) ** 2).mean(axis=(1, 2)))
-    return e
-
-
-def gate_states(t, e, p, labels=()):
-    """Per frame "active" | "still" | "idle" over the whole track range (cuts don't matter: the action often
-    carries on through a cut-away). Motion: the 2 s median of `e` below pipe_gate_motion is still; still runs >=
-    pipe_gate_min_ms are "idle" where they touch the start or end of the range (intros, outros), else "still". Flags
-    only: apply_gate never moves points for them. `labels` [{"start_ms","end_ms","state"}] (the UI or a story
-    timeline) override everything they cover.
-    ponytail: absolute grey-level threshold on 64 px thumbs; per-clip calibration if it misfires."""
-    t = np.asarray(t, float)
-    st = np.array(["active"] * len(t), dtype=object)
-    if p["pipe_gate"] == "motion" and len(t) > 2 and np.isfinite(e).any():
-        dt = float(np.median(np.diff(t))) or 1.0
-        x = np.asarray(e, float)
-        ok = np.isfinite(x)
-        x = np.interp(t, t[ok], x[ok])  # cut frames take their neighbours' value
-        win = max(1, int(2000 / dt)) | 1
-        still = median_filter(x, win, mode="nearest") < p["pipe_gate_motion"]
-        edges = np.flatnonzero(np.diff(np.r_[0, still.astype(int), 0]))
-        for a, b in zip(edges[::2], edges[1::2]):  # still run [a, b)
-            if t[b - 1] - t[a] + dt >= p["pipe_gate_min_ms"]:
-                st[a:b] = "idle" if a == 0 or b == len(t) else "still"
-    for lab in labels or ():
-        if lab["state"] not in STATES:
-            raise ValueError(f"span state {lab['state']!r} not in {STATES}")
-        st[(t >= lab["start_ms"]) & (t < lab["end_ms"])] = lab["state"]
-    return st
-
-
 def _turns(pts):
     """Turning points of a point list -> (times, positions, kinds +1/-1)."""
     a = np.array([q["at"] for q in pts], float)
@@ -402,20 +387,19 @@ def _turns(pts):
     return a[i], x[i], -d[i]
 
 
-def apply_gate(points, t, st, events, held=None, context_ms=10000):
-    """Appends one event per non-active span: {"t_ms", "end_ms", "kind": "idle"|"carry"|"still"|"climax"|"orgasm",
-    "label"}. Points change only where a span label set the state (held, per frame): "idle" -> hold at the position
-    where the span starts; "carry" -> continue the rhythm of the nearest active stretch (median period and median top
-    / bottom of its strokes within context_ms, earlier side preferred), starting from the position at the span start.
-    Every other span, and every automatic one, only flags.
+def apply_labels(points, t, st, events, context_ms=10000):
+    """Appends one event per non-active span: {"t_ms", "end_ms", "kind": "idle"|"carry"|"climax"|"orgasm", "label"}.
+    st: the state per frame (the span labels). Points change only under "idle" -> hold at the position where the span
+    starts; "carry" -> continue the rhythm of the nearest active stretch (median period and median top / bottom of its
+    strokes within context_ms, earlier side preferred), starting from the position at the span start. Every other span
+    only flags.
     ponytail: carry keeps the rate, not the phase; the reference scripts carry the rate through
     cut-aways but their phase is unrelated (measured), so nothing better is known."""
     t = np.asarray(t, float)
     if not len(points):
         return points
-    held = np.zeros(len(t), bool) if held is None else held
     pos_at = lambda x: float(np.interp(x, [q["at"] for q in points], [q["pos"] for q in points]))
-    edges = np.flatnonzero(np.r_[True, (st[1:] != st[:-1]) | (held[1:] != held[:-1]), True])
+    edges = np.flatnonzero(np.r_[True, st[1:] != st[:-1], True])
     out = list(points)
     for a, b in zip(edges[:-1], edges[1:]):
         kind = st[a]
@@ -423,7 +407,7 @@ def apply_gate(points, t, st, events, held=None, context_ms=10000):
             continue
         t0, t1 = int(t[a]), int(t[b]) if b < len(t) else int(t[-1]) + 1
         events.append({"t_ms": t0, "end_ms": t1, "kind": kind, "label": f"{kind} {(t1 - t0) / 1000:.1f} s"})
-        if kind not in ("idle", "carry") or not held[a]:
+        if kind not in ("idle", "carry"):
             continue
         new = [{"at": t0, "pos": round(pos_at(t0))}]
         if kind == "carry":
@@ -444,27 +428,26 @@ def apply_gate(points, t, st, events, held=None, context_ms=10000):
     return [q for i, q in enumerate(out) if i == 0 or q["at"] > out[i - 1]["at"]]
 
 
-PIPE_PARAMS += GATE_PARAMS  # listed and coerced with the other pipe_* params
-
-
-def finish_range(segs, points, p, labels, events):
-    """Whole track range, after every scene went through process_scene: the activity gate's flags and the span labels.
-    segs: [(t_ms list, thumbs list)] per scene. Returns the points (moved only under an "idle" / "carry" label)."""
-    if p["pipe_gate"] == "off" and not labels:
+def finish_range(t, points, labels, events):
+    """Whole track range, after every scene went through process_scene: the span labels [{"start_ms","end_ms","state"}]
+    (the UI or a story timeline; a later one wins where they overlap). t: every frame's ms, in order. Returns the points
+    (moved only under an "idle" / "carry" label)."""
+    if not labels:
         return points
-    t = np.concatenate([np.asarray(ts, float) for ts, _ in segs])
-    e = np.concatenate([motion_energy(ts, th) if th else np.full(len(ts), np.nan) for ts, th in segs])
-    held = np.zeros(len(t), bool)
-    for lab in labels or ():
-        held[(t >= lab["start_ms"]) & (t < lab["end_ms"])] = True
-    return apply_gate(points, t, gate_states(t, e, p, labels), events, held)
+    t = np.asarray(t, float)
+    st = np.array(["active"] * len(t), dtype=object)
+    for lab in labels:
+        if lab["state"] not in STATES:
+            raise ValueError(f"span state {lab['state']!r} not in {STATES}")
+        st[(t >= lab["start_ms"]) & (t < lab["end_ms"])] = lab["state"]
+    return apply_labels(points, t, st, events)
 
 
 # ---------------------------------------------------------------- camera trend (v4.9, experiments/softcuts)
 
 PROGRESSIVE = ("pan", "zoom", "orbit", "handheld")  # camera.PROGRESSIVE (not imported: camera pulls cv2)
 CAM_CONF_MIN = 0.3  # mean cam_conf over a piece for the tracker's camera path to be trusted
-TREND_K = 1.5       # a trend travelling more than this x the stroke amplitude is removed (and makes a piece progressive)
+TREND_K = 1.5       # a trend traveling more than this x the stroke amplitude is removed (and makes a piece progressive)
 SHARE_MAX = 0.5     # ... and only where the strokes are drowned: stroke amplitude / piece range below this
 PERIODIC = 0.3      # ... and only where there are strokes: velocity autocorrelation peak (stroke_period) at least this
 
@@ -505,7 +488,7 @@ def cam_detrend(t, v, soft=(), camera=None, chans=None, p=None, rec=None):
     whose strokes already fill it is left alone, detrending there only adds noise turns). In a progressive piece:
     when its mean cam_conf >= CAM_CONF_MIN the camera path is regressed onto the primary (least squares on cam_x /
     cam_y, so its axis and scale need not be known; a primary the camera does not move gets ~0) and subtracted; a
-    trend still travelling > TREND_K x the stroke amplitude (no camera reference, a zoom) then goes too (trend(): one
+    trend still traveling > TREND_K x the stroke amplitude (no camera reference, a zoom) then goes too (trend(): one
     stroke period). Removal is relative to the piece's first frame and its end offset is carried to the rest of the
     scene, so the signal never steps. rec (list) gets one record per piece when there are several pieces or anything
     was removed: {t0, t1, kind, detrend: cam | trend | cam+trend | None, why, trend (removed travel, share of the scene
@@ -581,3 +564,156 @@ def cam_detrend(t, v, soft=(), camera=None, chans=None, p=None, rec=None):
     if rec is not None and (len(out) > 1 or did):
         rec += out
     return np.where(ok, v - D, np.nan) if did else v
+
+
+# ---------------------------------------------------------------- snap strokes to their class (paw-9nvi.8)
+# experiments/cheapscript shape.snap (+ card.exact_pos / half_strokes / split2 / classes, shape.keep_kinds): per scene the
+# script's own half-strokes are split into at most four classes (big / small x quick / slow, each split only when the
+# two groups really differ), and every turn moves to the mean of its two strokes' class median top / bottom.
+
+SNAP_PARAMS = [
+    param("snap_strokes", "Snap strokes to class", "choice", "off", choices=["off", "on", "on + even timing"],
+          hint="Tidies the finished script, per scene: strokes are sorted into at most four kinds (big or small, quick "
+               "or slow) and every stroke of a kind is given the same top and bottom, so a steady rhythm plays as one "
+               "even stroke instead of wobbling in depth. 'on + even timing' also spaces the turns of four or more "
+               "strokes of one kind in a row halfway toward even. Off keeps every stroke's depth as tracked: use it "
+               "when the depth changes are real (a slow build-up, a mixed rhythm)."),
+    param("snap_size", "Snap size gap (pos)", "float", 20.0, 5.0, 60.0,
+          hint="How much bigger (in script positions, of 100) the big strokes must be than the small ones before "
+               "they count as two kinds. Higher: fewer splits, more strokes share one depth (flatter, more "
+               "uniform). Lower: small differences become their own kind, more depth variety is kept. Only used "
+               "while snapping is on."),
+    param("snap_speed", "Snap speed gap (x)", "float", 1.4, 1.1, 3.0,
+          hint="How many times longer the slow strokes must take than the quick ones before they count as two "
+               "kinds. Higher: quick and slow strokes are snapped together. Lower: a slightly slower stretch gets "
+               "its own depth. Only used while snapping is on."),
+]
+SNAP_MIN = 12      # half-strokes a scene needs to be split into kinds (else one kind)
+SNAP_SHARE = 0.10  # a split is accepted only when each side holds this share of the strokes
+SNAP_GAP = 12      # pos: a moved turn keeps this far beyond the turn before (the yardstick's MIN_PROM 10 + 2)
+EVEN_RUN, EVEN_FRAC = 4, 0.5
+
+
+def _split2(v):
+    """1-D 2-means (Otsu): the cut of sorted v with the least within-group sum of squares -> mask of the upper group."""
+    v = np.asarray(v, float)
+    o = np.argsort(v, kind="stable")
+    s, n = v[o], len(v)
+    k = np.flatnonzero(s[1:] > s[:-1]) + 1
+    up = np.zeros(n, bool)
+    if not len(k):
+        return up
+    c, c2 = np.cumsum(s), np.cumsum(s * s)
+    sse = c2[k - 1] - c[k - 1] ** 2 / k + (c2[-1] - c2[k - 1]) - (c[-1] - c[k - 1]) ** 2 / (n - k)
+    up[o[k[int(np.argmin(sse))]:]] = True
+    return up
+
+
+def stroke_classes(size, dur, size_gap=20.0, speed_gap=1.4):
+    """Half-strokes' sizes (pos) / durations (ms) -> class labels 2 x big + slow; a dimension is one class under SNAP_MIN
+    strokes or when its 2-means split fails (a side under SNAP_SHARE, medians under size_gap apart / speed_gap x)."""
+    size, dur = np.asarray(size, float), np.asarray(dur, float)
+    lab = [np.zeros(len(size), int), np.zeros(len(size), int)]
+    if len(size) >= SNAP_MIN:
+        for d, (v, far) in enumerate(((size, lambda a, b: np.median(a) - np.median(b) >= size_gap),
+                                      (np.log(dur), lambda a, b: np.exp(np.median(a) - np.median(b)) >= speed_gap))):
+            u = _split2(v)
+            if SNAP_SHARE <= u.mean() <= 1 - SNAP_SHARE and far(v[u], v[~u]):
+                lab[d] = u.astype(int)
+    return 2 * lab[0] + lab[1]
+
+
+def _keep_kinds(p, kinds):
+    """Each turn at least SNAP_GAP beyond the turn before when their kinds differ, inside 0-100 (a clamp at an end
+    pushes the turn before back instead)."""
+    p = np.asarray(p, float).copy()
+    for i in range(1, len(p)):
+        k = kinds[i]
+        if k == kinds[i - 1]:
+            continue
+        want = p[i - 1] + k * SNAP_GAP
+        if k * (p[i] - want) < 0:
+            p[i] = want
+        if p[i] > 100:
+            p[i], p[i - 1] = 100, min(p[i - 1], 100 - SNAP_GAP)
+        if p[i] < 0:
+            p[i], p[i - 1] = 0, max(p[i - 1], SNAP_GAP)
+    return p
+
+
+def snap_strokes(pts, t0, t1, even=False, size_gap=20.0, speed_gap=1.4):
+    """One scene's points (t0 <= at < t1) -> the same points with every turn (the yardstick's: prominence 10 on the
+    100 Hz resample) moved to the mean of its two half-strokes' class median top / bottom; a held top / bottom moves as
+    one. even: inside runs of >= EVEN_RUN contiguous same-class half-strokes the inner turn times move EVEN_FRAC of the
+    way toward even spacing."""
+    from pawtrack import score as S
+    if len(pts) < 3:
+        return pts
+    tt, kk, pp = S.turns(*S.resample(pts, t0, t1))
+    at = np.array([q["at"] for q in pts], float)
+    ps = np.array([q["pos"] for q in pts], float)
+    d = 1000 / S.RATE
+    for n, (a, k) in enumerate(zip(tt, kk)):  # the points' own extreme near each turn (the resample shaves a peak)
+        lo, hi = np.searchsorted(at, a - d), np.searchsorted(at, a + d, side="right")
+        if hi > lo:
+            pp[n] = ps[lo:hi].max() if k > 0 else ps[lo:hi].min()
+    gi = np.flatnonzero(kk[1:] != kk[:-1]) + 1  # half-strokes: end turn index
+    if not len(gi):
+        return pts
+    lab = stroke_classes(np.abs(pp[gi] - pp[gi - 1]), tt[gi] - tt[gi - 1], size_gap, speed_gap)
+    top, bot = np.where(kk[gi] > 0, pp[gi], pp[gi - 1]), np.where(kk[gi] > 0, pp[gi - 1], pp[gi])
+    mt = {k: float(np.median(top[lab == k])) for k in np.unique(lab)}
+    mb = {k: float(np.median(bot[lab == k])) for k in np.unique(lab)}
+    tgt = {}
+    for n, i in enumerate(gi):
+        for j in (i - 1, i):
+            tgt.setdefault(j, []).append(mt[lab[n]] if kk[j] > 0 else mb[lab[n]])
+    newp = pp.copy()
+    for j, v in tgt.items():
+        newp[j] = np.mean(v)
+    newp = _keep_kinds(newp, kk)
+    out = [dict(q) for q in pts]
+    idx = [int(np.argmin(np.abs(at - x))) for x in tt]  # the point each turn sits on
+    for j, i in enumerate(idx):
+        if j not in tgt:
+            continue
+        e = i
+        while e + 1 < len(out) and pts[e + 1]["pos"] == pts[i]["pos"]:
+            e += 1
+        for m in range(i, e + 1):
+            out[m]["pos"] = int(round(newp[j]))
+    if not even:
+        return out
+    kt = at[idx].copy()
+    new_kt = kt.copy()
+    n = 0
+    while n < len(gi):
+        m = n
+        while m + 1 < len(gi) and lab[m + 1] == lab[n] and gi[m + 1] == gi[m] + 1:
+            m += 1
+        if m - n + 1 >= EVEN_RUN:
+            j0, j1 = gi[n] - 1, gi[m]
+            new_kt[j0:j1 + 1] = kt[j0:j1 + 1] + EVEN_FRAC * (np.linspace(kt[j0], kt[j1], j1 - j0 + 1) - kt[j0:j1 + 1])
+        n = m + 1
+    ok = np.r_[True, np.diff(kt) > 0]
+    warp = np.where((at < kt[0]) | (at > kt[-1]), at, np.interp(at, kt[ok], new_kt[ok]))
+    res, last = [], None
+    for q, w in zip(out, warp):
+        a = int(round(w))
+        if last is None or a > last:
+            res.append({**q, "at": a})
+            last = a
+    return res
+
+
+def snap_scenes(points, bounds, p):
+    """The whole track's points, snapped per scene (bounds: contiguous [(t0, t1)]) by p's snap_* params (off: unchanged)."""
+    if p["snap_strokes"] == "off" or not bounds:
+        return points
+    out = [q for q in points if q["at"] < bounds[0][0]]
+    for a, b in bounds:
+        out += snap_strokes([q for q in points if a <= q["at"] < b], a, b, p["snap_strokes"] != "on", p["snap_size"], p["snap_speed"])
+    return out + [q for q in points if q["at"] >= bounds[-1][1]]
+
+
+PIPE_PARAMS += SNAP_PARAMS  # listed and coerced with the other pipe params (any tracker; flow_field defaults it on)

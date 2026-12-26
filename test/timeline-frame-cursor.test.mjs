@@ -1,4 +1,4 @@
-// paw-ef73.22: the grey frame cursor (frame-cursor.js: pointer / playhead time -> the frame's start x and width, one time -> x
+// paw-ef73.22: the gray frame cursor (frame-cursor.js: pointer / playhead time -> the frame's start x and width, one time -> x
 // mapping, at several zooms and frame rates), its setting (off draws nothing), and the playhead rule behind the pink line:
 // every move that is not a scrub leaves the playhead on the frame start (the Player's restMs / scrubTime / playheadMs).
 import test from 'node:test';
@@ -21,7 +21,7 @@ registerHooks({
   },
 });
 const root = new URL('../src/', import.meta.url);
-const { frameBoxAt, frameCursorOf, frameCursorMode, nextFrameCursorMode, FRAME_CURSOR_MODES, BLOCK_MIN_PX } = await import(new URL('features/timeline/frame-cursor.js', root));
+const { frameBoxAt, frameCursorOf, frameCursorMode, FRAME_CURSOR_MODES, BLOCK_MIN_PX } = await import(new URL('features/timeline/frame-cursor.js', root));
 const { X, frameTime, frameAt } = await import(new URL('features/timeline/draw.js', root));
 const { xToMs, headMs } = await import(new URL('lib/lane.js', root));
 const { SCHEMA, Settings } = await import(new URL('app/settings.svelte.js', root));
@@ -79,9 +79,8 @@ test('the setting: timeline.frameCursor = off | ruler | full, default full, junk
   s.set('timeline.frameCursor', 'ruler'); assert.equal(s.get('timeline.frameCursor'), 'ruler');
   s.set('timeline.frameCursor', 'sideways'); assert.equal(s.get('timeline.frameCursor'), 'full', 'a bad value is the default');
   assert.deepEqual(FRAME_CURSOR_MODES, ['off', 'ruler', 'full']);
-  assert.deepEqual(['full', 'ruler', 'off'].map(nextFrameCursorMode), ['ruler', 'off', 'full']);
   const cmd = readFileSync(new URL('features/timeline/commands-view.js', root), 'utf8');
-  assert.match(cmd, /id: 'timeline\.view\.frameCursor'[^\n]*menu: 'View'/);
+  assert.match(cmd, /id: 'timeline\.view\.frameCursor\.' \+ v[^\n]*menu: 'View'[^\n]*radio: \['Time and frames', 'Frame cursor'\]/, 'D1: one radio per mode in View');
   assert.match(cmd, /tip: '/, 'a kit tip');
 });
 
@@ -147,7 +146,7 @@ test('release: the frame showing stays; the stored playhead is nudged inside it 
   assert.equal(p.heldFrame, -1);
   assert.equal(p.clock.frameAt(p.restMs), 10, 'on release the playhead is inside the frame that stayed');
 });
-test('paw-somq: play after a click on a lane (an exact seek holds its frame) lets the frame go: the grey frame cursor follows the playhead', () => {
+test('paw-somq: play after a click on a lane (an exact seek holds its frame) lets the frame go: the gray frame cursor follows the playhead', () => {
   const p = player();
   p.scrubPxMs = 0; p.seek(10 * p.clock.frameMs + 1, { exact: true });
   assert.equal(p.heldFrame, 10);
@@ -183,7 +182,7 @@ test('paw-bf4o: the lanes\' grid (lane.js frameAt) is the player clock on every 
     assert.equal(bad, 0, `${fps} fps: ${bad} disagreements (${first})`);
   }
 });
-test('paw-bf4o: the grey cursor for the frame the scrub shows is that frame, every residue (45 fps: n % 9 = 3, 4, 7, 8 sat one frame behind)', () => {
+test('paw-bf4o: the gray cursor for the frame the scrub shows is that frame, every residue (45 fps: n % 9 = 3, 4, 7, 8 sat one frame behind)', () => {
   for (const fps of RATES) {
     const clock = makeClock({ fps, durationMs: 200000 }), fm = clock.frameMs, w = 1600;
     for (let n = 600; n < 800; n++) {

@@ -1,7 +1,7 @@
 <!--
   MenuBar: the application menu row (File, Edit, View…). One tab stop; Left/Right move between the top
   items, Down/Enter/Space open, Up opens on the last row. While a menu is open, Left/Right move to the
-  neighbouring menu and the pointer switches menus by hovering.
+  neighboring menu and the pointer switches menus by hovering.
 
   <MenuBar menus={[{ label: 'File', items: [{ label: 'Open…', shortcut: 'Ctrl+O', run: openFile }] }]} />
 -->

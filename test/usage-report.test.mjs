@@ -16,7 +16,7 @@ test('usage report: sessions, undo after a command, tracker funnel, effects chur
   assert.match(sec('Undo'), /1 with nothing to undo/);
   assert.match(sec('Undo'), /Accept Run 1 \(replace\)\s+1/);
   assert.match(sec('Undo'), /track\.accept\s+1\s+1\s+100%/);
-  // started 2, done 1, cancelled 1, re-run 1 (overlapping range), accepted 1, discarded 1, override 1, finish->accept 20.1 s
+  // started 2, done 1, canceled 1, re-run 1 (overlapping range), accepted 1, discarded 1, override 1, finish->accept 20.1 s
   assert.match(sec('Tracker runs'), /tapnext_points\s+2\s+1\s+1\s+0\s+1\s+1\s+1\s+1\s+29\.9 s\s+20\.1 s/);
   assert.match(sec('Effects'), /orgasm\s+1\s+1\s+1\s+100%\s+12/);
   assert.match(sec('Effects'), /spurt\s+1\s+0\s+0\s+0%\s+0/);

@@ -27,7 +27,7 @@ const load = (chans) => page.evaluate(({ chans, END }) => {
   app.setMode('track');
   app.doc.media = { ...app.doc.media, width: 1920, height: 1080, hash: { algo: 'q1', value: 'fusionhow0001' } };
   app.doc.project = { ...(app.doc.project || {}), path: 'C:\\pawtest\\fusion-how.pawproj' };
-  app.doc.scenes = [{ start_ms: 0, end_ms: END, tags: ['penetration'] }];
+  window.__pawDev.setScenes([{ start_ms: 0, end_ms: END, tags: ['penetration'] }]);
   const T = chans.who_pair_proj.map(([t]) => t);
   const run = D.makeRun({ n: 3, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: END }, roi: null,
     result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: END - 100, pos: 100 }], scenes: [{ start_ms: 0, end_ms: END, sign: 1 }], channels: chans, notes: [] },
@@ -44,8 +44,8 @@ const load = (chans) => page.evaluate(({ chans, END }) => {
 }, { chans, END });
 // 145370e (paw-p8o2): the shot's Adjust strip (and its fusion panel) lives only in the band under the stroke lane: unfold it (its ▾)
 const openBand = async () => {
-  await page.waitForSelector('[data-testid="inspector-more"]:not([disabled])', { timeout: 15000 });
-  await page.evaluate(() => { if (!document.querySelector('[data-testid="derive-strip"]')) document.querySelector('[data-testid="inspector-more"]')?.click(); });
+  await page.waitForSelector('[data-testid="run-range"]', { timeout: 15000 });
+  await page.evaluate(() => { if (!document.querySelector('[data-testid="derive-strip"]')) document.querySelector('[data-testid="run-range"] .body')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); });
   await page.waitForSelector('[data-testid="derive-strip"]', { timeout: 10000 });
 };
 try {

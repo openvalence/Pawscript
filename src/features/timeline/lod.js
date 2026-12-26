@@ -23,10 +23,9 @@ export function thin(items, gap = 0) {
 /** Two drawn grips (6 px pills, scenes-hit.js pillOf) stay this far apart; closer, the lower priority one is a plain line
  *  until the pointer comes near it (rowNear grows it: it is drawn whenever it is the one a press would take). */
 export const GRIP_GAP = 8;
-/** The boundaries whose grip is drawn: cuts [{i, x, move, force}] (sorted by x) -> Set(i). force: selected, hovered, near the
- *  pointer (always drawn). A boundary crowded on both sides (a run of shots under `gap` px: a long video zoomed out) is a
- *  plain line, so the run reads as lines and numbers, not a comb of pills; two that crowd only each other (a very short
- *  shot) keep one grip, the cut's before a camera move's. */
+/** The cuts whose grip is drawn: cuts [{i, x, force}] (sorted by x) -> Set(i). force: selected, hovered, near the pointer (always
+ *  drawn). A cut crowded on both sides (a run of shots under `gap` px: a long video zoomed out) is a plain line, so the run reads as
+ *  lines and numbers, not a comb of pills; two that crowd only each other (a very short shot) keep one grip. */
 const denseAt = (cuts, k, gap) => k > 0 && k < cuts.length - 1 && cuts[k].x - cuts[k - 1].x < gap && cuts[k + 1].x - cuts[k].x < gap;
 /** paw-7gwt: the cuts a press may take by their grip: cuts [{i, x, force}] (sorted by x) minus the crowded ones shownGrips draws as
  *  plain lines (a forced one, the selected cut, stays). Zoomed out on a long video every x is within reach of some cut: a press
@@ -34,7 +33,7 @@ const denseAt = (cuts, k, gap) => k > 0 && k < cuts.length - 1 && cuts[k].x - cu
 export const grippable = (cuts, gap = GRIP_GAP) => cuts.filter((c, k) => c.force || !denseAt(cuts, k, gap));
 export function shownGrips(cuts, gap = GRIP_GAP) {
   const dense = (k) => denseAt(cuts, k, gap);
-  const keep = thin(cuts.map((c, k) => ({ x0: c.x, x1: c.x, pri: c.move ? 0 : 1, force: !!c.force, skip: !c.force && dense(k) })), gap);
+  const keep = thin(cuts.map((c, k) => ({ x0: c.x, x1: c.x, pri: 1, force: !!c.force, skip: !c.force && dense(k) })), gap);
   return new Set(cuts.filter((c, k) => keep[k]).map((c) => c.i));
 }
 
@@ -44,23 +43,17 @@ export function shownGrips(cuts, gap = GRIP_GAP) {
 export function layoutLabels(items, gap = 3) {
   const n = items.map((it) => { let x = it.x, k = 0; for (const p of it.parts) { if (x + p > it.room) break; x += p; k++; } return k; });
   const idx = items.map((_, j) => j).filter((j) => n[j] > 0);
-  const keep = thin(idx.map((j) => ({ x0: items[j].x, x1: items[j].x + items[j].parts.slice(0, n[j]).reduce((a, b) => a + b, 0), pri: items[j].pri ?? 0, force: items[j].force })), gap);
+  const keep = thin(idx.map((j) => ({ x0: items[j].x, x1: items[j].x + items[j].parts.slice(0, n[j]).reduce((a, b) => a + b, 0), pri: (items[j].force ? 2 : 0) + (items[j].pri ?? 0) })), gap);   // forced ones first, never one on another: text on text reads as neither
   const out = new Array(items.length).fill(0);
   idx.forEach((j, k) => { if (keep[k]) out[j] = n[j]; });
   return out;
 }
 
-/** paw-h2e2: where a `need` px wide control fits on a row without lying over anything that takes the pointer: busy [[x0, x1]]
- *  (px, any order, may run past the row), the row 0..right. -> the left px of the slot at the right end of the right-most free
- *  stretch that holds it, or null (no room: the caller folds the control away). */
-export function freeSlot(busy, right, need) {
-  let end = right;
-  for (const [a, b] of [...busy].sort((p, q) => q[1] - p[1])) {   // by right end, right-most first
-    if (b < end) { if (end - Math.max(0, b) >= need) return end - need; }
-    end = Math.min(end, a);
-    if (end < need) return null;
-  }
-  return end >= need ? end - need : null;
+/** Where the last label at or left of shot i ends (ends: px by shot, holes where none is drawn): a shot with no label of its own may have
+ *  an earlier shot's running over it, any number of narrow shots back. */
+export function endBefore(ends, i) {
+  for (let k = i; k >= 0; k--) if (ends[k] != null) return ends[k];
+  return -Infinity;
 }
 
 // text widths, cached per font (canvas measureText is the cost of a dense row): cleared when it grows past a few thousand

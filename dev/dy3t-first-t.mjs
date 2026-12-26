@@ -29,7 +29,7 @@ try {
     await page.waitForFunction(() => (app.doc.media?.durationMs || 0) > 20000 && app.player.ready, null, { timeout: 90000 });
     await ev(() => app.player.pause());
     await wait(1500);
-    const before = await ev(() => ({ scenes: app.doc.scenes.length, mode: app.mode, runs: __pawDev.trackingFor(app).runs.length }));
+    const before = await ev(() => ({ scenes: app.doc.shots.length, mode: app.mode, runs: __pawDev.trackingFor(app).runs.length }));
     await page.keyboard.press('Control+Digit2'); await wait(600);
     const vb = await ev(() => { const r = document.querySelector('[data-testid="video-stage"] canvas.ov, [data-testid="video-stage"] video').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
     await page.mouse.click(...vb); await wait(400);
@@ -50,7 +50,7 @@ try {
     await wait(1500);
     const after = await ev(() => {
       const tr = __pawDev.trackingFor(app);
-      return { runs: tr.runs.length, pts: tr.runs.map((r) => r.points?.length ?? null), scenes: app.doc.scenes.length, docPts: app.doc.points?.length ?? null,
+      return { runs: tr.runs.length, pts: tr.runs.map((r) => r.points?.length ?? null), scenes: app.doc.shots.length, docPts: app.doc.points?.length ?? null,
         toasts: window.__toasts.map((t) => `${t.kind}: ${t.msg.slice(0, 120)}`) };
     });
     const secs = ((Date.now() - t0) / 1000).toFixed(1);

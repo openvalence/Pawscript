@@ -1,22 +1,22 @@
 // seed-stitch.js -- one part painted on several frames of a take (paw-o74b.1, "the same points on multiple frames"). Pure
 // (test/seed-stitch.test.mjs). Each seed is tracked both ways from its own frame; here their tracks become ONE series.
-// Ownership, per frame: of the seeds whose track holds that frame, the one with the nearest seed frame (so the handover is
-// half way between two seed frames); a seed whose track has ended (lost: its data stops, gaps over GAP_MS end it) leaves
-// its frames to the nearest seed that still holds them, before or after, as far as that one reaches; where none holds a
-// frame, a gap stays a gap (NaN, never invented). A seed may own more than one stretch (a later seed lost before the end of
-// the take: the earlier one takes the end again).
-// The stitch: two seeds of one part are two paintings, so their centres differ by a little (and their scales); that offset
-// must not become a step or a ramp. At each handover the incoming track is aligned to the outgoing one on the frames both
-// hold around it (median difference for positions / angles, median ratio for sizes; chained from the first stretch's seed,
-// each seed aligned once, at its first handover: every stretch keeps its own motion, only a constant moves), then the two
-// are cross-faded (smoothstep) over a window of OVERLAP_MS (or the distance between the two seed frames, whichever is
-// shorter) centred on the handover, inside the frames both hold. Tracks that only touch (no common frame): a plain switch,
-// the incoming one carrying the outgoing one's offset.
+// paw-2ydu: every seed frame is ground truth at its own frame. Between two seed frames the series blends the earlier seed's
+// track (tracked forward) and the later one's (tracked backward), the nearer seed weighing more: each seed's weight is a
+// smoothstep tent, 1 at its own frame and 0 at its neighbors' (so at a seed frame that seed alone, and from the next seed
+// frame on the earlier track counts for nothing: its drift is reset there), times a fade over FADE_MS where its track ends
+// inside the take. The weight a lost or fading track leaves goes to the seeds that still hold the frame, before or after,
+// the nearer the more (1 / distance^2), so a seed lost early hands its frames over without a step. The two paintings' small
+// offset becomes a ramp across the interval, never a step. Where no seed holds a frame, a gap stays a gap (NaN, never
+// invented).
+// Positions are ground truth as they are; the suffixes measured against each seed's own reference (sizes, turns, six-axis
+// fits: KIND) are first aligned onto the earliest seed's (median difference or ratio on the frames two consecutive seeds
+// both hold between their frames, chained), then blended alike.
 
-export const STITCH = { GAP_MS: 500, OVERLAP_MS: 500 };
+export const STITCH = { GAP_MS: 500, FADE_MS: 500 };
 const fin = Number.isFinite;
-/** How a channel suffix is aligned at a handover: 'add' (positions, angles, projections), 'mul' (sizes), 'none' (shares, fits). */
-export const KIND = { x: 'add', y: 'add', rel: 'add', proj: 'add', rot: 'add', bx: 'add', by: 'add', ex: 'add', ey: 'add', scale: 'mul', size: 'mul', area: 'mul', lsz: 'add', prof: 'add', aniso: 'add', anisoXY: 'add' };   // the last four: six-axis.js group fits
+/** How a channel suffix is aligned before the blend: 'add' (angles, projections, offsets against a seed's own reference), 'mul'
+ *  (sizes against it), 'none' (positions, areas, shares: ground truth on every seed frame). */
+export const KIND = { rel: 'add', proj: 'add', rot: 'add', scale: 'mul', size: 'mul', lsz: 'add', prof: 'add', aniso: 'add', anisoXY: 'add' };   // the last four: six-axis.js group fits
 export const kindOf = (sfx) => KIND[sfx] || 'none';
 
 const median = (a) => { if (!a.length) return NaN; const s = [...a].sort((p, q) => p - q), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -46,17 +46,41 @@ export function extent(T, x, t, gapMs = STITCH.GAP_MS) {
 }
 
 /**
- * Who owns what. seeds: [{t (seed frame, ms), v: {x: ArrayLike on T, ...}}]; key: the series whose finite values say where a
- * seed's track holds (default 'x'). -> {own: per seed (input order) [[a, b], ...] (ms, first / last frame of each stretch it
- * owns) | null (none), hand: [{p, q (seed indices: outgoing, incoming), a, b (the cross-fade window, ms; a === b: a plain
- * switch), h (the handover), gap?: true (frames nobody holds between them)}], ext, owner (per frame: seed index | -1)}.
+ * Each seed's weight per frame. seeds: [{t (seed frame, ms), v: {x: ArrayLike on T, ...}}]; key: the series whose finite
+ * values say where a seed's track holds (default 'x'). -> {w: per seed Float64Array on T (summing to 1 where any seed holds
+ * the frame, 0 elsewhere), own: per seed (input order) [[a, b], ...] (ms, first / last frame of each stretch where it weighs
+ * most) | null (none), hand: [{p, q (seed indices: outgoing, incoming), a, b (ms: the frames around the handover where both
+ * weigh), h (the incoming one's first frame weighing most), gap?: true (frames nobody holds between them)}], ext, owner (per
+ * frame: the seed weighing most | -1)}.
  */
-export function ownership(T, seeds, { key = 'x', gapMs = STITCH.GAP_MS, overlapMs = STITCH.OVERLAP_MS } = {}) {
-  const n = T.length, ext = seeds.map((s) => extent(T, s.v?.[key], s.t, gapMs)), owner = new Int32Array(n).fill(-1);
+export function ownership(T, seeds, { key = 'x', gapMs = STITCH.GAP_MS, fadeMs = STITCH.FADE_MS } = {}) {
+  const n = T.length, K = seeds.length, ext = seeds.map((s) => extent(T, s.v?.[key], s.t, gapMs));
+  const order = seeds.map((_, k) => k).filter((k) => fin(seeds[k].t)).sort((p, q) => seeds[p].t - seeds[q].t);
+  const prev = new Array(K).fill(null), next = new Array(K).fill(null);
+  order.forEach((k, j) => { if (j) prev[k] = seeds[order[j - 1]].t; if (j < order.length - 1) next[k] = seeds[order[j + 1]].t; });
+  const tent = (k, t) => { const s = seeds[k].t, o = t < s ? prev[k] : next[k]; return t === s || o == null || o === s ? 1 : 1 - smooth((t - s) / (o - s)); };
+  const fade = (k, i) => {   // 0 where its track ends inside the take, 1 from fadeMs in (or at its own frame); the take's own edges do not fade
+    const [i0, i1] = ext[k], s = seeds[k].t;
+    let f = 1;
+    if (i0 > 0) f = Math.min(f, (T[i] - T[i0]) / Math.max(1e-9, Math.min(fadeMs, s - T[i0])));
+    if (i1 < n - 1) f = Math.min(f, (T[i1] - T[i]) / Math.max(1e-9, Math.min(fadeMs, T[i1] - s)));
+    return smooth(f);
+  };
+  const w = seeds.map(() => new Float64Array(n)), owner = new Int32Array(n).fill(-1);
   for (let i = 0; i < n; i++) {
-    let best = -1;
-    seeds.forEach((s, k) => { if (ext[k] && i >= ext[k][0] && i <= ext[k][1] && (best < 0 || Math.abs(s.t - T[i]) < Math.abs(seeds[best].t - T[i]))) best = k; });
-    owner[i] = best;
+    const hold = order.filter((k) => ext[k] && i >= ext[k][0] && i <= ext[k][1]);
+    if (!hold.length) continue;
+    // the tent weight a lost or fading track leaves goes to the OTHER seeds that hold the frame, the nearer the more (1 / d^2)
+    const f = new Map(hold.map((k) => [k, fade(k, i)])), e = new Map(hold.map((k) => [k, f.get(k) / Math.max(1, Math.abs(T[i] - seeds[k].t)) ** 2]));
+    for (const k of hold) w[k][i] = tent(k, T[i]) * f.get(k);
+    for (const k of order) {
+      const lost = tent(k, T[i]) * (f.has(k) ? 1 - f.get(k) : 1), es = hold.reduce((s, j) => s + (j === k ? 0 : e.get(j)), 0);
+      if (lost > 1e-12 && es > 0) for (const j of hold) if (j !== k) w[j][i] += (lost * e.get(j)) / es;
+    }
+    const tot = hold.reduce((s, k) => s + w[k][i], 0);
+    if (tot > 0) hold.forEach((k) => { w[k][i] /= tot; });
+    else w[hold.reduce((b, k) => (Math.abs(seeds[k].t - T[i]) < Math.abs(seeds[b].t - T[i]) ? k : b))][i] = 1;
+    owner[i] = hold.reduce((b, k) => (w[k][i] > w[b][i] ? k : b));
   }
   const own = seeds.map(() => null), hand = [];
   let last = -1, lastI = -1;
@@ -64,60 +88,54 @@ export function ownership(T, seeds, { key = 'x', gapMs = STITCH.GAP_MS, overlapM
     const k = owner[i];
     if (k < 0) continue;
     if (last >= 0 && k !== last) {
-      const p = last, q = k, gap = i - lastI > 1;
-      const lo = Math.max(T[ext[p][0]], T[ext[q][0]]), hi = Math.min(T[ext[p][1]], T[ext[q][1]]), b0 = (T[lastI] + T[i]) / 2;
-      if (gap || lo > hi) hand.push({ p, q, a: T[lastI], b: T[i], h: b0, ...(gap ? { gap: true } : {}), ...(lo > hi && !gap ? { touch: true } : {}) });
-      else {
-        const w = Math.min(overlapMs, Math.abs(seeds[q].t - seeds[p].t)), h = Math.min(hi, Math.max(lo, b0));
-        let a = Math.max(lo, h - w / 2), b = Math.min(hi, a + w);
-        a = Math.max(lo, b - w);
-        hand.push({ p, q, a, b, h: (a + b) / 2 });
-      }
+      const p = last, q = k;
+      let a = T[lastI], b = T[i];
+      for (let j = lastI; j >= 0 && w[p][j] > 0 && w[q][j] > 0; j--) a = T[j];
+      for (let j = i; j < n && w[p][j] > 0 && w[q][j] > 0; j++) b = T[j];
+      hand.push({ p, q, a, b, h: T[i], ...(i - lastI > 1 ? { gap: true } : {}) });
     }
     if (k !== last || i - lastI > 1) (own[k] ||= []).push([T[i], T[i]]);
     own[k][own[k].length - 1][1] = T[i];
     last = k; lastI = i;
   }
-  return { own, hand, ext, owner };
+  return { w, own, hand, ext, owner };
 }
 
 /**
  * The seeds' series stitched into one. seeds as for ownership (each v: {sfx: ArrayLike on T}); sfx: the suffixes to stitch
- * (default: those every seed has). -> {v: {sfx: Float64Array}, own, hand, off: per seed {sfx: offset | ratio}}.
+ * (default: those every seed has). -> {v: {sfx: Float64Array}, own, hand, off: per seed {sfx: its offset | ratio onto the
+ * earliest seed's reference (0 / 1 for a 'none' suffix)}}.
  */
 export function stitch(T, seeds, opts = {}) {
-  const n = T.length, { own, hand, owner } = ownership(T, seeds, opts);
+  const n = T.length, { w, own, hand, ext } = ownership(T, seeds, opts);
   const names = opts.sfx || Object.keys(seeds[0]?.v || {}).filter((s) => seeds.every((x) => x.v?.[s]));
+  const order = seeds.map((_, k) => k).filter((k) => ext[k]).sort((p, q) => seeds[p].t - seeds[q].t);
   const out = {}, off = seeds.map(() => ({}));
-  const first = Array.prototype.find.call(owner, (k) => k >= 0);
   for (const sfx of names) {
     const kind = kindOf(sfx), raw = seeds.map((s) => s.v[sfx]), unit = kind === 'mul' ? 1 : 0;
-    const D = seeds.map(() => null);
-    if (first != null) D[first] = unit;
+    const D = seeds.map(() => unit);
     const al = (k, i) => { const x = raw[k]?.[i]; return !fin(x) ? NaN : kind === 'add' ? x - D[k] : kind === 'mul' ? x / D[k] : x; };
-    for (const hd of hand) {   // each seed aligned once, to the one it takes over from (already aligned)
-      if (D[hd.q] != null) continue;
-      D[hd.q] = D[hd.p] ?? unit;
-      if (hd.gap || hd.touch || kind === 'none') continue;
-      const d = [];
-      for (let i = 0; i < n; i++) {
-        if (T[i] < hd.a || T[i] > hd.b) continue;
-        const A = al(hd.p, i), B = raw[hd.q]?.[i];
+    for (let j = 1; kind !== 'none' && j < order.length; j++) {   // each seed onto the one before it (aligned), on the frames both hold between them
+      const p = order[j - 1], q = order[j], d = [];
+      D[q] = D[p];
+      for (let i = Math.max(ext[p][0], ext[q][0]); i <= Math.min(ext[p][1], ext[q][1]); i++) {
+        if (T[i] < seeds[p].t || T[i] > seeds[q].t) continue;
+        const A = al(p, i), B = raw[q]?.[i];
         if (fin(A) && fin(B) && (kind === 'add' || (A > 0 && B > 0))) d.push(kind === 'add' ? B - A : B / A);
       }
       const m = median(d);
-      if (fin(m) && (kind === 'add' || m > 0)) D[hd.q] = m;
+      if (fin(m) && (kind === 'add' || m > 0)) D[q] = m;
     }
-    seeds.forEach((_, k) => { if (D[k] == null) D[k] = unit; off[k][sfx] = D[k]; });
+    seeds.forEach((_, k) => { off[k][sfx] = D[k]; });
     const v = new Float64Array(n).fill(NaN);
-    for (let i = 0; i < n; i++) if (owner[i] >= 0) v[i] = al(owner[i], i);
-    for (const hd of hand) {
-      if (hd.gap || hd.touch || !(hd.b > hd.a)) continue;
-      for (let i = 0; i < n; i++) {
-        if (T[i] < hd.a || T[i] > hd.b) continue;
-        const A = al(hd.p, i), B = al(hd.q, i), s = smooth((T[i] - hd.a) / (hd.b - hd.a));
-        v[i] = fin(A) && fin(B) ? (1 - s) * A + s * B : fin(A) ? A : fin(B) ? B : NaN;
+    for (let i = 0; i < n; i++) {
+      let s = 0, ws = 0;
+      for (let k = 0; k < seeds.length; k++) {
+        if (!(w[k][i] > 0)) continue;
+        const x = al(k, i);
+        if (fin(x)) { s += w[k][i] * x; ws += w[k][i]; }
       }
+      if (ws > 0) v[i] = s / ws;
     }
     out[sfx] = v;
   }

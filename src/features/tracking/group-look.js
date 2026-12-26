@@ -1,85 +1,61 @@
 // group-look.js -- how a painted part looks in the Groups tool (paw-c1m1), pure (test/group-look.test.mjs). The owner: "a hatched
 // texture leading to the next limb is what makes it readable ... the labels get in the way when painting: make them better /
 // redundant". A look only: nothing here is stored or sent to the tracker.
-//   fill style (setting tracking.groups.fill): dither (default, DITHER below) | hatch | gradient (the soft tint as before) | flat (an
-//          even tint, hard edge); in every style a measured part carries a ruler along its long edge, a spurt-cue part dotted rings
-//   hatch: fine lines inside each mask along the part's own axis, its sense from the body outward along the limb chain
-//          (PARENT: torso -> shoulder -> forearm -> hand, hips -> thighs -> shin -> paws, torso -> head, hips -> tail ...); the
-//          pattern by place in the chain (STYLE) so neighbours differ at a glance even where colours are close; the character's
-//          L limbs dashed, R and midline solid (one rule everywhere)
+//   the fill: a dither (DITHER below); a measured part carries a ruler along its long edge, a spurt-cue part dotted rings
+//   its direction: along the part's own axis, its sense from the body outward along the limb chain
+//          (PARENT: torso -> shoulder -> forearm -> hand, torso -> thigh -> calf -> foot, torso -> head, torso -> tail ...); the
+//          pattern by place in the chain (STYLE_OF) so neighbors differ at a glance even where colors are close; the character's
+//          L limbs mirrored (one rule everywhere)
 //   the name inside its mask (maskStats' spot: the widest interior spot, along the long axis, never upside down; fitLabel: full name,
 //          else the short tag, else none: the brush's own label names the part under it). Drawn, never a hit target.
 import { splitName, isUnassigned, isIgnore } from './groups.js';
 import { oklab, oklch } from './colors.js';
+import { BAYER4, ditherGeom } from '../../ui/kit/dither-fx.js';   // one grid for the kit's dither identity and the parts
+export { BAYER4, ditherGeom };
 
-/** The label's ink: a pale tone of the group's own colour (the fill is mid-light; a dark halo keeps it off the footage). */
+/** The label's ink: a pale tone of the group's own color (the fill is mid-light; a dark halo keeps it off the footage). */
 export function labelTone(c) {
   if (!/^#[0-9a-f]{6}$/i.test(c || '')) return '#eef1f5';
   const [, a, b] = oklab(c);
   return oklch(0.95, Math.min(0.05, Math.hypot(a, b)), (Math.atan2(b, a) * 180) / Math.PI);
 }
 
-export const FILL_STYLES = ['dither', 'hatch', 'gradient', 'flat'];
-export const FILL_NAMES = { dither: 'Dither', hatch: 'Hatch', gradient: 'Gradient', flat: 'Flat' };
-export const nextFill = (s) => FILL_STYLES[(FILL_STYLES.indexOf(s) + 1) % FILL_STYLES.length];
 
-/** The part each part hangs from (its joint toward the body); hips is the root. */
-export const PARENT = { torso: 'hips', shoulder: 'torso', forearm: 'shoulder', hand: 'forearm', thighs: 'hips', shin: 'thighs', paws: 'shin', head: 'torso',
-  tail: 'hips', penis: 'hips', sheath: 'hips', balls: 'hips', slit: 'hips', anus: 'hips', knot: 'penis', tongue: 'head', neckbulge: 'torso', stomachbulge: 'torso' };
+/** The part each part hangs from (its joint toward the body); the torso is the root. */
+export const PARENT = { shoulder: 'torso', forearm: 'shoulder', hand: 'forearm', thigh: 'torso', calf: 'thigh', foot: 'calf', head: 'torso', breast: 'torso',
+  tail: 'torso', penis: 'torso', sheath: 'torso', balls: 'torso', slit: 'torso', anus: 'torso', taint: 'torso', clit: 'slit', knot: 'penis', tongue: 'head', neckbulge: 'torso', stomachbulge: 'torso',
+  hips: 'torso', thighs: 'hips', shin: 'thighs', paws: 'shin' };   // the last four: RETIRED parts in older label sets
 const BODY = ['hips', 'torso', 'body'];
-// the pattern by place in the chain: spacing / line width in stage px, cross = a second set of lines across
-export const STYLES = {
-  sparse: { spacing: 11, width: 1 },               // the torso: the big body part, quiet
-  grid: { spacing: 11, width: 1, cross: true },    // the hips: the root, sparse cross-hatch
-  wide: { spacing: 7, width: 2.6 },                // first segment: shoulder, thighs, head, tail, penis
-  fine: { spacing: 4.5, width: 1 },                // second segment: forearm, shin, knot, tongue, stomach bulge
-  cross: { spacing: 6, width: 1.2, cross: true },  // the extremity: hand, paws
-  dots: { spacing: 5, width: 1.2, dots: true },    // the parts round the crotch under the shaft (balls, sheath, slit, anus) and the neck bulge
-};
-const STYLE_OF = { torso: 'sparse', body: 'sparse', hips: 'grid', shoulder: 'wide', thighs: 'wide', head: 'wide', tail: 'wide', penis: 'wide',
+// the pattern by place in the chain: sparse the torso, grid the hips, wide the first segment (shoulder, thighs, head, tail, penis),
+// fine the second (forearm, shin, knot, tongue), cross the extremity (hand, paws), dots the parts round the crotch
+const STYLE_OF = { torso: 'sparse', body: 'sparse', hips: 'grid', shoulder: 'wide', thighs: 'wide', thigh: 'wide', calf: 'fine', foot: 'cross', breast: 'wide', taint: 'dots', clit: 'fine', tentacle: 'wide', head: 'wide', tail: 'wide', penis: 'wide',
   forearm: 'fine', shin: 'fine', knot: 'fine', tongue: 'fine', stomachbulge: 'fine', hand: 'cross', paws: 'cross',
   balls: 'dots', sheath: 'dots', slit: 'dots', anus: 'dots', neckbulge: 'dots' };
-export const DASH = [6, 3];   // the character's L side: dashed lines (R and midline parts solid)
 
-/** A group name's hatch: {key, style, spacing, width, cross?, dots?, dash (L side)} or null (unassigned, ignore, other: no hatch). */
-export function hatchOf(name) {
-  if (!name || isUnassigned(name) || isIgnore(name)) return null;
-  const { part, side } = splitName(name), style = STYLE_OF[part];
-  if (!style) return null;
-  const dash = side === 'l' && !STYLES[style].dots;
-  return { key: style + (dash ? '-l' : ''), style, ...STYLES[style], dash };
-}
-
-// paw-c1m1 (owner: "like what is used for cheap alpha blend, almost a loud dither ... to build the gradient"): Dither, the default.
+// paw-c1m1 (owner: "like what is used for cheap alpha blend, almost a loud dither ... to build the gradient"): the dither.
 // One square grid, ONE cell size for every part (owner 2026-11-19; setting tracking.groups.ditherCell, css px, scaled by DPI,
-// never by zoom), 1-bit per cell in the group's colour (empty cells clear:
+// never by zoom), 1-bit per cell in the group's color (empty cells clear:
 // the footage shows), coverage by an ordered Bayer 4 x 4 threshold ramping from `hi` at the body end of the part (solid) through
 // a checkerboard to `lo` (sparse dots) toward the next limb (chainDirs' sense); the character's L side: the Bayer matrix mirrored (its mid-tone diagonals lean the
-// other way), the same one rule as the hatch's L dashes.
+// other way).
 export const DITHER = {
   sparse: { hi: 0.8, lo: 0.15 }, grid: { hi: 1, lo: 0.3 }, wide: { hi: 1, lo: 0.12 },
   fine: { hi: 1, lo: 0.12 }, cross: { hi: 0.9, lo: 0.2 }, dots: { hi: 0.65, lo: 0.25 },
 };
-export const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 /** A group name's dither: {key, style, hi, lo, mirror (L side)} or null (unassigned, ignore, other: the plain tint). */
 export function ditherOf(name) {
-  const h = hatchOf(name);
-  if (!h) return null;
-  const mirror = splitName(name).side === 'l';
-  return { key: h.style + (mirror ? '-l' : ''), style: h.style, ...DITHER[h.style], mirror };
-}
-/** The cell geometry in device px from the settings: pitch (the one cell size, css px x DPI, at least 2) and the dot, its
- *  share of the pitch (at least 1 px), centred in the cell. -> {cd, s, off}. */
-export function ditherGeom(cell = 4, dotPct = 100, dpr = 1) {
-  const cd = Math.max(2, Math.round(cell * dpr)), s = Math.min(cd, Math.max(1, Math.round(cd * (dotPct / 100))));
-  return { cd, s, off: Math.floor((cd - s) / 2) };
+  if (!name || isUnassigned(name) || isIgnore(name)) return null;
+  const { part, side } = splitName(name), style = STYLE_OF[part];
+  if (!style) return null;
+  const mirror = side === 'l';
+  return { key: style + (mirror ? '-l' : ''), style, ...DITHER[style], mirror };
 }
 /** Is cell (i, j) on at coverage c (0..1)? The ordered threshold; mirror: the matrix flipped left / right. */
 export const ditherOn = (i, j, c, mirror = false) => c > (BAYER4[(((j % 4) + 4) % 4) * 4 + (mirror ? 3 - (((i % 4) + 4) % 4) : ((i % 4) + 4) % 4)] + 0.5) / 16;
 
-/** The busy mark (SAM is finding the part): a disc of n x n ordered-dither cells centred on (0, 0), `cell` px each. Each cell's
- *  threshold t (0..1) is mostly its distance from the centre, plus the Bayer value; it is on while the pulse phase p > t, so cells
- *  appear from the centre out and dissolve back. -> [{x, y, t}] (cell top-left corner). */
+/** The busy mark (SAM is finding the part): a disc of n x n ordered-dither cells centered on (0, 0), `cell` px each. Each cell's
+ *  threshold t (0..1) is mostly its distance from the center, plus the Bayer value; it is on while the pulse phase p > t, so cells
+ *  appear from the center out and dissolve back. -> [{x, y, t}] (cell top-left corner). */
 export function busyCells(n = 8, cell = 4) {
   const out = [], R = n / 2;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -91,7 +67,7 @@ export function busyCells(n = 8, cell = 4) {
 }
 
 // An unassigned part's dither shimmers (slow soft swells) and a part just named fills in (the grow): both move the dither's
-// coverage per cell, so dots switch on and off (binary, the part's own colour and alpha) on their anchored grid. Never under
+// coverage per cell, so dots switch on and off (binary, the part's own color and alpha) on their anchored grid. Never under
 // prefers-reduced-motion (GroupsOverlay checks).
 export const CAUSTIC = { period: 9000, amp: 0.18, hyst: 0.012 };   // ms per cycle; coverage added at a swell's top; the per-cell hysteresis
 /** The swells over cells i0..i0+nw-1 x j0..j0+nh-1 (indices from the part's grid anchor) at t ms, into out (row-major, -1..1,
@@ -156,7 +132,7 @@ export function maskStats(m) {
     if (q < best) { best = q; bx = X; by = Y; }
   }
   const r = d[(by - y0 + 1) * bw + (bx - x0 + 1)];
-  // room along the axis: the shortest of three runs (the centre line and two lines r / 2 to either side) through the spot
+  // room along the axis: the shortest of three runs (the center line and two lines r / 2 to either side) through the spot
   const inAt = (x, y) => { const X = Math.floor(x + 0.5), Y = Math.floor(y + 0.5); return X >= 0 && Y >= 0 && X < w && Y < h && ins[Y * w + X] === 1; };
   const run = (ox, oy) => { let L = 0; for (const s of [1, -1]) { let t = 0.5; while (t < w + h && inAt(bx + ox + s * t * ax, by + oy + s * t * ay)) t += 0.5; L += t - 0.5; } return L; };
   const o = r / 2, along = Math.min(run(0, 0), run(-ay * o, ax * o), run(ay * o, -ax * o));
@@ -164,9 +140,9 @@ export function maskStats(m) {
 }
 
 const ELONG = 1.5;   // longer than this x its width: the part's own axis is its direction; rounder: the chain's vector
-/** The hatch direction of each painted part. items: [{name, st (maskStats)}]. -> [{ux, uy (unit, mask px), ramp (the sense is
- *  known: the hatch fades from the joint outward)}]: the part's long axis turned to point away from the part it hangs from
- *  (PARENT, walking up while a link is not painted; paired parts: the same side), else from the character's body centre (its
+/** The direction of each painted part. items: [{name, st (maskStats)}]. -> [{ux, uy (unit, mask px), ramp (the sense is
+ *  known: the dots thin from the joint outward)}]: the part's long axis turned to point away from the part it hangs from
+ *  (PARENT, walking up while a link is not painted; paired parts: the same side), else from the character's body center (its
  *  other hips / torso), else the long axis as it is (no ramp). */
 export function chainDirs(items) {
   const info = items.map((it) => ({ ...splitName(it.name), st: it.st }));
@@ -176,11 +152,11 @@ export function chainDirs(items) {
     if (!st?.n) return null;
     let anc = -1;
     if (q.who) for (let p = PARENT[q.part]; p && anc < 0; p = PARENT[p]) anc = find(q.who, p, q.side, i);
-    // the sense: from the anchor (the part it hangs from, else the body centre) to the parts hanging from it (their mean), else
+    // the sense: from the anchor (the part it hangs from, else the body center) to the parts hanging from it (their mean), else
     // to itself. Both ends: a centroid alone misleads where a limb lies alongside its parent (an arm hanging by the torso)
     let ox = st.cx, oy = st.cy, tx = st.cx, ty = st.cy, known = false;
     if (anc >= 0) { ox = info[anc].st.cx; oy = info[anc].st.cy; known = true; }
-    else if (q.who) {   // the body centre: the character's other body parts
+    else if (q.who) {   // the body center: the character's other body parts
       let n = 0, bx = 0, by = 0;
       info.forEach((o, j) => { if (j !== i && o.st?.n && o.who === q.who && BODY.includes(o.part)) { bx += o.st.cx * o.st.n; by += o.st.cy * o.st.n; n += o.st.n; } });
       if (n) { ox = bx / n; oy = by / n; known = true; }
@@ -214,3 +190,10 @@ export function fitLabel(room, full, tag, measure, { tagOnly = false } = {}) {
   for (const t of tries) if (t.text && t.px * 1.25 <= room.thick && measure(t.text, t.px) + 4 <= room.along) return t;
   return null;
 }
+
+/** The look panel's settings (GroupsOverlay; app/settings.svelte.js holds each one's label, unit, range and default), by heading. */
+export const LOOK_KEYS = {
+  Regions: ['tracking.groups.ditherOpacity', 'tracking.groups.ditherCell', 'tracking.groups.ditherDot', 'tracking.groups.contrastCells', 'tracking.groups.contrastStrength', 'tracking.groups.outlineWidth', 'tracking.groups.outlineBacking'],
+  Secondaries: ['tracking.groups.secHue', 'tracking.groups.secCover', 'tracking.groups.secOutline'],
+  Labels: ['tracking.groups.labelSize', 'tracking.groups.labelBacking'],
+};

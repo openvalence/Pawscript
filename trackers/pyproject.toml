@@ -14,27 +14,30 @@ dependencies = [
 # Heavy features get their own extra, installed once with
 #   uv sync --project trackers --extra sam2 --extra describe
 # (plain `uv run` afterwards does an inexact sync, so the extras stay installed).
-# Both extras share ONE torch (2.12.1, CUDA 13.0 wheels): the lock resolves all extras together.
+# Both extras share ONE torch (2.15.0, CUDA 13.2 wheels): the lock resolves all extras together.
 [project.optional-dependencies]
 sam2 = [
     "torch>=2.5.1",
     "torchvision>=0.20.1",
     "sam-2",  # facebookresearch/sam2 (dist name "SAM-2"); the PyPI "sam2" is an unrelated fork
+    # paw-dp1yr: torch.compile's kernel compiler on Windows (torch 2.15 pairs with triton 3.9; Linux torch brings its own);
+    # pawtrack.gpu.compiled runs eager without it
+    "triton-windows==3.9.0.post30; sys_platform == 'win32'",
 ]
 describe = [  # pawtrack/describe.py (Hydra 3.5 shot tagger)
-    "torch==2.12.1",
+    "torch==2.15.0",
     "einops==0.8.2",
     "safetensors==0.8.0",
     "pyvips[binary]==3.2.0",
 ]
 cotracker = [  # optional, not included: pawtrack/trackers/cotracker_points.py (CoTracker3, CC-BY-NC code + weights) is in no build
     # and not in the public source (paw-vdr4, paw-uekm); kept for a developer's own venv (`--extra cotracker`)
-    "torch==2.12.1",
+    "torch==2.15.0",
     "torchvision>=0.20.1",
     "cotracker",
 ]
 tapnext = [  # pawtrack/trackers/tapnext_points.py (TAPNext++, Apache-2.0 code + weights)
-    "torch==2.12.1",
+    "torch==2.15.0",
     "torchvision>=0.20.1",
     "einops==0.8.2",
     "tapnet",
@@ -47,15 +50,15 @@ version = "0.1.0"
 requires-dist = ["einops", "numpy"]
 
 [tool.uv.sources]
-torch = [{ index = "pytorch-cu130", marker = "sys_platform != 'darwin'" }]
-torchvision = [{ index = "pytorch-cu130", marker = "sys_platform != 'darwin'" }]
+torch = [{ index = "pytorch-cu132", marker = "sys_platform != 'darwin'" }]
+torchvision = [{ index = "pytorch-cu132", marker = "sys_platform != 'darwin'" }]
 sam-2 = { git = "https://github.com/facebookresearch/sam2", rev = "2b90b9f5ceec907a1c18123530e92e794ad901a4" }
 cotracker = { git = "https://github.com/facebookresearch/co-tracker", rev = "82e02e8029753ad4ef13cf06be7f4fc5facdda4d" }
 tapnet = { git = "https://github.com/google-deepmind/tapnet", rev = "ceedd60bb9f6c9f7c74796e4445aff6c6ddf7c9b" }
 
 [[tool.uv.index]]
-name = "pytorch-cu130"  # CUDA 13.0 wheels: driver >= 580, sm_75..sm_120 (GTX 16xx / RTX 20xx..RTX 50xx); no Maxwell/Pascal/Volta
-url = "https://download.pytorch.org/whl/cu130"
+name = "pytorch-cu132"  # CUDA 13.2 wheels (PyPI torch 2.15's own CUDA; cu130 stops at 2.14.1): driver >= 580, sm_75..sm_120 (GTX 16xx / RTX 20xx..RTX 50xx); no Maxwell/Pascal/Volta
+url = "https://download.pytorch.org/whl/cu132"
 explicit = true
 
 [tool.uv.extra-build-variables]
@@ -66,9 +69,11 @@ sam-2 = { SAM2_BUILD_CUDA = "0" }
 pawtrack = "pawtrack.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pytest-xdist>=3.6", "pytest-timeout>=2.3"]
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]  # experiments/ holds scripts, some named test_*.py
+timeout = 900  # pytest-timeout: a hung test fails by name (thread method on Windows: it ends that worker) instead of stalling the run
 markers = ["gpu: needs an ML extra (sam2 / cotracker / tapnext) and a CUDA GPU (skipped without them)"]
 
 [build-system]

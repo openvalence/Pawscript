@@ -18,7 +18,7 @@ try {
   await ev((v) => app.project.openVideo(v), video);
   await page.waitForFunction(() => app.doc.media && app.player.durationMs > 0, null, { timeout: 30000 });
   // 231f888 (paw-r6t0): suggestions under the shown confidence (default 0.8) are held back: at its minimum all three are listed as before
-  await ev(() => { app.setMode('track'); app.doc.scenes = [{ start_ms: 0, end_ms: 4000 }, { start_ms: 4000, end_ms: app.player.durationMs }]; app.player.seek(4500); app.settings.set('tracking.seeder.folders', ['C:/nowhere']); app.settings.set('tracking.suggest.confidence', 0.3); });
+  await ev(() => { app.setMode('track'); window.__pawDev.setScenes([{ start_ms: 0, end_ms: 4000 }, { start_ms: 4000, end_ms: app.player.durationMs }]); app.player.seek(4500); app.settings.set('tracking.seeder.folders', ['C:/nowhere']); app.settings.set('tracking.suggest.confidence', 0.3); });
   await wait(800);
   await page.keyboard.press('Tab'); await wait(600);
   ok(await page.locator('[data-testid="groups-tools"]').isVisible(), 'Tab opens the Groups toolbar in the real window');
@@ -30,14 +30,18 @@ try {
   ok(/not trained yet/.test(seedRow), `the Seeder line before any training: "${seedRow.trim().slice(0, 120)}"`);
   const t0 = await ev(() => app.player.timeMs);
   await page.getByRole('button', { name: 'Suggest' }).click();
-  await page.waitForFunction(() => (app.doc.scenes[1].groups || []).length > 0, null, { timeout: 20000 });
+  await page.waitForFunction(() => (app.doc.shots[1].groups || []).length > 0, null, { timeout: 20000 });
   await wait(500);
   ok(Math.abs((await ev(() => app.player.timeMs)) - t0) < 1, 'Suggest did not move the playhead');
-  // 6543984: the frame notice lives in the notes card beside the bar (it opens by itself)
+  // 44fa0c11 (paw-s7lh): Suggest's pick is the seed bar's third row: "Suggest picked frame N", the part counts in its tooltip
+  const frameRow = page.locator('.srow', { has: page.locator('[data-testid="groups-frame"]') });
   const notice = (await page.locator('[data-testid="groups-frame"]').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  ok(/Suggest picked/.test(notice) && /5 parts vs 3/.test(notice), `the toolbar names the picked frame: "${notice}"`);
+  await page.locator('[data-testid="groups-frame"]').hover().catch(() => {}); await wait(700);
+  const tip = (await page.locator('[role="tooltip"]').first().innerText().catch(() => '')).replace(/\s+/g, ' ');
+  await page.mouse.move(2, 2); await wait(200);
+  ok(/Suggest picked frame \d+/.test(notice) && /5 parts vs 3/.test(tip), `the seed bar names the picked frame: "${notice}" ("${tip}")`);
   ok(/learned from 29 painted frames/.test(await seeder()), 'the Seeder line takes Suggest\'s record'); await closePop();
-  await page.locator('[data-testid="groups-frame"]').getByRole('button', { name: 'Go there' }).click(); await wait(600);
+  await frameRow.getByRole('button', { name: 'Go there' }).click(); await wait(600);
   ok(!(await page.locator('[data-testid="groups-frame"]').isVisible().catch(() => false)), 'Go there: the playhead stands on the picked frame (the off-frame notice is gone)');
   // paw-o74b (351c001): the list is the frame on screen's groups (the picked frame's now); 6543984: a popover on the bar
   await page.click('[data-testid="groups-list-open"]'); await wait(400);
@@ -47,9 +51,9 @@ try {
   await page.getByRole('button', { name: 'Accept Bottom head' }).click(); await wait();
   await page.getByRole('button', { name: 'Delete Top tail' }).click(); await wait();
   await closePop();
-  const gs = await ev(() => { const s = app.doc.scenes[1]; return (s.groups || []).map((g) => g.name + ':' + g.source); });
+  const gs = await ev(() => { const s = app.doc.shots[1]; return (s.groups || []).map((g) => g.name + ':' + g.source); });
   ok(gs.includes('c1_head:user') && !gs.some((x) => x.startsWith('c2_tail')) && gs.includes('c1_penis:tagger'), `✓ / ✕ in the real window (${gs})`);
-  // d30130c (paw-855t): Retrain trains the active seeder dataset (v2 for a new profile) on its labelled pictures, projects only
+  // d30130c (paw-855t): Retrain trains the active seeder dataset (v2 for a new profile) on its labeled pictures, projects only
   // when it learns from them: that on, and two (synthetic) labels in this test instance's dataset; the fake sidecar answers
   // the dataset's record from its label count (head.json), as the real one does
   const labels = await ev(async () => {

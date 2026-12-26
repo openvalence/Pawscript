@@ -121,14 +121,30 @@ def test_halves_with_nothing_between_them_merge_or_the_lower_is_dropped():
 
 
 # ------------------------------------------------------------------ isolation and the cap
-def test_an_isolated_part_is_penalised_and_the_total_is_capped():
+def test_an_isolated_part_is_penalized_and_every_character_keeps_one_per_part_and_side():
     near = [grp(p, "c1", None, 0.9, blob(10 + 12 * i, 10, 20 + 12 * i, 20)) for i, p in enumerate(["hips", "balls", "penis", "tail"])]
     far = grp("head", "c1", None, 0.9, blob(150, 80, 158, 88))
     out = {g["part"]: g for g in finish(near + [far])}
     assert out["head"]["score"] < 0.9 and out["head"].get("isolated") and out["hips"]["score"] == 0.9
-    parts = [p for p in seeder.PARTS if p not in partlabel.PAIRED]
-    many = [grp(p, "c1" if i % 2 else "c2", None, 0.5 + i / 100, blob(4 + (i % 7) * 20, 4 + (i // 7) * 28, 16 + (i % 7) * 20, 20 + (i // 7) * 28)) for i, p in enumerate(parts * 2 if len(parts) * 2 <= 22 else parts)]
-    assert len(finish(many)) <= tidy.MAX_TOTAL
+    # v4.67, the cap rule: no global cap; one per (character, part, side) is the bound. Two characters x 8 parts (two of them paired) = 20 slots,
+    # each offered twice (a weaker duplicate elsewhere): the 20 best stay, more than the old cap of 14, and no duplicate.
+    parts = ["head", "torso", "hips", "tail", "penis", "balls", "hand", "paws"]
+    gs, k = [], 0
+    for who in ("c1", "c2"):
+        for p in parts:
+            for side in (("l", "r") if p in partlabel.PAIRED else (None,)):
+                for dup in (0, 1):
+                    x, y = 2 + (k % 10) * 16, 2 + (k // 10) * 11
+                    gs.append(grp(p, who, side, 0.9 - 0.3 * dup, blob(x, y, x + 6, y + 6)))
+                    k += 1
+    out = finish(gs)
+    assert len(out) == 20 > 14 and all(g["score"] == 0.9 for g in out), [(g["name"], g["score"]) for g in out]
+    assert len({(g["who"], g["part"], g["side"]) for g in out}) == 20
+    tidy.MAX_TOTAL = 5
+    try:
+        assert [g["score"] for g in finish(gs)] == [0.9] * 5, "a set MAX_TOTAL still caps, best first"
+    finally:
+        tidy.MAX_TOTAL = None
 
 
 # ------------------------------------------------------------------ the scorer carries proposals per image and duplicates

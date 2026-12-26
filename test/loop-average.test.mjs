@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { indexRepeats } from '../src/features/timeline/repeats.js';
-import { loopPasses, phaseMap, averagePass, repeatAveraged, loopStates, averagedRun, derivedChannel, spreadOf, SPREAD_MAX } from '../src/lib/loop-average.js';
+import { loopPasses, phaseMap, averagePass, repeatAveraged, loopStates, averagedRun, spreadOf, SPREAD_MAX } from '../src/lib/loop-average.js';
 
 // a 20-picture loop at 30 fps, 5 passes back to back from frame 30; reused footage at frame 300 starting at picture 7,
 // picture 12 held 3 frames, picture 15 dropped. Truth = sin over the loop's phase.
@@ -83,16 +83,11 @@ test('averagedRun: every channel averaged in a copy, the stored run keeps its ra
   assert.ok(Math.abs(a.channels.g1_y.v[P0 + F + 5] - a.channels.g1_y.v[P0 + 5]) < 1e-3);
   assert.ok(Math.abs(a.channels.g1_y.scaled[P0 + 5] - a.channels.g1_y.v[P0 + 5] / 100) < 1e-6);
   assert.equal(averagedRun(r, { loops: [{ ...loop, avg: false }], ix, fm }), r);
-});
-
-test('derivedChannel: the source loop averaged, mapped by picture onto reused footage', () => {
-  const src = { ...chan({ bad: 3, off: 60 }), range: { start: 0, end: T(400) } };
-  const d = derivedChannel(src, ix, loop, { t0: T(300), t1: T(300 + reused.length) }, fm);
-  assert.ok(d && d.t.length >= reused.length - 1);
-  for (let j = 0; j < d.t.length; j++) {
-    const [, p] = reused[j];
-    assert.ok(Math.abs(d.v[j] - truth(p)) < 5, `frame ${300 + j} pic ${p}: ${d.v[j]} vs ${truth(p)}`);
-  }
+  // paw-kdh5j: the next compose (a copy of the run) gets the same averaged channels, so what is cached on them holds; another loop does not
+  const key = Object.keys(r.channels)[0], again = averagedRun({ ...r, channels: { ...r.channels } }, { loops: [{ ...loop, avg: true }], ix, fm });
+  assert.equal(again.channels[key], a.channels[key]);
+  const other = averagedRun(r, { loops: [{ ...loop, t1: loop.t1 + 1000, avg: true }], ix, fm });
+  assert.notEqual(other.channels[key], a.channels[key]);
 });
 
 test('a short loop with many passes and its last pass cut short: the passes stay on the pictures (an owner clip, shot 76)', () => {
@@ -105,4 +100,41 @@ test('a short loop with many passes and its last pass cut short: the passes stay
   // whole passes that agree keep the n-pass mean (a frame-exact loop: the picture's cycle)
   const whole = { ...l, auto: { ...l.auto, end: Math.round(l.t0 + 16 * P), n: 16 } };
   assert.ok(loopPasses(whole, f24).every((p, k) => Math.abs(p.t0 - (l.t0 + k * P)) <= 1));
+});
+
+test('paw-k52r: his own loop off the frame grid keeps its passes as drawn (an automatic one snaps to frame starts)', () => {
+  const own = { id: 'lp9', t0: 1007, t1: 1674, tiledTo: 4342 };
+  assert.deepEqual(loopPasses(own, fm), [0, 1, 2, 3, 4].map((k) => ({ t0: 1007 + k * 667, t1: 1674 + k * 667 })));
+  // an automatic loop whose end is off the frames (no clock: a ms mean period): its last pass still ends inside it
+  const a = { id: 'lp8', t0: 200, t1: 1050, auto: { key: 'k8', t0: 200, t1: 1050, end: 4450, n: 5 } };
+  assert.ok(loopPasses(a, 100).every((p) => p.t0 >= a.t0 && p.t1 <= a.auto.end), JSON.stringify(loopPasses(a, 100)));
+});
+
+test('tiling an automatic loop does not change what its cycle plays: the average stays on, over the same passes', () => {
+  const run = { range: { start: 0, end: T(400) }, channel: 'primary', samples: chan(), channels: {} };
+  const at = (l) => { const s = loopStates(run, [l], ix, fm)[0]; return [s.on, s.plan.passes]; };
+  assert.equal(at(loop)[0], true);
+  for (const tiledTo of [loop.auto.end, loop.auto.end - 500, loop.auto.end + 2000]) assert.deepEqual(at({ ...loop, tiledTo }), at(loop), `tiled to ${tiledTo}`);
+});
+
+// paw-5uwfh, the owner's 66 f x 3.4 loop ("the loop section is practically identical motion to the section before"): three near-identical
+// strokes per pass, so some pictures of one stroke are filed under another's
+test('three strokes per pass with lookalike pictures: every pass keeps its phase, and the averaged loop keeps every stroke', async () => {
+  const { flowLoops } = await import('../src/lib/flow-timing.js');
+  const C = 66, S = 22, N = 4, a = 30, b = Array.from({ length: C }, () => []);
+  for (let k = 0; k < N; k++) for (let f = 0; f < C; f++) {
+    // pass 1: stroke 1 half under stroke 2's pictures, stroke 3 partly under stroke 2's; pass 2: the start of stroke 2 under 3's
+    const id = k === 1 && f >= 12 && f < 20 ? f + S : k === 1 && f >= 50 && f < 56 ? f - S : k === 2 && f >= 24 && f < 32 ? f + S : f;
+    b[id].push({ f0: a + k * C + f, f1: a + k * C + f, t_ms: T(a + k * C + f) });
+  }
+  const lx = indexRepeats({ frames: 400, buckets: b }), l3 = { id: 'l3', avg: true, t0: Math.round(T(a)), t1: Math.round(T(a + C)), auto: { key: 'k', t0: Math.round(T(a)), t1: Math.round(T(a + C)), end: Math.round(T(a + N * C)), n: N } };
+  const ps = loopPasses(l3, fm);
+  assert.equal(ps.length, N);
+  ps.forEach((p, k) => { const m = phaseMap(lx, ps[0], p, fm); for (let f = 0; f < C; f++) assert.ok(Math.abs(m.at(T(a + k * C + f)) - T(f)) < fm, `pass ${k} frame ${f}: ${(m.at(T(a + k * C + f)) / fm).toFixed(1)}`); });
+  // strokes of 22 frames right through, before, in and after the loop
+  const t = Array.from({ length: 400 }, (_, f) => T(f)), P = []; for (let f = 8; f < 400; f += S / 2) P.push([T(f), P.length % 2 ? 100 : 0]);
+  const v = Float32Array.from(t, (x) => 0.5 - 0.5 * Math.cos((2 * Math.PI * (x / fm - 8)) / S)), run = { range: { start: 0, end: T(400) }, channel: 'primary', samples: { t: Float64Array.from(t), v }, channels: {} };
+  const st = loopStates(run, [l3], lx, fm), got = flowLoops(P, t, [[T(a), T(a + N * C)]], st);
+  assert.equal(st[0].on, true);
+  assert.deepEqual(got.map(([x, y]) => [Math.round(x / fm), y]), P.map(([x, y]) => [Math.round(x / fm), y]));
 });

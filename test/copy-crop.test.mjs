@@ -31,7 +31,7 @@ const view = (wd, x = 0, y = 0, s = 1) => {
 const SIZE = maskSize(16 / 9);
 /** A group: a disc at (cx, cy) radius r (0..1 of the height) on its frame. */
 const disc = (name, cx, cy, r, extra = {}) => { const m = newMask(SIZE); stroke(m, [cx * m.w, cy * m.h], [cx * m.w, cy * m.h], r * m.h); return { name, poly: fitPoly(m).poly, mask: encodeMask(m), t_ms: 0, source: 'user', pinned: true, ...extra }; };
-const centre = (g) => { const m = maskOf(g, SIZE); let sx = 0, sy = 0, n = 0; for (let j = 0; j < m.h; j++) for (let i = 0; i < m.w; i++) if (m.a[j * m.w + i] >= 0.5) { sx += i + 0.5; sy += j + 0.5; n++; } return { x: sx / n / m.w, y: sy / n / m.h, n }; };
+const center = (g) => { const m = maskOf(g, SIZE); let sx = 0, sy = 0, n = 0; for (let j = 0; j < m.h; j++) for (let i = 0; i < m.w; i++) if (m.a[j * m.w + i] >= 0.5) { sx += i + 0.5; sy += j + 0.5; n++; } return { x: sx / n / m.w, y: sy / n / m.h, n }; };
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b}`);
 
 test('boxXf: wide -> tight magnifies onto the crop, tight -> wide shrinks back (the two are inverse)', () => {
@@ -54,12 +54,12 @@ test('moveGroups through a crop: parts land on their place at the crop\'s scale,
   const out = moveGroups(gs, xf, 500, (g) => maskOf(g, SIZE));
   assert.deepEqual(out.map((g) => g.name), ['c1_hips', 'c1_head', 'c1_thighs_l']);
   assert.equal(out.lost, 1); assert.equal(out.of, 4);
-  const h = centre(out[0]), h0 = centre(gs[0]);
+  const h = center(out[0]), h0 = center(gs[0]);
   near(h.x, 0.5, 0.01, 'hips x'); near(h.y, 0.5, 0.01, 'hips y'); near(h.n / h0.n, 4, 0.3, 'area x scale^2');
-  const c = centre(out[1]); near(c.x, (0.35 - 0.25) / 0.5, 0.01, 'head x'); near(c.y, (0.4 - 0.25) / 0.5, 0.01, 'head y');
+  const c = center(out[1]); near(c.x, (0.35 - 0.25) / 0.5, 0.01, 'head x'); near(c.y, (0.4 - 0.25) / 0.5, 0.01, 'head y');
   const t = out[2];
   assert.equal(t.who, 'c1'); assert.equal(t.side, 'l'); assert.equal(t.part, 'thighs'); assert.equal(t.lined, 'moved'); assert.equal(t.t_ms, 500);
-  assert.ok(Math.min(...t.poly.map((p) => p[0])) >= 0 && centre(t).x < 0.1, 'clipped at the frame\'s left edge');
+  assert.ok(Math.min(...t.poly.map((p) => p[0])) >= 0 && center(t).x < 0.1, 'clipped at the frame\'s left edge');
   // a sliver under IN_FRAME is left out, just over it is kept
   const edge = (cx) => moveGroups([disc('x', cx, 0.5, 0.04)], xf, 0, (g) => maskOf(g, SIZE));
   const r = (0.04 * SIZE.h) / SIZE.w;   // the disc's radius in width units
@@ -69,7 +69,7 @@ test('moveGroups through a crop: parts land on their place at the crop\'s scale,
   // tight -> wide: everything shrinks, nothing is left out
   const back = moveGroups(out, boxXf(box, false), 0, (g) => maskOf(g, SIZE));
   assert.equal(back.lost, 0);
-  const hb = centre(back[0]); near(hb.x, 0.5, 0.01, 'back x'); near(hb.n / h.n, 0.25, 0.05, 'area / 4');
+  const hb = center(back[0]); near(hb.x, 0.5, 0.01, 'back x'); near(hb.n / h.n, 0.25, 0.05, 'area / 4');
 });
 
 test('linkFor finds the crop link between the source\'s shot and the target\'s, either way round', () => {
@@ -114,7 +114,7 @@ test('cropDist pairs the source with the frame of the crop shot showing the same
   const link = { wideIsSrc: true, box: linkBox(L) }, src = view(world(6));
   const ds = Array.from({ length: 12 }, (_, f) => cropDist(src, view(world(f), x, y, s), link));
   const best = ds.indexOf(Math.min(...ds));
-  assert.ok(Math.abs(best - 6) <= 1, `the source's own phase (6) or its neighbour: ${best} (${ds.map((d) => d.toFixed(3)).join(' ')})`);
+  assert.ok(Math.abs(best - 6) <= 1, `the source's own phase (6) or its neighbor: ${best} (${ds.map((d) => d.toFixed(3)).join(' ')})`);
   // bestPairs with the strip's distance: the crop-linked painted frame (cropDist) beats an unrelated one (print distance 0.2)
   const targets = new Map(Array.from({ length: 12 }, (_, f) => [f, view(world(f), x, y, s)]));
   const sources = [{ key: 'pc', src: 's0', kind: 'painted', print: 1, big: src, crop: link }, { key: 'po', src: 's3', kind: 'painted', print: 1 }];

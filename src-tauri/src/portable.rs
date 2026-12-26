@@ -1,7 +1,7 @@
 //! The shared build's one-time setup (paw-i7s). The folder friends copy holds Pawscript.exe, runtime.zip (python\,
 //! ffmpeg.exe, ffprobe.exe) and code.zip (trackers\pawtrack, ...), each with `<name>.stamp` at its root, plus the
 //! model files already at trackers\.cache / trackers\.models. On start the exe unpacks every zip whose stamp differs
-//! from the one recorded in `.setup\<name>.stamp` into its own folder, which gives the layout sidecar::root() and
+//! from the one recorded in `.setup\<name>.stamp` into its own folder, which gives the layout place::root() and
 //! ffmpeg.rs expect; the sidecar waits for it (wait_ready).
 //!
 //! A zip is unpacked IN PLACE (paw-5g5t): its recorded stamp is removed first, the items it holds are removed from the
@@ -39,6 +39,9 @@
 //! setup thread becomes a setup error (wait_ready returns). paw-d62c: a split zip whose stamp is recorded and whose parts
 //! are gone is done, and runtime.zip itself is deleted once unpacked and stamped (2.3 GB; an update ships a new one,
 //! detected by its stamp), so deleting it by hand never makes a later start refuse.
+//!
+//! paw-mwqm2: "the folder" is place::dir(). In the installed app (MSIX) that is the package's cache, not the exe's
+//! read-only folder; code.zip ships beside the exe and is copied into the cache at every start, then all of the above holds.
 
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -57,8 +60,20 @@ pub const MOVE_IT: &str = r"Move the Pawscript folder somewhere else on this PC,
 const RETRY_FOR: Duration = Duration::from_secs(90);
 pub const OWN_FOLDER: &str = r"Put Pawscript in its own empty folder, for example C:\Pawscript, and start it from there.";
 pub const CLOSER_TO_ROOT: &str = r"Move the folder closer to the drive root, e.g. C:\Pawscript, then start it again.";
-/// What the runtime takes once unpacked (python\ with torch, ffmpeg): about 5 GB; the most any zip is assumed to need.
-const RUNTIME_BYTES: u64 = 5_000_000_000;
+/// What a runtime takes once unpacked (python\ with torch, ffmpeg): the 2026-12-22 zips' contents, rounded up.
+/// ponytail: by hand; a runtime of another size needs its number here (and in setup.js UNPACKED)
+fn unpacked_bytes(name: &str) -> Option<u64> {
+  match name {
+    "runtime" => Some(3_950_000_000),
+    "runtime-rocm" => Some(8_300_000_000),
+    _ => None,
+  }
+}
+
+/// What unpacking the runtime `name` in `dir` adds to the drive (an older one there is removed first). None: not a runtime.
+pub fn unpack_room(dir: &Path, name: &str) -> Option<u64> {
+  unpacked_bytes(name).map(|n| n.saturating_sub(dir_size(&dir.join(crate::gpu::folder_of(name)))))
+}
 /// Windows' MAX_PATH less the terminating NUL: the longest full path tar.exe / python can be relied on to use.
 const MAX_PATH_CHARS: usize = 259;
 
@@ -82,12 +97,23 @@ fn set(s: State) {
 
 /// Starts the setup when a zip lies beside the exe (from the app's setup hook, before the window loads anything).
 pub fn start() {
-  let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) else { return };
+  let dir = crate::place::dir();
+  if crate::place::packaged() {
+    if let Err(e) = bring_code(&crate::place::app_dir(), &dir) {
+      return set(State::Failed { message: failed(&format!("code.zip: {e}")) });
+    }
+  }
   if !ZIPS.iter().any(|z| zip_path(&dir, z).is_file()) && !dir.join(PARTS).is_file() {
     return;
   }
   set(State::Unpacking { what: "checking".into() });
   std::thread::spawn(move || set(guarded(|| prepare(&dir, &|what: &str| set(State::Unpacking { what: what.into() })))));
+}
+
+/// The installed app's code.zip, from the read-only package into the cache (about 1 MB; its stamp decides the unpack).
+fn bring_code(app: &Path, dir: &Path) -> std::io::Result<()> {
+  fs::create_dir_all(dir)?;
+  fs::write(zip_path(dir, "code"), fs::read(zip_path(app, "code"))?) // not fs::copy: that carries a read-only attribute along
 }
 
 /// paw-366o: a panic in the setup is a setup error on the screen (and for wait_ready), never an endless "Unpacking".
@@ -112,8 +138,16 @@ pub fn wait_ready() -> Result<(), String> {
 
 /// The front end's setup screen polls this (src/app/setup-screen.js).
 #[tauri::command]
-pub fn portable_status() -> State {
-  STATE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+pub fn portable_status() -> Status {
+  Status { state: STATE.lock().unwrap_or_else(|e| e.into_inner()).clone(), packaged: crate::place::packaged() }
+}
+
+#[derive(serde::Serialize)]
+pub struct Status {
+  #[serde(flatten)]
+  state: State,
+  /// the installed app (MSIX): there is no folder to look in
+  packaged: bool,
 }
 
 /// paw-cdot: the runtime as the first-start screen sees it (src/features/models): a release may ship without runtime.zip,
@@ -123,7 +157,9 @@ pub fn portable_status() -> State {
 pub struct Runtime {
   /// the shared build (code.zip beside the exe); a dev build never needs a runtime downloaded
   pub portable: bool,
-  /// the exe's folder: where runtime.zip goes
+  /// the installed app (MSIX): `dir` is the package's cache, which Windows deletes on uninstall
+  pub packaged: bool,
+  /// where runtime.zip goes: the exe's folder, or that cache
   pub dir: String,
   pub runtimes: Vec<RuntimeFacts>,
 }
@@ -142,9 +178,10 @@ pub struct RuntimeFacts {
 
 #[tauri::command]
 pub fn runtime_status() -> Runtime {
-  let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
+  let dir = crate::place::dir();
   Runtime {
     portable: zip_path(&dir, "code").is_file(),
+    packaged: crate::place::packaged(),
     dir: crate::files::path_str(&dir),
     runtimes: [crate::gpu::CUDA, crate::gpu::ROCM]
       .map(|id| RuntimeFacts {
@@ -158,17 +195,41 @@ pub fn runtime_status() -> Runtime {
 }
 
 /// Settings > Models, Remove on a runtime that is not the chosen one: its folder, stamp and ownership record (the shared
-/// ffmpeg.exe stays). Refused while the sidecar holds it (the retry gives up with the OS's words).
+/// ffmpeg.exe stays). Off the main thread: 26,000 files take seconds, a locked one is retried for RETRY_FOR.
 #[tauri::command]
-pub fn runtime_remove(id: String) -> Result<(), String> {
+pub async fn runtime_remove(app: tauri::AppHandle, id: String) -> Result<(), String> {
+  use tauri::Manager;
   if !crate::gpu::is_runtime(&id) {
     return Err(format!("{id}: not a runtime"));
   }
-  let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
-  let setup = dir.join(SETUP_DIR);
-  remove(&setup.join(format!("{id}.stamp")), RETRY_FOR)?;
-  remove(&dir.join(crate::gpu::folder_of(&id)), RETRY_FOR)?;
-  remove(&owns_path(&dir, &id), RETRY_FOR)
+  let dir = crate::place::dir();
+  tauri::async_runtime::spawn_blocking(move || remove_runtime(&dir, &id, || app.state::<crate::sidecar::Running>().drop_idle_serve()))
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// python.exe first. A python still running from this runtime holds it: then `stop_idle` stops an idle tracker (it may
+/// have started from here; one started from the chosen runtime keeps running when nothing holds python.exe), python.exe
+/// is retried for a few seconds, and Remove is refused with nothing touched. Then the stamp (no stamp: an unpack redoes
+/// the folder), the folder and the ownership record.
+fn remove_runtime(dir: &Path, id: &str, stop_idle: impl FnOnce()) -> Result<(), String> {
+  let folder = dir.join(crate::gpu::folder_of(id));
+  let py = folder.join("python.exe");
+  let gone = |limit| {
+    retry(limit, || match fs::remove_file(&py) {
+      Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+      r => r,
+    })
+  };
+  gone(Duration::ZERO)
+    .or_else(|_| {
+      stop_idle();
+      gone(Duration::from_secs(5))
+    })
+    .map_err(|e| format!("Nothing was removed because python.exe could not be deleted. A tracker run may still be using this runtime, so try again when it ends. Windows says: {e}"))?;
+  remove(&dir.join(SETUP_DIR).join(format!("{id}.stamp")), RETRY_FOR)?;
+  remove(&folder, RETRY_FOR)?;
+  remove(&owns_path(dir, id), RETRY_FOR)
 }
 
 /// runtime.zip was just downloaded beside the exe: the same one-time setup as at a start (the setup screen polls
@@ -232,7 +293,7 @@ pub fn prepare(dir: &Path, progress: &dyn Fn(&str)) -> State {
     if let Some(message) = path_refusal(path_chars(dir), longest_entry(&listing)) {
       return State::Refused { message };
     }
-    need += unpack_need(dir, fs::metadata(&zip).map_or(0, |m| m.len()), &items);
+    need += unpack_need(dir, z, fs::metadata(&zip).map_or(0, |m| m.len()), &items);
     plans.push((z, zip, want, items));
   }
   if let Some(message) = free_bytes(dir).and_then(|free| space_refusal(need, free)) {
@@ -258,10 +319,10 @@ fn drop_unpacked(name: &str, zip: &Path) {
 }
 
 /// The room an unpack of a `zip_bytes` zip holding `items` needs: what it adds over what it replaces (removed first).
-/// ponytail: an estimate (4x the zip, at most the runtime's ~5 GB), not the listing's exact sizes; tar -tv's columns
+/// ponytail: an estimate (4x the zip, at most what that runtime takes), not the listing's exact sizes; tar -tv's columns
 /// would give those if a drive ever fills up mid-unpack anyway
-fn unpack_need(dir: &Path, zip_bytes: u64, items: &[String]) -> u64 {
-  zip_bytes.saturating_mul(4).min(RUNTIME_BYTES).saturating_sub(items.iter().map(|t| dir_size(&dir.join(t))).sum())
+fn unpack_need(dir: &Path, name: &str, zip_bytes: u64, items: &[String]) -> u64 {
+  zip_bytes.saturating_mul(4).min(unpacked_bytes(name).unwrap_or(u64::MAX)).saturating_sub(items.iter().map(|t| dir_size(&dir.join(t))).sum())
 }
 
 /// paw-6s20: why the joins (and the unpack of a zip still in parts) cannot go ahead here, or None, decided before a part
@@ -280,7 +341,7 @@ fn join_refusal(dir: &Path, joins: &[Split], room: u64) -> Option<String> {
           return Some(m);
         }
         longest = longest.max(longest_entry(&listing));
-        need = need.max(unpack_need(dir, s.bytes, &items));
+        need = need.max(unpack_need(dir, z, s.bytes, &items));
       }
     }
     if let Some(m) = path_refusal(path_chars(dir), longest) {
@@ -292,6 +353,9 @@ fn join_refusal(dir: &Path, joins: &[Split], room: u64) -> Option<String> {
 
 /// Why nothing may be written in `dir` (a synced or network folder, or one it cannot write), or None.
 fn place_refusal(dir: &Path) -> Option<String> {
+  if crate::place::packaged() {
+    return writable(dir).err().map(|e| failed(&format!("cannot write in {}: {e}", dir.display())));
+  }
   let env: Vec<(&str, Option<String>)> = SYNC_VARS.iter().map(|k| (*k, std::env::var(k).ok())).collect();
   let (synced, network) = (synced_by(&dir.to_string_lossy(), &env), is_network(dir));
   // the write probe only where unpacking is allowed at all: nothing is written into a synced or network folder
@@ -632,20 +696,26 @@ pub fn longest_entry(listing: &str) -> usize {
 pub fn path_refusal(dir_chars: usize, longest: usize) -> Option<String> {
   (dir_chars + 1 + longest > MAX_PATH_CHARS).then(|| {
     let over = dir_chars + 1 + longest - MAX_PATH_CHARS;
+    if crate::place::packaged() {
+      return format!("Your Windows user folder's path is too long for what Pawscript unpacks: Windows allows {MAX_PATH_CHARS} characters for a file's whole path, and the deepest file would need {over} more. Use the portable zip in a short folder instead, for example C:\\Pawscript.");
+    }
     format!("This folder's path is too long for what Pawscript unpacks: Windows allows {MAX_PATH_CHARS} characters for a file's whole path, and the deepest file would need {over} more. {CLOSER_TO_ROOT}")
   })
 }
 
-const GB: f64 = 1e9;
+/// (needed, free, missing) in GB with one decimal, never rounded in the reader's favor.
+pub fn shortfall(need: u64, free: u64) -> (f64, f64, f64) {
+  let up = |b: u64| (b as f64 / 1e8).ceil() / 10.0;
+  (up(need), (free as f64 / 1e8).floor() / 10.0, up(need.saturating_sub(free)))
+}
+
 /// Refused when the drive has less than `need` bytes free; says how much is missing (rounded up).
 pub fn space_refusal(need: u64, free: u64) -> Option<String> {
   (free < need).then(|| {
-    let up = |b: u64| (b as f64 / GB * 10.0).ceil() / 10.0;
+    let (need, free, missing) = shortfall(need, free);
+    let or_move = if crate::place::packaged() { "" } else { " or move the Pawscript folder to a drive with more room," };
     format!(
-      "Setting up needs about {:.1} GB free on this drive and only {:.1} GB is free: free up {:.1} GB more, or move the Pawscript folder to a drive with more room, then start it again.",
-      up(need),
-      (free as f64 / GB * 10.0).floor() / 10.0,
-      up(need - free)
+      "Setting up needs about {need:.1} GB free on this drive and only {free:.1} GB is free: free up {missing:.1} GB more,{or_move} then start it again."
     )
   })
 }
@@ -676,6 +746,12 @@ fn dir_size(p: &Path) -> u64 {
 
 /// The failure text: what to do first, the raw error last (for diagnosis).
 pub fn failed(detail: &str) -> String {
+  if crate::place::packaged() {
+    return format!(
+      "Setting up could not finish. Close Pawscript and start it again: it carries on by itself. If it fails again, check \
+       that an antivirus or Windows Security's \"Controlled folder access\" is not blocking Pawscript.exe. Details: {detail}"
+    );
+  }
   format!(
     "Setting up could not finish. Close Pawscript and start it again: it carries on by itself. If it fails again, move \
      the Pawscript folder out of OneDrive / Dropbox / other synced folders (for example to C:\\Pawscript), and check that \
@@ -762,7 +838,7 @@ fn writable(dir: &Path) -> std::io::Result<()> {
 
 /// paw-frhy: the recorded stamps beside the exe ("runtime 2026-11-17", ...), for the bug report; none in a dev build.
 pub fn stamps() -> Vec<String> {
-  let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) else { return Vec::new() };
+  let dir = crate::place::dir();
   ZIPS.iter().filter_map(|z| installed_stamp(&dir, z)).map(|s| s.trim().to_string()).collect()
 }
 
@@ -828,9 +904,13 @@ fn clear_old_tmp(dir: &Path) {
   }
 }
 
-fn tar() -> Command {
+/// Windows' own tar.exe (bsdtar: reads and writes zips), started in `dir`; every name it is given lies under there. Never a full
+/// path as an argument: tar.exe takes its arguments in the PC's code page, so under a user folder in Cyrillic or Japanese
+/// on an English Windows it found no zip. The folder a program starts in reaches it whole.
+pub(crate) fn tar(dir: &Path) -> Command {
   let exe = std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("System32").join("tar.exe")).filter(|p| p.is_file());
   let mut c = Command::new(exe.unwrap_or_else(|| "tar".into()));
+  c.current_dir(dir);
   #[cfg(windows)]
   {
     use std::os::windows::process::CommandExt;
@@ -839,9 +919,16 @@ fn tar() -> Command {
   c
 }
 
+/// tar.exe reading `zip` (`how`: its options), in the zip's own folder.
+fn tar_on(zip: &Path, how: &str) -> Command {
+  let mut c = tar(zip.parent().unwrap_or(Path::new(".")));
+  c.arg(how).arg(zip.file_name().unwrap_or_default());
+  c
+}
+
 /// The `<name>.stamp` text inside the zip, read without unpacking the rest.
 pub fn zip_stamp(zip: &Path, name: &str) -> Result<String, String> {
-  let out = tar().arg("-xOf").arg(zip).arg(format!("{name}.stamp")).output().map_err(|e| format!("tar.exe: {e}"))?;
+  let out = tar_on(zip, "-xOf").arg(format!("{name}.stamp")).output().map_err(|e| format!("tar.exe: {e}"))?;
   let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
   if !out.status.success() || s.is_empty() {
     return Err(format!("{} has no {name}.stamp: it is not a Pawscript {name}.zip (or it is damaged)", zip.display()));
@@ -851,7 +938,7 @@ pub fn zip_stamp(zip: &Path, name: &str) -> Result<String, String> {
 
 /// The zip's listing (`tar -tf`).
 fn list(zip: &Path) -> Result<String, String> {
-  let out = tar().arg("-tf").arg(zip).output().map_err(|e| format!("tar.exe: {e}"))?;
+  let out = tar_on(zip, "-tf").output().map_err(|e| format!("tar.exe: {e}"))?;
   if !out.status.success() {
     return Err(format!("tar.exe could not read {}", zip.display()));
   }
@@ -879,7 +966,7 @@ pub fn unpack(dir: &Path, zip: &Path, name: &str, stamp: &str, items: &[String])
     for t in items {
       remove(&dir.join(t), RETRY_FOR)?;
     }
-    let out = tar().arg("-xf").arg(zip).arg("-C").arg(dir).arg("--exclude").arg(format!("{name}.stamp")).output().map_err(|e| format!("tar.exe: {e}"))?;
+    let out = tar(dir).arg("-xf").arg(zip.strip_prefix(dir).unwrap_or(zip)).arg("--exclude").arg(format!("{name}.stamp")).output().map_err(|e| format!("tar.exe: {e}"))?;
     if out.status.success() {
       let part = setup.join(format!("{name}.stamp.part"));
       fs::write(&part, stamp).map_err(|e| format!("could not write {}: {e}", part.display()))?;
@@ -893,6 +980,19 @@ pub fn unpack(dir: &Path, zip: &Path, name: &str, stamp: &str, items: &[String])
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn the_installed_apps_code_zip_is_taken_from_the_package_each_time() {
+    let t = tempfile::tempdir().unwrap();
+    let (app, cache) = (t.path().join("app"), t.path().join("Packages").join("P").join("LocalCache"));
+    fs::create_dir_all(&app).unwrap();
+    for v in [b"one", b"two"] {
+      fs::write(app.join("code.zip"), v).unwrap();
+      bring_code(&app, &cache).unwrap();
+      assert_eq!(fs::read(cache.join("code.zip")).unwrap(), v);
+    }
+    assert_eq!(fs::read_dir(&app).unwrap().count(), 1, "nothing is written in the package folder");
+  }
 
   #[test]
   fn stamps_decide_what_is_unpacked() {
@@ -913,7 +1013,7 @@ mod tests {
   }
 
   #[test]
-  fn cloud_synced_folders_are_recognised() {
+  fn cloud_synced_folders_are_recognized() {
     let od = [("OneDrive", Some(r"C:\Users\f\OneDrive - Contoso".to_string())), ("OneDriveConsumer", None)];
     assert_eq!(synced_by(r"C:\Users\f\OneDrive - Contoso\Desktop\Pawscript", &od), Some("OneDrive"));
     assert_eq!(synced_by(r"\\?\c:\users\F\onedrive - contoso\Pawscript", &od), Some("OneDrive"));
@@ -1008,7 +1108,7 @@ ffmpeg.exe").unwrap();
     let z = dir.join(format!("{name}.zip"));
     let _ = fs::remove_file(&z);
     let names: Vec<String> = fs::read_dir(&src).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-    assert!(tar().arg("--format").arg("zip").arg("-c").arg("-f").arg(&z).arg("-C").arg(&src).args(&names).status().unwrap().success());
+    assert!(tar(&src).arg("--format").arg("zip").arg("-c").arg("-f").arg(format!("../{name}.zip")).args(&names).status().unwrap().success());
     fs::remove_dir_all(&src).unwrap();
     z
   }
@@ -1017,7 +1117,7 @@ ffmpeg.exe").unwrap();
   #[test]
   fn unpacks_once_recovers_from_an_interruption_and_takes_a_newer_zip() {
     let t = tempfile::tempdir().unwrap();
-    let d = t.path().join("Pawscript");
+    let d = t.path().join("Юзер 山田 🐾 é's").join("Pawscript"); // no code page holds this name (a Windows user's folder)
     fs::create_dir_all(d.join("trackers").join(".cache").join("sam2")).unwrap();
     fs::write(d.join("trackers").join(".cache").join("sam2").join("w.pt"), "weights").unwrap();
     zip(&d, "runtime", "r1", &[("python/python.exe", "py1"), ("python/Lib/os.py", "os"), ("ffmpeg.exe", "ff1")]);
@@ -1280,6 +1380,71 @@ ffmpeg.exe").unwrap();
     assert!(matches!(&st, State::Failed { message } if message.starts_with("Setting up could not finish") && message.contains("boom")), "{st:?}");
     assert_eq!(guarded(|| State::Ready), State::Ready);
   }
+
+  /// A runtime folder as an unpack leaves it: stamp, ownership record, python\ with its python.exe.
+  #[cfg(windows)]
+  fn runtime_dir() -> tempfile::TempDir {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    fs::create_dir_all(d.join(".setup")).unwrap();
+    fs::create_dir_all(d.join("python/Lib")).unwrap();
+    fs::write(d.join(".setup/runtime.stamp"), "runtime x").unwrap();
+    fs::write(d.join(".setup/runtime.owns"), "python\nffmpeg.exe\n").unwrap();
+    fs::write(d.join("python/Lib/os.py"), "x").unwrap();
+    fs::write(d.join("python/python.exe"), "MZ").unwrap();
+    t
+  }
+
+  /// python.exe held as a running image holds it.
+  #[cfg(windows)]
+  fn hold(p: &Path) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    fs::OpenOptions::new().read(true).share_mode(0).open(p).unwrap()
+  }
+
+  #[cfg(windows)]
+  fn removed(d: &Path) {
+    for f in [".setup/runtime.stamp", ".setup/runtime.owns", "python"] {
+      assert!(!d.join(f).exists(), "{f}");
+    }
+  }
+
+  /// Settings > Models, Remove on a runtime a python still runs from (a tracker run): its python.exe is held, so the
+  /// removal is refused within seconds with nothing touched, and the message says so before the OS's words. Before,
+  /// the stamp went first, then every file but python.exe, after 90 s of retries on the main thread: a half runtime
+  /// that still looked installed.
+  #[cfg(windows)]
+  #[test]
+  fn removing_a_runtime_in_use_touches_nothing() {
+    let t = runtime_dir();
+    let d = t.path();
+    let held = hold(&d.join("python/python.exe"));
+    let (t0, mut stops) = (Instant::now(), 0);
+    let e = remove_runtime(d, "runtime", || stops += 1).unwrap_err();
+    assert!(t0.elapsed() < Duration::from_secs(15), "{:?}", t0.elapsed());
+    assert_eq!(stops, 1, "the idle tracker is asked to go first");
+    assert!(e.starts_with("Nothing was removed because python.exe could not be deleted.") && !e.contains(&*d.to_string_lossy()), "{e}");
+    for f in [".setup/runtime.stamp", ".setup/runtime.owns", "python/Lib/os.py", "python/python.exe"] {
+      assert!(d.join(f).is_file(), "{f}");
+    }
+    drop(held);
+    remove_runtime(d, "runtime", || ()).unwrap();
+    removed(d);
+  }
+
+  /// The idle tracker holding the runtime's python.exe is stopped and the removal goes on; when nothing holds it, the
+  /// idle tracker (started from the chosen runtime) keeps running, so the next run needs no cold start.
+  #[cfg(windows)]
+  #[test]
+  fn removing_a_runtime_stops_the_idle_tracker_only_when_it_holds_python() {
+    let t = runtime_dir();
+    let held = hold(&t.path().join("python/python.exe"));
+    remove_runtime(t.path(), "runtime", move || drop(held)).unwrap();
+    removed(t.path());
+    let t = runtime_dir();
+    remove_runtime(t.path(), "runtime", || panic!("nothing holds python.exe: the idle tracker keeps running")).unwrap();
+    removed(t.path());
+  }
 }
 
 // ---------------------------------------------------------------- review (2026-11-18): first-start order and the joiner
@@ -1306,7 +1471,7 @@ mod review {
     fs::write(src.join(&deep), "x").unwrap();
     fs::write(src.join("runtime.stamp"), "r1").unwrap();
     let z = zdir.join("runtime.zip");
-    assert!(tar().arg("--format").arg("zip").arg("-c").arg("-f").arg(&z).arg("-C").arg(&src).args(["python", "runtime.stamp"]).status().unwrap().success());
+    assert!(tar(&src).arg("--format").arg("zip").arg("-c").arg("-f").arg("../runtime.zip").args(["python", "runtime.stamp"]).status().unwrap().success());
     let data = fs::read(&z).unwrap();
     // the Pawscript folder: long, but every file the join touches still fits MAX_PATH
     let d = t.path().join("P".repeat(259 - path_chars(t.path()) - 1 - 40));

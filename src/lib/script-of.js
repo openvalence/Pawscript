@@ -1,4 +1,4 @@
-// script-of.js -- the script at time t (paw-x7w7): ONE accessor for what is drawn, edited, played, analysed and written.
+// script-of.js -- the script at time t (paw-x7w7): ONE accessor for what is drawn, edited, played, analyzed and written.
 //
 //   doc.axes[axis]   the BAKED points: permanent. No run, fusion, derive, anchor, range or flip change ever alters them. What
 //                    Accept wrote before paw-x7w7 is baked as it is, byte for byte.
@@ -17,22 +17,33 @@
 // copies live points into the base; Unbake (unbakeRanges) removes a piece's baked points: the run plays there again.
 import { lowerBound, isValid, normalize, slice, cleanMicro, MICRO } from './core/script.js';
 import { acceptGhost } from '../features/tracking/accept.js';
+import { handScript } from './hand.js';
+import { cutsOf, cutMoves, followCuts } from './join.js';
+import { cutRangeAt, rangeAt } from './run-ranges.js';
 
 const EMPTY = Object.freeze([]);
 /** Points of s in [t0, t1). */
 export const hasIn = (s, t0, t1) => { const k = lowerBound(s || EMPTY, t0); return k < (s?.length || 0) && s[k].at < t1; };
 const part = (s, t0, t1) => s.slice(lowerBound(s, t0), lowerBound(s, t1));
-const same = (a, b) => a === b || (a.length === b.length && a.every((p, k) => p.at === b[k].at && p.pos === b[k].pos));
+export const same = (a, b) => a === b || (a.length === b.length && a.every((p, k) => p.at === b[k].at && p.pos === b[k].pos));
 
-/** The script of `axis` as it plays before autorange / modifiers: baked points + live spans. Never null. */
-export function scriptOf(app, axis = app.doc.activeAxis) {
-  return app.liveOf?.(axis)?.script ?? app.doc.axes?.[axis] ?? EMPTY;
+/** The script of `axis` as it plays before autorange / modifiers: baked points + live spans (raw: those, or the caller's own
+ *  with more spliced in, e.g. a running trace; paw-7p1h), the hand modifiers over the stroke. Never null. */
+export function scriptOf(app, axis = app.doc.activeAxis, raw = rawScriptOf(app, axis)) {
+  return axis === 'stroke' ? handScript(raw, app.doc.fx) : raw;   // paw-1292.4: hand edits kept as modifiers play here (lib/hand.js)
 }
+/** scriptOf without the hand modifiers: what settleEdit compares against (baked + live). */
+export const rawScriptOf = (app, axis = app.doc.activeAxis) => app.liveOf?.(axis)?.script ?? app.doc.axes?.[axis] ?? EMPTY;
+/** The axis playback sends to the device (playback.svelte.js #script): stroke when there is one, else the active axis. */
+export const playedAxis = (app) => ('stroke' in (app.doc.axes || {}) || scriptOf(app, 'stroke').length ? 'stroke' : app.doc.activeAxis);
 /** Every axis of the document as scriptOf gives it: {axis: Script} (for code that reads a doc-shaped object). */
 export const axesOf = (app) => Object.fromEntries(Object.keys(app.doc.axes || {}).map((a) => [a, scriptOf(app, a)]));
 /** The live part of `axis`: {script (= scriptOf), spans [{t0, t1, kind: 'run' | 'fill', id?, name, shot?}]} | null (nothing live). */
 export const liveOf = (app, axis = app.doc.activeAxis) => app.liveOf?.(axis) ?? null;
 
+/** What of a run's `script` its piece [t0, t1) plays: 'nopoints' (it has none there), 'baked' (one baked point in the piece is enough:
+ *  baked goes per piece, paw-40ps), 'empty' (baked empty), else 'run'. */
+export const pieceBy = (script, base, empty, t0, t1) => (!hasIn(script, t0, t1) ? 'nopoints' : hasIn(base, t0, t1) ? 'baked' : emptyIn(empty, t0, t1) ? 'empty' : 'run');
 /**
  * The live spans in the order they apply. shots [{start_ms, end_ms}], base (doc.axes[axis]), runOf(i) -> the ghost
  * ({id, name, script}) shot i plays from on this axis | null, or (paw-1ysd, run ranges) [{t0, t1, g}] pieces of the shot, selected: the run ghost used when there are no shots,
@@ -53,9 +64,9 @@ export function liveSpans({ shots = [], base = EMPTY, runOf = () => null, select
     const t0 = Math.round(sh.start_ms), t1 = Math.round(sh.end_ms);
     if (!(t1 > t0)) return;
     const r = runOf(i), pieces = Array.isArray(r) ? r : r ? [{ t0, t1, g: r }] : [];
-    for (const { t0: a, t1: b, g } of pieces) {
+    for (const { t0: a, t1: b, g, join } of pieces) {
       const p0 = Math.max(t0, Math.round(a)), p1 = Math.min(t1, Math.round(b));
-      if (p1 > p0 && g?.script?.length && hasIn(g.script, p0, p1) && !baked(p0, p1)) out.push({ t0: p0, t1: p1, script: g.script, kind: 'run', id: g.id, name: g.name, shot: i });
+      if (p1 > p0 && g && pieceBy(g.script, base, empty, p0, p1) === 'run') out.push({ t0: p0, t1: p1, script: g.script, kind: 'run', id: g.id, name: g.name, shot: i, ...(join != null ? { join } : {}) });
     }
   });
   for (const b of bridges || []) { const t0 = Math.round(b.t0), t1 = Math.round(b.t1); if (b.script?.length && t1 > t0 && !baked(t0, t1)) out.push({ t0, t1, script: b.script, kind: 'fill', name: b.mode || 'fill' }); }
@@ -67,6 +78,35 @@ export function liveSpans({ shots = [], base = EMPTY, runOf = () => null, select
 // back to its run. A baked-empty span that later gets points is just baked (the points decide); Unbake drops both. ----
 /** Does a baked-empty span of `empty` ([{t0, t1}], one axis) overlap [t0, t1)? */
 export const emptyIn = (empty, t0, t1) => !!empty?.length && empty.some((m) => m.t0 < t1 && m.t1 > t0);
+/** paw-v5mu: a baked-empty span follows a cut edit (shots before -> after, the cuts join.js cutMoves pairs, cap as there): an
+ *  edge on a cut that moved moves with it, so the span never reaches into the neighbor's piece; one on a cut taken away stays (a
+ *  cut put back there finds it). -> list itself when nothing moves. */
+export function followEmpty(list, before, after, cap) {
+  const mv = list?.length ? cutMoves(cutsOf(before), cutsOf(after), cap) : null, to = (t) => mv.get(t) ?? t;
+  if (!mv?.size || !list.some((m) => to(m.t0) !== m.t0 || to(m.t1) !== m.t1)) return list;
+  return list.map((m) => (to(m.t0) !== m.t0 || to(m.t1) !== m.t1 ? { ...m, t0: to(m.t0), t1: to(m.t1) } : m)).filter((m) => m.t1 > m.t0);
+}
+/** paw-nln3e: baked goes per piece of a shot, so a cut that moves (or goes) between a baked and a live shot would bake the live one
+ *  with the few baked points now on its side. The run's range over that cut is cut where the cut was: each side stays what it is.
+ *  -> doc.runRanges itself when no such cut moved. */
+function keepBaked(doc, before, after, cap) {
+  const cuts = cutsOf(before), mv = doc.runRanges?.length ? cutMoves(cuts, cutsOf(after), cap) : null;
+  let list = doc.runRanges;
+  for (const [c, to] of mv || []) {
+    const r = rangeAt(list, c), k = cuts.indexOf(c), a = Math.max(r?.t0 ?? c, cuts[k - 1] ?? -Infinity), b = Math.min(r?.t1 ?? c, cuts[k + 1] ?? Infinity);
+    const baked = ([axis, s], t0, t1) => hasIn(s, t0, t1) || (to == null && emptyIn((doc.bakedEmpty || []).filter((m) => m.axis === axis), t0, t1));   // a moved cut takes a baked-empty edge along (followEmpty)
+    if (a < c && c < b && Object.entries(doc.axes || {}).some((x) => baked(x, a, c) !== baked(x, c, b))) list = cutRangeAt(list, c);
+  }
+  return list;
+}
+/** paw-v5mu: a cut edit on doc (shots before -> after), inside its undo step: what hangs on a cut follows it (join.js followCuts)
+ *  and so do the baked-empty spans' edges (followEmpty); a baked shot and a live one stay so (keepBaked). cap: how far a cut may move and stay the same cut (Detect: DRIFT_MS). */
+export function followCutEdit(doc, before, after, cap) {
+  const f = followCuts(doc.finish, before, after, cap), e = followEmpty(doc.bakedEmpty, before, after, cap), r = keepBaked(doc, before, after, cap);
+  if (f !== doc.finish) doc.finish = f;
+  if (e !== doc.bakedEmpty) doc.bakedEmpty = e;
+  if (r !== doc.runRanges) doc.runRanges = r;
+}
 /** The live spans an edit emptied (next has no point left in them): they are baked empty. */
 export const emptiedLive = (live, next) => touchedLive(live, next).filter((s) => !hasIn(next, s.t0, s.t1));
 /** The stored list cleaned (load): [{axis, t0, t1}] with t1 > t0. */
@@ -75,6 +115,17 @@ export const normEmpty = (list) => (Array.isArray(list) ? list.filter((m) => m &
 export function unmarkEmpty(list, axis, ranges) {
   const out = (list || EMPTY).filter((m) => m.axis !== axis || !emptyIn(ranges, m.t0, m.t1));
   return out.length === (list || EMPTY).length ? list || EMPTY : out;
+}
+/** paw-68kqx: list with ranges [{t0, t1}] cut out of the spans on `axes` (a Set): a run put to play there plays; the rest of a
+ *  span stays baked empty. -> list itself (undefined too) when nothing changes. */
+export function clipEmpty(list, axes, ranges) {
+  if (!list?.some((m) => axes.has(m.axis) && emptyIn(ranges, m.t0, m.t1))) return list;
+  return list.flatMap((m) => {
+    if (!axes.has(m.axis)) return [m];
+    let parts = [[m.t0, m.t1]];
+    for (const r of ranges) parts = parts.flatMap(([a, b]) => (r.t1 <= a || r.t0 >= b ? [[a, b]] : [[a, Math.min(b, r.t0)], [Math.max(a, r.t1), b]].filter(([x, y]) => y > x)));
+    return parts.map(([t0, t1]) => (t0 === m.t0 && t1 === m.t1 ? m : { axis: m.axis, t0, t1 }));
+  });
 }
 
 /** The ranges that are not live (between and around the spans), for the join cleanup's `keep`: it never removes a baked point. */
@@ -95,8 +146,8 @@ function keepOutside(spans) {
  */
 export function composeLive(base, spans, clean = null) {
   base = base || EMPTY;
-  const S = spans.filter((s) => s?.script?.length && s.t1 > s.t0).sort((a, b) => a.t0 - b.t0);
-  if (S.some((s, k) => k && s.t0 < S[k - 1].t1)) return composeSeq(base, spans, clean);
+  const J = joinHalves(spans.filter((s) => s?.script?.length && s.t1 > s.t0)), S = [...J].sort((a, b) => a.t0 - b.t0);
+  if (S.some((s, k) => k && s.t0 < S[k - 1].t1)) return composeSeq(base, J, clean, spans);
   const B = isValid(base) ? base : normalize(base), out = [], used = [], joins = [];
   let i = 0;
   for (const s of S) {
@@ -106,7 +157,8 @@ export function composeLive(base, spans, clean = null) {
     if (same(take, B.slice(j0, j1))) continue;
     for (; i < j0; i++) out.push(B[i]);
     for (const p of take) out.push(p);
-    i = Math.max(i, j1); used.push(s); joins.push(s.t0, s.t1 - 1);
+    i = Math.max(i, j1); used.push(...(s.parts || [s]));
+    joins.push(s.t0, s.t1 - 1);
   }
   if (!used.length) return { script: base, spans: used };
   for (; i < B.length; i++) out.push(B[i]);
@@ -114,21 +166,44 @@ export function composeLive(base, spans, clean = null) {
   const script = cleanAround(out, [...joins, ...(clean.joins || [])], { ...clean, keep: [...(clean.keep || []), ...keepOutside(spans)] });
   return { script, spans: used };
 }
-/** The span-by-span compose (overlapping spans). */
-function composeSeq(base, spans, clean) {
+/** The span-by-span compose (overlapping spans; all: the spans as given, for keepOutside). */
+function composeSeq(base, spans, clean, all = spans) {
   let out = base;
-  const used = [], c = clean ? { ...clean, keep: [...(clean.keep || []), ...keepOutside(spans)] } : null;
+  const used = [], c = clean ? { ...clean, keep: [...(clean.keep || []), ...keepOutside(all)] } : null;
   for (const s of spans) {
     if (!s?.script?.length || !(s.t1 > s.t0)) continue;
     const r = acceptGhost(out, s.script, { range: { t0: s.t0, t1: s.t1 - 1 }, mode: 'replace', clean: c }).script;
     if (r === out || same(part(r, s.t0, s.t1), part(out, s.t0, s.t1))) continue;
-    out = r; used.push(s);
+    out = r; used.push(...(s.parts || [s]));
   }
   return { script: out, spans: used };
 }
+/** paw-m477k: the two halves of a split run meeting at its cut (one join key, one shot, two runs, touching) go in as the one run
+ *  did: one span over both, each half's points on its side, so no join cleanup at the cut, with or without a fill on top.
+ *  `parts`: the spans it stands for (what composeLive reports, so an edit still bakes per piece). Order kept. */
+function joinHalves(spans) {
+  const out = [];
+  for (const s of spans) {
+    const p = out[out.length - 1];
+    if (s.join != null && p?.join === s.join && p.shot === s.shot && p.id !== s.id && p.t1 === s.t0 && p.kind === 'run' && s.kind === 'run') {
+      out[out.length - 1] = { ...p, t1: s.t1, id: s.id, script: joined(p.script, s.script, s.t0), parts: [...(p.parts || [p]), s] };
+    } else out.push(s);
+  }
+  return out;
+}
+const halves = new WeakMap();   // a -> WeakMap b -> {t, v}: the same array while the two halves' scripts are
+function joined(a, b, t) {
+  let m = halves.get(a);
+  if (!m) halves.set(a, (m = new WeakMap()));
+  const c = m.get(b);
+  if (c?.t === t) return c.v;
+  const v = [...a.filter((p) => p.at < t), ...b.filter((p) => p.at >= t)];
+  m.set(b, { t, v });
+  return v;
+}
 /** First index with at > t. */
 const upperBound = (s, t) => { let lo = 0, hi = s.length; while (lo < hi) { const m = (lo + hi) >> 1; if (s[m].at <= t) lo = m + 1; else hi = m; } return lo; };
-// a run's script normalised once (ghosts are already: itself), and its points per piece [t0, t1) (an edit recomputes only the
+// a run's script normalized once (ghosts are already: itself), and its points per piece [t0, t1) (an edit recomputes only the
 // piece whose run changed; the other pieces' slices are reused while their run script is the same array)
 const normed = new WeakMap(), takes = new WeakMap();
 function takeOf(script, t0, t1) {
@@ -142,7 +217,7 @@ function takeOf(script, t0, t1) {
   return v;
 }
 /** cleanJoins(s, joins, opts) worked out only near the joins: cleanMicro drops a point inside a join window looking at two
- *  neighbours each side, so each cluster of windows (with 3 points either side that it can never drop) is cleaned on its
+ *  neighbors each side, so each cluster of windows (with 3 points either side that it can never drop) is cleaned on its
  *  own slice, as the whole would be. -> s itself when nothing goes. */
 function cleanAround(s, joins, opts) {
   const w = opts.blendMs ?? MICRO.blendMs, M = 3;
@@ -188,6 +263,16 @@ export function settleEdit(base0, live, next) {
     for (const p of take) out.push(p);
   }
   return changed || !base0 ? out : base;
+}
+
+/** paw-2kk7: an edit made against seen (the script with a drag's preview) carried onto now (the script without it): the points
+ *  it deleted or moved go from now (by time), the ones it added or moved come in (they win at their time). -> sorted script,
+ *  or null when the edit changed seen but nothing of it lands on now (it only deleted the preview's own points). */
+export function rebaseEdit(seen, next, now) {
+  const key = (p) => `${p.at}:${p.pos}`, was = new Set(seen.map(key)), kept = new Set(next.map(key));
+  const added = next.filter((p) => !was.has(key(p))), gone = new Set([...seen.filter((p) => !kept.has(key(p))), ...added].map((p) => p.at));
+  const out = [...now.filter((p) => !gone.has(p.at)), ...added].sort((a, b) => a.at - b.at);
+  return same(out, now) && !same(next, seen) ? null : out;
 }
 
 /** The live spans an edit changed (next differs from the composed script inside them): the shots it bakes. */

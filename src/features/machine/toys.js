@@ -3,7 +3,7 @@
 // with s measured from the TIP (s = 0) to the BASE (s = length_mm). The built-ins are generic parametric shapes
 // fallbacks; the real library comes from library.json (tools/build-toy-library.mjs) through libraryToy().
 // Optional extras: usable_mm (deepest the toy can go), outline [[s, left, right]] (the drawn top-down outline about
-// the centreline, mm; else the radius profile mirrored), img (a side-profile picture) with pic {aspect, cx, top, bottom}.
+// the centerline, mm; else the radius profile mirrored), img (a side-profile picture) with pic {aspect, cx, top, bottom}.
 // traceSilhouette() turns a picture of a toy lying along one axis into a profile (the owner's own toys).
 
 const STEP = 2;   // mm between profile samples of the built-ins
@@ -33,7 +33,7 @@ export const sortSizes = (keys) => [...keys].sort((a, b) => (SIZE_ORDER.indexOf(
 export function libraryToy(e, size, lib = { stations: e.radius.length, scale: 1e4 }) {
   const sz = e.sizes[size] || Object.values(e.sizes)[0], L = sz.length_mm, n = e.radius.length - 1, k = L / lib.scale;
   return {
-    // the hilt from the mesh's own neck (hiltOf, at build time) as a fraction of the length; else the catalogue's
+    // the hilt from the mesh's own neck (hiltOf, at build time) as a fraction of the length; else the catalog's
     id: `${e.sku}:${size in e.sizes ? size : Object.keys(e.sizes)[0]}`, name: e.name, length_mm: L, ...(e.hilt ? { usable_mm: +(e.hilt * L).toFixed(1) } : sz.usable_mm ? { usable_mm: sz.usable_mm } : {}),
     profile: e.radius.map((r, i) => [+((i / n) * L).toFixed(2), +(r * k).toFixed(2)]),
     outline: e.outline.map(([l, r], i) => [+((i / n) * L).toFixed(2), +(l * k).toFixed(2), +(r * k).toFixed(2)]),
@@ -42,7 +42,7 @@ export function libraryToy(e, size, lib = { stations: e.radius.length, scale: 1e
     ...(e.themes?.length ? { themes: e.themes } : {}),
     ...(e.roll ? { roll: e.roll } : {}),
     ...(e.firmness ? { firmness: e.firmness } : {}),
-    ...(e.centre ? { centre: e.centre } : {}),
+    ...(e.center ? { center: e.center } : {}),
   };
 }
 
@@ -53,10 +53,10 @@ export function libraryToy(e, size, lib = { stations: e.radius.length, scale: 1e
  *  - knees: where the profile turns up into a steeper rise (the rise ahead >= 0.12 radius per length and at least twice
  *    as steep as behind), at its sharpest bend;
  * each only if a base follows: the radius reaching 1.3 x its own within the next 25 % of the length and staying above
- * 1.15 x it. A knot or a medial ring is a bulge that falls again, never a base. With the catalogue's usable fraction: the candidate nearest it (the
- * catalogue picks between, say, a sheath and a plate; the geometry says exactly where), unless none is within 8 % of it;
+ * 1.15 x it. A knot or a medial ring is a bulge that falls again, never a base. With the catalog's usable fraction: the candidate nearest it (the
+ * catalog picks between, say, a sheath and a plate; the geometry says exactly where), unless none is within 8 % of it;
  * then (and without one) the geometry alone: the first candidate whose base comes within 15 %, else the first. No
- * candidate: the catalogue's value, else the whole length. -> {hilt, by: 'geometry' | 'catalogue' | 'length', off}
+ * candidate: the catalog's value, else the whole length. -> {hilt, by: 'geometry' | 'catalog' | 'length', off}
  * (off: |hilt - usable|, the disagreement).
  */
 export function hiltOf(radius, { knot = null, usable = null } = {}) {
@@ -84,7 +84,7 @@ export function hiltOf(radius, { knot = null, usable = null } = {}) {
     }
   }
   cand.sort((a, b) => a - b);
-  if (!cand.length) return usable > 0 ? { hilt: usable, by: 'catalogue', off: 0 } : { hilt: 1, by: 'length', off: 0 };
+  if (!cand.length) return usable > 0 ? { hilt: usable, by: 'catalog', off: 0 } : { hilt: 1, by: 'length', off: 0 };
   let pick = null;
   if (usable > 0) { const near = cand.reduce((a, b) => (Math.abs(b / n - usable) < Math.abs(a / n - usable) ? b : a)); if (Math.abs(near / n - usable) <= 0.08) pick = near; }
   if (pick == null) pick = cand.find((i) => baseIn(i, 0.15)) ?? cand[0];
@@ -157,7 +157,7 @@ export function knotOf(toy) {
 // Silhouette import
 
 /** Foreground mask of an RGBA image {width, height, data}: alpha when the picture has transparency, else every
- *  pixel far enough from the background colour (the median of the border pixels). */
+ *  pixel far enough from the background color (the median of the border pixels). */
 export function silhouetteMask({ width: W, height: H, data }) {
   const m = new Uint8Array(W * H);
   let clear = 0;
@@ -218,7 +218,7 @@ export function toyFromTrace(radii, { length_mm, name = 'Toy', id, flip = false 
   return { id: id || 'u-' + Date.now().toString(36), name, length_mm: Math.round(length_mm), profile };
 }
 
-/** A sanitised toy from storage (settings / a .json file), or null when it is not usable. */
+/** A sanitized toy from storage (settings / a .json file), or null when it is not usable. */
 export function validToy(t) {
   if (!t || typeof t !== 'object' || !Array.isArray(t.profile) || !(t.length_mm > 0)) return null;
   const profile = t.profile.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] >= 0).sort((a, b) => a[0] - b[0]);

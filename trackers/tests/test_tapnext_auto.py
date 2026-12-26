@@ -37,7 +37,7 @@ def test_need_is_not_the_old_5_gb_over():
 
 
 def part(h, w, name="penis", t_ms=None, W=1920, H=1080):
-    """The probe's part (synth.py CASES h<h>: w = 0.6 h, centred) as a painted outline."""
+    """The probe's part (synth.py CASES h<h>: w = 0.6 h, centered) as a painted outline."""
     x0, y0 = (W - w) / 2 / W, (H - h) / 2 / H
     return parse_groups([{"name": name, "poly": [[x0, y0], [x0 + w / W, y0], [x0 + w / W, y0 + h / H], [x0, y0 + h / H]],
                           **({} if t_ms is None else {"t_ms": t_ms})}])[0]
@@ -65,7 +65,7 @@ def test_smallest_part_decides_and_says_why():
 def test_model_param_defaults_to_auto_and_keeps_256_512():
     import pawtrack.trackers.tapnext_points  # noqa: F401 (registers)
     m = next(q for q in TRACKERS["tapnext_points"].params if q["key"] == "model")
-    assert m["default"] == "auto" and m["choices"] == ["auto", "256", "512"] and m.get("hint")
+    assert m["default"] == "256" and m["choices"] == ["256", "auto"] and m.get("hint")
 
 
 @pytest.fixture
@@ -81,7 +81,7 @@ def run(monkeypatch, tmp_path):
         seen.update(wh=work_wh, model=p["model"])
         return iter(())
     monkeypatch.setattr(T, "wrap", fake_wrap)
-    base = {q["key"]: q["default"] for q in TRACKERS["tapnext_points"].params}
+    base = {**{q["key"]: q["default"] for q in TRACKERS["tapnext_points"].params}, "model": "auto"}   # the default is 256: auto is asked for
 
     def fn(over, roi=None):
         NOTES.clear()

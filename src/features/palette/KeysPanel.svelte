@@ -6,7 +6,7 @@
   import { tick } from 'svelte';
   import { ui } from './state.svelte.js';
   import { rank, segments } from './fuzzy.js';
-  import { groupByMenu, conflictsById, describeConflict, nextKeys, previewConflicts } from './logic.js';
+  import { groupByMenu, groupLabel, conflictsById, describeConflict, nextKeys, previewConflicts } from './logic.js';
   import { eventChord, numpadChord, fmtKeys } from '../../app/keymap.js';
   import { tooltip } from '../../ui/kit/tooltip.js';
   import Icon from '../../ui/kit/Icon.svelte';
@@ -36,7 +36,10 @@
     if (keyFilter) list = list.filter((c) => c.keys.some((k) => k === keyFilter || k.startsWith(keyFilter + ' ')));
     const text = q.trim();
     if (text) return rank(list, text, { fields: (c) => [c.title, c.menu, c.id, c.keys.map(fmtKeys).join(' ')] }).map((r) => ({ c: r.item, hits: r.hits[0] }));
-    return groupByMenu(list).flatMap((g) => [{ head: g.menu }, ...g.items.map((c) => ({ c, hits: [] }))]);
+    return groupByMenu(list).flatMap((g) => [{ head: g.menu }, ...g.items.flatMap((c, i) => {
+      const gl = groupLabel(g.menu, c.group);
+      return [...(gl && (!i || (c.group || '') !== (g.items[i - 1].group || '')) ? [{ sub: gl }] : []), { c, hits: [] }];
+    })]);
   });
   const shown = $derived(rows.filter((r) => r.c).length);
   // ~530 rows at once is a 100+ ms task and 8 000 elements: render a page, grow it as the end scrolls into view
@@ -167,8 +170,8 @@
     {/if}
     <div class="seg" role="radiogroup" aria-label="Show">
       <button role="radio" aria-checked={filter === 'all'} class="pp-btn" class:on={filter === 'all'} onclick={() => (filter = 'all')}>All</button>
-      <button role="radio" aria-checked={filter === 'changed'} class="pp-btn" class:on={filter === 'changed'} onclick={() => (filter = 'changed')}>Changed <span class="n">{over.size}</span></button>
-      <button role="radio" aria-checked={filter === 'conflicts'} class="pp-btn" class:on={filter === 'conflicts'} onclick={() => (filter = 'conflicts')}>Conflicts <span class="n" class:pp-warn={nConf}>{nConf}</span></button>
+      <button role="radio" aria-checked={filter === 'changed'} class="pp-btn" class:on={filter === 'changed'} onclick={() => (filter = 'changed')}>Changed <span class="n k-num">{over.size}</span></button>
+      <button role="radio" aria-checked={filter === 'conflicts'} class="pp-btn" class:on={filter === 'conflicts'} onclick={() => (filter = 'conflicts')}>Conflicts <span class="n k-num" class:pp-warn={nConf}>{nConf}</span></button>
     </div>
     <span class="k-hint">{shown} command{shown === 1 ? '' : 's'}</span>
     <!-- paw-5zpf: the keymap preset these defaults come from; your own keys win over either and survive a switch -->
@@ -181,19 +184,21 @@
     <table>
       <thead><tr><th class="k-caps">Command</th><th class="k-caps">Keys</th><th class="act"><span class="k-sr">Reset</span></th></tr></thead>
       <tbody>
-        {#each visible as r (r.c ? r.c.id : 'h:' + r.head)}
-          {#if !r.c}
+        {#each visible as r (r.c ? r.c.id : r.sub ? 's:' + r.sub : 'h:' + r.head)}
+          {#if r.sub}
+            <tr class="subsec"><th colspan="3" class="k-caps">{r.sub}</th></tr>
+          {:else if !r.c}
             <tr class="sec"><th colspan="3" class="k-caps">{r.head}</th></tr>
           {:else}
             {@const c = r.c}
             {@const notes = conf.get(c.id)}
             {@const mine = cap?.id === c.id}
-            <tr data-id={c.id} class:over={over.has(c.id)} class:mine>
+            <tr data-id={c.id} data-command={c.id} class:over={over.has(c.id)} class:mine>
               <td class="cmd">
                 <span class="t">{#each segments(c.title, r.hits) as s, j (j)}{#if s.on}<mark>{s.t}</mark>{:else}{s.t}{/if}{/each}</span>
                 {#if q.trim() && c.menu}<span class="tag">{c.menu}</span>{/if}
                 {#if c.hidden}<span class="tag" {@attach tooltip('Not in menus or the palette, the keys still work')}>keys only</span>{/if}
-                <span class="id">{c.id}</span>
+                <span class="id k-num">{c.id}</span>
               </td>
               <td class="bind">
                 <div class="chips">
@@ -209,7 +214,7 @@
                   {/each}
                   {#if mine && cap.slot >= c.keys.length}{@render capture()}
                   {:else}
-                    <button class="add" onclick={() => start(c.id, c.keys.length)} aria-label="Add a binding for {c.title}" {@attach tooltip(c.keys.length ? 'Add another binding' : 'Add a binding')}><Icon name="add" size={10} />{#if !c.keys.length}<span>Add</span>{/if}</button>
+                    <button class="add" onclick={() => start(c.id, c.keys.length)} aria-label="Add a binding for {c.title}" {@attach tooltip(c.keys.length ? 'Add another binding' : 'Add a binding')}><Icon name="add" size={10} />{#if !c.keys.length}<span aria-hidden="true">Add</span>{/if}</button>
                   {/if}
                 </div>
                 {#if mine}
@@ -266,6 +271,7 @@
   thead th:first-child { width: 38%; }
   th.act, td.act { width: 40px; }
   .sec th { text-align: left; padding: var(--space-4) var(--space-4) var(--space-2); color: var(--tx-val); border-bottom: 1px solid var(--line-1); }
+  .subsec th { text-align: left; padding: var(--space-3) var(--space-4) var(--space-1); color: var(--tx-mut); font-weight: 500; }
   td { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line-0); vertical-align: top; }
   tr:hover td { background: var(--bg-hover); }
   tr.mine td { background: var(--sel-bg); }

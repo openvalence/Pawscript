@@ -1,10 +1,11 @@
 <!--
   ComboBox: a text field that filters a listbox of options as you type. Focus stays in the input; the
-  keyboard's option is aria-activedescendant. Matched text is emphasised.
+  keyboard's option is aria-activedescendant. Matched text is emphasized.
 
   <ComboBox options={commands} bind:value placeholder="Run command…" label="Command" />
 -->
 <script>
+  import { tooltip } from './tooltip.js';
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import { float, dismiss } from './position.js';
@@ -12,6 +13,7 @@
   import { filterOptions, splitMatch, on, reveal } from './menus.js';
 
   let {
+    tip,
     options = [],
     value = $bindable(),
     placeholder = '',
@@ -101,7 +103,8 @@
     if (!open) {
       if (k === 'ArrowDown' || k === 'ArrowUp') { stop(); openAll(e.altKey ? 'keep' : k); }
       else if (k === 'Enter' && allowCustom && editing) { stop(); commitText(e); }
-      else if (k === 'Escape' && text) {
+      // closed, Esc clears only what is being typed: leaving the field with it must keep the value that was picked
+      else if (k === 'Escape' && text && editing) {
         stop();
         editing = false;
         text = '';
@@ -128,7 +131,7 @@
 
   function pop(node) {
     return untrack(() => {
-      const f = float(node, root, { placement: 'bottom-start', offset: 2, matchWidth: true });
+      const f = float(node, root, { placement: 'bottom-start', offset: 2, matchWidth: true, hold: 160 });
       reveal(node, node.querySelector('[data-active]'), true);
       const undismiss = dismiss(node, close, [root]);
       return () => { undismiss(); f.destroy(); };
@@ -138,6 +141,7 @@
 
 <div
   bind:this={root}
+  {@attach tooltip(tip)}
   class="k-combobox {cls}"
   data-size={size}
   data-full={full || undefined}

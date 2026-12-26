@@ -18,7 +18,7 @@ test('destroy: the running job is killed, the queued ones (owner and panel) neve
   const started = [];
   let release;
   const backend = { ...M.mockBackend(),
-    sidecar: (req) => { started.push(req.cmd); return started.length > 1 ? Promise.resolve({ result: {}, error: null, cancelled: false }) : new Promise((res) => { release = () => res({ result: null, error: null, cancelled: true }); }); },
+    sidecar: (req) => { started.push(req.cmd); return started.length > 1 ? Promise.resolve({ result: {}, error: null, canceled: false }) : new Promise((res) => { release = () => res({ result: null, error: null, canceled: true }); }); },
     cancelSidecar: () => release?.() };
   const app = M.createMockApp({ doc: M.sampleDoc(), keys: false, backend });
   app.toast = () => {};
@@ -30,7 +30,7 @@ test('destroy: the running job is killed, the queued ones (owner and panel) neve
   assert.deepEqual(started, ['track'], 'one at a time');
   tr.destroy();
   const [ra, rb, rc] = await Promise.all([a, b, c]);
-  assert.equal(ra.cancelled, true, 'the running one killed');
-  assert.deepEqual([rb.cancelled, rc.cancelled], [true, true]);
+  assert.equal(ra.canceled, true, 'the running one killed');
+  assert.deepEqual([rb.canceled, rc.canceled], [true, true]);
   assert.deepEqual(started, ['track'], 'nothing queued started after the tab closed');
 });

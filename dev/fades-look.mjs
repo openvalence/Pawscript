@@ -15,7 +15,7 @@ page.on('pageerror', (e) => console.log('[pageerror]', String(e.message).slice(0
 await page.waitForFunction(() => window.app?.project, null, { timeout: 60000 });
 await page.evaluate((p) => window.app.project.openProject(p), proj);
 await page.evaluate(() => window.app.setMode?.('track'));   // the Scenes row
-await page.waitForFunction(() => window.app.doc.media && window.app.doc.scenes?.length, null, { timeout: 60000 });
+await page.waitForFunction(() => window.app.doc.media && window.app.doc.shots?.length, null, { timeout: 60000 });
 // the pass: the project block appears once the list is in (saveBlocks: the transitions block)
 await page.waitForFunction(() => window.app.saveBlocks?.().transitions?.list?.length > 0, null, { timeout: 180000, polling: 1000 });
 const list = await page.evaluate(() => window.app.saveBlocks().transitions.list);
@@ -39,12 +39,12 @@ await page.screenshot({ path: `${out}/fades-zoom-hover.png`, clip: tl });
 const tip = await page.evaluate(() => [...document.querySelectorAll('*')].filter((e) => /frames \(\d+ ms\)/.test(e.textContent || '') && e.children.length === 0).map((e) => e.textContent)[0] || null);
 console.log('hover tip:', tip);
 // the command: the transition's cut to its darkest frame
-const before = await page.evaluate(() => window.app.doc.scenes.map((s) => s.start_ms));
+const before = await page.evaluate(() => window.app.doc.shots.map((s) => s.start_ms));
 await page.evaluate((t) => window.app.player.seek(t), x.ts + 300);
 await page.waitForTimeout(300);
 const ran = await page.evaluate(() => String(window.app.commands.run('timeline.cut.fadeMiddle')));
 await page.waitForTimeout(500);
-const after = await page.evaluate(() => window.app.doc.scenes.map((s) => s.start_ms));
+const after = await page.evaluate(() => window.app.doc.shots.map((s) => s.start_ms));
 console.log('command:', ran, 'moved:', before.filter((t) => !after.includes(t)), '->', after.filter((t) => !before.includes(t)), 'darkest frame', Math.round(x.tm));
 await page.screenshot({ path: `${out}/fades-after-snap.png`, clip: tl });
 await page.evaluate(() => window.app.undo?.());
@@ -57,7 +57,7 @@ if (c0 != null) {
   for (let k = 1; k <= 8; k++) { await page.mouse.move(px(c0) + ((px(x.tm) + 4 - px(c0)) * k) / 8, y); await page.waitForTimeout(40); }
   await page.screenshot({ path: `${out}/fades-drag-snap.png`, clip: tl });
   await page.mouse.up(); await page.waitForTimeout(400);
-  const dragged = await page.evaluate(() => window.app.doc.scenes.map((s) => s.start_ms));
+  const dragged = await page.evaluate(() => window.app.doc.shots.map((s) => s.start_ms));
   console.log('drag:', c0, '->', dragged.filter((t) => !before.includes(t)), 'darkest frame', Math.round(x.tm));
   await page.evaluate(() => window.app.undo?.());
 }

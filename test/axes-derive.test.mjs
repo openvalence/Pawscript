@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { docT } from './timeline-fixtures.mjs';
 
 const FAKE = fileURLToPath(new URL('./fake-pawtrack.mjs', import.meta.url));
 const SQ = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -25,7 +26,7 @@ function fakeSidecar() {
         if (e.type === 'error') error = e.message;
       }
     });
-    p.on('close', () => resolve({ result: result && (({ type, ...r }) => r)(result), error, cancelled: false }));   // eslint-disable-line no-unused-vars
+    p.on('close', () => resolve({ result: result && (({ type, ...r }) => r)(result), error, canceled: false }));   // eslint-disable-line no-unused-vars
     p.stdin.end(JSON.stringify(request) + '\n');
   });
 }
@@ -33,22 +34,24 @@ function fakeSidecar() {
 async function setup(tags, gs = null) {
   const { createServer } = await import('vite');
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
-  const M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
-  const X = await server.ssrLoadModule('/src/features/tracking/axes-derive.js');
-  const groups = gs || [G('c1', 'hips', 500, [0.3, 0.5, 0.45, 0.65]), G('c2', 'hips', 500, [0.55, 0.3, 0.7, 0.45])];
-  const doc = { ...M.sampleDoc(), axes: { stroke: [] }, scenes: [{ start_ms: 0, end_ms: 6000, groups, ...(tags ? { tags } : {}) }], ghosts: [], media: { ...M.sampleDoc().media, path: 'C:/v/clip.mp4', fps: 30, width: 640, height: 360 } };
-  const backend = { ...M.mockBackend(), sidecar: fakeSidecar() };
-  const app = M.createMockApp({ doc, keys: false, backend });
-  app.mode = 'track';
-  const tr = T.trackingFor(app);
-  app.tracking = tr;
-  tr.path = doc.media.path;
-  await tr.list();
-  tr.selectTracker('fake.groups');
-  app.doc.range = { t0: 0, t1: 6000 };
-  await tr.track();
-  assert.equal(tr.runs.length, 1, tr.error);
-  return { server, app, tr, X };
+  try {
+    const M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
+    const X = await server.ssrLoadModule('/src/features/tracking/axes-derive.js');
+    const groups = gs || [G('c1', 'hips', 500, [0.3, 0.5, 0.45, 0.65]), G('c2', 'hips', 500, [0.55, 0.3, 0.7, 0.45])];
+    const doc = { ...M.sampleDoc(), axes: { stroke: [] }, ...docT([{ start_ms: 0, end_ms: 6000, groups, ...(tags ? { tags } : {}) }]), ghosts: [], media: { ...M.sampleDoc().media, path: 'C:/v/clip.mp4', fps: 30, width: 640, height: 360 } };
+    const backend = { ...M.mockBackend(), sidecar: fakeSidecar() };
+    const app = M.createMockApp({ doc, keys: false, backend });
+    app.mode = 'track';
+    const tr = T.trackingFor(app);
+    app.tracking = tr;
+    tr.path = doc.media.path;
+    await tr.list();
+    tr.selectTracker('fake.groups');
+    app.doc.range = { t0: 0, t1: 6000 };
+    await tr.track();
+    assert.equal(tr.runs.length, 1, tr.error);
+    return { server, app, tr, X };
+  } catch (e) { server.close(); throw e; }   // paw-us5qj: a load that throws leaves no server behind; not awaited: with a module that never finishes loading, close() never returns
 }
 const axesGhosts = (app) => app.doc.ghosts.filter((g) => g.source?.kind === 'axes');
 
@@ -78,13 +81,51 @@ test('after Track: one ghost per axis with data; a rear angle measures sway and 
   } finally { await server.close(); }
 });
 
+test('paw-v9167: secondary axes made by hand are one undo step: Ctrl+Z over it empties their lanes again, Ctrl+Y fills them', async () => {
+  const { server, app, tr, X } = await setup(['rear']);
+  try {
+    app.doc.ghosts = app.doc.ghosts.filter((g) => g.source?.kind !== 'axes');   // as after a reopen
+    app.transact('Add sway axis', () => app.edit('Add sway axis', 'sway', []));
+    const S = await server.ssrLoadModule('/src/lib/script-of.js'), sway = () => JSON.stringify(S.scriptOf(app, 'sway')), n = app.history.index;
+    assert.equal(sway(), '[]');
+    const made = X.deriveCommand(app, tr), played = sway();
+    assert.ok(made > 1 && played.length > 40);
+    assert.equal(app.history.index, n + 1, 'one step');
+    X.deriveCommand(app, tr);
+    assert.equal(app.history.index, n + 1, 'made again: no step');
+    app.undo(); tr.syncShelf();
+    assert.equal(sway(), '[]');
+    app.redo(); tr.syncShelf();
+    assert.equal(sway(), played);
+    app.undo(); app.undo(); app.redo(); app.redo(); tr.syncShelf();
+    assert.equal(sway(), played);
+  } finally { await server.close(); }
+});
+test('a project opened again plays its secondary axes: their lanes hold what they held when it was saved', async () => {
+  const { server, app, tr, X } = await setup(['rear']);
+  try {
+    const PATH = 'C:/v/clip.pawproj', be = app.backend, live = (t) => JSON.stringify(['stroke', 'sway', 'twist'].map((x) => t.liveOf(x)?.script ?? []));
+    app.doc.project = { path: PATH };
+    X.addAxisLanes(app);
+    const was = live(tr);
+    assert.ok(tr.liveOf('sway').script.length > 4);
+    await app.blocksSaved(PATH);
+    const P = await server.ssrLoadModule('/src/app/project-logic.js'), M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
+    const pd = { ...JSON.parse(JSON.stringify(P.projectDoc(app.doc, { blocks: app.saveBlocks(), blockKeys: [...app.blocks.keys()] }))), meta: { version: 5 } };
+    const app2 = M.createMockApp({ doc: P.appDocFrom(pd, { path: PATH }), keys: false, backend: be }), tr2 = T.trackingFor(app2);
+    app2.loadBlocks(pd.extra);
+    tr2.openVideo(app2.doc.media.path);
+    await tr2.runsLoad;
+    assert.equal(live(tr2), was);
+  } finally { await server.close(); }
+});
 test('the angle decides the lanes: no angle = guessed side (estimates only); side measures pitch, a flip negates', async () => {
   const { server, app, tr, X } = await setup(null);
   try {
     const gs = axesGhosts(app);
     assert.ok(gs.length > 0);
     assert.ok(gs.every((g) => g.source.label !== 'measured'), 'a guessed view is never measured');
-    app.doc.scenes = [{ ...app.doc.scenes[0], tags: ['side'] }];
+    app.doc.shots = [{ ...app.doc.shots[0], tags: ['side'] }];   // an angle is a shot tag (shotlist.js keepTag)
     X.refreshAxes(app, tr);   // the store's scene effect (does not run under SSR)
     const pitch = axesGhosts(app).find((g) => g.axis === 'pitch');
     assert.equal(pitch?.source.label, 'measured');
@@ -92,12 +133,12 @@ test('the angle decides the lanes: no angle = guessed side (estimates only); sid
     const y0 = pitch.script.map((p) => p.pos - 50);
     app.setActiveAxis('pitch');
     assert.ok(X.flipAxisCommand(app, tr, 'pitch', 0));
-    assert.deepEqual(app.doc.scenes[0].axflip, ['pitch']);
+    assert.deepEqual(app.doc.shots[0].axflip, ['pitch']);
     X.refreshAxes(app, tr);
     const y1 = axesGhosts(app).find((g) => g.axis === 'pitch').script.map((p) => p.pos - 50);
     assert.deepEqual(y1, y0.map((v) => (v ? -v : 0)));
     app.undo();
-    assert.equal(app.doc.scenes[0].axflip, undefined);
+    assert.equal(app.doc.shots[0].axflip, undefined);
     // removing the run takes its axes with it; the saved project leaves them out
     const L = await server.ssrLoadModule('/src/app/project-logic.js');
     assert.equal(L.savedGhosts(app.doc.ghosts).filter((g) => g.source?.kind === 'axes').length, 0);
@@ -123,11 +164,14 @@ test('paw-jyde.11: one character (hips + torso, a dancing rear shot): hips vs fr
     for (const g of gs) assert.ok(app.doc.axes[g.axis].length > 4, g.axis + ' baked');
     app.undo();
     assert.deepEqual(app.doc.axes, before, 'one undo step');
-    // camera removal off on a pan-tagged shot: weaker, and the words say so
-    app.doc.scenes = [{ ...app.doc.scenes[0], tags: ['rear', 'dancing', 'pan'], derives: { [tr.runs[0].id]: { cam: { mode: 'off', strength: 100, source: 'background', smoothMs: 0 } } } }];   // the run's own entry (paw-lji3: a new run has one)
+    // camera removal off on a Moving shot: weaker, and the words say so
+    // Task 2.4: the angle a shot tag, dancing a base mark (docT), the camera the shot's type
+    const t = docT([{ ...app.doc.shots[0], tags: ['rear', 'dancing'], derives: { [tr.runs[0].id]: { cam: { mode: 'off', strength: 100, source: 'background', smoothMs: 0 } } } }]);   // the run's own entry (paw-lji3: a new run has one)
+    app.doc.marks = t.marks;
+    app.doc.shots = [{ ...t.shots[0], type: 'moving' }];
     X.refreshAxes(app, tr);
     const f2 = X.shotAxes(app, tr, 0).frame;
-    assert.equal(f2.removed, false); assert.equal(f2.camLeak, true); assert.equal(f2.tag, 'pan');
-    assert.match(X.frameWords(f2), /camera NOT removed on a pan shot/);
+    assert.equal(f2.removed, false); assert.equal(f2.camLeak, true); assert.equal(f2.tag, 'move');
+    assert.match(X.frameWords(f2), /camera NOT removed on a moving shot/);
   } finally { await server.close(); }
 });

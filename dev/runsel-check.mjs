@@ -2,8 +2,8 @@
 // node dev/test-app.mjs start ...; CDP_* env). Three runs on a 2-shot doc: run1 + run3 both cover shot A (a re-track,
 // same tracker), run2 (another tracker) covers it too. Run ranges (paw-1ysd, a10024d): run1 plays 0-4 s, run3 4-8 s, run2
 // 8-14 s. For every entry point to a selection (the Runs list, the store's select, the playhead moving to another shot) it
-// asserts  selected = highlighted in Runs = the run the Tracker row's picker is about, and that Adjust (its header names the
-// run) edits the run whose RANGE plays there whatever is selected ("selecting a run in Runs only selects"); then it picks
+// asserts  selected = highlighted in Runs, and that the run row's pickers (tr.signalRun; the Tracker row and its picker are gone) and Adjust
+// (its header names the run) stay on the picked piece's run whatever is selected ("selecting a run in Runs only selects"); then it picks
 // each range on shot A, edits that run's camera mode / stroke axis in the Adjust strip and diffs every other run's stored
 // settings and drawn points before / after (nothing may move).
 //   node dev/runsel-check.mjs
@@ -15,8 +15,8 @@ const { browser, page } = await connectTestApp();
 // paw-p8o2: the shot's Adjust strip lives only in the band under the stroke lane: unfold it (its ▾) when it is folded
 // (its ▾ is disabled until the band has a run to show: wait for it, else the click is lost and the strip never opens)
 const openBand = async () => {
-  await page.waitForSelector('[data-testid="inspector-more"]:not([disabled])', { timeout: 15000 });
-  await page.evaluate(() => { if (!document.querySelector('[data-testid="derive-strip"]')) document.querySelector('[data-testid="inspector-more"]')?.click(); });
+  await page.waitForSelector('[data-testid="run-range"]', { timeout: 15000 });
+  await page.evaluate(() => { if (!document.querySelector('[data-testid="derive-strip"]')) document.querySelector('[data-testid="run-range"] .body')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); });
   await page.waitForSelector('[data-testid="derive-strip"]', { timeout: 10000 });
 };
 let fails = 0;
@@ -31,7 +31,7 @@ try {
     tr.runs = []; app.doc.ghosts = []; tr.select('');   // a rerun starts clean
     app.setMode('track');
     app.doc.media = { ...app.doc.media, width: 1920, height: 1080 };
-    app.doc.scenes = [{ start_ms: 0, end_ms: 8000 }, { start_ms: 8000, end_ms: 14000 }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: 8000 }, { start_ms: 8000, end_ms: 14000 }]);
     const mk = (n, name) => {
       const notes = [0, 1].map((k) => ({ code: 'primary', scene_index: k, message: 'proj', data: { chosen: 'proj' } }));
       const run = D.makeRun({ n, tracker: { id: name === 'CoTracker3' ? 'cotracker_points' : 'tapnext_points', name }, params: fx.auto.params, range: { start: 0, end: 14000 }, roi: null,
@@ -49,30 +49,30 @@ try {
   }, fx);
   const ids = await page.evaluate(() => IDS);
   await page.evaluate(() => app.player.seek(2000));
-  await page.waitForSelector('.ghost', { timeout: 10000 });
-  await page.evaluate(() => { document.querySelectorAll('button').forEach((b) => { if (/^all runs/.test(b.textContent.trim()) && b.getAttribute('aria-pressed') !== 'true') b.click(); }); });
+  await page.waitForSelector('[data-testid="run-row"]', { timeout: 10000 });   // c78dea0 (paw-mwzp.2): the Runs panel's rows
+  await page.evaluate(() => app.settings.set('tracking.runsEvery', true));   // the Runs panel's "every shot" (it was the "all runs" button)
   await page.waitForTimeout(300);
   await openBand();
 
   const state = () => page.evaluate(() => {
-    const sel = document.querySelectorAll('.ghost.sel');
+    const sel = document.querySelectorAll('[data-testid="run-row"].sel');
     const head = document.querySelector('[data-testid="derive-strip"] .head .k-caps')?.textContent || '';
-    const r = TR.deriveRun(TR.currentScene);
-    return { selectedId: TR.selectedId, highlighted: [...sel].map((e) => e.querySelector('.nm')?.textContent), head, edits: r?.id, signalRun: TR.signalRun?.id };
+    return { selectedId: TR.selectedId, highlighted: [...new Set([...sel].map((e) => e.querySelector('.nm')?.textContent))], head, piece: TR.piece?.run, signalRun: TR.signalRun?.id };
   });
   const titleOf = (id) => page.evaluate((i) => TR.titleOf(TR.run(i)), id);
-  // adj = the run whose range plays at the playhead: Adjust follows the ranges, not the selection
-  const agree = async (id, via, adj = ids[0]) => {
-    const s = await state(), title = await titleOf(id), adjTitle = await titleOf(adj);
-    ok(s.selectedId === id && s.highlighted.length === 1 && s.highlighted[0] === title && s.signalRun === id,
-      `${via}: selected ${s.selectedId} = highlighted ${JSON.stringify(s.highlighted)} = row run ${s.signalRun}`);
-    ok(s.edits === adj && s.head.includes(adjTitle), `${via}: Adjust edits the range's run ${adj}: ${s.edits} ("${s.head.trim()}")`);
+  // paw-o3o6t: the row's pickers and Adjust are about the picked piece (the double-click that opened Adjust picked run1's), not
+  // the selected run: selecting a run in Runs only selects it (every shot lists a run once per shot it plays: one name)
+  const agree = async (id, via) => {
+    const s = await state(), title = await titleOf(id), adjTitle = await titleOf(ids[0]);
+    ok(s.selectedId === id && s.highlighted.length === 1 && s.highlighted[0] === title, `${via}: selected ${s.selectedId} = highlighted ${JSON.stringify(s.highlighted)}`);
+    ok(s.piece === ids[0] && s.signalRun === ids[0] && s.head.includes(adjTitle), `${via}: the row and Adjust stay on the picked piece's run ${ids[0]}: ${s.signalRun} ("${s.head.trim()}")`);
   };
 
   // ---- selection from each entry point, in an order that crosses runs both ways ----
+  await page.evaluate(() => TR.select(''));   // the double-click selected run1: a click on a selected row folds it (TrackerPanel pick)
   for (const id of [ids[0], ids[2], ids[1], ids[2], ids[0]]) {
     const title = await titleOf(id);
-    await page.locator('.ghost', { has: page.locator('.nm', { hasText: title }) }).locator('.gname').first().click();
+    await page.locator('[data-testid="run-row"]', { has: page.locator('.nm', { hasText: title }) }).locator('.gname').first().click();
     await page.waitForTimeout(150);
     await agree(id, 'list click ' + id);
   }
@@ -80,7 +80,7 @@ try {
   // the playhead moves to shot B and back: the selection stays, Adjust edits the run whose range plays there
   await page.evaluate((i) => TR.select(i), ids[2]);
   await page.evaluate(() => app.player.seek(9000)); await page.waitForTimeout(250);
-  await agree(ids[2], 'playhead in shot B', ids[1]);
+  await agree(ids[2], 'playhead in shot B');
   await page.evaluate(() => app.player.seek(2000)); await page.waitForTimeout(250);
   await agree(ids[2], 'playhead back in shot A');
 
@@ -102,7 +102,7 @@ try {
     await page.waitForTimeout(400);
     ok(JSON.stringify(await dv()) === JSON.stringify(dv0), `run ${id}: stroke axis did not change ${other.join(', ')}'s settings`);
   }
-  ok(await page.evaluate(() => Object.keys(app.doc.scenes[0].derives || {}).sort().join() === [IDS[0], IDS[2]].sort().join() && !app.doc.scenes[0].derive), 'only the two edited runs have an entry on shot A');
+  ok(await page.evaluate(() => Object.keys(app.doc.shots[0].derives || {}).sort().join() === [IDS[0], IDS[2]].sort().join() && !app.doc.shots[0].derive), 'only the two edited runs have an entry on shot A');
   console.log(fails ? `FAILED: ${fails}` : 'all ok');
 } finally { await browser.close().catch(() => {}); }
 process.exit(fails ? 1 : 0);

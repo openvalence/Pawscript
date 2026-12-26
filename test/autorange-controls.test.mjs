@@ -2,16 +2,17 @@
 // and the dead-gap tease (gapRows / gapScript kind 'tease', gen 'tease-top').
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rangePlan, applyRangePlan, rangePass, pieceMaps, gapRows, gapScript, gapText, ladderOf, LADDERS, POLICY, isAuto } from '../src/lib/autorange.js';
-import { applyFx } from '../src/lib/fx.js';
-import { withMods } from '../src/features/timeline/mods.js';
-import { dragBand, policyModel, knobsModel, policyWith } from '../src/features/timeline/range-edit.js';
+import { rangePlan, rangePass, pieceMaps, gapRows, gapScript, gapText, ladderOf, LADDERS, POLICY } from '../src/lib/autorange.js';
+import { fromScenes } from './timeline-fixtures.mjs';
+import { dragBand, policyModel, KNOBS, policyWith } from '../src/features/timeline/range-edit.js';
 
 const strokes = (t0, t1, half = 400, lo = 0, hi = 100) => { const s = []; let k = 0; for (let t = t0; t < t1; t += half) s.push({ at: t, pos: k++ % 2 ? hi : lo }); return s; };
 const sc = (a, b, tags, extra = {}) => ({ start_ms: a, end_ms: b, tags, ...extra });
 const PEN = ['anal', 'penetration'];
 const run = (n, len = 20000, tags = PEN) => Array.from({ length: n }, (_, i) => sc(i * len, (i + 1) * len, tags));
-const pen = (policy) => rangePlan(run(4), strokes(0, 80000), { policy });
+/** rangePlan over old scenes and their fx as the one timeline (test/timeline-fixtures.mjs fromScenes). */
+const rp = (scenes, script, { fx = [], ...o } = {}) => rangePlan(fromScenes(scenes, fx), script, o);
+const pen = (policy) => rp(run(4), strokes(0, 80000), { policy });
 
 test('defaults leave the plan as it was (every new control off)', () => {
   const base = pen({}), same = pen({ width: 1, offset: 0, ease: 0, orgasmLo: 0, orgasmHi: 45, tie: null, ladders: null });
@@ -52,7 +53,7 @@ test('band width scales the amplitude from the deep end; the offset slides every
 test('ease between runs: a new run slides in from the band before over N strokes', () => {
   const scenes = [sc(0, 20000, ['oral']), sc(20000, 40000, PEN)];
   const script = strokes(0, 40000, 500);
-  const off = rangePlan(scenes, script, { policy: { buildUp: 0 } }), on = rangePlan(scenes, script, { policy: { buildUp: 0, ease: 2 } });
+  const off = rp(scenes, script, { policy: { buildUp: 0 } }), on = rp(scenes, script, { policy: { buildUp: 0, ease: 2 } });
   assert.equal(off[1].pieces.length, 1);
   const [e, rest] = on[1].pieces;
   assert.ok(e.ease && e.t0 === 20000 && e.t1 === 22000, `2 strokes of 1000 ms: ${e.t0}..${e.t1}`);
@@ -64,17 +65,17 @@ test('ease between runs: a new run slides in from the band before over N strokes
 });
 
 test('orgasm band and tie level handles', () => {
-  const scenes = withMods([...run(2), sc(40000, 60000, PEN)], [{ id: 'o', kind: 'orgasm', t0: 40000, t1: 60000 }]);   // the Orgasm modifier (paw-8b4h: never a scene tag)
-  const o = rangePlan(scenes, strokes(0, 60000), { policy: { orgasmLo: 10, orgasmHi: 60 } });
+  const scenes = [...run(2), sc(40000, 60000, PEN)], fx = [{ id: 'o', kind: 'orgasm', t0: 40000, t1: 60000 }];   // the Orgasm modifier (paw-8b4h: never a scene tag)
+  const o = rp(scenes, strokes(0, 60000), { fx, policy: { orgasmLo: 10, orgasmHi: 60 } });
   assert.deepEqual([o[2].lo, o[2].hi], [10, 60]);
   const one = [{ id: 'k1', kind: 'knotting', t0: 34000, t1: 38000, params: { mode: 'single' } }];
-  const tie = rangePlan(run(2), strokes(0, 40000), { fx: one, policy: { tie: 30 } });
+  const tie = rp(run(2), strokes(0, 40000), { fx: one, policy: { tie: 30 } });
   assert.ok(tie[1].pieces.some((p) => p.tie && p.lo === 0 && p.hi === 30), 'the tie held at the tie level');
 });
 
 test('a scene left as it is ({off: true}) keeps its points; the run and its ladder are unchanged', () => {
-  const scenes = run(3), script = strokes(0, 60000, 400, 20, 80), plan = rangePlan(scenes, script);
-  const off = rangePlan(scenes.map((x, i) => (i === 1 ? { ...x, range: { off: true } } : x)), script);
+  const scenes = run(3), script = strokes(0, 60000, 400, 20, 80), plan = rp(scenes, script);
+  const off = rp(scenes.map((x, i) => (i === 1 ? { ...x, range: { off: true } } : x)), script);
   assert.equal(off[1].source, 'none');
   assert.ok(off[1].off && off[1].reason.includes('as it is'));
   const out = rangePass(script, off);
@@ -84,7 +85,7 @@ test('a scene left as it is ({off: true}) keeps its points; the run and its ladd
 });
 
 // depth-aware pass: one manual band so the numbers are plain
-const one = (script, range = { lo: 0, hi: 100 }, extra = {}, policy = {}) => rangePlan([sc(0, 20000, PEN, { range, ...extra })], script, { policy });
+const one = (script, range = { lo: 0, hi: 100 }, extra = {}, policy = {}) => rp([sc(0, 20000, PEN, { range, ...extra })], script, { policy });
 const turnsOf = (s, a = 500, z = 19000) => s.filter((p, k) => k > 0 && k < s.length - 1 && p.at > a && p.at < z && (p.pos - s[k - 1].pos) * (s[k + 1].pos - p.pos) < 0);
 
 test('depth-aware: one map per scene, a shallow stroke stays proportionally shallow, an outlier does not set the scale', () => {
@@ -129,7 +130,7 @@ test('depth-aware: no step where two touching scenes meet on a continuous base',
   // S1 strokes 20..80, S2 strokes 30..50, and a level hold at 45 from 19 s to 21 s across the cut
   const s = [];
   for (let t = 0, k = 0; t < 40000; t += 200, k++) s.push({ at: t, pos: t >= 19000 && t <= 21000 ? 45 : (k % 2 ? (t < 20000 ? 80 : 50) : (t < 20000 ? 20 : 30)) });
-  const plan = rangePlan([sc(0, 20000, PEN, { range: { lo: 0, hi: 100 } }), sc(20000, 40000, PEN, { range: { lo: 0, hi: 100 } })], s);
+  const plan = rp([sc(0, 20000, PEN, { range: { lo: 0, hi: 100 } }), sc(20000, 40000, PEN, { range: { lo: 0, hi: 100 } })], s);
   const [mA, mB] = pieceMaps(s, plan), jump = Math.abs(mA.at(45, 20000) - mB.at(45, 20000));
   assert.ok(jump > 20, `the two maps differ by ${jump.toFixed(0)} at the cut`);
   const hold = rangePass(s, plan).filter((p) => p.at >= 19000 && p.at <= 21000).map((p) => p.pos);
@@ -140,7 +141,7 @@ test('depth-aware: no step where two touching scenes meet on a continuous base',
 test('tease: a dead gap (no act) gets slow shallow strokes at the top of the band, jittered, capped, deterministic', () => {
   const scenes = [sc(0, 20000, PEN), sc(20000, 50000, []), sc(50000, 70000, PEN)];
   const script = [...strokes(0, 20000), ...strokes(50000, 70000)];
-  const plan = rangePlan(scenes, script);
+  const plan = rp(scenes, script);
   assert.equal(plan[1].tease.length, 1);
   const rows = gapRows(plan), g = rows.find((r) => r.kind === 'tease');
   assert.equal(g.i, 1);
@@ -160,30 +161,29 @@ test('tease: a dead gap (no act) gets slow shallow strokes at the top of the ban
   assert.deepEqual(gapScript(g, script, { maxSpeed: 400, seed: 7 }), s, 'deterministic');
   assert.notDeepEqual(gapScript(g, script, { maxSpeed: 400, seed: 8 }), s);
   // the policy's tease handles: reach and pace
-  const reach = gapRows(rangePlan(scenes, script, { policy: { teaseShare: 0.4 } })).find((r) => r.kind === 'tease');
+  const reach = gapRows(rp(scenes, script, { policy: { teaseShare: 0.4 } })).find((r) => r.kind === 'tease');
   assert.deepEqual([reach.lo, reach.hi], [60, 100]);
-  const slow = gapScript(gapRows(rangePlan(scenes, script, { policy: { teasePeriod: 5000 } })).find((r) => r.kind === 'tease'), script, { seed: 7 });
+  const slow = gapScript(gapRows(rp(scenes, script, { policy: { teasePeriod: 5000 } })).find((r) => r.kind === 'tease'), script, { seed: 7 });
   assert.ok(slow.length < s.length, 'slower pace, fewer points');
   // act gaps keep their act recipe
-  const act = rangePlan([sc(0, 20000, PEN), sc(20000, 40000, PEN)], strokes(0, 20000));
+  const act = rp([sc(0, 20000, PEN), sc(20000, 40000, PEN)], strokes(0, 20000));
   assert.deepEqual(gapRows(act).map((r) => r.kind), ['penetration']);
 });
 
 test('tease: low-motion runs and long spans with no points; a teased scene is not offered again nor reshaped', () => {
   const scenes = [sc(0, 20000, PEN), sc(20000, 40000, PEN)];
-  const lm = rangePlan(scenes, strokes(0, 40000), { lowMotion: (i) => i === 1 });
+  const lm = rp(scenes, strokes(0, 40000), { lowMotion: (i) => i === 1 });
   const g = gapRows(lm);
   assert.deepEqual(g.map((r) => [r.i, r.kind, r.why, r.whole]), [[1, 'tease', 'almost no motion', true]]);
   assert.ok(g[0].hi <= lm[1].hi1 && g[0].lo >= Math.min(lm[1].lo, lm[1].lo1), 'inside the scene\'s band');
   // a 10 s hole in a tracked scene
   const holey = [...strokes(0, 5000), ...strokes(15000, 40000)];
-  const h = gapRows(rangePlan(scenes, holey));
+  const h = gapRows(rp(scenes, holey));
   assert.equal(h.length, 1);
   assert.ok(h[0].t0 > 4600 && h[0].t1 < 15000 && /s without points/.test(h[0].why));
   // filled whole: scene.tease -> no act, no gap, no autorange effect
-  const done = rangePlan([scenes[0], { ...scenes[1], tease: true }], strokes(0, 40000), { lowMotion: (i) => i === 1 });
+  const done = rp([scenes[0], { ...scenes[1], tease: true }], strokes(0, 40000), { lowMotion: (i) => i === 1 });
   assert.equal(gapRows(done).length, 0);
-  assert.equal(applyRangePlan([], done).filter((e) => e.t0 >= 20000).length, 0);
 });
 
 test('Range row: Alt-drag tilts the band (scene-end values only); policy handles round-trip', () => {
@@ -199,7 +199,7 @@ test('Range row: Alt-drag tilts the band (scene-end values only); policy handles
     assert.ok(m.handles.some((h) => h.key === `ladders.${fam}.lo0`));
   }
   assert.ok(policyModel({ device: 'machine', floor: 20 }).handles.some((h) => h.key === 'floor'));
-  for (const h of knobsModel({ width: 0.8, ease: 1.5 }).handles) assert.ok(Math.abs(h.toValue(h.x, h.y) - h.value) < 1e-6, h.key);
+  for (const k of KNOBS) assert.ok(POLICY[k.key] >= k.min && POLICY[k.key] <= k.max && k.text(POLICY[k.key]), `${k.key}: its default lies on its slider`);
   assert.deepEqual(policyWith({ ladders: { oral: { lo0: 50 } } }, 'ladders.oral.hi0', 90).ladders, { oral: { lo0: 50, hi0: 90 } });
   assert.equal(policyWith({}, 'width', 0.7).width, 0.7);
   // a ladder handle drag changes the plan

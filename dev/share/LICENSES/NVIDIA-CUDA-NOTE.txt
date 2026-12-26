@@ -1,5 +1,10 @@
-NVIDIA CUDA runtime, cuBLAS, cuFFT, cuRAND, cuSOLVER, cuSPARSE, NVRTC, cuDNN 9 ... (python\Lib\site-packages\torch\lib\*.dll)
-These ship inside the official PyTorch 2.12.1+cu130 wheel. The wheel carries no NVIDIA licence text. NVIDIA's CUDA Toolkit
-EULA (Attachment A) lists these runtime libraries as redistributable with an application, and the cuDNN licence allows
-distribution as part of an application; that is the basis on which PyTorch itself redistributes them. Not verified from a
-file on this machine.
+NVIDIA CUDA runtime, cuBLAS, cuFFT, cuRAND, cuSOLVER, cuSPARSE, NVRTC, cuDNN 9 ... (python\Lib\site-packages\torch\lib\*.dll),
+nvJPEG (python\Lib\site-packages\torchvision)
+These ship inside the official PyTorch 2.15.0+cu132 and torchvision wheels, which carry no NVIDIA license text. Read from the
+licenses NVIDIA ships with the libraries:
+CUDA Toolkit 13.2 (LICENSE.txt), section 2.6 "Attachment A" lists the files that may be distributed with an application:
+cudart, cufft, cufftw, cublas, cublasLt, cusparse, cusolver, curand, nvrtc, nvrtc-builtins, nvJitLink, cupti, nvToolsExt and
+nvjpeg are on it.
+cuDNN (LICENSE.txt), cuDNN supplement, section 2 "Distribution": "the runtime files .so and .dll".
+Left out of runtime.zip because the list does not name them: nvperf_host.dll and cusolverMg64_12.dll from the PyTorch wheel, and
+the triton-windows package with NVIDIA's ptxas.exe. https://docs.nvidia.com/cuda/eula/. Not legal advice.

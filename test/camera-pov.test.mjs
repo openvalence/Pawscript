@@ -8,7 +8,6 @@ import { camTagDefault, CAM_TAG_DEFAULT } from '../src/lib/rederive.js';
 import { cameraDefault, cameraNote, CAMERA_SIGNAL } from '../src/lib/runs-channel.js';
 import { trackCuts, CAMERA_MOVES } from '../src/lib/protocol.js';
 import { seedWindow } from '../src/lib/seed-window.js';
-import { withProposals } from '../src/lib/scenes-continue.js';
 
 const seg = (t0, t1, kind) => ({ t0, t1, kind });
 const D = (...tags) => ({ tags: tags.map(([tag, score]) => ({ tag, score })) });
@@ -38,7 +37,7 @@ test('pov beats the detected motion kind; the motion stays in scene.camera; a ha
 
 test('downstream: camera removal off, signal proj, its own why line', () => {
   assert.equal(CAM_TAG_DEFAULT.pov, 'off');
-  const d = camTagDefault({ start_ms: 0, end_ms: 1, tags: ['pov'] });
+  const d = camTagDefault({ start_ms: 0, end_ms: 1, type: 'povTop' });   // Task 5.4: a POV shot type (shotlist.js shotCamera)
   assert.deepEqual([d.tag, d.label, d.cam.mode], ['pov', 'POV', 'off']);
   assert.equal(CAMERA_SIGNAL.pov, 'proj');
   const ch = { t: Float64Array.from([0, 1000]), v: Float32Array.from([0, 1]) };
@@ -46,14 +45,12 @@ test('downstream: camera removal off, signal proj, its own why line', () => {
   assert.match(cameraNote('pov'), /POV.*no camera removal/);
 });
 
-test('pov is not a camera move: soft cuts and the seed window are the same with or without it', () => {
+test('pov is not a camera move: cuts and the seed window are the same with or without it', () => {
   assert.ok(!CAMERA_MOVES.includes('pov'));
-  const doc = (tags) => [{ start_ms: 0, end_ms: 3000 }, { start_ms: 3000, end_ms: 8000, ...(tags ? { tags } : {}), camera: [seg(3000, 4000, 'zoom'), seg(4000, 8000, 'reciprocal')] }];
+  const doc = (tags) => [{ start_ms: 0, end_ms: 3000 }, { start_ms: 3000, end_ms: 8000, ...(tags ? { tags } : {}), camera: [seg(3000, 4000, 'zoom'), seg(4000, 8000, 'reciprocal')], moves: [{ id: 'z', kind: 'zoom', ...seg(3000, 4000) }] }];
   assert.deepEqual(trackCuts('document', doc(['pov']), 0, 8000), trackCuts('document', doc(), 0, 8000));
-  assert.deepEqual(trackCuts('document', doc(['pov']), 0, 8000).map((c) => [c.t_ms, c.kind]), [[3000, 'hard'], [4000, 'soft']]);
+  assert.deepEqual(trackCuts('document', doc(['pov']), 0, 8000).map((c) => [c.t_ms, c.kind]), [[3000, 'hard']]);
   const shot = (tags) => [{ start_ms: 0, end_ms: 5000, ...(tags ? { tags } : {}) }];
   assert.deepEqual(seedWindow(shot(['pov']), 0, [], 40, 5000), seedWindow(shot(), 0, [], 40, 5000));
   assert.equal(seedWindow(shot(['pov']), 0, [], 40, 5000).a, 0, 'no lead-in from the tag');
-  const three = [{ start_ms: 0, end_ms: 1000 }, { start_ms: 1000, end_ms: 2000, tags: ['pov'] }, { start_ms: 2000, end_ms: 3000 }];
-  assert.equal(withProposals(three, new Set([2000]))[2].continues, 'auto', 'a camera tag, not an act of the user\'s own');
 });

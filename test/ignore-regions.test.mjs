@@ -1,5 +1,5 @@
 // Ignore regions (paw-855t): a paintable "ignore" region of the Groups tool (an inset crop of another angle), how it is stored (a label
-// file's own `ignore` list; a project scene's groups named ignore), that nothing treats it as a part, how it is drawn, and the labelling
+// file's own `ignore` list; a project scene's groups named ignore), that nothing treats it as a part, how it is drawn, and the labeling
 // workspace's round trip. test_seeder_ignore.py is the training side.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileModule } from 'svelte/compiler';
+import { fromScenes } from './timeline-fixtures.mjs';
 
 registerHooks({
   load(url, ctx, next) {
@@ -20,8 +21,8 @@ registerHooks({
     return next(url, ctx);
   },
 });
-const L = await import('../src/features/labelling/labels.js');
-const { LabelWorkspace } = await import('../src/features/labelling/workspace.svelte.js');
+const L = await import('../src/features/labeling/labels.js');
+const { LabelWorkspace } = await import('../src/features/labeling/workspace.svelte.js');
 const GJ = await import('../src/features/tracking/groups.js');
 const { veilPixels, VEIL_ALPHA } = await import('../src/features/tracking/ignore-veil.js');
 const { default: trackingCommands } = await import('../src/features/tracking/commands.js');
@@ -41,11 +42,10 @@ test('an ignore region is its own kind: named ignore / ignore2, never a part, ne
   assert.ok(!GJ.PARTS.includes('ignore'), 'not a part of the vocabulary');
   assert.ok(GJ.mayOverlap('ignore', 'c1_penis') && GJ.mayOverlap('c2_hips', 'ignore2') && !GJ.mayOverlap('c1_penis', 'c2_hips'), 'an ignore region never blocks a part and is never blocked');
   const scenes = [{ start_ms: 0, end_ms: 4000, groups: [{ ...part('c1_penis', [0.1, 0.1, 0.3, 0.4]), t_ms: 100 }, { ...ignoreGroup('ignore', [0.6, 0.1, 1, 0.9]), t_ms: 100 }] }];
-  assert.deepEqual(GJ.trackGroups(scenes, 0, 4000).map((g) => g.name), ['c1_penis'], 'Track never gets it');
-  assert.deepEqual(GJ.cumGroups(scenes[0]), [], 'not a pulse part');
+  assert.deepEqual(GJ.trackGroups(fromScenes(scenes), 0, 4000).map((g) => g.name), ['c1_penis'], 'Track never gets it');
 });
 
-test('the Ignore entry is a command on a free key, in the labelling workspace too', () => {
+test('the Ignore entry is a command on a free key, in the labeling workspace too', () => {
   const c = trackingCommands.find((x) => x.id === 'tracking.groupsIgnore');
   assert.ok(c && c.keys.length === 1 && c.keys[0] === 'V' && c.hidden);
   const taken = trackingCommands.filter((x) => x.id !== c.id && (x.keys || []).includes('V'));
@@ -99,8 +99,8 @@ test('workspace: the ignore region is painted with the part tools, saved as its 
   mkdirSync(imgs); mkdirSync(data);
   for (const n of ['a.png', 'b.png']) writeFileSync(join(imgs, n), 'stub');
   const be = { ...fsBackend(), async readBytes(p) { return new Uint8Array(readFileSync(p)); }, async appPaths() { return { data_dir: data }; }, mediaUrl: (p) => p };
-  const vals = { 'labelling.shuffle': false }, toasts = [];
-  const real = { settings: { get: (k, d) => (k in vals ? vals[k] : d), set: (k, v) => { vals[k] = v; } }, backend: be, doc: { media: null, scenes: [] }, labelling: null,
+  const vals = { 'labeling.shuffle': false }, toasts = [];
+  const real = { settings: { get: (k, d) => (k in vals ? vals[k] : d), set: (k, v) => { vals[k] = v; } }, backend: be, doc: { media: null, scenes: [] }, labeling: null,
     commands: { keysFor: () => [], setGate() {} }, toast: (m) => toasts.push(m), player: { pause() {}, timeMs: 0 } };
   const ws = new LabelWorkspace(real);
   assert.ok(await ws.enter(imgs));
@@ -118,7 +118,7 @@ test('workspace: the ignore region is painted with the part tools, saved as its 
   const hit = G.groups.find((g) => g.name === 'c1_head');
   assert.ok(GJ.maskAt(G.maskFor(hit), 0.83, 0.53) > 0.5, 'and it really has paint there');
   await ws.flush();
-  const dir = join(data, 'seeder', 'datasets', 'v2', 'labels'), files = readdirSync(dir);
+  const dir = join(data, 'seeder', 'datasets', 'v3', 'labels'), files = readdirSync(dir);
   assert.equal(files.length, 1);
   const d = JSON.parse(readFileSync(join(dir, files[0]), 'utf8'));
   assert.deepEqual(d.groups.map((g) => g.name), ['c1_hips', 'c1_head'], 'parts only in groups');
@@ -134,7 +134,7 @@ test('workspace: the ignore region is painted with the part tools, saved as its 
   await ws2.enter(imgs);
   await ws2.show(0);
   assert.deepEqual(ws2.groups.map((g) => g.name), ['c1_hips', 'c1_head', 'ignore', 'ignore2']);
-  assert.equal(ws2.labelled.size, 1);
+  assert.equal(ws2.labeled.size, 1);
   // only ignore on an image: saved (the work is not lost), no part
   await ws2.show(1);
   ws2.G.pickPart('ignore'); ws2.G.begin(0.5, 0.5, false); ws2.G.move(0.55, 0.5); ws2.G.end();
@@ -153,8 +153,8 @@ test('paw-i5qx: Ignore from the assign picker makes the same group as the old wa
   mkdirSync(imgs); mkdirSync(data);
   for (const n of ['a.png', 'b.png']) writeFileSync(join(imgs, n), 'stub');
   const be = { ...fsBackend(), async readBytes(p) { return new Uint8Array(readFileSync(p)); }, async appPaths() { return { data_dir: data }; }, mediaUrl: (p) => p };
-  const vals = { 'labelling.shuffle': false };
-  const real = { settings: { get: (k, d) => (k in vals ? vals[k] : d), set: (k, v) => { vals[k] = v; } }, backend: be, doc: { media: null, scenes: [] }, labelling: null, commands: { keysFor: () => [], setGate() {} }, toast() {}, player: { pause() {}, timeMs: 0 } };
+  const vals = { 'labeling.shuffle': false };
+  const real = { settings: { get: (k, d) => (k in vals ? vals[k] : d), set: (k, v) => { vals[k] = v; } }, backend: be, doc: { media: null, scenes: [] }, labeling: null, commands: { keysFor: () => [], setGate() {} }, toast() {}, player: { pause() {}, timeMs: 0 } };
   const ws = new LabelWorkspace(real);
   await ws.enter(imgs);
   const G = ws.G, stroke = () => { G.begin(0.6, 0.4, false); G.move(0.7, 0.45); G.move(0.72, 0.6); G.end(); };
@@ -192,7 +192,7 @@ test('paw-i5qx: Ignore from the assign picker makes the same group as the old wa
   await ws.leave();
 });
 
-test('fully labelled: a per-image toggle, stored as complete: true, partial by default, back after a reload', async () => {
+test('fully labeled: a per-image toggle, stored as complete: true, partial by default, back after a reload', async () => {
   const g = [part('c1_hips', [0.1, 0.1, 0.3, 0.4])];
   assert.ok(!('complete' in L.makeLabel({ image: 'x', key: 'i1', w: 1, h: 1, groups: g })), 'partial is the default: nothing stored');
   assert.equal(L.parseLabel(JSON.stringify(L.makeLabel({ image: 'x', key: 'i1', w: 1, h: 1, groups: g, complete: true }))).complete, true);
@@ -202,14 +202,14 @@ test('fully labelled: a per-image toggle, stored as complete: true, partial by d
   const root = mkdtempSync(join(tmpdir(), 'cmp-ws-')), imgs = join(root, 'images'), data = join(root, 'data');
   mkdirSync(imgs); mkdirSync(data); writeFileSync(join(imgs, 'a.png'), 'stub');
   const be = { ...fsBackend(), async readBytes(p) { return new Uint8Array(readFileSync(p)); }, async appPaths() { return { data_dir: data }; }, mediaUrl: (p) => p };
-  const vals = { 'labelling.shuffle': false }, toasts = [];
-  const real = { settings: { get: (k, d) => (k in vals ? vals[k] : d), set: (k, v) => { vals[k] = v; } }, backend: be, doc: { media: null, scenes: [] }, labelling: null, commands: { keysFor: () => [], setGate() {} }, toast: (m) => toasts.push(m), player: { pause() {}, timeMs: 0 } };
+  const vals = { 'labeling.shuffle': false }, toasts = [];
+  const real = { settings: { get: (k, d) => (k in vals ? vals[k] : d), set: (k, v) => { vals[k] = v; } }, backend: be, doc: { media: null, scenes: [] }, labeling: null, commands: { keysFor: () => [], setGate() {} }, toast: (m) => toasts.push(m), player: { pause() {}, timeMs: 0 } };
   const ws = new LabelWorkspace(real);
   await ws.enter(imgs);
   await ws.toggleComplete(); assert.equal(ws.complete, false, 'refused with nothing painted');
   ws.G.pickPart('hips'); ws.G.begin(0.3, 0.3, false); ws.G.move(0.35, 0.3); ws.G.end();
   await ws.toggleComplete(); assert.equal(ws.complete, true);
-  const file = join(data, 'seeder', 'datasets', 'v2', 'labels', readdirSync(join(data, 'seeder', 'datasets', 'v2', 'labels'))[0]);
+  const file = join(data, 'seeder', 'datasets', 'v3', 'labels', readdirSync(join(data, 'seeder', 'datasets', 'v3', 'labels'))[0]);
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).complete, true);
   assert.equal(ws.marks.get(ws.current.key).complete, true, 'the thumbnail mark follows');
   await ws.leave();
@@ -224,8 +224,8 @@ test('Decline all: one undoable step that removes only pending suggestions; neve
   const root = mkdtempSync(join(tmpdir(), 'dec-ws-')), imgs = join(root, 'images'), data = join(root, 'data');
   mkdirSync(imgs); mkdirSync(data); writeFileSync(join(imgs, 'a.png'), 'stub');
   const be = { ...fsBackend(), async readBytes(p) { return new Uint8Array(readFileSync(p)); }, async appPaths() { return { data_dir: data }; }, mediaUrl: (p) => p };
-  const vals = { 'labelling.shuffle': false };
-  const real = { settings: { get: (k, d) => (k in vals ? vals[k] : d), set: (k, v) => { vals[k] = v; } }, backend: be, doc: { media: null, scenes: [] }, labelling: null, commands: { keysFor: () => [], setGate() {} }, toast() {}, player: { pause() {}, timeMs: 0 } };
+  const vals = { 'labeling.shuffle': false };
+  const real = { settings: { get: (k, d) => (k in vals ? vals[k] : d), set: (k, v) => { vals[k] = v; } }, backend: be, doc: { media: null, scenes: [] }, labeling: null, commands: { keysFor: () => [], setGate() {} }, toast() {}, player: { pause() {}, timeMs: 0 } };
   const ws = new LabelWorkspace(real);
   await ws.enter(imgs);
   const G = ws.G;
@@ -238,7 +238,7 @@ test('Decline all: one undoable step that removes only pending suggestions; neve
   await ws.suggest();
   assert.equal(ws.suggestionCount, 2, 'Suggest again replaces the pending ones, they do not pile up');
   await ws.flush();
-  const dir = join(data, 'seeder', 'datasets', 'v2', 'labels');
+  const dir = join(data, 'seeder', 'datasets', 'v3', 'labels');
   assert.deepEqual(JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8')).groups.map((g) => g.name), ['c1_hips'], 'unaccepted suggestions are never written');
   assert.ok(G.declineAll());
   assert.deepEqual(ws.groups.map((g) => g.name), ['c1_hips'], 'only the pending suggestions went');
@@ -250,9 +250,9 @@ test('Decline all: one undoable step that removes only pending suggestions; neve
   const d = JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'));
   assert.deepEqual(d.groups.map((g) => g.name), ['c1_hips']);
   const rows = L.agreement([{ name: 'c1_hips' }], [{ name: 'c2_head' }], () => 0, false);
-  assert.equal(L.agreementText(rows), 'c1_hips missed · c2_head extra', 'on a fully labelled / nothing-here picture it is a real extra');
+  assert.equal(L.agreementText(rows), 'c1_hips missed · c2_head extra', 'on a fully labeled / nothing-here picture it is a real extra');
   const sc = await import('../src/features/tracking/seed-score.js');
   assert.ok(sc.fewerParts({ overall: { silent: 0.2 }, previous: { silent: 0.1 } }) && !sc.fewerParts({ overall: { silent: 0.12 }, previous: { silent: 0.1 } }));
-  assert.match(sc.scoreLine({ sources: 5, overall: { found: 0.5, iou: 0.3, cerr: 0.05, extra: 3, extra_strict: 0.4, n_strict: 6, silent: 0.2 }, previous: { silent: 0.1 } }), /false positives per picture on 6 fully labelled.*silent 20 %.*finding fewer parts than before/);
+  assert.match(sc.scoreLine({ sources: 5, overall: { found: 0.5, iou: 0.3, cerr: 0.05, extra: 3, extra_strict: 0.4, n_strict: 6, silent: 0.2 }, previous: { silent: 0.1 } }), /false positives per picture on 6 fully labeled.*silent 20 %.*finding fewer parts than before/);
   await ws.leave();
 });

@@ -205,7 +205,7 @@ async function newProject() {
     await ev(async () => {
       const SQ = (x, y) => [[x, y], [x + 0.12, y], [x + 0.12, y + 0.12], [x, y + 0.12]];
       const g = [{ name: 'c2_penis', who: 'c2', part: 'penis', poly: SQ(0.3, 0.45), pinned: true, t_ms: 500, source: 'user', shaft: true }, { name: 'c1_hips', who: 'c1', part: 'hips', poly: SQ(0.6, 0.45), pinned: true, t_ms: 500, source: 'user' }];
-      app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: app.durationMs, tags: ['anal', 'penetration'], groups: g }]; });
+      app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: app.durationMs, tags: ['anal', 'penetration'], groups: g }]); });
       const tr = window.__pawDev.trackingFor(app); await tr.list(); tr.selectTracker('fake.groups'); app.doc.range = { t0: 0, t1: app.durationMs }; app.player.seek(500); await tr.track();
     });
     await page.waitForFunction(() => !window.__pawDev.trackingFor(app).busy, null, { timeout: 90000 });

@@ -1,6 +1,6 @@
 <script>
   // Numeric point editor (double-click a point, or Enter with one point selected): a kit Popover beside the
-  // point. Enter (or Apply) writes time/pos as one undo entry, clamped between the neighbours; Esc closes.
+  // point. Enter (or Apply) writes time/pos as one undo entry, clamped between the neighbors and the video's end; Esc closes.
   // On a locked lane the fields are disabled and focus starts on Unlock.
   import Popover from '../../ui/kit/Popover.svelte';
   import NumberField from '../../ui/kit/NumberField.svelte';
@@ -9,6 +9,7 @@
   import Icon from '../../ui/kit/Icon.svelte';
   import Kbd from '../../ui/kit/Kbd.svelte';
   import { lanes } from './state.svelte.js';
+  import { nudgeBlock } from './cmdlogic.js';
   import { gridOf, frameAt, frameTime } from '../../lib/lane.js';
   import { scriptOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
 
@@ -44,21 +45,10 @@
   function submit(e) {
     e.preventDefault();
     if (!editable || !act) return close();
-    const rest = scriptOf(app, p.axis).filter((a) => a.at !== act.at);
-    let i = rest.findIndex((a) => a.at > act.at);
-    if (i < 0) i = rest.length;
-    const prev = rest[i - 1], next = rest[i];
-    const lo = prev ? prev.at + 1 : 0, hi = next ? next.at - 1 : Infinity;
-    const t = Math.max(lo, Math.min(hi, Math.round(time)));
-    const pp = Math.max(0, Math.min(100, Math.round(val)));
-    const axis = p.axis, changed = t !== act.at || pp !== act.pos;
+    const axis = p.axis, s = scriptOf(app, axis), r = nudgeBlock(s, new Set([act.at]), Math.round(time) - act.at, Math.round(val) - act.pos, app.durationMs);   // as the arrow keys move it: between its neighbors, in the video
     close();
-    if (changed) {
-      // the new slot is between the same neighbours, so index i is still right
-      const out = [...rest]; out.splice(i, 0, { at: t, pos: pp });
-      app.edit('Edit point', axis, out);
-    }
-    app.select([t], axis);
+    if (r.script !== s) app.edit('Edit point', axis, r.script);
+    app.select(r.ats, axis);
   }
 </script>
 

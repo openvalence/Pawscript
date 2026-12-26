@@ -2,8 +2,7 @@
 // CDP_* env; the fake sidecar), with real CDP mouse and keys:
 //  g3zk: Track tab, click the Overview row (it takes the focus), click the video picture, press Tab: Groups opens (G does not).
 //  l3ec: a box drawn, Ctrl+T (Track ROI, the fake groups tracker) twice on the same shot: one run, one ghost (paw-1ysd: the
-//        new run's range covers the earlier one's, so the earlier one is gone); the Track menu's "Track as a new run" then
-//        keeps both, the new one taking no range (the earlier one plays on).
+//        new run's range covers the earlier one's, so the earlier one is gone).
 //   node dev/qa-keys-retrack-check.mjs <clip.mp4>
 import { resolve } from 'node:path';
 import { connectTestApp } from './cdp-connect.mjs';
@@ -24,7 +23,7 @@ try {
   for (let k = 0; k < 8; k++) { await wait(500); await ev(() => { const d = app.dialog; if (d) d.resolve(/^Recover|Save changes/.test(d.title || '') ? 'discard' : /^Replace/.test(d.title || '') ? 'replace' : d.choices?.[0]?.id ?? null); }); }
   await opening;
   await page.waitForFunction(() => (app.doc.media?.durationMs || 0) > 9000 && app.player.ready, null, { timeout: 60000 });
-  await ev(() => { app.setMode('track'); app.doc.scenes = [{ start_ms: 0, end_ms: 5000 }, { start_ms: 5000, end_ms: 10000 }]; app.player.pause(); app.player.seek(6000); });
+  await ev(() => { app.setMode('track'); window.__pawDev.setScenes([{ start_ms: 0, end_ms: 5000 }, { start_ms: 5000, end_ms: 10000 }]); app.player.pause(); app.player.seek(6000); });
   await page.waitForFunction(() => __pawDev.trackingFor(app).trackers.length > 0, null, { timeout: 30000 });
   await wait(800);
   // ---- paw-g3zk ----
@@ -65,30 +64,25 @@ try {
   const roomy = px - sx >= bw + 4 && sx + sw - (px + pw) >= 180;
   ok((roomy ? JSON.stringify(pic0) === JSON.stringify(pic1) : gOpen.bar[0] + gOpen.bar[2] <= gOpen.pic[0] + 1) && JSON.stringify(gAgain.pic) === JSON.stringify(pic0),
     `Groups open: ${roomy ? 'the picture stays put' : 'the picture beside the bar'} (open ${pic0}, bar ${gOpen.bar}; closed ${pic1}; open again ${gAgain.pic})`);
-  await ev(() => { const s = app.doc.scenes; app.doc.scenes = s.map(({ groups: _g, ...x }) => x); });   // the dab painted above out of the way
+  await ev(() => { const s = app.doc.shots; app.doc.shots = s.map(({ groups: _g, ...x }) => x); });   // the dab painted above out of the way
   // ---- paw-l3ec ----
   const own = () => ev(() => { const tr = __pawDev.trackingFor(app); return { runs: tr.runs.filter((r) => !r.tag).map((r) => r.id), ghosts: app.doc.ghosts.filter((g) => g.source?.kind === 'tracker' && !g.source.tag).map((g) => `${g.id}:${g.name}`) }; });
-  const trackOnce = async (how) => {
+  const trackOnce = async () => {
     await ev(() => { const tr = __pawDev.trackingFor(app); tr.selectTracker('fake.groups'); tr.roi = { kind: 'box', x: 0.3, y: 0.3, w: 0.4, h: 0.4, t_ms: 6000 }; document.activeElement?.blur?.(); });
     const n0 = await ev(() => __pawDev.trackingFor(app).runs.length);
-    if (how === 'key') await page.keyboard.press('Control+KeyT'); else await ev(() => app.commands.run('track.beside'));
+    await page.keyboard.press('Control+KeyT');
     await page.waitForFunction((n) => { const tr = __pawDev.trackingFor(app); return !tr.busy && tr.runs.length !== n; }, n0, { timeout: 60000 }).catch(() => {});
     await wait(1500);
   };
   await ev(() => { const tr = __pawDev.trackingFor(app); tr.runs = []; app.doc.ghosts = []; tr.select(''); app.doc.range = { t0: 5000, t1: 10000 }; window.__t = []; const o = app.toast.bind(app); app.toast = (m, ...r) => { __t.push(String(m)); return o(m, ...r); }; });
-  await trackOnce('key');
+  await trackOnce();
   const a = await own();
   ok(a.runs.length === 1, `Ctrl+T: one run (${JSON.stringify(a)})`);
-  await trackOnce('key');
+  await trackOnce();
   const b = await own();
   ok(b.runs.length === 1 && b.ghosts.length === 1 && b.runs[0] !== a.runs[0], `Ctrl+T again on the same shot: still one run and one ghost, the new one (${JSON.stringify(b)})`);
   const toast = await ev(() => __t.join(' | '));
-  ok(/replaces the earlier run/.test(toast), `the toast says it replaced the earlier run: "${toast.slice(0, 200)}"`);
-  await trackOnce('beside');
-  const c = await own();
-  ok(c.runs.length === 2, `Track menu "Track as a new run": both kept (${JSON.stringify(c)})`);
-  const rr = await ev(() => __pawDev.trackingFor(app).runRanges.map((r) => r.run));
-  ok(rr.length >= 1 && rr.every((id) => id === b.runs[0]), `the earlier run still plays, the new one has no range (${JSON.stringify(rr)})`);
+  ok(/replaces #\d+ .* \(Ctrl\+Z brings it back\)/.test(toast), `the toast names the run it replaced (a942f48, paw-m477k: one name per run): "${toast.slice(0, 200)}"`);
 } catch (e) { fails++; console.log('FAIL [threw]', String(e?.message || e).slice(0, 400)); } finally {
   console.log(fails ? `${fails} FAILED` : 'all ok');
   await browser.close();

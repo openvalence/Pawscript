@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { makeRun } from '../src/lib/runs.js';
 import { runFromGhost } from '../src/lib/runs-channel.js';
 import { projectDoc, appDocFrom } from '../src/app/project-logic.js';
+import { parse, serialize } from '../src/lib/io/index.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const PROJ = 'C:/videos/sample.pawproj';
@@ -21,7 +22,7 @@ after(() => server?.close());
 
 const SHOTS = [{ start_ms: 0, end_ms: 4000 }, { start_ms: 4000, end_ms: 8000 }];
 function open(be, ghosts, scenes = SHOTS) {
-  const doc = { ...M.sampleDoc(), project: { path: PROJ }, scenes };
+  const doc = { ...M.sampleDoc(), project: { path: PROJ }, shots: scenes };
   if (ghosts) doc.ghosts = ghosts(doc.ghosts);
   const app = M.createMockApp({ backend: be, doc, keys: false }), tr = T.trackingFor(app);
   app.loadBlocks({});
@@ -50,51 +51,32 @@ test('a stretch: one undo step on its shot, the run recomposed with it, a previe
   assert.equal(a.tr.setRunFlips('run4', [[4500, 6000]], { commit: false }), true);
   assert.equal(a.app.history.index, n0, 'a drag step: no history');
   assert.deepEqual(a.tr.flipsOf(a.tr.run('run4')), [[4500, 6000]], 'the preview is what the run uses');
-  assert.equal(a.app.doc.scenes[1].polarity, undefined);
+  assert.equal(a.app.doc.shots[1].polarity, undefined);
   assert.ok(a.tr.setRunFlips('run4', [[4500, 6000]]));
   assert.equal(a.tr.flipPreview, null);
   assert.equal(a.app.history.index, n0 + 1, 'the release: one undo step');
-  assert.deepEqual(a.app.doc.scenes[1].polarity, { run4: [[4500, 6000]] }, 'kept on the shot under it, per run');
+  assert.deepEqual(a.app.doc.shots[1].polarity, { run4: [[4500, 6000]] }, 'kept on the shot under it, per run');
   a.tr.setChannel('run4', 'sig');   // the store's recompose (its effect, under SSR called by hand)
   const r = a.tr.run('run4');
   assert.deepEqual(r.flipSpans, [[4500, 6000]]);
-  const s = script(a, 'run4'), far = (x) => +x.split(':')[0] < 4500 - 600 || +x.split(':')[0] > 6000 + 600;
-  assert.deepEqual(s.filter(far), plain.filter(far), 'outside the stretch (+ its joins): the same points');
+  // outside the stretch (+ its joins and the cut's): the same turns; their depth within a few pos (the strokes step reads its
+  // scene's range with the stretch in it)
+  const s = script(a, 'run4'), tm = (x) => +x.split(':')[0], far = (x) => (tm(x) < 4500 - 600 || tm(x) > 6000 + 600) && Math.abs(tm(x) - 4000) > 400;
+  const sf = s.filter(far), pf = plain.filter(far);
+  assert.ok(sf.length === pf.length && sf.every((x, k) => tm(x) === tm(pf[k]) && Math.abs(+x.split(':')[1] - +pf[k].split(':')[1]) <= 4), `outside the stretch: the same points (${sf} / ${pf})`);
   assert.notDeepEqual(s, plain, 'inside: flipped');
   // undo: gone in one step; redo: back
   a.app.undo();
-  assert.equal(a.app.doc.scenes[1].polarity, undefined);
+  assert.equal(a.app.doc.shots[1].polarity, undefined);
   assert.deepEqual(a.tr.flipsOf(a.tr.run('run4')), []);
   a.app.redo();
   assert.deepEqual(a.tr.flipsOf(a.tr.run('run4')), [[4500, 6000]]);
   // a stretch over the cut is split there, each half on its own shot
   a.tr.setRunFlips('run4', [[3000, 5000]]);
-  assert.deepEqual(a.app.doc.scenes[0].polarity, { run4: [[3000, 4000]] });
-  assert.deepEqual(a.app.doc.scenes[1].polarity, { run4: [[4000, 5000]] });
+  assert.deepEqual(a.app.doc.shots[0].polarity, { run4: [[3000, 4000]] });
+  assert.deepEqual(a.app.doc.shots[1].polarity, { run4: [[4000, 5000]] });
   a.tr.setRunFlips('run4', []);
-  assert.ok(!('polarity' in a.app.doc.scenes[0]) && !('polarity' in a.app.doc.scenes[1]), 'none left: the key goes');
-});
-
-test('flip to the end of the shot, flip the range, a drag xor (the store\'s helpers)', async () => {
-  const a = open(M.mockBackend());
-  await a.tr.runsLoad;
-  add(a, strokeRun(5));
-  a.app.player.seek(5000);
-  const t = a.tr.run('run5') && Math.round(a.app.player.timeMs);
-  a.tr.flipToEnd();
-  const [st] = a.tr.flipsOf(a.tr.run('run5'));
-  assert.ok(st && Math.abs(st[0] - t) <= 34 && st[1] === 8000, `from the playhead's frame to the end of its scene: ${st}`);
-  a.tr.flipToEnd();
-  assert.deepEqual(a.tr.flipsOf(a.tr.run('run5')), [], 'again: un-flipped (xor)');
-  assert.equal(a.tr.flipStretch(9000, 9500), null, 'outside the run: nothing');
-  a.tr.flipStretch(1000, 2000);
-  a.tr.flipStretch(1500, 2500);
-  assert.deepEqual(a.tr.flipsOf(a.tr.run('run5')), [[1000, 1500], [2000, 2500]]);
-  const n0 = a.app.history.index;
-  a.app.doc.range = { t0: 3000, t1: 5000 };
-  a.tr.flipRange();
-  assert.deepEqual(a.tr.flipsOf(a.tr.run('run5')), [[1000, 1500], [2000, 2500], [3000, 4000], [4000, 5000]], 'split at the run\'s cut');
-  assert.equal(a.app.history.index, n0 + 1, 'over two shots: still one undo step');
+  assert.ok(!('polarity' in a.app.doc.shots[0]) && !('polarity' in a.app.doc.shots[1]), 'none left: the key goes');
 });
 
 test('save / load: the shots keep the stretches in the .pawproj, the .pawruns keeps the run as flipped; restored runs flip too', async () => {
@@ -105,13 +87,13 @@ test('save / load: the shots keep the stretches in the .pawproj, the .pawruns ke
   a.tr.setRunFlips('run6', [[4000, 8000]]);
   a.tr.setChannel('run6', 'sig');
   const flipped = script(a, 'run6');
-  // .pawproj: the shots (extra.scenes) round trip with their polarity
-  const d = a.app.doc, pd = JSON.parse(JSON.stringify(projectDoc({ media: d.media, axes: d.axes, scenes: d.scenes, ghosts: d.ghosts, project: d.project })));
+  // .pawproj: the shots (extra.shots, pawproj v5) round trip with their polarity
+  const d = a.app.doc, pd = parse(serialize(projectDoc({ media: d.media, axes: d.axes, shots: d.shots, ghosts: d.ghosts, project: d.project }), { ghostScripts: true }));
   const back = appDocFrom(pd, { path: PROJ });
-  assert.deepEqual(back.scenes[1].polarity, { run6: [[4000, 8000]] });
+  assert.deepEqual(back.shots[1].polarity, { run6: [[4000, 8000]] });
   // .pawruns: the reopened run is the flipped one
   await a.app.blocksSaved(PROJ);
-  const b = open(be, () => back.ghosts, back.scenes);
+  const b = open(be, () => back.ghosts, back.shots);
   await b.tr.runsLoad;
   const r = b.tr.run('run6');
   assert.ok(r && !r.restored);
@@ -125,7 +107,7 @@ test('save / load: the shots keep the stretches in the .pawproj, the .pawruns ke
   assert.deepEqual(res.flipSpans, [[4000, 8000]]);
   const after = (p) => Array.from(p.pos).filter((_, k) => p.at[k] > 4600);
   assert.notDeepEqual(after(res.points0), after(plain.points0));
-  const c = open(M.mockBackend(), () => back.ghosts, back.scenes);   // no runs file: the ghost rebuild, its stretches from the shots
+  const c = open(M.mockBackend(), () => back.ghosts, back.shots);   // no runs file: the ghost rebuild, its stretches from the shots
   await c.tr.runsLoad;
   assert.equal(c.tr.run('run6')?.restored, true);
   assert.deepEqual(c.tr.run('run6').flipSpans, [[4000, 8000]]);
@@ -135,13 +117,13 @@ test('a malformed polarity from a file is ignored, never a crash', async () => {
   const a = open(M.mockBackend());
   await a.tr.runsLoad;
   add(a, strokeRun(8));
-  a.app.doc.scenes = [{ ...SHOTS[0], polarity: 5 }, { ...SHOTS[1], polarity: { run8: [[5000, 'x'], 'bad', [6000, 5500]] } }];
+  a.app.doc.shots = [{ ...SHOTS[0], polarity: 5 }, { ...SHOTS[1], polarity: { run8: [[5000, 'x'], 'bad', [6000, 5500]] } }];
   assert.deepEqual(a.tr.flipsOf(a.tr.run('run8')), [[5500, 6000]]);
   a.tr.setChannel('run8', 'sig');
   assert.deepEqual(a.tr.run('run8').flipSpans, [[5500, 6000]]);
 });
 
-// paw-vtec: F (flipScene) / flipRun act on the signal: the run recomposed with the flip, not its points mirrored
+// paw-vtec: F (flipScene) acts on the signal: the run recomposed with the flip, not its points mirrored
 const shape = (t) => { const u = (t % 1000) / 1000; return u < 0.35 ? 0 : u < 0.8 ? ((u - 0.35) / 0.45) ** 0.5 : 1 - ((u - 0.8) / 0.2) ** 2; };   // a rest at the deep turn, fast in / slow out
 function shapeRun(n, inv) {
   return makeRun({ n, tracker: { id: 'lk_box', name: 'LK box' }, params: {}, range: { start: 0, end: 8000 }, roi: null, frames: null, runs: [],
@@ -161,10 +143,7 @@ test('F: upside down + F = the right way up (the run recomposed with it); F agai
   assert.deepEqual(a.tr.run('run12').dir.whole, [0]);
   a.tr.flipScene(0);
   assert.deepEqual(script(a, 'run12'), tracked, 'flip again: back');
-  a.tr.flipRun();
-  assert.deepEqual(script(a, 'run12'), good, 'flipRun: every scene');
-  a.tr.flipRun();
-  // the whole scene as a stretch (a drag over it, or flip to the end from its start): the same thing downstream
+  // the whole scene as a stretch (a drag over it): the same thing downstream
   a.tr.setRunFlips('run12', [[0, 8000]]);
   a.tr.setChannel('run12', 'sig');
   assert.deepEqual(script(a, 'run12'), good, 'a stretch over the whole scene = F');
@@ -183,9 +162,9 @@ test('a .pawruns from before (points0 as tracked, the flip applied to its points
   a.tr.runs = a.tr.runs.map((x) => (x.id === 'run13' ? { ...x, flips: [0], points: old } : x));
   a.tr.patchGhost('run13', { script: Array.from(old.at, (at, k) => ({ at, pos: old.pos[k] })) });
   const before = script(a, 'run13');
-  const d = a.app.doc, back = appDocFrom(JSON.parse(JSON.stringify(projectDoc({ media: d.media, axes: d.axes, scenes: d.scenes, ghosts: d.ghosts, project: d.project }))), { path: PROJ });
+  const d = a.app.doc, back = appDocFrom(parse(serialize(projectDoc({ media: d.media, axes: d.axes, shots: d.shots, ghosts: d.ghosts, project: d.project }), { ghostScripts: true })), { path: PROJ });
   await a.app.blocksSaved(PROJ);
-  const b = open(be, () => back.ghosts, back.scenes);
+  const b = open(be, () => back.ghosts, back.shots);
   await b.tr.runsLoad;
   // as saved: same times; depths within half a position (a mid point no longer clamped by the 600 / s cap is rounded once
   // on the signal path and mirrored unrounded on the old path: 51 vs 50.625)

@@ -2,7 +2,7 @@
 // brush select": Blender's selection keys on the timeline (lib/selmodal.js). Real key / pointer / wheel events over CDP in YOUR
 // test instance (node dev/test-app.mjs start ...; the CDP_* env it prints), on a copy of a generated clip >= 20 s.
 //   node dev/selkeys-check.mjs <clip.mp4>
-// For the stroke lane's points and for the Modifiers row: A toggles all / none; B then a drag selects what the box covers and
+// For the stroke lane's points and for the Hand edits row: A toggles all / none; B then a drag selects what the box covers and
 // adds to the selection, Shift+drag takes out, Esc mid-drag leaves the selection as it was; C paints in and (Shift) out, the
 // wheel changes the brush and neither zooms nor scrolls the timeline while C is on, and zooms again after it ends. Also: B and
 // C show their status line and the crosshair; bookmarks are gone (B adds none, no command); the cutaway is Alt+C (C is circle
@@ -55,10 +55,12 @@ try {
     window.__selHint = null;
     addEventListener('pawscript:xform', (e) => { window.__selHint = e.detail?.hint ?? null; });
     app.setMode('refine'); app.player.pause(); app.setActiveAxis('stroke');
+    app.settings.set('timeline.circleRadius', 24);   // the default: a run before grew it with the wheel (a setting, it stays)
     const p = Array.from({ length: 20 }, (_, i) => ({ at: i * 1000, pos: i % 2 ? 80 : 20 }));
     app.transact('Seed', () => {
       app.edit('Seed', 'stroke', p);
-      app.doc.fx = [{ id: 'sk1', kind: 'orgasm', t0: 9000, t1: 10000 }, { id: 'sk2', kind: 'knotting', t0: 12000, t1: 13000 }, { id: 'sk3', kind: 'throbbing', t0: 15000, t1: 16000 }];
+      // paw-bmlb6.3: the row holds hand edits only (a modifier is a mark on the Actions row): three patches
+      app.doc.fx = [{ id: 'sk1', kind: 'patch', t0: 9000, t1: 10000, params: {} }, { id: 'sk2', kind: 'patch', t0: 12000, t1: 13000, params: {} }, { id: 'sk3', kind: 'patch', t0: 15000, t1: 16000, params: {} }];
     });
     app.select([], 'stroke');
   });
@@ -93,7 +95,7 @@ try {
   // B starting ON a point (a plain drag there would move it): still a box
   const s0 = JSON.stringify(await ev(() => app.doc.axes.stroke));
   await page.keyboard.press('b'); await wait(150);
-  await drag(xOf(L, 14000), yOf(20) + 4, xOf(L, 15500), L.top + 3);   // 4 px under the point: still its grab reach
+  await drag(xOf(L, 14000) - 2, yOf(20) + 4, xOf(L, 15500), L.top + 3);   // 4 px under the point, 2 px left of it (the box's edge): still its grab reach
   ok(same(await pts(), [10000, 12000, 13000, 14000, 15000]), `B from a point: a box, not a move (${await pts()})`);
   ok(JSON.stringify(await ev(() => app.doc.axes.stroke)) === s0, 'no point moved');
   // Shift+drag takes out
@@ -136,25 +138,25 @@ try {
   ok(!same(await view(), v0), `after C ends the wheel zooms the timeline again (span ${Math.round(v0.span)} -> ${Math.round((await view()).span)})`);
   await setView(); L = await rect(LANE);
 
-  // ---- the Modifiers row ----
+  // ---- the Hand edits row ----
   let g = await rect(FX);
   const yFx = g.top + g.h / 2;
   await ev(() => { const tl = window.__pawDev.tlFor ? window.__pawDev.tlFor(app) : window.__pawDev.tl; tl.fx = null; tl.fxSel = []; });
   await focusFx(); await wait(100);
   await page.keyboard.press('a'); await wait(200);
-  ok(same(await fxSel(), ['sk1', 'sk2', 'sk3']), `Modifiers row, A with none selected: every modifier (${await fxSel()})`);
+  ok(same(await fxSel(), ['sk1', 'sk2', 'sk3']), `Hand edits row, A with none selected: every one (${await fxSel()})`);
   await page.keyboard.press('a'); await wait(200);
   ok(same(await fxSel(), []), 'A again: none');
-  ok((await pts()).length === 1, 'the points kept their own selection (A went to the row that has the keyboard)');
+  ok((await pts()).length === 0, 'the points\' selection dropped (5b34ab6c: one selection at a time)');
   // B: adds
   await ev(() => { const tl = window.__pawDev.tlFor ? window.__pawDev.tlFor(app) : window.__pawDev.tl; tl.fx = 'sk1'; tl.fxSel = ['sk1']; });
   await page.keyboard.press('b'); await wait(150);
   await drag(xOf(g, 11000), yFx, xOf(g, 14000), yFx);
-  ok(same(await fxSel(), ['sk1', 'sk2']), `Modifiers row, B over 11-14 s: the knotting added to the orgasm (${await fxSel()})`);
-  ok((await ev(() => app.doc.fx.length)) === 3, 'no modifier was drawn by that drag');
+  ok(same(await fxSel(), ['sk1', 'sk2']), `Hand edits row, B over 11-14 s: the second added to the first (${await fxSel()})`);
+  ok((await ev(() => app.doc.fx.length)) === 3, 'that drag added nothing');
   await page.keyboard.press('b'); await wait(150);
   await drag(xOf(g, 8500), yFx, xOf(g, 10500), yFx, { shift: true });
-  ok(same(await fxSel(), ['sk2']), `B, Shift+drag over the orgasm: taken out (${await fxSel()})`);
+  ok(same(await fxSel(), ['sk2']), `B, Shift+drag over the first: taken out (${await fxSel()})`);
   await page.keyboard.press('b'); await wait(150);
   await page.mouse.move(xOf(g, 14500), yFx); await page.mouse.down(); await page.mouse.move(xOf(g, 16500), yFx, { steps: 8 });
   await page.keyboard.press('Escape'); await wait(100); await page.mouse.up(); await wait(200);
@@ -163,17 +165,17 @@ try {
   await page.mouse.move(xOf(g, 15500), yFx);
   await page.keyboard.press('c'); await wait(150);
   await drag(xOf(g, 15500), yFx, xOf(g, 15600), yFx);
-  ok(same(await fxSel(), ['sk2', 'sk3']), `Modifiers row, C over the throbbing: painted in (${await fxSel()})`);
+  ok(same(await fxSel(), ['sk2', 'sk3']), `Hand edits row, C over the third: painted in (${await fxSel()})`);
   await drag(xOf(g, 12500), yFx, xOf(g, 12600), yFx, { shift: true });
-  ok(same(await fxSel(), ['sk3']), `C, Shift over the knotting: painted out (${await fxSel()})`);
+  ok(same(await fxSel(), ['sk3']), `C, Shift over the second: painted out (${await fxSel()})`);
   v0 = await view();
   for (let k = 0; k < 2; k++) { await page.mouse.wheel(0, -100); await wait(80); }
-  ok(same(await view(), v0), 'C on the Modifiers row: the wheel leaves the view alone');
+  ok(same(await view(), v0), 'C on the Hand edits row: the wheel leaves the view alone');
   await page.keyboard.press('Enter'); await wait(150);
   ok(!(await modal()).on && same(await fxSel(), ['sk3']), 'Enter: C ends, the selection kept');
   v0 = await view();
   await page.mouse.move(xOf(g, 13000), yFx); await page.mouse.wheel(0, -100); await wait(300);
-  ok(!same(await view(), v0), 'after C ends the wheel over the Modifiers row zooms again');
+  ok(!same(await view(), v0), 'after C ends the wheel over the Hand edits row zooms again');
   await setView();
 
   // ---- bookmarks are gone; the cutaway is Alt+C ----
@@ -183,15 +185,15 @@ try {
   await page.keyboard.press('b'); await wait(150); await page.keyboard.press('Escape'); await wait(150);
   ok((await ev(() => (app.doc.bookmarks || []).length)) === nb, 'B adds no bookmark (it is box select)');
   ok(await ev(() => ['bookmarks.add', 'bookmarks.next', 'bookmarks.prev', 'bookmarks.delete', 'palette.marks'].every((id) => !app.commands.get(id))), 'no bookmark command is left');
-  await ev(() => { app.setMode('scenes'); app.transact('Shots', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 6000 }, { start_ms: 6000, end_ms: 12000 }, { start_ms: 12000, end_ms: app.durationMs }]; }); app.player.seek(8000, { exact: true }); });
+  await ev(() => { app.setMode('scenes'); app.transact('Shots', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 6000 }, { start_ms: 6000, end_ms: 12000 }, { start_ms: 12000, end_ms: app.durationMs }]); }); app.player.seek(8000, { exact: true }); });
   await wait(500); await blurAll();
   await page.keyboard.press('c'); await wait(150);
   m = await modal();
   ok(m.on && m.el === 'circle', 'Scenes tab: C is circle select');
   await page.keyboard.press('Escape'); await wait(150);
-  ok(!(await ev(() => (app.doc.scenes[1].tags || []).includes('cutaway'))), 'and C marked no cutaway');
+  ok(!(await ev(() => app.doc.shots[1].cutaway)), 'and C marked no cutaway');
   await page.keyboard.press('Alt+c'); await wait(400);
-  ok(await ev(() => (app.doc.scenes[1].tags || []).includes('cutaway')), 'Alt+C marks the shot at the playhead a cutaway');
+  ok((await ev(() => app.doc.shots[1].cutaway)) === 'scene', 'Alt+C marks the shot at the playhead a cutaway');
 
   // ---- paw-evlj: B and C, ended every way, leave nothing behind: the Groups tool's dial (Alt + wheel, Alt+Up) still works after,
   // after closing and reopening the tool, and B / C pressed with the tool open start no mode ----

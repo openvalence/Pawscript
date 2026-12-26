@@ -4,7 +4,7 @@
   // only moves boxes: the video element, the timeline and every open panel stay the same nodes.
   //   resize: drag a border · border right-click: split / join / swap · drag a tab or an area's empty header onto
   //   another area: edge = dock there, middle = add as tab (an area: swap) · drag an area corner inward: split,
-  //   outward onto a neighbour: join (Ctrl+drag a corner: move the area) · Esc or right-click cancels a drag.
+  //   outward onto a neighbor: join (Ctrl+drag a corner: move the area) · Esc or right-click cancels a drag.
   import Area from './Area.svelte';
   import Timeline from './Timeline.svelte';
   import VideoArea from './VideoArea.svelte';
@@ -12,7 +12,8 @@
   import EmptyState from '../ui/kit/EmptyState.svelte';
   import Button from '../ui/kit/Button.svelte';
   import { showContextMenu } from '../ui/kit/contextmenu.js';
-  import { placeTray, leaves, at, neighbour, inside, hitZone, zoneRect, find, dockTake, GAP } from './areas.js';
+  import { tooltip } from '../ui/kit/tooltip.js';
+  import { placeTray, leaves, at, neighbor, inside, hitZone, zoneRect, find, dockTake, GAP } from './areas.js';
 
   let { app } = $props();
   let root = $state(), W = $state(0), H = $state(0);
@@ -25,7 +26,7 @@
   // the open bottom tray takes its px from the timeline, never the video (areas.js placeTray, paw-idb5)
   const geo = $derived(placeTray(tree, full, { hidden: (l) => L.hidden(l, placed), activeOf: (l) => L.active(l, placed)?.id }));
   const give = $derived(geo.give);
-  const shown = $derived(leaves(tree).filter((l) => geo.rects[l.id]));   // maximised: the others stay mounted, undrawn
+  const shown = $derived(leaves(tree).filter((l) => geo.rects[l.id]));   // maximized: the others stay mounted, undrawn
   const rectOf = (id) => (max ? (id === max ? full : null) : geo.rects[id]);
   const kindLeaf = (k) => leaves(tree).find((l) => l.kind === k);
   // the open panel of every unfolded area, in registration order (a stable DOM order: nothing is ever moved)
@@ -119,7 +120,7 @@
     const rect = { left: { ...r, w: size }, right: { ...r, x: x, w: size }, top: { ...r, h: size }, bottom: { ...r, y: y, h: size } }[side];
     return { op: 'split', to: l.id, side, size, ok: size >= 40 && (row ? r.w : r.h) - size >= 40, rect, line: row ? { x, y: r.y, w: 1, h: r.h } : { x: r.x, y, w: r.w, h: 1 } };
   }
-  // Blender's corner action zone: inward splits this area, outward onto a neighbour joins it
+  // Blender's corner action zone: inward splits this area, outward onto a neighbor joins it
   function cornerTarget(x, y) {
     const r = rectOf(g.from);
     if (!r) return null;
@@ -130,7 +131,7 @@
     }
     const over = { left: r.x - x, right: x - (r.x + r.w), top: r.y - y, bottom: y - (r.y + r.h) };
     const edge = Object.keys(over).reduce((m, k) => (over[k] > over[m] ? k : m));
-    const nb = neighbour(tree, g.from, edge), nr = nb && rectOf(nb.id);
+    const nb = neighbor(tree, g.from, edge), nr = nb && rectOf(nb.id);
     return { op: 'join', gone: nb?.id, ok: !!nr && L.canJoin(g.from, nb.id), rect: nr || null };
   }
   function up(e) {
@@ -181,8 +182,8 @@
     const leaf = (k) => !k.kids;
     showContextMenu(e, [
       { section: 'Area options' },
-      { label: 'Vertical split', icon: 'panel-right', run: () => pick('row') },
-      { label: 'Horizontal split', icon: 'panel-bottom', run: () => pick('col') },
+      { label: 'Split left / right (click to place)', icon: 'panel-right', run: () => pick('row') },
+      { label: 'Split top / bottom (click to place)', icon: 'panel-bottom', run: () => pick('col') },
       { separator: true },
       { label: `Join: keep the ${sa} area`, disabled: !(leaf(a) && leaf(c) && L.canJoin(a.id, c.id)), run: () => L.join(a.id, c.id) },
       { label: `Join: keep the ${sc} area`, disabled: !(leaf(a) && leaf(c) && L.canJoin(c.id, a.id)), run: () => L.join(c.id, a.id) },
@@ -190,6 +191,8 @@
     ]);
   }
   function split(id, side) { const r = rectOf(id); if (r) L.split(id, side, (side === 'right' ? r.w : r.h) / 2); }
+  // a panel into a new area on `side` of area id, half of it (the panel tab's right-click menu)
+  function movePanel(pid, id, side) { const r = rectOf(id); if (r) L.moveTab(pid, id, side, (side === 'right' ? r.w : r.h) / 2); }
   // paw-m3b6: the area.split* commands split at half of what is drawn here
   $effect(() => { L.splitHalf = split; });
   function hover(e) { if (!g) { const [x, y] = local(e); L.hover = leafAt(x, y)?.id || null; } }
@@ -208,7 +211,7 @@
   {#each shown as l (l.id)}
     {#if !l.kind}
       <div class="slot" style={pos(rectOf(l.id))} data-area={l.id}>
-        <Area {app} leaf={l} panels={placed[l.id] || []} {all} edge={max ? '' : geo.edges[l.id]} maximized={max === l.id} ongrab={grab} onsplit={(side) => split(l.id, side)} />
+        <Area {app} leaf={l} panels={placed[l.id] || []} {all} edge={max ? '' : geo.edges[l.id]} maximized={max === l.id} ongrab={grab} onsplit={(side) => split(l.id, side)} onmovepanel={(pid, side) => movePanel(pid, l.id, side)} />
       </div>
     {/if}
   {/each}
@@ -235,12 +238,12 @@
       {#if !l.collapsed || l.kind}
         {#each CORNERS as c (c)}
           <div class="corner {c}" style="left:{c[1] === 'l' ? r.x : r.x + r.w - 9}px;top:{c[0] === 't' ? r.y : r.y + r.h - 9}px"
-            onpointerdown={(e) => grab(e, { kind: 'corner', from: l.id, corner: c })}></div>
+            onpointerdown={(e) => grab(e, { kind: 'corner', from: l.id, corner: c })} {@attach tooltip('Drag inward to split, outward to join (Ctrl moves the area)')}></div>
         {/each}
       {/if}
     {/each}
   {:else}
-    <button class="restore" onclick={() => L.toggleMax()}>Restore layout <kbd>{app.commands.keysFor('layout.maximize')[0] || ''}</kbd></button>
+    <button class="restore" onclick={() => L.toggleMax()}>Restore areas <kbd>{app.commands.keysFor('layout.maximize')[0] || ''}</kbd></button>
   {/if}
   {#if g?.kind === 'pick'}
     <div class="catch" onpointermove={pickMove} onpointerdown={pickDown}></div>

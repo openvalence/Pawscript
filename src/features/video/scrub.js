@@ -3,7 +3,7 @@
 // walks it: forward inside a GOP costs one chunk per frame step, recent frames come back from a ring of decoded
 // VideoFrames, anything else is "keyframe <= target, decode forward" (the frames on the way fill the ring).
 //
-//   const s = await createScrubber({ url, path, fps, ringS, backend });   // throws {code:'unsupported'} if it can't
+//   const s = await createScrubber({ url, path, fps, ringS, backend, t0 });   // throws {code:'unsupported'} if it can't
 //   const f = await s.frameAt(ms);   // VideoFrame | null (superseded by a newer request). Owned by the ring:
 //                                    // draw it now, never close it; valid until the next frameAt.
 //   s.frameMs(ms) -> presentation time of the frame shown for ms;  s.stats;  s.dispose()
@@ -122,19 +122,20 @@ export class Scrubber {
 
   /** table: buildTable(); config: VideoDecoderConfig; read(offset, size) -> Promise<Uint8Array>; copy: frames go to
    *  ImageBitmaps at once (hardware decoders stall while their few output frames are held); nal: {family:'avc'|'hevc',
-   *  len: NAL length size} lets jumps skip non-reference pictures (nalInfo()); Decoder/Chunk for tests. */
-  constructor({ table, config, read, ringFrames = 90, waitMs = 40, copy = false, nal = null, Decoder = globalThis.VideoDecoder, Chunk = globalThis.EncodedVideoChunk }) {
-    Object.assign(this, { t: table, config, read, waitMs, copy, nal, Chunk });
+   *  len: NAL length size} lets jumps skip non-reference pictures (nalInfo()); Decoder/Chunk for tests. t0: the app time (ms) of the
+   *  file's first frame (the table counts from 0 there): frameAt / frameMs take and give app time. */
+  constructor({ table, config, read, ringFrames = 90, waitMs = 40, copy = false, nal = null, t0 = 0, Decoder = globalThis.VideoDecoder, Chunk = globalThis.EncodedVideoChunk }) {
+    Object.assign(this, { t: table, config, read, waitMs, copy, nal, t0, Chunk });
     this.ring = new Ring(ringFrames);
     this.dec = new Decoder({ output: (f) => this.#out(f), error: (e) => this.#fail(e) });
     this.dec.configure(config);
   }
 
-  frameMs(ms) { return this.t.ms[indexAt(this.t, ms)]; }
+  frameMs(ms) { return this.t.ms[indexAt(this.t, ms - this.t0)] + this.t0; }
 
   frameAt(ms) {
     if (this.error || !this.dec) return Promise.resolve(null);
-    const p = indexAt(this.t, ms), at = performance.now();
+    const p = indexAt(this.t, ms - this.t0), at = performance.now();
     this.stats.requests++;
     const hit = this.ring.get(p);
     if (hit) { this.#drop(); this.stats.hits++; this.#served(at); return Promise.resolve(hit); }
@@ -375,9 +376,12 @@ function remuxed(backend, path, h264, signal, task) {
  * url: what the <video> plays; path: the file (decides the plan); backend: app.backend (mediaProbe, remuxMp4, mediaUrl).
  * alts: MP4 files with the same frames (player.frameFiles()); transcode: false = never start one (a scrub cache is coming);
  * task: app.task, for a transcode's progress and Cancel in the status bar.
+ * t0: the app time of the video's first frame, or a promise of it (player.frameSource: the source's first pts; a proxy, a scrub cache and the remuxed
+ * copies count from 0 there), so frameAt asks in app time.
  */
-export async function createScrubber({ url, path, fps = 30, ringS = 3, hw = false, backend = null, signal = null, alts = [], transcode = true, task = null } = {}) {
+export async function createScrubber({ url, path, fps = 30, ringS = 3, hw = false, backend = null, signal = null, alts = [], transcode = true, task = null, t0 = 0 } = {}) {
   if (typeof VideoDecoder === 'undefined') throw unsupported('no WebCodecs');
+  t0 = (await t0) || 0;   // player.frameSource: a promise until the frame table is in
   const codec = !path || MP4_EXT.test(path) ? '' : await Promise.resolve().then(() => backend?.mediaProbe?.(path)).then((p) => p?.video?.codec || '', () => '');
   const why = [];
   let blocked = false;
@@ -385,7 +389,7 @@ export async function createScrubber({ url, path, fps = 30, ringS = 3, hw = fals
     if (signal?.aborted) throw unsupported('aborted');
     try {
       const src = step === 'direct' ? url : step.alt ? (backend?.mediaUrl ? backend.mediaUrl(step.alt) : step.alt) : await remuxed(backend, path, step === 'transcode', signal, task);
-      return await open(src, { fps, ringS, hw, signal });
+      return await open(src, { fps, ringS, hw, signal, t0 });
     } catch (e) {
       if (signal?.aborted) throw unsupported('aborted');
       why.push(`${step.alt ? 'cached copy' : step}: ${String(e?.message || e).replace(/^scrub: /, '')}`);
@@ -397,9 +401,10 @@ export async function createScrubber({ url, path, fps = 30, ringS = 3, hw = fals
   throw Object.assign(e, { plain: blocked ? BLOCKED : UNREADABLE });
 }
 
-async function open(src, { fps, ringS, hw, signal }) {
+async function open(src, { fps, ringS, hw, signal, t0 }) {
   const reader = rangeReader(src);
   const d = await demux(reader);
+  await new Promise((r) => setTimeout(r));   // the sample table in a task of its own (paw-yy2nk: 135,000 samples of a 75 min video, 20 ms each)
   if (signal?.aborted) throw unsupported('aborted');
   const base = { codec: d.codec, description: d.description, codedWidth: d.width, codedHeight: d.height };
   // untagged SD: the <video> converts with BT.601, a VideoFrame defaults to BT.709 (a visible tint); match the video
@@ -409,7 +414,7 @@ async function open(src, { fps, ringS, hw, signal }) {
   if (!config) throw unsupported('codec not decodable (' + d.codec + ')');
   const copy = config.hardwareAcceleration === 'prefer-hardware', px = d.width * d.height * (copy ? 4 : 1.5) || 1;
   const ringFrames = Math.max(8, Math.min(Math.round(ringS * fps), Math.floor(RING_BYTES / px)));
-  const s = new Scrubber({ table: buildTable(d.samples), config, read: reader.read, ringFrames, copy, nal: nalInfo(d.codec, d.description) });
+  const s = new Scrubber({ table: buildTable(d.samples), config, read: reader.read, ringFrames, copy, nal: nalInfo(d.codec, d.description), t0 });
   Object.assign(s, { width: d.width, height: d.height, codec: d.codec, hardware: config.hardwareAcceleration });
   return s;
 }

@@ -3,12 +3,17 @@
 // A run = one finished track: tracker + params + range + roi + signal (+channels) + points + the frames it drew.
 
 import { lowerBound } from './lane.js';
-import { fmtSpanTime } from './time-format.js';
 
-// Theme series tokens (the colour follows the theme); canvas code resolves them with paint() (tracking/colors.js).
+// Theme series tokens (the color follows the theme); canvas code resolves them with paint() (tracking/colors.js).
 export const PALETTE = ['sky', 'violet', 'pink', 'green', 'yellow', 'blue', 'orange', 'lime'].map((k) => `var(--series-${k})`);
-export const REF_COLOR = '#E8D8A0';
-export const nextColor = (runs) => PALETTE.find((c) => !runs.some((r) => r.color === c)) ?? PALETTE[runs.length % PALETTE.length];
+/** A color's series key: 'var(--series-pink)' and 'pink' (a reference's) are both 'pink'. */
+export const colorKey = (c) => /--series-([a-z]+)/.exec(c || '')?.[1] ?? c;
+/** The first run color nothing in `runs` (runs, ghosts, references: anything with a color) uses yet; all taken: they cycle. */
+export const nextColor = (runs) => { const used = new Set(runs.map((r) => colorKey(r?.color))); return PALETTE.find((c) => !used.has(colorKey(c))) ?? PALETTE[runs.length % PALETTE.length]; };
+/** paw-m477k: a run's number as the owner sees it: '4', or a split half's '4a' / '4b' (cut: its doc.runCuts entry {of, part}). */
+export const runNo = (r, cut = null) => (cut ? `${cut.of}${cut.part}` : `${r?.n ?? ''}`);
+/** paw-m477k: a run's one name everywhere (panel, boxes, ghost, menus, toasts): '#4 TAPNext++', the tracker without its note. */
+export const runName = (r, cut = null) => `#${runNo(r, cut)}${r?.name ? ' ' + String(r.name).replace(/\s*\(.*\)\s*$/, '') : ''}`;
 
 /** Live frame store: parallel arrays so the lane can draw it as it grows. */
 export const newFrames = () => ({ t: [], v: [], ov: [] });
@@ -83,7 +88,7 @@ export function strayFence(v) {
 /** paw-2lp7.1: run with every tracked value inside spans ([[t0, t1]] ms: positioning ranges) a gap (NaN) in its channels and
  *  samples, so what reads them to set a range, level or calibration (fusion, the depth seat, body scale, held drawings, the
  *  strokes step, six-axis) never sees the move into position. The camera (cam_*) stays: it is not the bodies. Tracking keeps
- *  every frame; only this copy has the gaps. The same run when no span touches it; masked channels memoised per channel
+ *  every frame; only this copy has the gaps. The same run when no span touches it; masked channels memoized per channel
  *  (fusion's analysis cache keys on the channel object). */
 const MASKED = new WeakMap();
 export function maskRun(run, spans) {
@@ -111,9 +116,12 @@ export function cutPoints(p, spans) {
   return keep.length === p.at.length ? p : { ...p, at: Float64Array.from(keep, (j) => p.at[j]), pos: Float64Array.from(keep, (j) => p.pos[j]) };
 }
 
-/** A raw channel: series plus its real min/max and a 0..1 copy for drawing at lane height. */
-export function channelOf(pairs) {
-  const s = series(pairs), f = strayFence(s.v);
+/** The sidecar's per-frame reason codes (sem_<part>_why, lib/shaft.js WHY): an enum, never a measure. */
+export const CODES = /_why$/;
+/** A raw channel: series plus its real min/max and a 0..1 copy for drawing at lane height. name: its key; reason codes have no
+ *  stray values (paw-qul2y: a scene mostly 0 / 1 lost its rare 'lost' and 'inside' frames on load). */
+export function channelOf(pairs, name = '') {
+  const s = series(pairs), f = CODES.test(name) ? null : strayFence(s.v);
   if (f) for (let j = 0; j < s.v.length; j++) if (s.v[j] < f[0] || s.v[j] > f[1]) s.v[j] = NaN;   // a cut's stray frame: a gap for every reader (fusion, the lane, the fit)
   let min = Infinity, max = -Infinity;
   for (const y of s.v) if (y === y) { if (y < min) min = y; if (y > max) max = y; }
@@ -155,23 +163,15 @@ export function makeRun({ n, tracker, params, range, roi, result, frames, runs }
     samples: series(result.samples),
     points: pts, points0: pts,
     scenes: result.scenes || [], flips: [],
-    channels: Object.fromEntries(Object.entries(result.channels || {}).map(([k, v]) => [k, channelOf(v)])),
+    channels: Object.fromEntries(Object.entries(result.channels || {}).map(([k, v]) => [k, channelOf(v, k)])),
     channel: 'primary',
     confidence: result.confidence?.length ? series(result.confidence) : null,
     events: result.events || [],
     notes: result.notes || [],   // sidecar info notes [{code, message, scene_index?}]
     frames,
-  };
-}
-
-/** A pinned, read-only run from a parsed funscript (funscript.js parseFunscript: pos 0..1). */
-export function makeReference(script, name) {
-  const refPts = { at: Float64Array.from(script.at), pos: Float64Array.from(script.pos, (p) => Math.round(p * 100)) };
-  return {
-    id: 'ref', n: 0, color: REF_COLOR, visible: true, ref: true, tracker: 'reference', name: 'Reference ' + name, params: {},
-    range: { start: script.at[0], end: script.durationMs }, roi: null,
-    samples: series([]), points: refPts, points0: refPts,
-    scenes: [], flips: [], channels: {}, channel: 'primary', confidence: null, events: [], frames: null,
+    ...(result.field ? { field: result.field } : {}),   // paw-h7tw7: the flow the pass kept (rescene.js)
+    ...(result.levels ? { levels: result.levels } : {}),   // paw-bu73p: 'points': its own positions are true (lib/flow-timing.js trueLevels)
+    ...(result.flow?.length ? { flow: inTimeOrder(result.flow.map((x) => [x.at, x.pos])) } : {}),   // paw-2lwvl: flow's points on the run's scenes (lib/flow-timing.js)
   };
 }
 
@@ -179,15 +179,18 @@ export function makeReference(script, name) {
  *  arrival's compose: Smart stroke's fused stroke where it is on) and the painted groups it tracked. */
 export function runSummary(run) {
   const k = run?.points?.at?.length || 0, g = new Set((run?.groupSeeds || []).map((s) => s.name)).size;
-  return `${k ? `${k} script point${k === 1 ? '' : 's'}` : 'no script points'}${g ? ` from ${g} tracked group${g === 1 ? '' : 's'}` : ''}`;
+  return `${k ? `${k} script point${k === 1 ? '' : 's'}` : 'no script points'}${g ? ` from ${g} tracked group${g === 1 ? '' : 's'}` : ''}${run?.partial ? ', stopped early' : ''}`;
 }
 
 /** paw-l3ec: the earlier runs a re-track replaces: the owner's own (not tagged, a modifier's, the reference or derived), of
  *  the same tracker family (the tracker, a grid or not), lying inside the new run's span (tol ms). -> their ids */
 export function replacedBy(run, runs, tol = 0) {
+  return sameKind(run, runs).filter((r) => r.range.start >= run.range.start - tol && r.range.end <= run.range.end + tol).map((r) => r.id);
+}
+/** paw-p07s: the owner's other runs of run's kind (tracker family: the tracker, a grid or not). Different kinds coexist. */
+export function sameKind(run, runs) {
   const fam = (r) => `${r.tracker}|${r.params?.box_seed === 'grid'}`;
-  return runs.filter((r) => r.id !== run.id && !r.tag && !r.mod && !r.ref && !r.derived && fam(r) === fam(run)
-    && r.range.start >= run.range.start - tol && r.range.end <= run.range.end + tol).map((r) => r.id);
+  return runs.filter((r) => r.id !== run.id && !r.tag && !r.mod && !r.ref && !r.derived && fam(r) === fam(run));
 }
 
 /** [{at,pos}] from a run's typed point arrays (request shape). */
@@ -200,18 +203,13 @@ export function sceneAt(scenes, t) {
   return k;
 }
 const overlap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
-/** The doc scenes a run's range overlaps, as text: 'S4', 'S3–S5', '' (no scenes / none overlapped). */
-const sceneSpan = (r, scenes) => {
-  const ix = scenes.flatMap((s, i) => (overlap(r.range.start, r.range.end, s.start_ms, s.end_ms) > 0 ? [i + 1] : []));
+/** The doc scenes a run's range overlaps, as text: 'S4', 'S3–S5', '' (no scenes / none overlapped). An overlap of a frame or so (a
+ *  piece's end rounded onto the neighbor's first frame) does not name the neighbor, unless the range is no longer than that. */
+export const sceneSpan = (r, scenes) => {
+  const { start, end } = r.range, min = Math.min(50, (end - start) / 2);   // 50 ms: more than a frame at 24 fps, less than two at 30
+  const ix = scenes.flatMap((s, i) => { const n = overlap(start, end, s.start_ms, s.end_ms); return n > 0 && n >= Math.min(min, s.end_ms - s.start_ms) ? [i + 1] : []; });
   return !ix.length ? '' : ix.length > 1 ? `S${ix[0]}–S${ix[ix.length - 1]}` : `S${ix[0]}`;
 };
-/** A run's title, e.g. 'S4 · 1:12.3–1:40.0 · #2': the current doc scenes its range overlaps, its range, and #k = its
- *  1-based place by n among `runs` over the same scenes. Pure: recomputed from the scenes as they are (re-cuts too). */
-export function runTitle(run, scenes = [], runs = []) {
-  const sc = sceneSpan(run, scenes), t = fmtSpanTime;   // a span's end, m:ss.s
-  const k = runs.filter((r) => r !== run && r.n < run.n && sceneSpan(r, scenes) === sc).length + 1;
-  return [sc, `${t(run.range.start)}–${t(run.range.end)}`, `#${k}`].filter(Boolean).join(' · ');
-}
 /** The span a ghost covers: its run's range (source.range {t0,t1}), else its script's extent; null = unknown. */
 const ghostSpan = (g) => g.source?.range || (g.script?.length ? { t0: g.script[0].at, t1: g.script[g.script.length - 1].at } : null);
 /** The ghosts (runs) overlapping scene {start_ms, end_ms}; no scene: all of them. A ghost with no known span stays. */
@@ -245,7 +243,7 @@ export function sceneForRun(scenes, range, selected = -1) {
 }
 
 /** Sign of a scene as the user now sees it: the sidecar's sign, times -1 per client-side flip. */
-export const effSign = (run, i) => (run.scenes[i]?.sign ?? 1) * (run.flips.includes(i) ? -1 : 1);
+export const effSign = (run, i) => (run.scenes[i]?.sign ?? 1) * (run.flips.includes(i) !== !!run.scenes[i]?.turn ? -1 : 1);
 /** Run patch after toggling one scene's flip (or every scene's: all flipped -> none, else all): {flips}. The points are
  *  recomposed with it (paw-vtec: the flip is applied to the signal, runs-channel.js channelPatch; the store does it). */
 export function flipPatch(run, i) {
@@ -256,7 +254,6 @@ export function flipPatch(run, i) {
 }
 
 // ---- user span labels (state sent as track `spans`) ----
-export const SPAN_STATES = ['active', 'idle', 'carry', 'climax', 'orgasm'];   // climax = the fast run-in; orgasm a flag like it (sidecar v4.62)
 /** Adds s, replacing whatever it overlaps (partly covered spans are trimmed). Sorted by start. */
 export function addSpan(spans, s) {
   const out = [];

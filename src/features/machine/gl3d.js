@@ -1,12 +1,12 @@
-// gl3d.js -- the small raw-WebGL layer under the Machine view (no dependency): 4x4 maths, one lit program, geometry
+// gl3d.js -- the small raw-WebGL layer under the Machine view (no dependency): 4x4 math, one lit program, geometry
 // builders and buffers. The program draws everything: plain meshes through uModel, and toy meshes (uToy = 1) from
-// their mesh frame (x, s, z in units of the length, about the rest centreline) skinned onto the toy's solved
-// centreline (uToyC / uToyQ) with the silicone deformation (axial scale, radial bulge) and the roll about the toy's
+// their mesh frame (x, s, z in units of the length, about the rest centerline) skinned onto the toy's solved
+// centerline (uToyC / uToyQ) with the silicone deformation (axial scale, radial bulge) and the roll about the toy's
 // axis, plus an optional object-space normal map. A clip plane (cutaway) is cut in the fragment shader. Body meshes
-// (uBody = 1) open their canal to the canal sleeve (uSleeve), with the rim's travel and the skin around it; a modelled
+// (uBody = 1) open their canal to the canal sleeve (uSleeve), with the rim's travel and the skin around it; a modeled
 // body's layers fade out at the head's cut (uFade) and the colon under the drawn path is kept faint (uFlagA).
 
-// ---- 4x4 column-major maths ----
+// ---- 4x4 column-major math ----
 export const mul = (a, b) => {
   const o = new Float32Array(16);
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; }
@@ -52,7 +52,7 @@ uniform float uPush; uniform vec2 uPushM;
 // the hole's own shape (ring.js openingSleeve): per sleeve sample (row) and angle round the canal its ratio to the oval
 // of uSleeve, 0..4 in 16 bits over r and g; in b and a the toy's radius from its tip (ring.js PROFILE: 512 mm, 128 mm)
 uniform sampler2D uRim; uniform float uRimOn;
-float toyProfile(float u) {   // ring.js profileAt: texel centres, linear between
+float toyProfile(float u) {   // ring.js profileAt: texel centers, linear between
   float x = clamp(u / 512.0, 0.0, 1.0) * 1023.0, k = min(floor(x), 1022.0), f = x - k;
   vec2 a = texture2D(uRim, vec2((mod(k, 64.0) + 0.5) / 64.0, (floor(k / 64.0) + 0.5) / 16.0)).ba, b = texture2D(uRim, vec2((mod(k + 1.0, 64.0) + 0.5) / 64.0, (floor((k + 1.0) / 64.0) + 0.5) / 16.0)).ba;
   return mix(a.x * 65280.0 + a.y * 255.0, b.x * 65280.0 + b.y * 255.0, f) / 65535.0 * 128.0;
@@ -61,7 +61,7 @@ float toyProfile(float u) {   // ring.js profileAt: texel centres, linear betwee
 #ifdef COLON
 // uColonS = (station spacing, stations, the tip's arc, the opening at the tip); uColonV = (1: the opening per vertex from
 // the toy's own profile, the tip's arc, the wall added to it, -), the stations' w then the chord's sag (paw-fbqn;
-// centreline.js colonStations exact)
+// centerline.js colonStations exact)
 uniform float uColonOn; uniform vec4 uColonC[32]; uniform vec4 uColonQ[32]; uniform vec4 uColonS; uniform vec4 uColonV;
 float colonW(float s) {   // the opening (toy + wall) at arc s: per vertex where it can, else linear between stations
   float fi = clamp(s / uColonS.x, 0.0, uColonS.y - 1.001); int i = int(fi); float w0 = uColonC[0].w, w1 = uColonC[1].w;
@@ -72,7 +72,7 @@ float colonW(float s) {   // the opening (toy + wall) at arc s: per vertex where
 #endif
   return w;
 }
-// centreline.js colonRadius (FOLD 4 mm, TENT 18 mm): never inside the opening w, folds pressed to within FOLD of it
+// centerline.js colonRadius (FOLD 4 mm, TENT 18 mm): never inside the opening w, folds pressed to within FOLD of it
 // where the toy is, eased back to the wall's own r over TENT past the tip (monotone: no waist at the toy's narrow tip)
 float colonR(float r, float s, float w) {
   float t = smoothstep(0.0, 18.0, s - uColonS.z), hi = (s <= uColonS.z ? w : uColonS.w) + 4.0;
@@ -89,18 +89,18 @@ uniform float uBody; uniform float uR0; uniform vec4 uSleeve[12]; uniform vec2 u
 varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vRim; varying float vCanal; varying vec3 vObj; varying vec4 vQ; varying float vBulge; varying float vGap; varying vec4 vCol;
 vec3 roll(vec3 q) { return vec3(q.x * uRoll.x - q.z * uRoll.y, q.y, q.x * uRoll.y + q.z * uRoll.x); }
 vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
-// the body wall over the toy (centreline.js bulgeAt, the same maths): how far (mm) the skin at world point pw (normal
+// the body wall over the toy (centerline.js bulgeAt, the same math): how far (mm) the skin at world point pw (normal
 // nn) is pushed along dir (halfway between its normal and away from the toy's axis: along the normal alone the push
 // copied the mesh's own small unevenness in its normals; away from the nearest point alone the skin inside the toy's
 // bend was driven to the bend's focus and pleated); the skin stays
-// at least the wall thickness outside the toy's own surface (uToyW: per centreline sample its rolled cross-section
+// at least the wall thickness outside the toy's own surface (uToyW: per centerline sample its rolled cross-section
 // half-widths, offset, depth), with a knee that softens as the wall thickens, saturating softly at uWall.y; uWall =
 // (wall, cap, from depth, half the sample spacing). gap: the tissue between the skin at rest and the toy beyond the
 // wall (mm: < 0 where it pushes), for the footprint
 float bulge(vec3 pw, vec3 nn, out vec3 dir, out float gap, out vec3 tilt) {
   // bone-backed skin never moves (paw-dd9): the back, dorsal of the front of the sacrum and spine (uBone: the bone line,
   // body.js boneLine, linear; eased over 30 mm), and the pelvic ring, the pubic arch and the genitals (skin short of
-  // 1.5-3.2 x the from depth into the body, eased over that whole band); centreline.js bulgeAt mirrors it
+  // 1.5-3.2 x the from depth into the body, eased over that whole band); centerline.js bulgeAt mirrors it
   dir = nn; gap = 1e3; tilt = vec3(0.0);
   float bz = uBone[1];
   for (int k = 1; k < 8; k++) { if (pw.y > uBone[k * 2 - 2]) bz = mix(uBone[k * 2 - 1], uBone[k * 2 + 1], clamp((pw.y - uBone[k * 2 - 2]) / max(1e-3, uBone[k * 2] - uBone[k * 2 - 2]), 0.0, 1.0)); }
@@ -150,8 +150,8 @@ float bulge(vec3 pw, vec3 nn, out vec3 dir, out float gap, out vec3 tilt) {
 void main() {
   vec3 p = aPos; vec3 n = aNor; vRim = 0.0; vCanal = 0.0; vObj = aPos; vQ = vec4(0.0, 0.0, 0.0, 1.0); vBulge = 0.0; vGap = 1e3;
   if (uToy > 0.5) {
-    // the toy rides its centreline (centreline.js: 40 samples tip -> base, position + frame quaternion); the mesh is
-    // expressed about its rest centreline (mesh.js straighten); uToyP = (length mm, tip depth d, axial scale, radial
+    // the toy rides its centerline (centerline.js: 40 samples tip -> base, position + frame quaternion); the mesh is
+    // expressed about its rest centerline (mesh.js straighten); uToyP = (length mm, tip depth d, axial scale, radial
     // scale); uBulge = (extra radial scale just outside the opening where the compressed toy bulges, girth lost at the
     // opening where it is squashed, -)
     float L = uToyP.x, fi = clamp(p.y, 0.0, 1.0) * 39.0, sg = uToyP.y - p.y * L * uToyP.z;
@@ -167,7 +167,7 @@ void main() {
     vQ = q;
 #ifdef COLON
   } else if (uColonOn > 0.5 && aBind.x >= 0.0) {
-    // a modelled body's colon carried by the solved path (paw-kkmv; centreline.js colonStations / bindColon): each
+    // a modeled body's colon carried by the solved path (paw-kkmv; centerline.js colonStations / bindColon): each
     // vertex at its arc's station (where the gut lies now, its frame), its offset across opened to the radius the toy
     // needs there (uColonC.w; colonR), its normal from the frame, tilted by the slope of that opening along the gut
     // (the normal's inverse-transpose under the radial scaling: the lighting follows the tenting, no crease)
@@ -247,8 +247,8 @@ void main() {
       vRim = exp(-pow((rho - uR0) / 9.0, 2.0)) * (1.0 - smoothstep(6.0, 22.0, p.y - S.z));
       vCanal = (1.0 - smoothstep(uR0 + 1.0, uR0 + 4.0, rho)) * smoothstep(6.0, 14.0, p.y - S.z);
     }
-    // the body wall over the toy (centreline.js bulgeAt, the same maths): the skin stays at least the wall thickness
-    // outside the toy's own surface (uToyW: per centreline sample its rolled cross-section half-widths, offset, depth),
+    // the body wall over the toy (centerline.js bulgeAt, the same math): the skin stays at least the wall thickness
+    // outside the toy's own surface (uToyW: per centerline sample its rolled cross-section half-widths, offset, depth),
     // with a knee that softens as the wall thickens; uWall = (wall, cap, from depth, half the sample spacing). The
     // skin's normal follows the displaced surface (the field's gradient: away from the nearest part of the toy), so
     // the light shows the relief; vBulge carries the push (mm), vGap the tissue between the skin at rest and the toy
@@ -280,15 +280,10 @@ uniform sampler2D uNrm; uniform float uNrmOn, uToy, uShine; uniform vec2 uRoll;
 uniform float uTube, uDash; uniform float uRdy[40]; uniform vec2 uRdyS; uniform vec3 uReady; uniform float uSkin; uniform vec2 uContour;
 uniform sampler2D uTex; uniform float uTexOn, uColOn, uBodyM, uBaseM, uBaseLine; uniform vec4 uBodyS[6]; uniform vec4 uBaseS[6];
 uniform float uVCol, uBodyTexOn; uniform sampler2D uBodyTex;
-uniform vec4 uProsC; uniform float uProsI; uniform vec3 uProsCol;   // the prostate's glow (paw-xdcy): centre + radius (mm), stimulation 0..1, colour
+uniform vec4 uProsC; uniform float uProsI; uniform vec3 uProsCol;   // the prostate's glow (paw-xdcy): center + radius (mm), stimulation 0..1, color
 uniform vec4 uFade; uniform vec4 uFadeC; uniform float uFlagA; uniform float uGlow;
-uniform float uRimA;   // a clear shell (the Stroker's sleeve): more opaque edge-on, so its shape reads (0: off)
-// the Stroker's realistic style (paw-iaai; every one 0 = the Machine's look, unchanged): uReal skin shading (a soft wrap
-// light, a warm light-through at the terminator and a warm rim, uWarm), uSpecK the highlight's exponent (0: 16), uTone
-// a gentle filmic tone curve
-uniform float uReal, uSpecK, uTone, uVAlpha; uniform vec3 uWarm;   // uVAlpha: the vertex colour's alpha fades the surface (0: off)
 varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vRim; varying float vCanal; varying vec3 vObj; varying vec4 vQ; varying float vBulge; varying float vGap; varying vec4 vCol;
-// a colourway ramp: rgb at position w, sorted, padded with the last stop
+// a colorway ramp: rgb at position w, sorted, padded with the last stop
 vec3 ramp(vec4 s[6], float x) {
   vec3 c = s[0].rgb;
   for (int i = 0; i < 5; i++) { if (x > s[i].w) c = mix(s[i].rgb, s[i + 1].rgb, clamp((x - s[i].w) / max(1e-4, s[i + 1].w - s[i].w), 0.0, 1.0)); }
@@ -315,14 +310,14 @@ void main() {
     if (dot(m, n) > 0.3) n = normalize(mix(n, m, 0.6));   // a texel far off the surface normal is bleed from another island
   }
   vec3 v = normalize(uEye - vW);
-  // a light, not a surface (uGlow: the opening's marker, ring.js; blended additively): its own colour times its
+  // a light, not a surface (uGlow: the opening's marker, ring.js; blended additively): its own color times its
   // brightness (vCol.r, brightest at the hole, clear at its free edges) and opacity; no shading and no edge-on term (a
   // fresnel rim lit its silhouette edges: the owner's "onion ring")
   if (uGlow > 0.5) { gl_FragColor = vec4(uColor * vCol.r * uAlpha * 0.6, 1.0); return; }
   float inside = 0.0;
   if (dot(n, v) < 0.0) { n = -n; inside = 1.0; }   // the back of a surface: a cut face or the inside of the canal
-  // an imported body (meshbody.js): its own colour per vertex, or (part flag vCol.a 1 skin, 2 other) its texture atlas:
-  // the skin's colour in the top 3/4, its emission (added unlit below) bottom left, the other parts bottom right
+  // an imported body (meshbody.js): its own color per vertex, or (part flag vCol.a 1 skin, 2 other) its texture atlas:
+  // the skin's color in the top 3/4, its emission (added unlit below) bottom left, the other parts bottom right
   vec3 own = uColor, glow = vec3(0.0);
   if (uVCol > 0.5) {
     own = vCol.rgb;
@@ -343,14 +338,14 @@ void main() {
     strainW = clamp(vUv.x, 0.0, 1.0);
   }
   if (uToy > 0.5 && uColOn > 0.5) {
-    // the toy's colourway: R = marble pattern, G = position along the body fade (1 at the tip), B = base weight; from
+    // the toy's colorway: R = marble pattern, G = position along the body fade (1 at the tip), B = base weight; from
     // its texture map, else from the position along the toy (base past uBaseLine) and a procedural marble
     vec3 t = uTexOn > 0.5 ? texture2D(uTex, vec2(vUv.x, 1.0 - vUv.y)).rgb : vec3(marble(vObj), 1.0 - vObj.y, smoothstep(uBaseLine - 0.03, uBaseLine + 0.03, vObj.y));
     vec3 bodyC = ramp(uBodyS, uBodyM > 0.5 ? t.r : t.g), baseC = ramp(uBaseS, uBaseM > 0.5 ? t.r : t.g);
     base = mix(bodyC, baseC, clamp(t.b, 0.0, 1.0));
   }
   float lam = max(dot(n, uLight), 0.0), fres = pow(1.0 - abs(dot(n, v)), 3.0);
-  float spec = pow(max(dot(reflect(-uLight, n), v), 0.0), uSpecK > 0.0 ? uSpecK : 16.0) * uShine;
+  float spec = pow(max(dot(reflect(-uLight, n), v), 0.0), 16.0) * uShine;
   vec3 c = base * (0.46 + 0.54 * lam) * (1.0 - 0.35 * inside);
   if (uSkin > 0.5) {
     // the body's form, kept neutral and diagram-like: a wrapped key light with more range, a weak fill from below and
@@ -364,12 +359,8 @@ void main() {
     c *= 1.0 - 0.18 * smoothstep(0.012, 0.05, curv) * (1.0 - wrap);
 #endif
   }
-  if (uReal > 0.5) {
-    float wrapR = max(0.0, (dot(n, uLight) + 0.5) / 1.5), through = exp(-pow(dot(n, uLight) * 2.2, 2.0));
-    c = base * (0.2 + 0.8 * wrapR) * (1.0 - 0.3 * inside) + uWarm * base * (0.32 * through + 0.25 * fres);
-  }
-  c = mix(c, uEdge, fres * (uReal > 0.5 ? 0.18 : 0.55)) + vec3(spec) + 0.6 * glow;   // a soft fresnel edge separates shapes from the dark background
-  if (strainW > 0.0) c = mix(c, uLip, strainW * pow(1.0 - abs(dot(n, v)), 1.2));   // forcing: the tube's rim in the strain colour
+  c = mix(c, uEdge, fres * 0.55) + vec3(spec) + 0.6 * glow;   // a soft fresnel edge separates shapes from the dark background
+  if (strainW > 0.0) c = mix(c, uLip, strainW * pow(1.0 - abs(dot(n, v)), 1.2));   // forcing: the tube's rim in the strain color
   // the toy under the skin (uContour = (spacing mm, how much thicker this body's wall is than the slimmest one's)): the
   // skin itself is displaced over the toy and its shading shows the swelling; on top only a soft, even footprint (h =
   // the push where the skin is pushed out, minus the tissue still between, ramped over six spacings: no hard edge for
@@ -380,9 +371,7 @@ void main() {
   c = mix(c, uEdge, 0.14 * foot);
   float skinP = smoothstep(0.5, 6.0, vBulge);
   float a = mix(mix(uAlpha, max(uAlpha, 0.85), skinP), 1.0, clamp(vRim * 1.5, 0.0, 1.0));
-  a = min(1.0, a + uRimA * fres);
-  if (uVAlpha > 0.5) a *= vCol.a;
-  // a modelled body: the colon the internal path runs in (part flag 4) at its own opacity uFlagA (faint under a drawn
+  // a modeled body: the colon the internal path runs in (part flag 4) at its own opacity uFlagA (faint under a drawn
   // path; the canal itself when it is carried; -1: the layer's); the head's cut
   // hidden by a fade to transparent over the last uFade.w mm below the plane (normal uFade.xyz through uFadeC.xyz), within
   // the neck (radius uFadeC.w, softly past it)
@@ -393,7 +382,6 @@ void main() {
     vec3 q = vW - uFadeC.xyz; float below = -dot(q, uFade.xyz), r = length(q + uFade.xyz * below);
     a *= mix(1.0, smoothstep(0.0, uFade.w, below), 1.0 - smoothstep(uFadeC.w, 1.4 * uFadeC.w, r));
   }
-  if (uTone > 0.5) c = vec3(1.0) - exp(-c * 1.35);
   gl_FragColor = vec4(c, a);
 }`;
 
@@ -412,7 +400,7 @@ export function createGL(canvas) {
   const fs = gl.getExtension('OES_standard_derivatives') ? `#extension GL_OES_standard_derivatives : enable
 #define DERIV 1
 ${FS}` : FS;
-  // a modelled body's carried colon (COLON) takes 66 more vertex uniforms: with it where the GPU has the room, else
+  // a modeled body's carried colon (COLON) takes 66 more vertex uniforms: with it where the GPU has the room, else
   // without (that body then draws its colon in place and the path as a tube)
   // the soft organs' lattice (LATTICE) needs a texture in the vertex shader (most GPUs; else the organs are pushed
   // per vertex)
@@ -435,9 +423,9 @@ ${FS}` : FS;
   const hasColon = colon && !!gl.getUniformLocation(prog, 'uColonOn'), hasLat = lat && !!gl.getUniformLocation(prog, 'uLatOn'), hasRim = !!gl.getUniformLocation(prog, 'uRimOn');
   gl.useProgram(prog);
   const U = {};
-  for (const n of ['uPush', 'uPushM', 'uColonOn', 'uColonC', 'uColonQ', 'uColonS', 'uColonV', 'uVP', 'uModel', 'uNorM', 'uToy', 'uToyP', 'uRoll', 'uBulge', 'uBody', 'uR0', 'uSleeve', 'uSleeveY', 'uHole', 'uToyW', 'uWall', 'uHilt', 'uToyC', 'uToyQ', 'uDash', 'uColor', 'uLip', 'uInner', 'uEdge', 'uEye', 'uLight', 'uClip', 'uClipOn', 'uAlpha', 'uGrid', 'uNrmOn', 'uShine', 'uTexOn', 'uColOn', 'uBodyM', 'uBaseM', 'uBaseLine', 'uBodyS', 'uBaseS', 'uNrm', 'uTex', 'uTube', 'uRdy', 'uRdyS', 'uReady', 'uSkin', 'uContour', 'uBone', 'uVCol', 'uBodyTexOn', 'uBodyTex', 'uFade', 'uFadeC', 'uFlagA', 'uLat', 'uLatOn', 'uLatO', 'uLatD', 'uLatN', 'uProsC', 'uProsI', 'uProsCol', 'uGlow', 'uRim', 'uRimOn', 'uRimA', 'uReal', 'uSpecK', 'uTone', 'uWarm', 'uVAlpha']) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['uPush', 'uPushM', 'uColonOn', 'uColonC', 'uColonQ', 'uColonS', 'uColonV', 'uVP', 'uModel', 'uNorM', 'uToy', 'uToyP', 'uRoll', 'uBulge', 'uBody', 'uR0', 'uSleeve', 'uSleeveY', 'uHole', 'uToyW', 'uWall', 'uHilt', 'uToyC', 'uToyQ', 'uDash', 'uColor', 'uLip', 'uInner', 'uEdge', 'uEye', 'uLight', 'uClip', 'uClipOn', 'uAlpha', 'uGrid', 'uNrmOn', 'uShine', 'uTexOn', 'uColOn', 'uBodyM', 'uBaseM', 'uBaseLine', 'uBodyS', 'uBaseS', 'uNrm', 'uTex', 'uTube', 'uRdy', 'uRdyS', 'uReady', 'uSkin', 'uContour', 'uBone', 'uVCol', 'uBodyTexOn', 'uBodyTex', 'uFade', 'uFadeC', 'uFlagA', 'uLat', 'uLatOn', 'uLatO', 'uLatD', 'uLatN', 'uProsC', 'uProsI', 'uProsCol', 'uGlow', 'uRim', 'uRimOn']) U[n] = gl.getUniformLocation(prog, n);
   const A = { pos: gl.getAttribLocation(prog, 'aPos'), nor: gl.getAttribLocation(prog, 'aNor'), uv: gl.getAttribLocation(prog, 'aUv'), col: gl.getAttribLocation(prog, 'aCol'), bind: gl.getAttribLocation(prog, 'aBind') };
-  gl.uniform1i(U.uNrm, 0); gl.uniform1i(U.uTex, 1); gl.uniform1i(U.uBodyTex, 2); if (U.uLat) gl.uniform1i(U.uLat, 3); if (U.uRim) gl.uniform1i(U.uRim, 4);   // texture units: normal map 0, colour map 1, an imported body's atlas 2, the lattice 3, the hole's shape 4
+  gl.uniform1i(U.uNrm, 0); gl.uniform1i(U.uTex, 1); gl.uniform1i(U.uBodyTex, 2); if (U.uLat) gl.uniform1i(U.uLat, 3); if (U.uRim) gl.uniform1i(U.uRim, 4);   // texture units: normal map 0, color map 1, an imported body's atlas 2, the lattice 3, the hole's shape 4
   gl.enable(gl.DEPTH_TEST);
   return { gl, prog, U, A, colon: hasColon, lattice: hasLat, rim: hasRim };
 }
@@ -507,7 +495,7 @@ export function sphere(lat = 14, lon = 24) {
   const P = Float32Array.from(pos);
   return { pos: P, nor: P, idx: Uint16Array.from(idx) };
 }
-/** Unit cube centred on the origin (side 1), flat faces. */
+/** Unit cube centered on the origin (side 1), flat faces. */
 export function box() {
   const pos = [], nor = [], idx = [];
   const faces = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]];
@@ -520,29 +508,6 @@ export function box() {
     }
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
-  return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), idx: Uint16Array.from(idx) };
-}
-/** A torus around the y axis at y = 0: major radius R, minor radius r. */
-export function torus(R, r, seg = 48, tube = 10) {
-  const pos = [], nor = [], idx = [];
-  for (let i = 0; i <= seg; i++) for (let j = 0; j <= tube; j++) {
-    const u = (i / seg) * Math.PI * 2, v = (j / tube) * Math.PI * 2, cu = Math.cos(u), su = Math.sin(u), cv = Math.cos(v), sv = Math.sin(v);
-    pos.push((R + r * cv) * cu, r * sv, (R + r * cv) * su); nor.push(cv * cu, sv, cv * su);
-  }
-  for (let i = 0; i < seg; i++) for (let j = 0; j < tube; j++) { const a = i * (tube + 1) + j, b = a + tube + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
-  return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), idx: Uint16Array.from(idx) };
-}
-/** A tube around the y axis through rings [[y, radius], ...] (open ends). */
-export function tube(rings, seg = 28) {
-  const pos = [], nor = [], idx = [];
-  rings.forEach(([y, r], i) => {
-    const dr = i ? (r - rings[i - 1][1]) / ((y - rings[i - 1][0]) || 1) : 0;
-    for (let j = 0; j <= seg; j++) {
-      const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), l = Math.hypot(1, dr);
-      pos.push(c * r, y, s * r); nor.push(c / l, -dr / l, s / l);
-    }
-  });
-  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < seg; j++) { const a = i * (seg + 1) + j, b = a + seg + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
   return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), idx: Uint16Array.from(idx) };
 }
 
@@ -579,8 +544,8 @@ export function texture(G, img) {
   return t;
 }
 
-/** A tube along a sampled 3D path ({n, step, P, U, V}: anatomy.js / centreline.js) from arc s0 to s1: ring radius
- *  r(s), a per-ring weight w(s) in uv.x (the strain colour), the arc length in uv.y (dashes). */
+/** A tube along a sampled 3D path ({n, step, P, U, V}: anatomy.js / centerline.js) from arc s0 to s1: ring radius
+ *  r(s), a per-ring weight w(s) in uv.x (the strain color), the arc length in uv.y (dashes). */
 export function pathTube(path, r, w = () => 0, seg = 20, s0 = 0, s1 = Infinity) {
   const { n, step, P, U, V } = path, pos = [], nor = [], uv = [], idx = [];
   const i0 = Math.max(0, Math.floor(s0 / step)), i1 = Math.min(n - 1, Math.ceil(Math.min(s1, (n - 1) * step) / step));

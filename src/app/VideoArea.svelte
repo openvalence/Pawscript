@@ -32,7 +32,7 @@
     const job = app.backend.transcodePreview(media.path, { onProgress: (f) => { t.update(Math.round(f * 100), 100); proxy = { busy: true, frac: f }; } });
     proxy = { busy: true, frac: 0, cancel: job.cancel };
     try { const path = await job.promise; proxy = { path }; failed = ''; app.toast('Playing a proxy copy; timing matches the original', 'ok'); }
-    catch (e) { proxy = null; if (e?.code !== 'cancelled') app.toast('Could not make a playable copy: ' + (e?.message || e), 'error'); }
+    catch (e) { proxy = null; if (e?.code !== 'canceled') app.toast('Could not make a playable copy: ' + (e?.message || e), 'error'); }
     finally { t.end(); }
   }
   const k = (id) => fmtKeys(app.commands.keysFor(id)[0] || '');

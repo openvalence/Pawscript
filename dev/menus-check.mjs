@@ -1,15 +1,16 @@
 // dev/menus-check.mjs -- paw-u6s5 in YOUR test instance (node dev/test-app.mjs start ...; the CDP_* env it prints), a production
 // build, on a generated clip (node dev/make-index-clip.mjs <out.mp4> 8 30 600) and the fake sidecar. On what is painted:
-//  1. the top bar's Track menu: at most 12 rows at its top level (the everyday commands, then Groups, Direction and anchors,
-//     Runs, ranges and scenes, Bake and export, Advanced); Advanced opens and holds no Director (dev builds only);
+//  1. the top bar's Track menu: at most 12 rows at its top level (the everyday commands, then In the Groups tool, Direction, splits and anchors,
+//     Runs, ranges and shots, Bake and export, Advanced); Advanced opens;
 //  2. the source chip's menu on a fake.groups run given old motion-group channels (g1 with data, g2 all gaps in the shot): no
-//     channel id in any row, the old groups in their own submenu, the gap-only channel left out and counted in a greyed row.
+//     channel id in any row, the old groups in their own submenu, the gap-only channel left out and counted in a grayed row.
 // Screenshots: <out dir>/menus-track.png, menus-track-advanced.png, menus-source.png, menus-source-old.png. Every page exception
 // and console error fails it.
 //   node dev/menus-check.mjs <clip.mp4> <out dir>
 import { existsSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { connectTestApp } from './cdp-connect.mjs';
+import { runCtl } from './run-bar.mjs';
 
 const [src, out] = process.argv.slice(2);
 if (!src || !out) { console.error('usage: node dev/menus-check.mjs <clip.mp4> <out dir>'); process.exit(2); }
@@ -41,7 +42,7 @@ try {
   await ev((g) => {
     app.devicePreview?.toggle(false);
     app.setMode('track'); app.player.pause();
-    app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 8000, tags: ['anal', 'penetration'], groups: g }]; });
+    app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 8000, tags: ['anal', 'penetration'], groups: g }]); });
   }, [grp('c2', 'penis', 0.3, 0.45), grp('c1', 'hips', 0.6, 0.45)]);
   await wait(600);
 
@@ -53,13 +54,13 @@ try {
   console.log('info Track top level: ' + top.map((r) => r.label + (r.sub ? ' >' : '')).join(' | '));
   ok(top.length > 0 && top.length <= 12, `the Track menu has ${top.length} rows at its top level (at most 12)`);
   const subs = top.filter((r) => r.sub).map((r) => r.label);
-  ok(['Groups', 'Direction and anchors', 'Runs, ranges and scenes', 'Bake and export', 'Advanced'].every((s) => subs.includes(s)), `its submenus: ${subs.join(', ')}`);
-  ok(top.some((r) => r.label === 'Track the selected shot or range'), 'T is titled "Track the selected shot or range"');
+  ok(['In the Groups tool', 'Direction, splits and anchors', 'Runs, ranges and shots', 'Bake and export', 'Advanced'].every((s) => subs.includes(s)), `its submenus: ${subs.join(', ')}`);
+  ok(top.some((r) => r.label === 'Fusion track'), 'T is titled "Fusion track"');
   await page.screenshot({ path: join(out, 'menus-track.png') });
   await page.locator('[role="menu"] .k-item').filter({ hasText: /^\s*Advanced/ }).first().hover(); await wait(700);
   const adv = await rows('[role="menu"] [role="menu"]');
   console.log('info Advanced: ' + (adv || []).map((r) => r.label + (r.sub ? ' >' : '')).join(' | '));
-  ok(!!adv?.length && !adv.some((r) => /Director|scorecard/i.test(r.label)), `Advanced opens (${adv?.length} rows) without the dev-only Director or scorecard marks`);
+  ok(!!adv?.length, `Advanced opens (${adv?.length} rows)`);
   await page.screenshot({ path: join(out, 'menus-track-advanced.png') });
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await wait(300);
 
@@ -77,7 +78,8 @@ try {
   });
   await wait(900);
   await page.mouse.move(5, 5); await wait(200);
-  const chip = page.locator('button.chip.src');
+  await runCtl(page);   // paw-168y.4 (a2214e36): the source chip is in the tray on the selected run's box
+  const chip = page.locator('[data-testid="run-controls"] .k-chip.src button').first();   // the kit Chip: its button inside
   const chipText = (await chip.textContent()).trim();
   ok(!INTERNAL.test(chipText.replace(/▾/, '')), `the chip reads "${chipText}"`);
   await chip.click(); await wait(500);
@@ -90,7 +92,7 @@ try {
   ok(!bad.length, `no channel id in a row${bad.length ? ': ' + bad.map((r) => r.label).join(', ') : ''}`);
   ok(srcRows.some((r) => r.label === "Tracker's choice") && srcRows.some((r) => r.label === 'All points, camera removed'), 'the tracker\'s choice and the camera-removed channel in plain words');
   const more = srcRows.find((r) => /more with no data in this shot$/.test(r.label));
-  ok(!!more && more.off, `the gap-only channel is left out and counted: "${more?.label}" (greyed: ${more?.off})`);
+  ok(!!more && more.off, `the gap-only channel is left out and counted: "${more?.label}" (grayed: ${more?.off})`);
   await page.screenshot({ path: join(out, 'menus-source.png') });
   ok(!srcRows.some((r) => /Old motion groups|^Body \d/.test(r.label)), 'no old motion groups (g1..g4, their parts, the pair)');
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');

@@ -1,7 +1,9 @@
 // layout.svelte.js -- the Blender-style area tree of each mode (= stage tab: scenes / track / refine / review; src/app/areas.js
-// does the tree work) and the timeline rows, persisted in settings 'layout' as {mode: {tree, rows}}. Modes change which
+// does the tree work), the timeline rows and the movable control groups' places (control-groups.js), persisted in settings
+// 'layout' as {mode: {tree, rows, groups}}. Modes change which
 // panels show (panel.modes); each mode remembers its own arrangement. The default trees reproduce the old frame: [left | video | right] / timeline / bottom.
-import { at, setAt, find, leaves, mapLeaf, newId, split, moveTab, moveArea, join, close, normalise, defaultTree, pinnedSize, RAIL } from './areas.js';
+import { at, setAt, find, leaves, mapLeaf, newId, split, moveTab, moveArea, join, close, normalize, defaultTree, pinnedSize, RAIL } from './areas.js';
+import { placeOf } from './control-groups.js';
 
 const DEFAULT = {
   left: { size: 300, collapsed: false, tab: '' },
@@ -10,7 +12,7 @@ const DEFAULT = {
   bottom: { size: typeof innerHeight === 'number' ? Math.round(Math.max(160, innerHeight * 0.2)) : 200, collapsed: true, tab: '', sizes: {} },   // sizes: panelId -> px
   // + the folded dock's old rail (paw-idb5: the folded tray takes no height; its px are the timeline's, not the video's)
   timeline: { size: (typeof innerHeight === 'number' ? Math.round(Math.max(360, innerHeight * 0.45)) : 420) + RAIL },
-  rows: { 'timeline.plan': { collapsed: true } },   // laneId -> {height, collapsed}; the legacy Plan row starts hidden
+  rows: {},   // laneId -> {height, collapsed}
 };
 const LIMITS = { left: [240, 640], right: [240, 680], bottom: [120, 1400], timeline: [120, 900] };
 // first-run arrangement per mode: what each mode is for stays in view, the rest starts folded (one click away)
@@ -18,9 +20,9 @@ const DEFAULT_BY_MODE = {
   // Scenes (paw-ef73.1): timeline hygiene, the Scenes panel open. Its rows are the lanes' own choice (lane.js `modes`,
   // paw-ef73.7): the ruler, the Scenes / Shots strips, the filmstrip taking the leftover height, the chips; no other row at all
   scenes: { left: { collapsed: false, tab: 'tracking.scenes' }, right: { tab: 'timeline.inspector' } },
-  refine: { left: { collapsed: true }, right: { tab: 'timeline.inspector' }, rows: { 'timeline.scenes': { collapsed: true }, 'timeline.waveform': { collapsed: true }, tracking: { collapsed: true }, 'graph.probe': { collapsed: true } } },
-  review: { left: { collapsed: false }, right: { tab: 'review.problems' }, rows: { 'timeline.plan': { collapsed: true }, 'timeline.scenes': { collapsed: true }, tracking: { collapsed: true }, 'graph.probe': { collapsed: true } } },
-  track: { right: { tab: 'timeline.inspector' }, rows: { 'timeline.plan': { collapsed: true }, 'timeline.loops': { collapsed: true }, 'timeline.waveform': { collapsed: true }, 'graph.probe': { collapsed: true } } },
+  refine: { left: { collapsed: true }, right: { tab: 'timeline.inspector' }, rows: { 'timeline.waveform': { collapsed: true }, tracking: { collapsed: true } } },
+  review: { left: { collapsed: false }, right: { tab: 'inspector.selection' }, rows: { tracking: { collapsed: true } } },
+  track: { right: { tab: 'timeline.inspector' }, rows: { 'timeline.waveform': { collapsed: true } } },
 };
 
 // per-mode default dock of a panel (the user's move wins): Review spreads its panels over both sides, so no tab
@@ -34,11 +36,14 @@ const DOCK_BY_MODE = { review: { 'review.stats': 'left', 'review.compare': 'left
 // v6 = a third strip, Modifiers (paw-8qb): a stored height at the v5 default (44-48 px) goes too, so the new 56 applies;
 // v8 = the bottom of the window (paw-idb5, paw-1w0x): no rail under the folded bottom dock (now the tray, no height when folded),
 // no hidden-rows strip, no Chapters row; their px go to the timeline and the Tracker row ("more room ... to the tracker"): a tree
-// with the tray folded gives its timeline split the rail's px, a stored Tracker height grows by the strip and the Chapters row
-export const LAYOUT_V = 8;
+// with the tray folded gives its timeline split the rail's px, a stored Tracker height grows by the strip and the Chapters row;
+// v9 = no Plan row (Task 1.7): a stored `timeline.plan` row entry goes; v10 = the Chapters, Actions and Shots rows on every tab
+// (Task 3.2: hiding is per kind now, kinds-hidden.js): a stored `collapsed` of theirs goes, a height stays
+export const LAYOUT_V = 10;
+const KIND_ROWS = ['timeline.scenes', 'timeline.chapters', 'timeline.actions'];
 /** px each removed piece took (v8): the folded dock's rail, the hidden-rows strip, the Chapters row and its splitter. */
 export const FREED = { rail: RAIL, strip: 20, chapters: 27 };
-// what each mode showed of the moved rows before v2 (collapsed?): a stored entry saying just that is no customisation
+// what each mode showed of the moved rows before v2 (collapsed?): a stored entry saying just that is no customization
 const V1_COLLAPSED = { 'timeline.plan': { review: true, track: true }, tracking: { refine: true, review: true } };
 // the right-dock tabs v3 moves off (the rarely used ones the dock sat on), per mode
 const V2_TABS = { refine: ['timeline.plan'], track: ['timeline.plan', 'inspector.selection'] };
@@ -46,8 +51,8 @@ const V2_TABS = { refine: ['timeline.plan'], track: ['timeline.plan', 'inspector
  *  only repeats the old default (no height of its own, the old collapsed state) goes, so the new default applies; a
  *  resized or explicitly toggled row stays. v2 -> v3: a right dock left on Plan (Track: also the point Inspector) drops
  *  its tab, so it opens on the timeline Inspector; its size and collapsed state stay. v3 -> v4: the left / right /
- *  bottom / timeline entries become that mode's area tree (same sizes, folds, tabs, the bottom's per-panel sizes);
- *  panels moved to another dock (settings layout.docks) keep going there. Rows stay as they are. */
+ *  bottom / timeline entries become that mode's area tree (same sizes, folds, tabs, the bottom's per-panel sizes).
+ *  Rows stay as they are. */
 export function migrateLayout(all, from = 1) {
   const out = {};
   const { script, ...rest } = all || {};   // v7 first: the old Script mode is Refine (so the older steps go by the new names)
@@ -72,13 +77,19 @@ export function migrateLayout(all, from = 1) {
       if (tray?.collapsed && ft?.parent && ft.parent.kids[ft.parent.pin] === ft.leaf) l = { ...l, tree: setAt(l.tree, up(ft.path), (n) => ({ ...n, size: n.size + FREED.rail })) };
       const th = l.rows?.tracking?.height;
       if (typeof th === 'number') {
-        const rows = { ...DEFAULT.rows, ...DEFAULT_BY_MODE[m]?.rows, ...l.rows };
+        const rows = { 'timeline.plan': { collapsed: true }, ...DEFAULT_BY_MODE[m]?.rows, ...l.rows };   // the v8 defaults (the Plan row went in v9)
         const more = (Object.values(rows).some((r) => r?.collapsed) ? FREED.strip : 0) + (rows['timeline.chapters']?.collapsed ? 0 : FREED.chapters);
         l = { ...l, rows: { ...l.rows, tracking: { ...l.rows.tracking, height: th + more } } };
       }
     }
+    if (from < 9 && l?.rows && typeof l.rows === 'object' && 'timeline.plan' in l.rows) { const { 'timeline.plan': _, ...rows } = l.rows; l = { ...l, rows }; }   // eslint-disable-line no-unused-vars
     const sh = l?.rows?.['timeline.scenes']?.height;
     if ((from < 5 && sh >= 22 && sh <= 26) || (from < 6 && sh >= 44 && sh <= 48)) { const { height: _, ...e } = l.rows['timeline.scenes']; l = { ...l, rows: { ...l.rows, 'timeline.scenes': e } }; }   // eslint-disable-line no-unused-vars
+    if (from < 10 && l?.rows && typeof l.rows === 'object') {
+      const rows = { ...l.rows };
+      for (const id of KIND_ROWS) if (rows[id] && 'collapsed' in rows[id]) { const { collapsed: _, ...e } = rows[id]; if (Object.keys(e).length) rows[id] = e; else delete rows[id]; }   // eslint-disable-line no-unused-vars
+      l = { ...l, rows };
+    }
     out[m] = l;
   }
   if (from < 7 && out.track?.tree && !out.scenes) out.scenes = { tree: out.track.tree };
@@ -103,9 +114,8 @@ function docksFor(mode, stored) {
 /** The timeline rows of the current tab: lanes (features' lane.js) that belong to it and do not hide themselves, in order.
  *  Timeline.svelte stacks them; the bottom tray's Rows tab (paw-idb5) lists the ones that can be hidden. */
 export function rowsIn(lanes, app) {
-  const orderOf = (r) => r.orderIn?.[app.mode] ?? r.order ?? 100;
   return lanes.filter((r) => { try { return (!r.modes || r.modes.includes(app.mode)) && (!r.visible || r.visible(app) !== false); } catch { return true; } })   // a row may hide itself (no audio track, ...) or belong to other tabs (modes)
-    .sort((a, b) => orderOf(a) - orderOf(b));
+    .sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
 }
 const up = (path) => (path.includes('.') ? path.slice(0, path.lastIndexOf('.')) : '');
 
@@ -113,8 +123,6 @@ export class Layout {
   // paw-shgb: read through the settings (one object for every tab), so a layout changed in one tab is the one the next shows
   get #all() { const a = this.app.settings.get('layout'); return a && typeof a === 'object' && !Array.isArray(a) ? a : {}; }
   set #all(v) { this.app.settings.set('layout', v); }
-  get #docks() { return this.app.settings.get('layout.docks') || {}; }   // panelId -> dock the user moved it to before v4 (all modes): where unplaced panels go
-  set #docks(v) { this.app.settings.set('layout.docks', v); }
   #max = $state.raw(null);   // {mode, id}: the area shown full-window (Toggle Maximize Area), not persisted
   hover = null;              // the leaf under the pointer (the shell keeps it; Toggle Maximize Area acts on it)
 
@@ -134,16 +142,16 @@ export class Layout {
   get tree() {
     const src = this.#mine.tree, m = this.app.mode, c = this.#memo;
     if (c && c.src === src && c.mode === m) return c.out;
-    this.#memo = { src, mode: m, out: normalise(src) || defaultTree(docksFor(m, {})) };
+    this.#memo = { src, mode: m, out: normalize(src) || defaultTree(docksFor(m, {})) };
     return this.#memo.out;
   }
   #memo = null;   // the last tree (same stored object, same mode: same tree object, so views keyed on it hold still)
   /** The dock a panel goes to when no area lists it. */
-  #home(p) { return this.#docks[p.id] || DOCK_BY_MODE[this.app.mode]?.[p.id] || p.dock; }
+  #home(p) { return DOCK_BY_MODE[this.app.mode]?.[p.id] || p.dock; }
   /** Panels of this mode per leaf id, in tab order: the ones a leaf lists, then unplaced ones by their dock. */
   get placed() {
     const ls = leaves(this.tree).filter((l) => !l.kind), out = Object.fromEntries(ls.map((l) => [l.id, []]));
-    const avail = (this.app.panels || []).filter((p) => !p.modes || p.modes.includes(this.app.mode));
+    const avail = (this.app.panels || []).filter((p) => (!p.modes || p.modes.includes(this.app.mode)) && (!p.visible || p.visible(this.app)));   // visible: a panel with no tab until it is opened (the guide)
     const listed = new Map(ls.flatMap((l) => (l.tabs || []).map((id, i) => [id, [l.id, i]])));
     const rank = (p) => listed.get(p.id)?.[1] ?? 1e9;
     for (const p of [...avail].sort((a, b) => rank(a) - rank(b))) {
@@ -153,7 +161,7 @@ export class Layout {
     return out;
   }
   /** A leaf left out of the layout: a dock with nothing to show in this mode, an area whose panels are all gone, or the folded
-   *  bottom tray (paw-idb5: no rail; the status bar's centred button and Ctrl+J open it). */
+   *  bottom tray (paw-idb5: no rail; the status bar's centered button and Ctrl+J open it). */
   hidden(leaf, placed = this.placed) { return !leaf.kind && ((leaf.home === 'bottom' && !!leaf.collapsed) || (!placed[leaf.id]?.length && (!!leaf.home || !!leaf.tabs?.length))); }
   /** Is the bottom tray open (this mode)? */
   get trayOpen() { const l = this.#leaf('bottom'); return !!l && l.home === 'bottom' && !l.collapsed; }
@@ -218,7 +226,6 @@ export class Layout {
     }
     return out;
   }
-  move(id, where) { const l = this.#leaf(where); return !!l && this.moveTab(id, l.id, 'center'); }
   /** Resize the area named `where`; panelId: its size for that panel only (the bottom dock keeps one per panel). */
   size(where, px, panelId) {
     const t = this.tree, l = this.#leaf(where, t), f = l && find(t, l.id);
@@ -227,7 +234,6 @@ export class Layout {
     if (panelId && l.sizes) this.#save({ tree: mapLeaf(t, l.id, (x) => ({ ...x, sizes: { ...x.sizes, [panelId]: v } })) });
     else this.#save({ tree: setAt(t, up(f.path), (x) => ({ ...x, size: v })) });
   }
-  sizeOf(where, panelId) { const d = this.cur[where]; return (panelId && d?.sizes?.[panelId]) || d?.size; }
   /** Fold / unfold an area (on: true = unfold). The video and the timeline never fold. */
   toggle(where, on) {
     const t = this.tree, l = this.#leaf(where, t);
@@ -245,14 +251,39 @@ export class Layout {
     this.app.usage?.note('ui:panel', { dock: l.home || l.id, id, mode: this.app.mode });
   }
 
+  // ---- the movable control groups (control-groups.js, DockSlot.svelte): where each sits in this mode, their controls (a
+  //      snippet from the group's owner, while it is mounted) and the drag in progress ({id, x, y, over}: window px, the slot
+  //      under the pointer), not persisted ----
+  #bodies = $state.raw({});
+  groupDrag = $state.raw(null);
+  group(id) { return placeOf(this.#mine.groups?.[id], id); }
+  /** Group id to `place` ({at: 'home' | 'rail' | 'float', x?, y?}); home (or a place it does not take) stores nothing. */
+  placeGroup(id, place) {
+    const p = placeOf(place, id), { [id]: _, ...g } = this.#mine.groups || {};   // eslint-disable-line no-unused-vars
+    this.#save({ groups: p.at === 'home' ? g : { ...g, [id]: p } });
+    this.#note('group', { id, at: p.at });
+  }
+  /** The group's grip, right-click: back where its owner draws it. */
+  putBack(id) { this.placeGroup(id, null); }
+  /** The controls of group id (its owner's snippet), or null while its owner is not mounted. */
+  body(id) { return this.#bodies[id] ?? null; }
+  /** The owner hands over its controls; -> the call that takes them back (its unmount). */
+  setBody(id, snip) {
+    this.#bodies = { ...this.#bodies, [id]: snip };
+    return () => { if (this.#bodies[id] === snip) { const { [id]: _, ...b } = this.#bodies; this.#bodies = b; } };   // eslint-disable-line no-unused-vars
+  }
+  /** The groups placed at `at` whose controls are there to draw. */
+  groupsAt(at) { return Object.keys(this.#bodies).filter((id) => this.group(id).at === at); }
+
   // ---- timeline rows ----
   get rows() { const r = this.#mine.rows; return { ...DEFAULT.rows, ...DEFAULT_BY_MODE[this.app.mode]?.rows, ...(r && typeof r === 'object' ? r : {}) }; }
   row(id) { return { height: null, collapsed: false, ...(this.rows[id] || {}) }; }
   setRow(id, p) { this.setRows({ [id]: p }); }
   /** Several rows at once ({id: {height?, collapsed?}}): one save for a splitter drag that moves two or more rows. */
   setRows(patch) { if (!Object.keys(patch).length) return; const rows = { ...(this.#mine.rows || {}) }; for (const [id, p] of Object.entries(patch)) rows[id] = { ...this.row(id), ...p }; this.#save({ rows }); }
-  /** Every timeline row back to this mode's default height and shown / hidden state. */
+  /** Every timeline row back to this mode's default height and shown / hidden state. The hidden item kinds (kinds-hidden.js) are
+   *  hidden on every tab, so this tab's reset leaves them; the Rows panel's "Show all kinds" shows them again. */
   resetRows() { const m = this.app.mode, { rows: _, ...mine } = this.#mine; this.#all = { ...this.#all, [m]: mine }; this.app.settings.set('layout', this.#all); }
   /** This mode's areas and rows back to the default (and every panel back to its own dock). */
-  reset() { const { [this.app.mode]: _, ...rest } = this.#all; this.#all = rest; this.app.settings.set('layout', rest); this.#docks = {}; this.app.settings.set('layout.docks', {}); this.#max = null; }
+  reset() { const { [this.app.mode]: _, ...rest } = this.#all; this.#all = rest; this.app.settings.set('layout', rest); this.#max = null; }
 }

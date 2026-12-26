@@ -4,6 +4,7 @@ import { snapFrame } from './geom.js';
 import { moveLimits, applyMove } from './drag.js';
 import { indices } from './select.js';
 import { fitRecording } from './record.js';
+import { clockOf, frameAt, frameTime } from '../../lib/lane.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -17,6 +18,7 @@ export function pointTime(t, { playing = false, latency = 0, frameMs = 0 } = {})
  *  target sits mid-frame). Playing, or the shell's fallback player without a frame clock: timeMs. */
 export function playheadMs(p) {
   if (!p.playing && p.restMs != null) return p.restMs;   // paw-ef73.14: resting between frames after a smooth scrub (a point keeps it; Snap snaps it)
+  if (p.landing != null) return Math.round(p.timeOfFrame(p.landing));   // a click or a step still landing (player.svelte.js landing), playing or held steps too
   if (p.playing || typeof p.frameAt !== 'function' || typeof p.timeOfFrame !== 'function') return p.timeMs;
   return p.timeOfFrame(p.frameAt(p.displayMs ?? p.timeMs));
 }
@@ -39,18 +41,18 @@ export function clipToEnd(next, prev, end) {
   return { script, dropped: next.length - script.length };
 }
 
-/** The frame start one frame after (dir > 0) / before t. On the grid (within 1 ms rounding) that is exactly one frame;
- *  off the grid, the next / previous frame start. Stays on the grid however often it repeats (no 33-vs-33.3 drift). */
-export function frameStep(t, dir, f) {
-  if (!(f > 0)) return Math.max(0, t + dir);
-  const k = Math.round(t / f), on = Math.abs(Math.round(k * f) - t) <= 1;
-  const n = on ? k + dir : dir > 0 ? Math.floor(t / f) + 1 : Math.ceil(t / f) - 1;
-  return Math.max(0, Math.round(n * f));
+/** The frame start one frame after (dir > 0) / before t on `grid` (lane.js: the player's clock, or a frame length). On a frame
+ *  start (within 1 ms rounding) that is exactly one frame; off one, the next / previous frame start. Stays on the grid however
+ *  often it repeats (no 33-vs-33.3 drift), and on a frame table's real frames (paw-kxz4). No grid: 1 ms. */
+export function frameStep(t, dir, grid) {
+  if (!clockOf(grid)) return Math.max(0, t + dir);
+  const k = frameAt(t, grid), on = Math.abs(frameTime(k, grid) - t) <= 1;
+  return Math.max(0, frameTime(on ? k + dir : dir > 0 ? k + 1 : k, grid));
 }
 
 /**
  * Move the selected ats (Set) by dt ms / dp pos as one rigid block, clamped so nothing crosses or touches an
- * unselected neighbour and the block keeps its shape at 0 / 100. -> {script, ats, dt, dp} (dt, dp as applied).
+ * unselected neighbor and the block keeps its shape at 0 / 100. -> {script, ats, dt, dp} (dt, dp as applied).
  */
 export function nudgeBlock(script, ats, dt, dp, dur = Infinity) {
   const idx = indices(script, ats), lim = moveLimits(script, idx, 'clamp', 1, dur);

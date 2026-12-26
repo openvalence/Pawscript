@@ -31,7 +31,7 @@ generators can produce fast, deep or unexpected motion. You use any device with 
 4. YOUR MEDIA
 -------------
 Pawscript works on videos and files you open yourself. Use it only with media you have the right to use. Pawscript
-does not supply, download or share any media.
+does not supply or share any media. The only media it downloads comes from a Stash server you set up yourself (section 6).
 
 
 5. WHAT YOU MAKE IS YOURS
@@ -43,45 +43,63 @@ implement (docs/formats in the source).
 
 6. NOTHING LEAVES YOUR PC
 -------------------------
-No account, no telemetry, no crash reports, no licence check. The bundled Python is blocked from making any network
+No account, no telemetry, no crash reports, no license check. The bundled Python is blocked from making any network
 connection (trackers\sitecustomize.py); a missing model file is an error, never a download by itself. The app goes
-online only when you ask it to:
+online only for this:
 - Download (the first-start screen, Settings > Models): the runtime and the models you pick, from the Pawscript models
   server (dl.openvalence.org), over HTTPS. Each file is checked against the checksum built into the app before it is kept.
-- Check for updates (Help menu, Settings > Updates; at start only if you turn that on, off by default): asks GitHub for
+- Check for updates (Help menu, Settings > Updates; in the portable copy at start only if you turn that on): asks GitHub for
   the newest version; Download and install fetches it, checked against the signing key built into the app.
-Nothing is sent but the requests themselves (the server sees your IP address and which file you asked for). The
-other connection is to a Valence hub, and only if you set one up and press Connect.
+- The installed app (the .msix) asks pawscript.app instead of GitHub, and it also asks by itself when it starts, at most
+  once a day. It only tells you about a newer version; nothing is downloaded until you press Download and install. Then
+  Windows fetches the package from GitHub. Turn the check at start off with Settings > Updates > Check for updates at start.
+Nothing is sent to these servers but the requests themselves (the server sees your IP address and which file you asked
+for). The app makes two more connections, each only to a server of your own, after you set it up and press Connect:
+- A Stash server, at the address you enter in Settings > Projects & tabs. Pawscript reads its scenes, pictures and scripts,
+  and downloads a scene's video when you open one this PC cannot reach as a file. It sends your API key, searches, a
+  video's fingerprint to find its scene, the details you save, a request to scan your Paw folder when you Publish, and,
+  when you choose to remove an original, the requests to delete it and to set Stash's trash folder. It connects when you
+  use the Stash list, select a project, open a scene, save details, publish or remove an original, and at start if you
+  pinned the Stash list as the start page.
+- A Valence hub. Pawscript sends it a random id made for this copy, the name "Pawscript", the token the hub gave it, and
+  the motion. After a drop it connects again by itself; it never starts the motion again by itself.
 
-What Pawscript writes, all of it on your own PC:
+What Pawscript writes, all of it on your own PC unless you choose a folder somewhere else:
 - Beside your video, continuously while you work: <name>.pawproj (the project), <name>.pawruns (the tracker runs; it
   can reach about 120 MB) and a <name>.pawhistory folder (undo history, checkpoints and commits). The .funscript files
   go beside the video when you Publish; a file Pawscript did not write is kept as a .bak before it is replaced.
+- %LOCALAPPDATA%\Pawscript\Library, or the library folder you choose: the same project files for the projects you keep in the
+  library, and the videos downloaded from your Stash server. Publishing one of these writes a .paw file (the video and its
+  scripts) into the Paw folder you choose.
 - %APPDATA%\app.pawscript.portable: settings, the recent projects list, the window position.
 - %LOCALAPPDATA%\app.pawscript.portable: a daily usage log (usage-YYYY-MM-DD.jsonl: the commands and tools you use;
   turn it off with the "Usage log" setting), the fix log (fixes.jsonl: what you corrected of what the app produced,
   same switch), your feedback notes (feedback.jsonl: only what you type into the note field), the part finder's labels,
-  small pictures of the frames you labelled and the small model it trains from them (seeder\), project thumbnails,
-  autosaves, backups, a media cache (proxies, waveforms, thumbnails; capped, clear it from inside the app) and the
-  browser data of the app window (EBWebView\).
-- The Pawscript folder itself: the first start unpacks runtime.zip and code.zip into it.
-None of it is sent anywhere. To remove it all, delete the Pawscript folder, the two folders above and the files beside
-your videos.
+  small pictures of the frames you labeled and the small model it trains from them (seeder\), project thumbnails,
+  autosaves, backups, a media cache (proxies, waveforms, thumbnails; capped, clear it from inside the app), small
+  pictures of your Stash scenes (stash-thumbs\) and the browser data of the app window (EBWebView\).
+- Windows Credential Manager, entry Pawscript/Stash: the API key of your Stash server.
+- The runtime (Python, ffmpeg), the tracker code and the models: in the Pawscript folder itself (portable copy), or in
+  %LOCALAPPDATA%\Packages\OpenValence.Pawscript_<id>\LocalCache (installed app). The models go into another folder if you
+  choose one.
+Apart from what the Stash and Valence lines above name, none of it is sent anywhere. To remove it all, delete the Pawscript
+folder or uninstall the app in Windows Settings, then delete the folders above, the Credential Manager entry and the files
+beside your videos. An uninstall removes only the installed app and its LocalCache folder.
 
 
-7. LICENCE
+7. LICENSE
 ----------
 Pawscript is free and always will be. It is licensed under the GNU General Public License, version 3 or (at your
 option) any later version (LICENSE): anyone may share it, nobody may make it closed. If someone sold it to you, you can
 get it free at https://github.com/openvalence/Pawscript.
-The parts made by others keep their own licences: LICENSES-SUMMARY.txt and the LICENSES folder.
+The parts made by others keep their own licenses: LICENSES-SUMMARY.txt and the LICENSES folder.
 
 
 8. SOURCE CODE (WRITTEN OFFER)
 ------------------------------
-You are entitled to the complete corresponding source code of every GPL and LGPL component in this folder:
+You are entitled to the complete corresponding source code of every GPL and LGPL component in this copy of Pawscript:
 - Pawscript itself (the app, its tracker code and the build scripts): https://github.com/openvalence/Pawscript, published by OpenValence;
-  its docs/BUILDING.md says how to build this folder from it.
+  its docs/BUILDING.md says how to build it.
 - ffmpeg.exe and ffprobe.exe: FFmpeg 8.1.1, the "full" static Windows build by gyan.dev
   (version string 8.1.1-full_build-www.gyan.dev), GPL-3.0. Source: FFmpeg commit 239f2c733d
   (https://github.com/FFmpeg/FFmpeg/commit/239f2c733d; the 8.1.1 release is also at https://ffmpeg.org/releases/).
@@ -90,8 +108,15 @@ You are entitled to the complete corresponding source code of every GPL and LGPL
 - The FFmpeg inside PyAV 19.0.2 (runtime.zip: python\Lib\site-packages\av.libs; FFmpeg 9.0.2 libraries with libx264,
   libx265 and others, GPL-2.0-or-later): PyAV's source for 19.0.2 (https://github.com/PyAV-Org/PyAV, tag v19.0.2) and
   the FFmpeg build it is made with (https://github.com/PyAV-Org/pyav-ffmpeg).
-- Other LGPL libraries in runtime.zip (the FFmpeg inside opencv-python-headless, libvips inside pyvips-binary): the
-  sources named in their licence files inside python\Lib\site-packages.
+- The FFmpeg inside opencv-python-headless (LGPL-2.1): the source named in its LICENSE-3RD-PARTY.txt inside
+  python\Lib\site-packages.
+- libvips and the libraries built into it (pyvips-binary 8.18.8, LGPL-3.0-or-later; LICENSES\libvips-LGPL-3.0.txt):
+  https://github.com/kleisauke/pyvips-binary and https://github.com/kleisauke/libvips-packaging, which name each library
+  and its version.
+- The libraries inside Pawscript.exe: src-tauri/Cargo.lock in Pawscript's source names each one with its version, and
+  https://crates.io has their source. Among them are evalexpr (AGPL-3.0) and serialport, cssparser, selectors,
+  dtoa-short and option-ext (MPL-2.0). The device server is a changed buttplug: https://github.com/openvalence/ButtplugIO.
+- tqdm (MPL-2.0, in runtime.zip): its source is the package itself, python\Lib\site-packages\tqdm.
 If any of these links stops working, ask at https://github.com/openvalence/Pawscript/issues and you will get the same source. This offer is valid for at
 least three years after this build was published, to anyone who has a copy.
 

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DisplayClock, timeSource, ScrubGate } from '../src/features/machine/clock.js';
-import { bulgeSample } from '../src/features/machine/centreline.js';
+import { bulgeSample } from '../src/features/machine/centerline.js';
 import { readFileSync } from 'node:fs';
 
 test('time source: the continuous clock while playing, else the frame on screen (a scrub too)', () => {
@@ -19,7 +19,7 @@ test('time source: the continuous clock while playing, else the frame on screen 
   assert.match(src('../src/features/lanes/LaneStack.svelte'), /p\.scrubTime = c0;[\s\S]*scrubTime = null; app\.player\.scrubEnd/);
 });
 
-test('display clock: lands on each frame-quantised update just as the next one arrives, never overshoots', () => {
+test('display clock: lands on each frame-quantized update just as the next one arrives, never overshoots', () => {
   // the playhead advances one 33.3 ms frame every 33 ms of wall time; the display refreshes at 240 Hz
   const c = new DisplayClock(), frame = 1000 / 30, rAF = 1000 / 240;
   let target = 1000, nextUpd = 0, lastShown = -Infinity, worst = 0;

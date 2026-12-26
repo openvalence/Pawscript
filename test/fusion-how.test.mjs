@@ -143,3 +143,10 @@ test('subProf: the identity on its own span, a resting end where it reaches past
   assert.equal(subProf(pr, 0.5, 0.5), null);
   assert.ok(HOW.TYPE.shape > 0);
 });
+
+test('the fusion pad keeps the room of its "still leads" line, so the pad never moves under a drag', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/features/tracking/FusionPad.svelte', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\{#if still\}/, 'the line is always there, empty when nothing leads');
+  assert.match(src, /\.still \{[^}]*height: 3lh/, 'with a fixed height');
+});

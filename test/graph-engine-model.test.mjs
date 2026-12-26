@@ -93,7 +93,7 @@ test('registry: add, get, duplicates, groups tree, portsOf', () => {
   assert.deepEqual(reg.portsOf(ug.nodes[1]), { ins: [], outs: [], params: [] });
 });
 
-test('addNode fills and coerces params, randomises seeds, throws on unknown types', () => {
+test('addNode fills and coerces params, randomizes seeds, throws on unknown types', () => {
   const g0 = freeze(emptyGraph({ name: 'G', rate: 60 }));
   assert.equal(g0.rate, 50);
   const { graph, id } = addNode(g0, reg, 't.gain', { x: 10, y: 20, params: { k: 9, extra: 'kept' }, byKind: { climax: { k: -1 } }, label: 'G1' });

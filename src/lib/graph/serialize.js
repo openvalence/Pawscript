@@ -8,6 +8,7 @@
 import { coerce, normalizeValues } from '../../ui/kit/params.js';
 import { newId, migrateNode } from './model.js';
 import { snapRate } from './types.js';
+import { usName } from '../us-spelling.js';
 
 export const GRAPH_VERSION = 1;
 /** { [v]: (obj) => obj of version v + 1 }. Empty while the format is at version 1. */
@@ -46,6 +47,8 @@ export function parseGraph(raw, reg) {
     }
     ids.add(n.id);
     n.type = typeof n.type === 'string' ? n.type : String(n.type ?? '');
+    if (!reg?.get(n.type) && reg?.get(usName(n.type))) n.type = usName(n.type);   // a node type saved under its British name
+    if (typeof n.color === 'string') n.color = usName(n.color);   // a series key ('gray'), never user text
     n.x = fin(n.x);
     n.y = fin(n.y);
     n.params = isObj(n.params) ? { ...n.params } : {};
@@ -162,12 +165,4 @@ export const serializeGraphs = (graphs) => ({ v: 1, items: (graphs || []).map(se
 
 export function stringifyGraphFile(graphOrPreset) {
   return JSON.stringify({ format: 'pawgraph', version: 1, graph: serializeGraph(graphOrPreset) }, null, 2);
-}
-
-export function parseGraphFile(text, reg) {
-  let obj;
-  try { obj = JSON.parse(text); } catch (err) { throw new Error(`not a .pawgraph file: ${err.message}`); }
-  if (!isObj(obj) || obj.format !== 'pawgraph') throw new Error('not a .pawgraph file: the "format" field is missing');
-  if (!isObj(obj.graph)) throw new Error('not a .pawgraph file: it holds no graph');
-  return parseGraph(obj.graph, reg);
 }

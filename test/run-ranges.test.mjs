@@ -2,10 +2,11 @@
 // exactly what it did (ranges from its links), a range edit is one undo step and saved, selecting a run changes nothing.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { putRange, moveEnd, fromLinks, normRanges, rangeAt, rangesIn, removeRange, playsAll } from '../src/lib/run-ranges.js';
+import { putRange, moveEnd, fromLinks, normRanges, rangeAt, rangesIn, removeRange, playsAll, playedIn } from '../src/lib/run-ranges.js';
 
-test('putRange trims and splits on its layer, keeps the covered runs; moveEnd clamps to the extent and trims a neighbour', () => {
+test('putRange trims and splits on its layer, keeps the covered runs; moveEnd clamps to the extent and trims a neighbor', () => {
   let L = putRange([], { id: 'a', run: 'r1', t0: 0, t1: 6000 });
   L = putRange(L, { id: 'b', run: 'r2', t0: 2000, t1: 3000 });
   assert.deepEqual(L.map((x) => [x.run, x.t0, x.t1]), [['r1', 0, 2000], ['r2', 2000, 3000], ['r1', 3000, 6000]]);
@@ -15,9 +16,19 @@ test('putRange trims and splits on its layer, keeps the covered runs; moveEnd cl
   L = putRange(L, { id: 'c', run: 'r3', t0: 0, t1: 1000, layer: 1 });
   assert.equal(L.filter((x) => x.run === 'r1').length, 2, 'another layer trims nothing (layers are not mixed yet)');
   const M = moveEnd(L, 'b', 1, 9000, { hi: 4000 });
-  assert.deepEqual(M.filter((x) => !x.layer).map((x) => [x.run, x.t0, x.t1]), [['r1', 0, 2000], ['r2', 2000, 4000], ['r1', 4000, 6000]], 'grown to its run\'s extent, the neighbour trimmed');
+  assert.deepEqual(M.filter((x) => !x.layer).map((x) => [x.run, x.t0, x.t1]), [['r1', 0, 2000], ['r2', 2000, 4000], ['r1', 4000, 6000]], 'grown to its run\'s extent, the neighbor trimmed');
   assert.equal(moveEnd(L, 'b', 1, 3000), L, 'no change: same array');
   assert.deepEqual(removeRange(M, 'b').filter((x) => !x.layer).map((x) => x.run), ['r1', 'r1']);
+});
+
+test('playedIn: where a run plays (its marks are drawn only there)', () => {
+  const L = [{ id: 'a', run: 'r1', t0: 0, t1: 6000 }, { id: 'b', run: 'r1b', t0: 6000, t1: 10000 }];   // a split run
+  assert.deepEqual(playedIn(L, 'r1', 1000, 9000).map((x) => [x.a, x.b]), [[1000, 6000]]);
+  assert.deepEqual(playedIn(L, 'r1b', 0, 5000), [], 'none of it in view');
+  assert.deepEqual(playedIn(L, 'r2', 1000, 9000), [], 'a deleted piece: nowhere');
+  assert.deepEqual(playedIn([], 'r1', 1000, 9000), [{ a: 1000, b: 9000 }], 'no ranges at all');
+  const lane = readFileSync(new URL('../src/features/tracking/TrackingLane.svelte', import.meta.url), 'utf8');
+  for (const f of ['whyMarks', 'renderFit']) assert.match(lane.slice(lane.indexOf(`function ${f}()`)).split(/\n  }\r?\n/)[0], /playedIn\(tr\.runRanges, r\.id/, f);
 });
 
 test('playsAll: the run end to end over the span; no range there is not playing (paw-uzlr)', () => {
@@ -29,7 +40,7 @@ test('playsAll: the run end to end over the span; no range there is not playing 
   assert.ok(!playsAll(L, 'r1', 500, 3500), 'another run inside');
 });
 
-test('ranges from links (a project before ranges): a shot per link, one run\'s neighbours merged; normRanges cleans a stored list', () => {
+test('ranges from links (a project before ranges): a shot per link, one run\'s neighbors merged; normRanges cleans a stored list', () => {
   const shots = [{ start_ms: 0, end_ms: 2000 }, { start_ms: 2000, end_ms: 4000 }, { start_ms: 4000, end_ms: 6000 }, { start_ms: 6000, end_ms: 8000 }];
   const R = fromLinks(shots, (i) => [null, 'r1', 'r1', 'r2'][i]);
   assert.deepEqual(R.map((x) => [x.run, x.t0, x.t1]), [['r1', 2000, 6000], ['r2', 6000, 8000]]);
@@ -53,7 +64,7 @@ const saw = (t0, t1, per, lo, hi) => { const s = []; for (let t = t0, i = 0; t <
 const shots = [{ start_ms: 0, end_ms: 2000 }, { start_ms: 2000, end_ms: 4000 }, { start_ms: 4000, end_ms: 6000 }];
 const g = (id, lo, hi) => ({ id, name: '#' + id, color: 'red', visible: true, script: saw(0, 6000, 100, lo, hi), source: { kind: 'tracker' } });
 function mk(runRanges = null) {
-  const app = M.createMockApp({ doc: { ...M.sampleDoc(), axes: { stroke: [] }, activeAxis: 'stroke', ghosts: [g('run1', 30, 70), g('run2', 10, 90)], scenes: shots, fx: [], plan: [], loops: [], runRanges }, keys: false, backend: M.mockBackend() });
+  const app = M.createMockApp({ doc: { ...M.sampleDoc(), axes: { stroke: [] }, activeAxis: 'stroke', ghosts: [g('run1', 30, 70), g('run2', 10, 90)], shots: shots, fx: [], plan: [], loops: [], runRanges, finish: { joins: { off: true } } }   /* the Joins on the cuts: their own tests */, keys: false, backend: M.mockBackend() });
   app.toast = () => {};
   const tr = T.trackingFor(app);
   tr.links = [{ t0: 0, t1: 2000, run: 'run1', channel: 'primary' }, { t0: 2000, t1: 4000, run: 'run1', channel: 'primary' }, { t0: 4000, t1: 6000, run: 'run2', channel: 'primary' }];
@@ -65,7 +76,8 @@ test('an old project (no ranges) plays exactly what its links played; selecting 
   const { app, tr } = mk(null);
   const out = F.finalAxes(app).stroke;
   assert.deepEqual(inS(out, 0, 4000), inS(g('run1', 30, 70).script, 0, 4000));
-  assert.deepEqual(inS(out, 4000, 6000), inS(g('run2', 10, 90).script, 4000, 6000));
+  // past the cut at 4 s (its first point gives way so the cut plays under the device's speed: paw-actp, test/seam-cap)
+  assert.deepEqual(inS(out, 4001, 6000), inS(g('run2', 10, 90).script, 4001, 6000));
   const ref = mk(fromLinks(shots, (i) => ['run1', 'run1', 'run2'][i]));
   assert.equal(JSON.stringify(F.finalAxes(ref.app).stroke), JSON.stringify(out), 'byte for byte the same as its ranges written out');
   tr.select('run2');

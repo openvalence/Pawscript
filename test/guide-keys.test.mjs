@@ -29,7 +29,7 @@ const { coreFor } = await import(new URL('app/core-commands.js', root));
 const { default: projectCommands } = await import(new URL('app/project-commands.js', root));
 const { tabsCommands } = await import(new URL('app/tabs.svelte.js', root));
 const { default: editorCommands } = await import(new URL('app/editor-commands.js', root));
-const FIRST = ['palette', 'assist', 'tracking', 'timeline', 'review', 'inspector', 'graph', 'video', 'lanes'];
+const FIRST = ['palette', 'tracking', 'timeline', 'review', 'inspector', 'video', 'lanes'];
 const featDir = new URL('features/', root);
 const features = readdirSync(featDir).filter((f) => existsSync(new URL(`${f}/commands.js`, featDir))).sort();
 const rank = (f) => { const i = FIRST.indexOf(f); return i < 0 ? FIRST.length : i; };
@@ -121,9 +121,46 @@ test('keys.md: every row names commands that exist, with the keys it lists', () 
   assert.deepEqual(bad, []);
 });
 
-test('the first-run hint lines and the Projects card name commands that exist and have keys', async () => {
-  const { LINES, CARD } = await import(new URL('features/onboard/steps.js', root));
-  const ids = [...Object.values(LINES).map(([, t]) => t), ...CARD, '{mode.scenes} {mode.track} {palette.help} {help.quickStart}'].flatMap((t) => [...t.matchAll(/\{([\w.]+)\}/g)].map((m) => m[1]));
+test('keys.md: every command that has a key is on the page', () => {
+  const page = read('keys.md');
+  const ids = reg.list({ enabled: false }).filter((c) => c.keys.length || Object.values(reg.get(c.id).presetKeys || {}).flat().length).map((c) => c.id);
+  assert.ok(ids.length > 200, `read the commands (${ids.length})`);
+  assert.deepEqual(ids.filter((id) => !page.includes('`' + id + '`')), [], 'bound commands missing from docs/guide/keys.md');
+});
+
+test('every guide page: the keys it names are bound to something, its links and anchors exist', () => {
+  const pages = readdirSync(guide).filter((f) => f.endsWith('.md')), bad = [];
+  const slugs = (f) => new Set([...read(f).matchAll(/^#+ (.+)$/gm)].map(([, h]) => h.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/\s/g, '-')));
+  const bound = new Set(reg.list({ enabled: false }).flatMap((c) => [...c.keys, ...Object.values(reg.get(c.id).presetKeys || {}).flat().map(parseKeys)]));
+  // held or typed inside a tool, not a command: X / Y lock a grab to time or depth
+  const ARROW = { Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', PgUp: 'PageUp', PgDn: 'PageDown' }, held = ['Y'];
+  for (const f of pages) {
+    const body = read(f).replace(/<!--[\s\S]*?-->/g, '');
+    for (const [, t] of body.matchAll(/`([^`\n]+)`/g)) {
+      const k = t.replace(/(?<=^|\+)(Up|Down|Left|Right|PgUp|PgDn)$/, (m) => ARROW[m]);
+      if ((KEY.test(k) || k !== t) && !held.includes(t) && !bound.has(parseKeys(k))) bad.push(`${f}: \`${t}\` is bound to nothing`);
+    }
+    for (const [, to] of body.matchAll(/\]\((?!https?:)([^)]+)\)/g)) {
+      if (/\.(png|webp|mp4)$/.test(to)) { if (!existsSync(new URL(to, guide))) bad.push(`${f}: no picture ${to}`); continue; }
+      const [file, hash] = to.split('#');
+      if (file && !pages.includes(file)) bad.push(`${f}: no page ${to}`);
+      else if (hash && !slugs(file || f).has(hash)) bad.push(`${f}: no heading ${to}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('modifiers.md: its tables have every modifier the add menu offers, and no other', async () => {
+  const { LOOK_KINDS } = await import(new URL('lib/fx-groups.js', root)), { kindLabel } = await import(new URL('lib/fx-looks.js', root));
+  const ref = read('modifiers.md').split('\n## Every kind\n')[1].split('\n## ')[0];
+  const rows = [...ref.matchAll(/^\| (\*\*[^|]+) \|/gm)].flatMap(([, c]) => [...c.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]));
+  const want = [...Object.keys(LOOK_KINDS).filter((k) => k !== 'nudge').map(kindLabel), 'Finish'];   // Nudge: a hand edit; Finish has no looks
+  assert.deepEqual(rows.sort(), [...new Set(want)].sort());
+});
+
+test('the first-run hint lines name commands that exist and have keys', async () => {
+  const { LINES } = await import(new URL('features/onboard/steps.js', root));
+  const ids = [...Object.values(LINES).map(([, t]) => t), '{mode.scenes} {mode.track} {palette.help} {help.quickStart}'].flatMap((t) => [...t.matchAll(/\{([\w.]+)\}/g)].map((m) => m[1]));
   assert.deepEqual(ids.filter((id) => !reg.get(id)), [], 'unknown commands');
   assert.deepEqual(ids.filter((id) => id !== 'help.quickStart' && !reg.keysFor(id).length), [], 'commands without a key');
 });

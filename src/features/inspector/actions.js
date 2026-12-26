@@ -2,9 +2,11 @@
 import { resolveScope, runOp, diffScripts, coerceParams, batchEdit, movePoint, placeSnippet } from './logic.js';
 import { cssVar } from '../../ui/kit/color.js';
 import { scriptOf, axesOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
+import { pointRange } from '../../lib/point-range.js';   // paw-suvv9: never a click range
+import { playheadFrameStart } from '../../lib/lane.js';
 
 export const PREVIEW = 'inspector-preview';
-// --intent is the kit's "pending / ghost" colour, read per call so the theme in force is used (previews are
+// --intent is the kit's "pending / ghost" color, read per call so the theme in force is used (previews are
 // recomputed on every edit). Node tests have no document: the dark theme's value stands in.
 const ghostColor = () => (typeof document !== 'undefined' && cssVar('--intent')) || '#A78BFA';
 
@@ -19,9 +21,20 @@ export function setPreview(app, list) {
 
 export const select = (app, axis, ats) => { app.doc.selection = { axis, ats: new Set(ats) }; };
 
+/** paw-kxz4: Quantize to frames at the live frame length snaps to the player's real frames (a frame table's are not n x frameMs,
+ *  and a rounded length drifts over a long video); a frame length or origin typed in stays that grid. Past the video's last frame
+ *  (an audio tail) the clock goes on in whole frames, so points there keep their own frames. */
+function onClock(app, op, params) {
+  const c = app.player?.clock;
+  if (op.id !== 'quantize' || !(c?.count < Infinity) || params.origin || Math.abs(params.frameMs - c.frameMs) > 0.001) return params;
+  return { ...params, grid: c };
+}
+
 /** Run `op` over a scope WITHOUT touching the document. -> {sc, results:[{axis, before, script, ats}], error?} */
 export function computeScope(app, op, params, scopeId) {
-  const d = app.doc, sc = resolveScope({ activeAxis: d.activeAxis, axes: axesOf(app), selection: d.selection, range: d.range, chapters: d.chapters }, scopeId, app.player?.timeMs ?? 0);
+  params = onClock(app, op, params);
+  const d = app.doc, range = pointRange(app);
+  const sc = resolveScope({ activeAxis: d.activeAxis, axes: axesOf(app), selection: d.selection, range }, scopeId, playheadFrameStart(app.player));
   if (sc.empty) return { sc, results: [] };
   const results = [];
   for (const t of sc.targets) {
@@ -57,10 +70,15 @@ export function applyTransform(app, op, rawParams, scopeId, label = op.title) {
   return { ok: true, changed: true, message: `${label}${scopeId === 'all' ? ` (${changed.length} axes)` : ''}` };
 }
 
-/** Select every point of the active axis inside the doc range. */
+/** The span Select range selects in: the I-O range (what was set last: a click on a shot sets it to the shot, O can stretch it
+ *  past), else the timeline's selection (paw-168y.6). The batch rows edit pointRange's points only (paw-suvv9). */
+const spanOf = (app) => app.doc.range ?? app.timelineSel?.target({ mods: false });
+
+/** Select every point of the active axis inside the I-O range, else the timeline's selection. */
 export function selectRange(app) {
-  const r = app.doc.range, ax = app.doc.activeAxis;
+  const r = spanOf(app), ax = app.doc.activeAxis;
   if (!r) return 0;
+  app.timelineSel?.clear({ points: false });   // the points are the selection now
   const ats = scriptOf(app, ax).filter((a) => a.at >= r.t0 && a.at <= r.t1).map((a) => a.at);
   select(app, ax, ats);
   return ats.length;
@@ -73,7 +91,8 @@ export function selectRange(app) {
 export function applyBatch(app, kind, v, { coalesce = false } = {}) {
   const ax = app.doc.activeAxis, script = scriptOf(app, ax);
   let ats = app.doc.selection?.axis === ax ? new Set(app.doc.selection.ats) : new Set();
-  if (!ats.size && app.doc.range) ats = new Set(script.filter((a) => a.at >= app.doc.range.t0 && a.at <= app.doc.range.t1).map((a) => a.at));
+  const r = pointRange(app);
+  if (!ats.size && r) ats = new Set(script.filter((a) => a.at >= r.t0 && a.at <= r.t1).map((a) => a.at));
   if (!ats.size) return null;
   const res = batchEdit(script, ats, kind, v);
   if (res.script === script) return null;
@@ -108,10 +127,10 @@ export function gesture(app) {
 }
 
 /** Paste a snippet at the playhead (or `atMs`). -> count. */
-export function pasteSnippet(app, snip, opts = {}, atMs = app.player?.timeMs ?? 0) {
+export function pasteSnippet(app, snip, opts = {}, atMs = playheadFrameStart(app.player)) {
   const ax = app.doc.activeAxis, script = scriptOf(app, ax);
-  const fitMs = opts.fit && app.doc.range ? app.doc.range.t1 - app.doc.range.t0 : 0;
-  const at = opts.fit && app.doc.range ? app.doc.range.t0 : Math.round(atMs);
+  const r = opts.fit ? pointRange(app) : null, fitMs = r ? r.t1 - r.t0 : 0;
+  const at = r ? r.t0 : Math.round(atMs);
   const res = placeSnippet(script, snip, at, { ...opts, fitMs });
   const label = `Paste "${snip.name}"`;
   app.transact(label, () => { app.edit(label, ax, res.script); select(app, ax, res.ats); });

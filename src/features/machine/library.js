@@ -1,4 +1,4 @@
-// library.js -- the toy picker's catalogue (Vite only: JSON + image URLs). Entries: the bundled library
+// library.js -- the toy picker's catalog (Vite only: JSON + image URLs). Entries: the bundled library
 // (toys/library.json, built by tools/build-toy-library.mjs; private use, THIRD-PARTY.md), the two generic
 // fallbacks, the owner's own toys from their local data file (owner.js: toys/owner/*.json, not in the repo) and the
 // owner's imported toys (settings 'machine.toys').

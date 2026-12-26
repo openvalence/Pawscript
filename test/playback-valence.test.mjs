@@ -9,7 +9,7 @@ import { FRAME, K, PRIORITY, ACCESS, CH_SAFETY, encodeFrame, encodeBundle } from
 import { decodeCatalog, encodePacked, decodePacked } from '../src/lib/valence/vendor/catalog.js';
 import { catalogEtag, toHex as hex8 } from '../src/lib/valence/vendor/sha256.js';
 import { createValenceLink, motionStream, segmentRecord, roleField, toHex, fromHex, LEAD_MS } from '../src/lib/valence/link.js';
-import { createScheduler, knotVel, GAP_MS } from '../src/features/playback/scheduler.js';
+import { createScheduler, knotVel } from '../src/features/playback/scheduler.js';
 import { createFakeHub, catalogStore, CATALOG } from './valence-fake-hub.mjs';
 
 const H = (b) => Buffer.from(b).toString('hex').toUpperCase();
@@ -56,7 +56,7 @@ test('segment record: packs {target u16 x10000, duration u16 ms, end_vel i16 x10
   assert.deepEqual(decodePacked(encodePacked(segmentRecord(st, 0.5, 120, 2), L), L), { target_norm: 0.5, duration_ms: 120, end_vel_norm: 2 });
 });
 
-test('knotVel: PCHIP tangent through, rest at reversals, holds, ends and gaps; device units per wall second', () => {
+test('knotVel: PCHIP tangent through, long spans included; rest at reversals, holds and ends; device units per wall second', () => {
   const sc = [{ at: 0, pos: 0 }, { at: 100, pos: 50 }, { at: 200, pos: 100 }, { at: 300, pos: 0 }, { at: 400, pos: 0 }, { at: 1400, pos: 50 }, { at: 1500, pos: 60 }];
   assert.equal(knotVel(sc, 0), 0);
   assert.equal(knotVel(sc, 1), 5, '50 pos per 100 ms both sides = 0.5 norm per 0.1 s = 5 /s');
@@ -64,7 +64,9 @@ test('knotVel: PCHIP tangent through, rest at reversals, holds, ends and gaps; d
   assert.equal(knotVel(sc, 1, 1, { lo: 0, hi: 50, invert: true }), -2.5, 'range and invert map like toDevice');
   assert.equal(knotVel(sc, 2), 0, 'reversal');
   assert.equal(knotVel(sc, 3), 0, 'hold edge');
-  assert.equal(knotVel(sc, 4), 0, `successor ${1000} ms away > GAP_MS ${GAP_MS}`);
+  assert.equal(knotVel(sc, 4), 0, 'hold edge before a 1000 ms span');
+  const long = knotVel([{ at: 0, pos: 0 }, { at: 100, pos: 50 }, { at: 1100, pos: 100 }], 1);
+  assert.ok(long > 1 && long < 1.5, `same direction into a 1000 ms span keeps its tangent (${long})`);
   assert.equal(knotVel(sc, 6), 0, 'last knot');
   const s = knotVel([{ at: 0, pos: 0 }, { at: 100, pos: 10 }, { at: 400, pos: 100 }], 1);
   assert.ok(s > 1 && s < 3 * 1, 'uneven chords: inside the Fritsch-Carlson band [0, 3 min]');
@@ -157,8 +159,8 @@ test('scheduler -> link: one segment per knot, sent latencyMs ahead, durations t
   sched.configure({ latencyMs: st.latencyMs, minIntervalMs: 1000 / st.rateHz });
   const script = Array.from({ length: 9 }, (_, i) => ({ at: 1000 + i * 250, pos: i % 2 ? 90 : 10 }));
   let t = 0;
-  const M0 = -500;   // media at t = 0: the first (slow, 1 s) transition lands before knot 0
-  for (t = 0; t <= 3600; t += 5) sched.tick(t, { script, playing: true, rate: 1, mediaMs: M0 + t });
+  const M0 = -2000;   // media at t = 0: the first (slow) transition lands before knot 0
+  for (t = 0; t <= 5100; t += 5) sched.tick(t, { script, playing: true, rate: 1, mediaMs: M0 + t });
   await wait(() => hub.segments.length === out.length);
   const spans = out.filter((c) => c.why === 'span');
   assert.equal(out[0].why, 'transition');

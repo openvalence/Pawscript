@@ -1,10 +1,10 @@
-// Release paperwork (paw-jvrz, paw-umhr, paw-zqxu): licence, terms, the public folder's texts and build defaults.
+// Release paperwork (paw-jvrz, paw-umhr, paw-zqxu): license, terms, the public folder's texts and build defaults.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { hostname } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { privacyMarkers, hitsOf } from '../dev/privacy-match.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(root + p, 'utf8');
@@ -26,7 +26,7 @@ test('the public texts: legal age, terms, the source offer, one placeholder of e
   const rel = await import('../src/app/release.js');   // the public source export fills the placeholders with these
   const fill = (t) => t.replaceAll(rel.CONTACT, PH.CONTACT).replaceAll(rel.SOURCE_URL, PH.SOURCE_URL);
   for (const h of ['EXPLICIT CONTENT, LEGAL AGE ONLY', 'NO WARRANTY', 'DEVICES: AT YOUR OWN RISK', 'YOUR MEDIA', 'WHAT YOU MAKE IS YOURS',
-    'NOTHING LEAVES YOUR PC', 'LICENCE', 'SOURCE CODE (WRITTEN OFFER)']) assert.ok(terms.includes(h), h);
+    'NOTHING LEAVES YOUR PC', 'LICENSE', 'SOURCE CODE (WRITTEN OFFER)']) assert.ok(terms.includes(h), h);
   assert.match(terms, /Shift\+Esc or the Pause key/);
   assert.match(terms, /8\.1\.1-full_build-www\.gyan\.dev/);
   for (const t of [terms, readme].map(fill)) {
@@ -79,19 +79,22 @@ test('the CoTracker3 glue module is in no build and not in the public source (pa
     'trackers/tests/test_points_cotracker.py']) assert.equal(isPublic(p), true, p);
 });
 
+// pytest stops before its first test when one test file cannot be loaded
+test('no Python test in the public source loads the private eval harness or experiments', (t) => {
+  if (!rules) return t.skip(`no ${ALLOW} (the public source has none)`);
+  const bad = readdirSync(root + 'trackers/tests').filter((f) => f.endsWith('.py') && isPublic('trackers/tests/' + f)
+    && /parents\[\d\] \/ "(eval|experiments)"/.test(read('trackers/tests/' + f)));
+  assert.deepEqual(bad, []);
+});
+
 // paw-jw3o: the private names live nowhere in the files the public source or the shared build carries, so neither has
 // to mask anything. The marker list is private (dev/share/privacy-markers.json, the one privacy-gate.ps1 reads); this
 // test holds none of it and skips where it is absent (the public tree).
 test('no private marker (home path, media names, reference set, owner email ...) in any public or shipped file', (t) => {
   if (!rules || !existsSync(root + 'dev/share/privacy-markers.json')) return t.skip('no dev/share/privacy-markers.json (the public source has no private marker list)');
-  let files, email = '';
+  let files;
   try { files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean); } catch { return t.skip('not a git checkout'); }
-  try { email = execFileSync('git', ['config', 'user.email'], { cwd: root, encoding: 'utf8' }).trim(); } catch { /* none set */ }
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const markers = JSON.parse(read('dev/share/privacy-markers.json')).markers
-    .map((m) => ({ name: m.name, src: m.rx.join('|'), flags: m.flags, allow: m.allow ? new RegExp(m.allow, 'i') : null }));
-  if (/^[^@]+@/.test(email)) markers.push({ name: 'owner email', src: `${esc(email)}|\\b${esc(email.split('@')[0])}\\b`, flags: 'i' });
-  markers.push({ name: 'machine name (this PC)', src: `\\b${esc(hostname())}\\b`, flags: 'i' });
+  const markers = privacyMarkers(root);   // dev/privacy-match.mjs: the private list, the owner email, this machine's name
   // a hit a pending patch removes (dev/patches/*.patch, e.g. Rust the owner applies himself) is noted, not failed
   const pending = new Map();   // "file\0marker" -> lines that patches remove
   for (const p of existsSync(root + 'dev/patches') ? readdirSync(root + 'dev/patches').filter((n) => n.endsWith('.patch')) : []) {
@@ -121,17 +124,37 @@ test('no private marker (home path, media names, reference set, owner email ...)
   assert.deepEqual(hits, [], 'rewrite these in the source in neutral words (file:line: marker category)');
 });
 
+test('the guide as text in the app\'s code passes the gate: the build takes its sources with LF', (t) => {
+  if (!existsSync(root + 'dev/share/privacy-markers.json')) return t.skip('the public source has no markers');
+  assert.match(read('dev/share/build-nas.ps1'), /^Native git -C \$repo -c core\.autocrlf=false archive /m);
+  const rx = JSON.parse(read('dev/share/privacy-markers.json')).markers.find((m) => m.name === 'Downloads path').rx.map((r) => new RegExp(r, 'i'));
+  for (const f of readdirSync(root + 'docs/guide').filter((f) => f.endsWith('.md'))) assert.ok(!rx.some((r) => r.test(JSON.stringify(read('docs/guide/' + f).replaceAll('\r\n', '\n')).replaceAll('\\n', '\n'))), f);
+});
+
+// The updater's minisign key signs every update: whoever has it can ship one. The fakes are put together here, so this file trips nothing.
+test('the gate catches an updater signing key in each form it is stored in; none is in the repo', (t) => {
+  if (!existsSync(root + 'dev/share/privacy-markers.json')) return t.skip('no dev/share/privacy-markers.json (the public source has no private marker list)');
+  const m = privacyMarkers(root).find((x) => x.name === 'updater signing key'), b64 = (s) => Buffer.from(s, 'latin1').toString('base64');
+  const body = b64('Ed' + 'Sc' + 'B2' + '\0'.repeat(152)), file = (by) => `untrusted comment: ${by} encrypted secret ` + `key\n${body}\n`;
+  for (const s of [file('rsign'), file('minisign'), b64(file('rsign')), b64(file('minisign')), body]) assert.equal(hitsOf(m, s).length > 0, true, s.slice(0, 30));
+  const pub = JSON.parse(read('src-tauri/tauri.conf.json')).plugins.updater.pubkey;
+  assert.deepEqual(hitsOf(m, pub + Buffer.from(pub, 'base64')), [], 'the public key is no hit');
+  let files;
+  try { files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean); } catch { return t.skip('not a git checkout'); }
+  assert.deepEqual(files.filter((f) => f !== 'dev/share/privacy-markers.json' && existsSync(root + f) && hitsOf(m, readFileSync(root + f, 'latin1')).length), []);
+});
+
 test('format specs are public: CC BY 4.0 and free to implement', () => {
   const idx = read('docs/formats/README.md');
   assert.match(idx, /CC BY 4\.0/);
-  assert.match(idx, /Implementing the formats needs no licence/);
+  assert.match(idx, /Implementing the formats needs no license/);
   for (const f of ['pawproj', 'pawruns', 'pawpack', 'funscript-metadata']) assert.match(read(`docs/formats/${f}.md`), /CC BY 4\.0/);
 });
 
 test('the build guide names the GPUs and driver the locked torch wheels need (paw-pizb)', () => {
   const b = read('docs/BUILDING.md'), py = read('trackers/pyproject.toml');
   assert.match(py, /cu130[^\n]*driver >= 580/);
-  assert.match(b, /\| NVIDIA GPU, driver 580\+ \| GTX 16xx \/ RTX 20xx and newer, RTX 50xx included \(CUDA 13\.0 wheels/);
+  assert.match(b, /\| NVIDIA GPU, driver 580\+ \| GTX 16xx \/ RTX 20xx and newer, RTX 50xx included \(CUDA 13\.2 wheels/);
   assert.doesNotMatch(b, /cu126|CUDA 12|driver 560|GTX 9xx|RTX 40xx\)/);
   assert.doesNotMatch(b, /--extra cotracker/);
 });
@@ -140,4 +163,9 @@ test('the guide documents no CoTracker3 settings or speed as if usable; no Accep
   assert.doesNotMatch(t, /^\| `cotracker_points` \| `(mode|chunk_frames)`/m);
   assert.doesNotMatch(t, /CoTracker3 (online|offline)|CoTracker3 points ·/);
   assert.doesNotMatch(read('src/features/timeline/fx-edit.js'), /Shift\+A/);
+});
+
+test('the export stops at our placeholders alone, not at a page template\'s own {{title}}', (t) => {
+  if (!existsSync(root + 'dev/share/export-source.ps1')) return t.skip('the public source has no export script');
+  assert.match(read('dev/share/export-source.ps1'), /\$s -cmatch '\\\{\\\{\[A-Z_\]\+\\\}\\\}'/);
 });

@@ -23,7 +23,7 @@ test('SAM range: sub-part -> part -> whole in SUBSTEPS notches each, then the lo
   const cands = [box(60, 50, 80, 70), box(40, 40, 120, 80), box(30, 30, 140, 90)].map((a) => ({ L: logits(a) }));
   const d = makeDial({ cands, k0: SUBSTEPS, w: W, h: H, pos: [[70, 60]] });   // started at the part
   const { lo, hi } = d.range();
-  assert.ok(lo <= -SUBSTEPS && hi >= SUBSTEPS, `walks to both neighbours: ${lo} .. ${hi}`);
+  assert.ok(lo <= -SUBSTEPS && hi >= SUBSTEPS, `walks to both neighbors: ${lo} .. ${hi}`);
   let prev = 0;
   for (let p = lo; p <= hi; p++) { const r = d.mask(p, { margin: 0 }); assert.equal(r.mode, 'sam'); assert.equal(r.p, p); const n = px(r.a); assert.ok(n >= prev * 0.999, `area never shrinks as it loosens: p=${p} ${n} < ${prev}`); prev = n; }
   const base = px(d.mask(0, { margin: 0 }).a);

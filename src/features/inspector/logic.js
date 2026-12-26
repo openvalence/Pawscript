@@ -1,6 +1,8 @@
 // Pure inspector logic: statistics, scope resolution, preview stats/diff, batch edits, snippets,
 // param-form mapping, time parsing. No DOM, no Svelte. Scripts are immutable (see lib/core/script.js).
 import { lowerBound, indexAt, upsert, removeAt, clampPos, normalize, isValid } from '../../lib/core/script.js';
+import { frameAt, frameTime } from '../../lib/lane.js';
+import { tempoOf } from '../../lib/analyze/stats.js';
 
 const r1 = (x) => Math.round(x * 10) / 10;
 
@@ -16,15 +18,20 @@ export function fmtTime(ms) {
 
 /**
  * Flexible time input -> ms (or NaN). Accepts "83456" (ms), "83.4s", "1:23.456", "1:02:03", "f120"/"120f" (frames),
- * "+500"/"-500" relative to `base`.
+ * "+500"/"-500" relative to `base`. grid (lane.js: the player's clock): a frame is where that frame starts, "+f2" two of the
+ * clock's frames on from base's; else (a length, as the Shift dialog's) frames count n x 1000 / fps.
  */
-export function parseTime(str, { fps = 30, base = 0 } = {}) {
+export function parseTime(str, { fps = 30, grid = null, base = 0 } = {}) {
   let s = String(str ?? '').trim().toLowerCase();
   if (!s) return NaN;
   let rel = 0;
   if (s[0] === '+' || s[0] === '-') { rel = s[0] === '-' ? -1 : 1; s = s.slice(1).trim(); }
   let v = NaN, m;
-  if ((m = /^f\s*(\d+(?:\.\d+)?)$|^(\d+(?:\.\d+)?)\s*f$/.exec(s))) v = (+(m[1] ?? m[2]) * 1000) / fps;
+  if ((m = /^f\s*(\d+(?:\.\d+)?)$|^(\d+(?:\.\d+)?)\s*f$/.exec(s))) {
+    const n = +(m[1] ?? m[2]);
+    if (grid) { const k = Math.round(n), k0 = frameAt(base, grid); return rel ? Math.round(base + frameTime(k0 + rel * k, grid) - frameTime(k0, grid)) : frameTime(k, grid); }
+    v = (n * 1000) / fps;
+  }
   else if ((m = /^(\d+(?:\.\d+)?)\s*ms$/.exec(s))) v = +m[1];
   else if ((m = /^(\d+(?:\.\d+)?)\s*s$/.exec(s))) v = +m[1] * 1000;
   else if (/^\d+(?::\d+){1,2}(?:\.\d+)?$/.test(s)) {
@@ -35,61 +42,47 @@ export function parseTime(str, { fps = 30, base = 0 } = {}) {
   return Math.round(rel ? base + rel * v : v);
 }
 
-export const msToFrame = (ms, frameMs) => Math.round(ms / (frameMs || 1000 / 30));
-export const frameToMs = (f, frameMs) => Math.round(f * (frameMs || 1000 / 30));
+/** Frame number <-> ms on grid (lane.js: the player's clock, gridOf(app.player), or a frame length): the clock's own rule, so the
+ *  Inspector names the frame the transport and the ruler name (paw-kxz4: a frame table's frames are not n x frameMs). */
+export const msToFrame = (ms, grid) => Math.max(0, frameAt(ms, grid || 1000 / 30));
+export const frameToMs = (f, grid) => frameTime(Math.max(0, Math.round(f)), grid || 1000 / 30);
 
 // ---------- statistics ----------
 
 const EMPTY_STATS = Object.freeze({ count: 0, t0: 0, t1: 0, span: 0, posMin: 0, posMax: 0, posMean: 0, spm: 0, peakSpeed: 0, peakAt: 0 });
 
-/** Stats over the actions of `script` at indices idx (ascending). Speeds are the segments touching those points. */
-function statsOfIndices(script, idx) {
+/** Stats over the actions of `script` at indices idx (ascending); strokes/min and peak speed: of [t0, t1] in `plays` (what plays,
+ *  lib/finish.js finalOf), by the definition Statistics and the timeline's Inspector use (stats.js tempoOf). */
+function statsOfIndices(script, idx, plays, t0, t1) {
   const n = idx.length;
   if (!n) return EMPTY_STATS;
-  let posMin = 100, posMax = 0, sum = 0, peak = 0, peakAt = script[idx[0]].at, turns = 0, lastDir = 0, prevPos = -1;
-  const seg = (i, j) => { // segment i -> j (j = i+1)
-    const a = script[i], b = script[j];
-    const sp = (Math.abs(b.pos - a.pos) * 1000) / (b.at - a.at);
-    if (sp > peak) { peak = sp; peakAt = b.at; }
-  };
-  for (let k = 0; k < n; k++) {
-    const i = idx[k], p = script[i].pos;
-    if (p < posMin) posMin = p;
-    if (p > posMax) posMax = p;
-    sum += p;
-    if (i > 0) seg(i - 1, i);
-    if (i + 1 < script.length && (k === n - 1 || idx[k + 1] !== i + 1)) seg(i, i + 1);
-    if (prevPos >= 0 && p !== prevPos) {
-      const dir = p > prevPos ? 1 : -1;
-      if (lastDir && dir !== lastDir) turns++;
-      lastDir = dir;
-    }
-    prevPos = p;
-  }
-  const t0 = script[idx[0]].at, t1 = script[idx[n - 1]].at, span = t1 - t0;
-  // A stroke = one full out-and-back = two reversals; turns counts interior reversals only, so add the half-strokes at the ends.
-  const strokes = (turns + 1) / 2;
-  return { count: n, t0, t1, span, posMin, posMax, posMean: r1(sum / n), spm: span > 0 ? r1((strokes * 60000) / span) : 0, peakSpeed: Math.round(peak), peakAt };
+  let posMin = 100, posMax = 0, sum = 0;
+  for (const i of idx) { const p = script[i].pos; if (p < posMin) posMin = p; if (p > posMax) posMax = p; sum += p; }
+  const a = script[idx[0]].at, b = script[idx[n - 1]].at, s = tempoOf(plays, t0 ?? a, t1 ?? b);
+  return { count: n, t0: a, t1: b, span: b - a, posMin, posMax, posMean: r1(sum / n), spm: r1(s.spm ?? 0), peakSpeed: Math.round(s.peak), peakAt: s.peakAt };
 }
 
-/** Stats of a selection (Set/array of ats). Ats not in the script are ignored. */
-export function selectionStats(script, ats) {
+/** Stats of a selection (Set/array of ats): from its first point to its last. Ats not in the script are ignored. */
+export function selectionStats(script, ats, plays = script) {
   const idx = [];
   for (const at of ats) { const i = indexAt(script, at); if (i >= 0) idx.push(i); }
   idx.sort((a, b) => a - b);
-  return statsOfIndices(script, idx);
+  return statsOfIndices(script, idx, plays);
 }
 
 /** Stats of all actions with t0 <= at <= t1. */
-export function rangeStats(script, t0, t1) {
+export function rangeStats(script, t0, t1, plays = script) {
   const a = lowerBound(script, t0), b = lowerBound(script, t1 + 1);
   const idx = []; for (let i = a; i < b; i++) idx.push(i);
-  return statsOfIndices(script, idx);
+  return statsOfIndices(script, idx, plays, t0, t1);
 }
 
-export const axisStats = (script) => (script.length ? { ...statsOfIndices(script, script.map((_, i) => i)), duration: script[script.length - 1].at } : { ...EMPTY_STATS, duration: 0 });
+export const axisStats = (script, plays = script) => (script.length ? { ...statsOfIndices(script, script.map((_, i) => i), plays, -Infinity, Infinity), duration: script[script.length - 1].at } : { ...EMPTY_STATS, duration: 0 });
 
-/** Facts about one action: neighbours and speeds in pos/s (speedIn from the previous action, speedOut to the next). */
+/** "4–97", or a dash where there are no points to have a range. */
+export const posRangeText = (s) => (s.count ? `${s.posMin}–${s.posMax}` : '–');
+
+/** Facts about one action: neighbors and speeds in pos/s (speedIn from the previous action, speedOut to the next). */
 export function pointInfo(script, at) {
   const i = indexAt(script, at);
   if (i < 0) return null;
@@ -120,18 +113,8 @@ const SCOPE_TIPS = { selection: 'Selected points', range: 'Points inside the I/O
 /** SCOPES as SegmentedControl options (short labels, the long form as the tooltip). */
 export const scopeOptions = () => SCOPES.map((s) => ({ value: s.id, label: s.id === 'all' ? 'All' : s.label, tip: SCOPE_TIPS[s.id] }));
 
-/** Chapter containing t, else the nearest by distance, else null. */
-export function chapterAt(chapters, t) {
-  let best = null, bd = Infinity;
-  for (const c of chapters || []) {
-    const d = t < c.t0 ? c.t0 - t : t > c.t1 ? t - c.t1 : 0;
-    if (d < bd) { bd = d; best = c; }
-  }
-  return best;
-}
-
 /**
- * Resolve a scope to concrete targets. doc = {axes, activeAxis, selection:{axis,ats}, range, chapters}.
+ * Resolve a scope to concrete targets. doc = {axes, activeAxis, selection:{axis,ats}, range}.
  * Returns {targets:[{axis, sel, ats}], t0, t1, label, empty, why}. `sel` is what is handed to op(script, sel, opts):
  * {ats:Set} | {t0,t1} | null (everything); `ats` is only for counting (Set or {size}).
  */
@@ -159,13 +142,8 @@ export function resolveScope(doc, scope, playheadMs = 0) {
     }
     case 'range': {
       const r = doc.range;
-      if (!r) return mk([{ axis, sel: null, ats: { size: 0 } }], 'no range', { why: 'no range set (I / O)' });
+      if (!r) return mk([{ axis, sel: null, ats: { size: 0 } }], 'no range', { why: 'no range set' });
       return mk([ranged(r.t0, r.t1)], 'range', { t0: r.t0, t1: r.t1, why: 'no points in range' });
-    }
-    case 'chapter': {
-      const c = chapterAt(doc.chapters, playheadMs);
-      if (!c) return mk([{ axis, sel: null, ats: { size: 0 } }], 'no chapter', { why: 'no chapters defined' });
-      return mk([ranged(c.t0, c.t1)], c.name || 'chapter', { t0: c.t0, t1: c.t1, why: 'no points in chapter' });
     }
     case 'all':
       return mk(Object.keys(doc.axes || {}).map((a) => ({ axis: a, sel: null, ats: { size: doc.axes[a].length } })), 'all axes');
@@ -244,7 +222,7 @@ export function movePoint(script, at, { at: nat = at, pos } = {}) {
 
 // ---------- param schema <-> form state ----------
 
-/** Normalise one param descriptor from the catalogue (tolerates key/id/name, type aliases). */
+/** Normalize one param descriptor from the catalog (tolerates key/id/name, type aliases). */
 export function normParam(p) {
   const key = p.key ?? p.id ?? p.name;
   let type = p.type ?? ((p.options ?? p.choices) ? 'select' : typeof p.default === 'boolean' ? 'bool' : 'number');
@@ -278,24 +256,29 @@ export function coerceParams(op, values = {}) {
   return out;
 }
 
-export const paramsEqual = (op, a, b) => opParams(op).every((p) => a?.[p.key] === b?.[p.key]);
 
 const GROUP_ORDER = ['amplitude', 'time', 'density', 'speed', 'rhythm', 'variation', 'points', 'select'];
 const GROUP_TITLE = { select: 'Selection helpers', points: 'Points' };
 export const groupTitle = (g = 'other') => GROUP_TITLE[g] ?? g.charAt(0).toUpperCase() + g.slice(1);
 
-/** Group + filter the catalogue. Favourites first (own group), then groups in a fixed, sensible order. */
+/** Group + filter the catalog. Favorites first (own group), then groups in a fixed, sensible order. */
 export function groupOps(ops, query = '', favs = []) {
   const q = query.trim().toLowerCase();
   const hit = (o) => !q || `${o.title} ${groupTitle(o.group)} ${o.id}`.toLowerCase().includes(q);
   const list = ops.filter(hit), fav = new Set(favs), groups = [];
   const f = favs.map((id) => list.find((o) => o.id === id)).filter(Boolean);
-  if (f.length) groups.push({ group: 'Favourites', ops: f, fav: true });
+  if (f.length) groups.push({ group: 'Favorites', ops: f, fav: true });
   const by = new Map();
   for (const o of list) { const g = o.group || 'other'; if (!by.has(g)) by.set(g, []); by.get(g).push(o); }
   const keys = [...by.keys()].sort((a, b) => (GROUP_ORDER.indexOf(a) + 1 || 99) - (GROUP_ORDER.indexOf(b) + 1 || 99));
   for (const g of keys) groups.push({ group: groupTitle(g), ops: by.get(g) });
   return { groups, count: list.length, fav };
+}
+
+/** The keys that "No points yet" names: the first and last of the point keys as they are bound now, else [Add point's], else []. */
+export function firstPointKeys(keysFor) {
+  const k = (id) => keysFor(id)?.[0], ends = [k('lanes.point0'), k('lanes.point9')];
+  return ends.every(Boolean) ? ends : [k('lanes.addPoint')].filter(Boolean);
 }
 
 /** Slider only where it is usable (not for 0..1e9 ms). */
@@ -347,7 +330,7 @@ export const snippetFromRange = (script, t0, t1, name) => makeSnippet(script.sli
 
 export const serializeSnippets = (list) => JSON.stringify({ pawscript: 'snippets', v: 1, snippets: list });
 
-/** Tolerant parse: accepts the serialised wrapper or a bare array; drops invalid entries. */
+/** Tolerant parse: accepts the serialized wrapper or a bare array; drops invalid entries. */
 export function parseSnippets(text) {
   let d = text;
   if (typeof text === 'string') { try { d = JSON.parse(text); } catch { return []; } }

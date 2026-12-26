@@ -8,12 +8,12 @@ const cmd = (id, title, source, enabled = true) => ({ id, title, source, enabled
 const ids = (found) => found.map((f) => f.item.id);
 
 test('the same query in two contexts: the row / tab it was opened in comes first', () => {
-  const items = [cmd('timeline.plan.delete', 'Delete segment', 'timeline'), cmd('lanes.deleteSelected', 'Delete selected points', 'lanes')];
+  const items = [cmd('timeline.plan.delete', 'Delete segment', 'timeline'), cmd('lanes.delete', 'Delete selected points', 'lanes')];
   const refine = { place: 'refine', row: null, area: 'timeline', tool: null };
   const planRow = { place: 'scenes', row: 'plan', area: null, tool: null };
-  assert.deepEqual(ids(rankResults(items, 'delete', { ctx: refine })), ['lanes.deleteSelected', 'timeline.plan.delete'], 'Refine: the points (its Here list, its feature)');
-  assert.deepEqual(ids(rankResults(items, 'delete', { ctx: planRow })), ['timeline.plan.delete', 'lanes.deleteSelected'], 'the Plan row focused: its delete');
-  assert.deepEqual(ids(rankResults(items, 'delete')), ['timeline.plan.delete', 'lanes.deleteSelected'], 'no context: the fuzzy score alone');
+  assert.deepEqual(ids(rankResults(items, 'delete', { ctx: refine })), ['lanes.delete', 'timeline.plan.delete'], 'Refine: the points (its Here list, its feature)');
+  assert.deepEqual(ids(rankResults(items, 'delete', { ctx: planRow })), ['timeline.plan.delete', 'lanes.delete'], 'the Plan row focused: its delete');
+  assert.deepEqual(ids(rankResults(items, 'delete')), ['timeline.plan.delete', 'lanes.delete'], 'no context: the fuzzy score alone');
 });
 
 test('context orders near-equal matches only: a clearly better match stays first', () => {
@@ -72,6 +72,6 @@ test('paletteContext: tab, focused row, the area under the pointer (its shown pa
 
 test('hereFor names its command ids (the palette\'s Here section runs them)', () => {
   const reg = { get: (id) => ({ id }), keysFor: () => ['K'], enabled: () => true };
-  const h = hereFor({ mode: 'review', tabs: { home: false } }, reg);
-  assert.deepEqual(h.items[0].ids, ['review.prevProblem', 'review.nextProblem']);
+  const h = hereFor({ mode: 'scenes', tabs: { home: false } }, reg);
+  assert.deepEqual(h.items.find((i) => i.what === 'cuts').ids, ['timeline.key.prevCut', 'timeline.key.nextCut']);
 });

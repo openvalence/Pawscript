@@ -62,12 +62,6 @@ export function recipeSchema(recipeId) {
   return GENERATORS[r.gen].schema.map((s) => (s.key in r.params ? { ...s, default: r.params[s.key] } : s));
 }
 
-/** Recipe ids usable for a kind (its default first, then every other recipe). */
-export const recipesFor = (kind) => {
-  const d = KINDS[kind]?.recipe;
-  return d ? [d, ...Object.keys(RECIPES).filter((id) => id !== d)] : Object.keys(RECIPES);
-};
-
 /** Segment -> { recipeId, genId, gen, params } with defaults merged, or throws on unknown kind / recipe. */
 export function resolveSegment(seg) {
   const recipeId = seg.recipe || KINDS[seg.kind]?.recipe;

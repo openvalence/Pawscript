@@ -1,6 +1,6 @@
 // dev/groups-dock-check.mjs -- paw-i5qx (was paw-ls54 / paw-trjh) in YOUR test instance (node dev/test-app.mjs start ...; the CDP_* env it
 // prints), on generated clips (ffmpeg: boxes on a dark blue 16:9, a 9:16 one, a bright 16:9 one) and, optionally, a folder of generated
-// pictures for the labelling workspace. The Groups tool's controls are one slim translucent bar over the stage's left edge:
+// pictures for the labeling workspace. The Groups tool's controls are one slim translucent bar over the stage's left edge:
 //  1. geometry: the bar is one column at most 44 px wide (wrapped on a short stage, ff6b6d3), on the stage, beside the picture
 //     (bb2d421): opening the tool leaves the picture where it is when its margins hold the tool's columns, else fits it between
 //     them; folding keeps it, closing puts it back; in 16:9 and 9:16, at 1600 x 1000, 1100 x 700 and 900 x 600; no hint line, no
@@ -9,7 +9,7 @@
 //     region from the picker; the groups popover lists them, its trash deletes one; the unassigned line opens in place;
 //  3. a stroke that starts on the picture and runs off its left edge under the bar: it paints up to the edge, the bar fades and
 //     lets the pointer through;
-//  4. off the seed frame the notes card opens by itself with "Go there", which seeks back;
+//  4. off the seed frame the seed bar lists the seed frame; its chip seeks back (and reads as the one on screen);
 //  5. screenshots: groupsbar-open / -popover / -painting / -tall / -bright (+ -picker, -notes, -1100, -900, label-1600).
 //   node dev/groups-dock-check.mjs <wide.mp4> <tall.mp4> <bright.mp4> <out dir> [<picture folder>]
 import { connectTestApp } from './cdp-connect.mjs';
@@ -50,7 +50,7 @@ const fmt = (r) => r ? [r.x, r.y, r.w, r.h].map(Math.round).join(',') : 'none';
 // ff6b6d3 (paw-q3ad): a stage shorter than the bar's one column wraps it into a second / third column (its first one then as
 // tall as the stage), never a scroll;
 // bb2d421 (paw-8ehz): on the VIDEO stage the bar takes a column beside the picture (nothing of it over the picture); on other
-// stages (labelling) it still lies over the picture's edge, translucent
+// stages (labeling) it still lies over the picture's edge, translucent
 function geometry(B, tag, onVideo = true) {
   const col = !!B.bar && (B.bar.w <= 44 || (B.bar.h >= B.st.h - 32 && B.bar.h <= B.st.h + 1));
   ok(!!B.pic && col && (!onVideo || !overlap(B.bar, B.pic)), `${tag}: bar ${B.bar ? Math.round(B.bar.w) + ' x ' + Math.round(B.bar.h) : 'missing'} px (stage ${Math.round(B.st?.h)} tall)${onVideo ? ', beside' : ', over the edge of'} the picture ${fmt(B.pic)}`);
@@ -91,7 +91,7 @@ async function openClip(clip) {
   await p.catch(() => {});
   await page.waitForFunction((p) => app.doc.media && app.doc.media.path === p && app.player.ready && app.player.vw > 0, clip, { timeout: 60000 }).catch(() => {});
   ok(await ev((p) => app.doc.media?.path === p, clip), 'opened ' + clip.split(/[\\/]/).pop());
-  await ev(() => { app.setMode('track'); app.doc.scenes = [{ start_ms: 0, end_ms: 4900 }]; app.player.pause(); app.player.seek(1000, { exact: true }); });
+  await ev(() => { app.setMode('track'); window.__pawDev.setScenes([{ start_ms: 0, end_ms: 4900 }]); app.player.pause(); app.player.seek(1000, { exact: true }); });
   await wait(1200);
   await ev(() => { for (const [k, v] of [['snap', false], ['circle', false], ['grow', false], ['askAfter', false], ['collapsed', false], ['brush', 0.03]]) app.settings.set('tracking.groups.' + k, v); });
   await ev(() => { const G = __pawDev.groupsFor(app); if (!G.on) app.commands.run('tracking.groups'); }); await wait(600);
@@ -138,9 +138,10 @@ try {
   await page.mouse.move(...await center(0)); await wait(150); await page.keyboard.press('a');
   await page.waitForSelector('[data-testid="groups-picker"]', { timeout: 5000 }); await wait(300);
   await clipOf('groupsbar-picker');
-  await page.click('[data-testid="groups-picker"] g[data-drop-part="hips"] .hit'); await wait(400);
+  const torsoPt = await ev(() => { const r = document.querySelector('[data-testid="groups-picker"] g[data-drop-part="torso"] .sh').getBoundingClientRect(); for (let fy = 0.1; fy < 1; fy += 0.05) for (let fx = 0.1; fx < 1; fx += 0.05) { const x = r.x + fx * r.width, y = r.y + fy * r.height; if (document.elementFromPoint(x, y)?.closest('[data-drop-part]')?.dataset.dropPart === 'torso') return [x, y]; } return null; });   // hips is retired into torso (b5eddc36); a front zone is its own shape (272930b2), the secondaries sit on it
+  await page.mouse.click(...torsoPt); await wait(400);
   st = await G_();
-  ok(/^c1_hips/.test(st.names[0]), `the picker assigned it: ${st.names[0]}`);
+  ok(/^c1_torso/.test(st.names[0]), `the picker assigned it: ${st.names[0]}`);
   await page.mouse.move(...await center(1)); await wait(150); await page.keyboard.press('a');
   await page.waitForSelector('[data-testid="groups-pick-ignore"]', { timeout: 5000 }); await wait(200);
   await page.click('[data-testid="groups-pick-ignore"]'); await wait(400);
@@ -180,13 +181,16 @@ try {
   ok(under.a >= 0.5, `the stroke kept painting to the picture's edge on its way under the bar (${under.name} at x 0.004: ${under.a?.toFixed(2)})`);
   ok(await ev(() => +getComputedStyle(document.querySelector('[data-testid="groups-tools"]')).opacity) > 0.9, 'after the stroke the bar is back');
 
-  // 4. off the seed frame: the notes card opens by itself; Go there seeks back
+  // 4. off the seed frame: the seed bar lists the seed frame (44fa0c11, paw-s7lh: the notes card keeps only a modifier seed's Go there); its chip seeks back
   await ev(() => app.player.seek(2600, { exact: true })); await wait(800);
-  ok(await ev(() => !!document.querySelector('[data-testid="groups-notes-card"] [data-testid="groups-goto-seed"]')), 'off the seed frame: the notes card is up by itself with "Go there"');
+  const seedChip = () => ev((s) => { const b = document.querySelector(s); return b && { text: b.textContent.trim(), pressed: b.getAttribute('aria-pressed') }; }, '[data-testid="groups-seeds"] [data-testid="groups-goto-seed"]:not(.pending)');
+  let sc = await seedChip();
+  ok(sc && sc.pressed !== 'true', `off the seed frame: the seed bar lists the seed frame, not the one on screen (${JSON.stringify(sc)})`);
   await clipOf('groupsbar-notes');
-  await page.click('[data-testid="groups-notes-card"] [data-testid="groups-goto-seed"]'); await wait(800);
+  await page.click('[data-testid="groups-seeds"] [data-testid="groups-goto-seed"]:not(.pending)'); await wait(800);
   ok(await ev(() => Math.abs(app.player.timeMs - 1000) < 40 && __pawDev.groupsFor(app).groups.length > 0), 'one click seeks back to the seed frame');
-  ok(await ev(() => !document.querySelector('[data-testid="groups-notes-card"]')), 'back on it: the card closed itself');
+  sc = await seedChip();
+  ok(sc?.pressed === 'true', `back on it: its chip is the one on screen (${JSON.stringify(sc)})`);
 
   // the key list behind the (i)
   await page.mouse.move(5, 5); await wait(500);
@@ -225,18 +229,18 @@ try {
   await ev(() => __pawDev.groupsFor(app).toggle(false)); await wait(300);
   ok(await ev(() => !document.querySelector('[data-testid="groups-tools"]')), 'tool off: the bar is gone');
   ok(await ev(() => !document.querySelector('[data-testid="video-stage"] .gtools, [data-testid="video-stage"] .gdock')), 'tool off: nothing left on the stage');
-  // the labelling workspace (generated pictures)
+  // the labeling workspace (generated pictures)
   if (pics) {
-    await ev((f) => app.commands.run('labelling.open', { folder: f }), pics);
-    await page.waitForFunction(() => app.labelling?.on && app.labelling.ready, null, { timeout: 30000 });
+    await ev((f) => app.commands.run('labeling.open', { folder: f }), pics);
+    await page.waitForFunction(() => app.labeling?.on && app.labeling.ready, null, { timeout: 30000 });
     await wait(800);
-    ok(await ev(() => app.labelling.G.on && !!document.querySelector('[data-testid="label-stage"] [data-testid="groups-tools"]')), 'labelling: the same bar is up on its stage');
-    B = await boxes('[data-testid="label-stage"]', 'canvas.pic'); geometry(B, 'labelling', false);
-    ok(await ev(() => !document.querySelector('[data-testid="groups-seeder"]') && !document.querySelector('[data-testid="groups-copy-open"]')), 'labelling: no seeder / Copy from on the bar');
+    ok(await ev(() => app.labeling.G.on && !!document.querySelector('[data-testid="label-stage"] [data-testid="groups-tools"]')), 'labeling: the same bar is up on its stage');
+    B = await boxes('[data-testid="label-stage"]', 'canvas.pic'); geometry(B, 'labeling', false);
+    ok(await ev(() => !document.querySelector('[data-testid="groups-seeder"]') && !document.querySelector('[data-testid="groups-copy-open"]')), 'labeling: no seeder / Copy from on the bar');
     // 7e73c91 (paw-k393): the knot brush (K) labels the knot in the image painter too
-    ok(await ev(() => !!document.querySelector('[data-testid="label-stage"] [data-testid="groups-knot"]')), 'labelling: the knot brush is on the bar');
+    ok(await ev(() => !!document.querySelector('[data-testid="label-stage"] [data-testid="groups-knot"]')), 'labeling: the knot brush is on the bar');
     await clipOf('label-1600', '[data-testid="label-stage"]');
-    await ev(() => app.labelling.leave()); await wait(500);
+    await ev(() => app.labeling.leave()); await wait(500);
   }
 } catch (e) {
   fails++; console.log('FAIL [threw]', String(e?.stack || e).slice(0, 600));

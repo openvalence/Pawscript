@@ -24,7 +24,7 @@ function fakeSidecar() {
         if (e.type === 'error') error = e.message;
       }
     });
-    p.on('close', () => resolve({ result: result && (({ type, ...r }) => r)(result), error, cancelled: false }));   // eslint-disable-line no-unused-vars
+    p.on('close', () => resolve({ result: result && (({ type, ...r }) => r)(result), error, canceled: false }));   // eslint-disable-line no-unused-vars
     p.stdin.end(JSON.stringify(request) + '\n');
   });
 }
@@ -35,7 +35,7 @@ test('undo / redo of a scene edit made before a track keeps the new run\'s Smart
   try {
     const M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
     const groups = [G('c1', 'hips', 500, [0.3, 0.5, 0.45, 0.65]), G('c2', 'hips', 500, [0.55, 0.3, 0.7, 0.45])];
-    const doc = { ...M.sampleDoc(), axes: { stroke: [] }, scenes: [{ start_ms: 0, end_ms: 6000, groups }], ghosts: [], media: { ...M.sampleDoc().media, path: 'C:/v/clip.mp4', fps: 30, width: 640, height: 360 } };
+    const doc = { ...M.sampleDoc(), axes: { stroke: [] }, shots: [{ start_ms: 0, end_ms: 6000, groups }], ghosts: [], media: { ...M.sampleDoc().media, path: 'C:/v/clip.mp4', fps: 30, width: 640, height: 360 } };
     const app = M.createMockApp({ doc, keys: false, backend: { ...M.mockBackend(), sidecar: fakeSidecar() } });
     app.mode = 'track';
     const tr = T.trackingFor(app);
@@ -44,16 +44,16 @@ test('undo / redo of a scene edit made before a track keeps the new run\'s Smart
     tr.selectTracker('fake.groups');
     app.doc.range = { t0: 0, t1: 6000 };
     // a scene edit before the track (one undo step)
-    app.transact('Dismiss the fill', () => { app.doc.scenes = app.doc.scenes.map((s) => ({ ...s, linkfill: 'off' })); });
+    app.transact('Dismiss the fill', () => { app.doc.shots = app.doc.shots.map((s) => ({ ...s, linkfill: 'off' })); });
     await tr.track();
     assert.equal(tr.runs.length, 1, tr.error);
-    const id = tr.runs[0].id, smart = () => app.doc.scenes[0].derives?.[id]?.smart;
+    const id = tr.runs[0].id, smart = () => app.doc.shots[0].derives?.[id]?.smart;
     assert.equal(smart(), true, 'the new run arrives with Smart stroke on');
     app.undo();
-    assert.equal(app.doc.scenes[0].linkfill, undefined, 'the scene edit undone');
+    assert.equal(app.doc.shots[0].linkfill, undefined, 'the scene edit undone');
     assert.equal(smart(), true, 'undo keeps the arrival');
     app.redo();
-    assert.equal(app.doc.scenes[0].linkfill, 'off');
+    assert.equal(app.doc.shots[0].linkfill, 'off');
     assert.equal(smart(), true, 'redo keeps it too');
     tr.destroy();
   } finally { await server.close(); }

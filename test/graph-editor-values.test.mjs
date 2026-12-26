@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scriptColumns, signalColumns, sigAt, signalRange, visibleSpans } from '../src/features/graph/editor/decimate.js';
-import { writeClip, readClip, fragmentOrigin, FORMAT } from '../src/features/graph/editor/clipboard.js';
+import { writeClip, readClip, FORMAT } from '../src/features/graph/editor/clipboard.js';
 
 const deepFreeze = (o) => { Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === 'object' && !ArrayBuffer.isView(v)) deepFreeze(v); return o; };
 
-test('scriptColumns: points with neighbours when sparse, min/max bands when dense', () => {
+test('scriptColumns: points with neighbors when sparse, min/max bands when dense', () => {
   const s = deepFreeze([{ at: 0, pos: 0 }, { at: 100, pos: 100 }, { at: 200, pos: 0 }, { at: 300, pos: 100 }]);
   const r = scriptColumns(s, 120, 180, 100);
   assert.deepEqual(r.pts, [[100, 100], [200, 0]]);
@@ -59,7 +59,6 @@ test('clipboard round trip, bare fragments, rejects non-fragments, drops danglin
   const back = readClip(text);
   assert.equal(back.nodes.length, 2);
   assert.equal(back.links.length, 1);
-  assert.deepEqual(fragmentOrigin(back), { x: 40, y: 20 });
   assert.equal(readClip(JSON.stringify({ nodes: [{ id: 'a', type: 't' }], links: [] })).nodes.length, 1);
   assert.equal(readClip('hello'), null);
   assert.equal(readClip('{"nodes":[]}'), null);

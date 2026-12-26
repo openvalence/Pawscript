@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readingOrder, neighbour, followWire, siblings, connectTargets } from '../src/features/graph/editor/keyboard.js';
-import { classifyDown, clickSelect, pressSelect, escapeTarget, arrowDelta, passed } from '../src/features/graph/editor/gestures.js';
+import { readingOrder, neighbor, followWire, siblings, connectTargets } from '../src/features/graph/editor/keyboard.js';
+import { classifyDown, clickSelect, pressSelect, escapeTarget, passed } from '../src/features/graph/editor/gestures.js';
 
 const R = (id, x, y, w = 100, h = 60) => ({ id, x, y, w, h });
 
@@ -10,13 +10,13 @@ test('readingOrder: rows top to bottom, left to right within a row', () => {
   assert.deepEqual(readingOrder(rs), ['a', 'b', 'c', 'd']);
 });
 
-test('neighbour picks the nearest in a direction, preferring alignment', () => {
+test('neighbor picks the nearest in a direction, preferring alignment', () => {
   const rs = [R('m', 200, 200), R('r', 400, 210), R('rf', 380, 500), R('u', 210, 0), R('l', 0, 200)];
-  assert.equal(neighbour(rs, 'm', 'right'), 'r');
-  assert.equal(neighbour(rs, 'm', 'up'), 'u');
-  assert.equal(neighbour(rs, 'm', 'left'), 'l');
-  assert.equal(neighbour(rs, 'm', 'down'), 'rf');
-  assert.equal(neighbour(rs, 'l', 'left'), null);
+  assert.equal(neighbor(rs, 'm', 'right'), 'r');
+  assert.equal(neighbor(rs, 'm', 'up'), 'u');
+  assert.equal(neighbor(rs, 'm', 'left'), 'l');
+  assert.equal(neighbor(rs, 'm', 'down'), 'rf');
+  assert.equal(neighbor(rs, 'l', 'left'), null);
 });
 
 test('followWire down/up and cycling; siblings', () => {
@@ -88,12 +88,9 @@ test('selection reducers', () => {
 test('escape ladder order', () => {
   assert.equal(escapeTarget({ gesture: 1, palette: 1, selection: 3 }), 'gesture');
   assert.equal(escapeTarget({ palette: 1, field: 1 }), 'palette');
-  assert.equal(escapeTarget({ field: 1, maximised: true, selection: 2 }), 'field');
-  assert.equal(escapeTarget({ maximised: true, selection: 2 }), 'maximise');
+  assert.equal(escapeTarget({ field: 1, maximized: true, selection: 2 }), 'field');
+  assert.equal(escapeTarget({ maximized: true, selection: 2 }), 'maximize');
   assert.equal(escapeTarget({ selection: 2 }), 'selection');
   assert.equal(escapeTarget({ wire: 'l1' }), 'selection');
   assert.equal(escapeTarget({}), null);
-  assert.deepEqual(arrowDelta('ArrowLeft'), [-20, 0]);
-  assert.deepEqual(arrowDelta('ArrowDown', true), [0, 100]);
-  assert.equal(arrowDelta('KeyA'), null);
 });

@@ -12,7 +12,7 @@
   //   the sidecar's own reason for SAM's frames in the tooltip (PROTOCOL v4.50 sem_<name>_why: bound / hidden / few / lost)
   //   hover (a kit tooltip per 6 px): the time, both readings, the value the diamond shows there, the state and why
   // Display only: nothing that makes the script reads it.
-  import { xToMs, msToX } from '../../lib/lane.js';
+  import { xToMs, msToX, playheadFrameStart } from '../../lib/lane.js';
   import { shaftOf, partNames, partWord, railAt, railPos, stateIndex, CONF_MIN, WHY_TEXT } from '../../lib/shaft.js';
   import { lowerBound } from '../../lib/lane.js';
   import { trackingFor } from './tracking.svelte.js';
@@ -46,7 +46,7 @@
   const stateOf = (c, i) => (!c.G.src[i] ? 'held' : c.conf[i] >= CONF_MIN ? 'measured' : 'unsure');
   const scenes = $derived.by(() => {
     if (!run) return [];
-    app.doc.scenes; tr.derivePreview; run.channels; run.shaftSrc; run.partSrc;   // marks, the source, the composed fusion
+    app.doc.timeline; tr.derivePreview; run.channels; run.shaftSrc; run.partSrc;   // marks, the source, the composed fusion
     const sc = run.scenes?.length ? run.scenes : [{ start_ms: run.range.start, end_ms: run.range.end }];
     // paw-4c48.19: a shot playing a depth part shows that part's readings (shaftReadings follows the shot's source)
     const has = (k) => shaftOf(run, k, { points: true }) || partNames(run).some((p) => shaftOf(run, k, { points: true, part: p }));
@@ -67,7 +67,7 @@
     return [lo - p, hi + p];
   }
   let raf = 0;
-  $effect(() => { w; h; themeTick; app.view; app.player.timeMs; scenes; if (!raf) raf = requestAnimationFrame(paintIt); });
+  $effect(() => { w; h; themeTick; app.view; playheadFrameStart(app.player); scenes; if (!raf) raf = requestAnimationFrame(paintIt); });
   $effect(() => () => cancelAnimationFrame(raf));
   function paintIt() {
     raf = 0;
@@ -123,7 +123,7 @@
       ctx.textAlign = 'left'; ctx.fillStyle = used ? tok(COL[used]) : tok('var(--warn-ink)');
       ctx.fillText(used ? `${used === 'points' ? 'points' : 'SAM'} in use${Number.isFinite(e.R.q) ? ` · repeats ${e.R.q.toFixed(2)}` : ''}` : 'unsure: neither reading repeats with the strokes', x0 + 2, h - SH - 6);
     }
-    const px = X(app.player.timeMs);
+    const px = X(playheadFrameStart(app.player));
     if (!layered && px >= 0 && px <= w) { ctx.fillStyle = tok('var(--highlight)'); ctx.fillRect(Math.round(px), 0, 1, h); }
   }
 

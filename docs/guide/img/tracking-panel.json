@@ -1,0 +1,10 @@
+{"size":[744,736],"regions":[
+{"n":1,"label":"The order of the list, and every shot","box":[0.2892,0.1304,0.5576,0.0598]},
+{"n":2,"label":"The eye","box":[0.1478,0.3094,0.0591,0.0598]},
+{"n":3,"label":"The color","box":[0.2231,0.3094,0.0591,0.0598]},
+{"n":4,"label":"The name","box":[0.2984,0.3094,0.4785,0.0598]},
+{"n":5,"label":"Where it plays, or Use here","box":[0.2473,0.8243,0.1325,0.0391]},
+{"n":6,"label":"The badges","box":[0.2231,0.476,0.5184,0.0435]},
+{"n":7,"label":"The buttons of the selected run","box":[0.1478,0.5847,0.7043,0.0734]},
+{"n":8,"label":"Bake and Export","box":[0.129,0.9037,0.7419,0.0598]}
+]}

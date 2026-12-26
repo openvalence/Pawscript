@@ -25,7 +25,7 @@ def test_image_label_section_is_the_knot_class(tmp_path):
     assert sorted(_parts(fr[1]["groups"])) == [("c1", "penis")]
 
 
-def test_section_is_clipped_to_the_penis_and_the_fingerprint_follows_it(tmp_path):
+def test_a_section_may_reach_outside_the_penis_and_the_fingerprint_follows_it(tmp_path):
     labels = tmp_path / "labels"
     labels.mkdir()
     a = make_image(tmp_path / "a.png")
@@ -34,7 +34,7 @@ def test_section_is_clipped_to_the_penis_and_the_fingerprint_follows_it(tmp_path
     label(labels, "iaaaaaaaaaaaaaa", a, [grp("c2_penis", (.3, .3, .6, .5), knot=rle(box_mask(.2, .3, .4, .5)))])
     fr, _ = seeder.image_labels(str(labels))
     k = _parts(fr[0]["groups"])[("c2", "knot")]
-    assert (k == box_mask(.3, .3, .4, .5)).all(), "never outside the penis"
+    assert (k == box_mask(.2, .3, .4, .5)).all(), "taxonomy v3: a secondary is its own mask, never clipped to its owner"
     assert seeder.fingerprint(fr) != f0, "a new knot section retrains"
 
 

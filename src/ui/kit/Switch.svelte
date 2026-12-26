@@ -3,12 +3,17 @@
   <Switch bind:checked label="Invert" onchange={(on) => …} />
 -->
 <script>
+  import { tooltip } from './tooltip.js';
+  import Dither from './Dither.svelte';
   let {
-    checked = $bindable(false), label = '', disabled = false, size = 'md', onchange, children, class: cls = '', ...rest
+    tip, checked = $bindable(false), label = '', disabled = false, size = 'md', onchange, children, class: cls = '', ...rest
   } = $props();
+
+  // The track's value: on (1) or off (0). The cells follow the thumb from the off side, a gap short of it.
+  const cov = (x, y, w, h, v) => (x < v * (w - h) ? 0.5 : 0);
 </script>
 
-<label class="k-switch {cls}" data-size={size} class:kit-switch-disabled={disabled}>
+<label class="k-switch {cls}" data-size={size} class:kit-switch-disabled={disabled} {@attach tooltip(tip)}>
   <input
     bind:checked
     type="checkbox"
@@ -18,7 +23,7 @@
     onchange={(e) => onchange?.(checked, e)}
     {...rest}
   />
-  <span class="kit-switch-track" aria-hidden="true"><span class="kit-switch-thumb"></span></span>
+  <span class="kit-switch-track" aria-hidden="true"><Dither v={checked ? 1 : 0} {cov} settle={120} ink="color-mix(in srgb, var(--reality) 70%, var(--bg-sunken))" /><span class="kit-switch-thumb"></span></span>
   {#if children}<span class="kit-switch-text">{@render children()}</span>{:else if label}<span class="kit-switch-text">{label}</span>{/if}
 </label>
 

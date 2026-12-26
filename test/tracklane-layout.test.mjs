@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { seedHit, spanItems } from '../src/features/tracking/lane-layout.js';
+import { seedHit } from '../src/features/tracking/lane-layout.js';
 import { drawLane } from '../src/lib/lane.js';
 import { posToY } from '../src/features/lanes/geom.js';
 
@@ -17,17 +17,6 @@ test('a seed mark is hit by its label row only: the rest of the lane stays the l
   assert.equal(seedHit(marks, 498, 5, X, { maxY: 10 })?.t, 5000);
 });
 
-test('the span labels\' ranges are the lane\'s right-click there (no strip of their own)', () => {
-  const spans = [{ start_ms: 0, end_ms: 4000, state: 'active' }, { start_ms: 4000, end_ms: 9000, state: 'idle' }];
-  let got = null;
-  const it = spanItems(spans, 5000, (a, b) => (got = [a, b]));
-  assert.equal(it.length, 1);
-  assert.match(it[0].label, /idle span/);
-  it[0].run();
-  assert.deepEqual(got, [4000, 9000]);
-  assert.deepEqual(spanItems(spans, 9500, () => {}), []);
-  assert.deepEqual(spanItems(null, 0, () => {}), []);
-});
 
 /** A 2D context that records what is drawn. */
 function recorder() {

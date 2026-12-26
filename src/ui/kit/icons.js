@@ -5,13 +5,13 @@
  * Render with <Icon name="play" />. The list is in README.md and docs/icons.md; ICON_NAMES has it at runtime.
  *
  * Drawing rules (keep them when adding a glyph; _demo/IconsDemo.svelte ?mode=grid shows the keylines):
- * - Pixel grid. A 1.5 stroke centred on a quarter line (n.25 or n.75) covers one whole pixel plus a half at
- *   1x and lands on whole device pixels at 2x. Every horizontal and vertical stroke centre sits on a quarter
+ * - Pixel grid. A 1.5 stroke centered on a quarter line (n.25 or n.75) covers one whole pixel plus a half at
+ *   1x and lands on whole device pixels at 2x. Every horizontal and vertical stroke center sits on a quarter
  *   line, never on a whole or half unit. Silhouette edges are outer-crisp: left and top edges at n.75, right
  *   and bottom edges at n.25 (the solid pixel is the outside one), so a frame from 2.75 to 13.25 is
  *   symmetric about 8. Each closed part follows that on its own (grid's cells: 2.75..6.25 and 9.75..13.25,
  *   so the gap between them stays clear). Free parallel lines (menu, list, log rows) all sit at n.75. A
- *   single centre axis (a plus, an arrow shaft, the stem of info or a clock hand) sits at 7.75, never 8: the
+ *   single center axis (a plus, an arrow shaft, the stem of info or a clock hand) sits at 7.75, never 8: the
  *   quarter offset is invisible at 1x and buys a crisp line at 1x and 2x. test/kit-icons.test.mjs checks
  *   every straight stroke for this. Filled parts
  *   have edges on whole units; a filled transport glyph is a fill plus the same path stroked, so its corners
@@ -19,10 +19,10 @@
  * - Live area. Square glyphs fill 2..14 (outer edge, stroke included: 12 units, 2 padding); round glyphs
  *   overshoot by 0.5 (status circles r 5.75 about 8: 1.5..14.5); triangles overshoot further. Nothing
  *   reaches past 1..15. Corners are the stroke's own round join (0.75), arcs only where the object is round.
- * - Metaphors. One glyph per idea: select = dashed marquee, roi = corner brackets with a centre cross,
+ * - Metaphors. One glyph per idea: select = dashed marquee, roi = corner brackets with a center cross,
  *   target = rings, crosshair = ring with ticks; export/import = arrow leaving/entering a bracket (sideways),
  *   upload/download = arrow up/down on a tray; cut = scissors (one glyph, two names); split = clip halves
- *   with the razor line between; fullscreen = corner brackets, expand/collapse = diagonal arrows,
+ *   with the razor line between; expand/collapse = diagonal arrows,
  *   zoom-fit = |<->|.
  */
 
@@ -127,6 +127,7 @@ export const ICONS = {
   'panel-right': SQUARE + 'M9.75 2.75v10.5',
   'panel-bottom': SQUARE + 'M2.75 9.75h10.5',
   layers: 'M8 2.25l5.75 2.75L8 7.75 2.25 5zM2.25 8L8 10.75 13.75 8M2.25 11L8 13.75 13.75 11',
+  zones: 'M2.75 2.75h10.5v10.5H2.75zM2.75 6.25h10.5',
   grid: 'M2.75 2.75h3.5v3.5h-3.5zM9.75 2.75h3.5v3.5h-3.5zM2.75 9.75h3.5v3.5h-3.5zM9.75 9.75h3.5v3.5h-3.5z',
   list: { s: 'M6.25 3.75h7M6.25 7.75h7M6.25 11.75h7', f: dot(3.25, 3.75) + dot(3.25, 7.75) + dot(3.25, 11.75) },
   sun: C(7.75, 7.75, 2.5) + 'M7.75 2.25v1.25M7.75 12v1.25M2.25 7.75H3.5M12 7.75h1.25M3.85 3.85l.9.9M10.75 10.75l.9.9M3.85 11.65l.9-.9M10.75 4.75l.9-.9',
@@ -188,12 +189,10 @@ export const ICONS = {
   more: { f: dot(3, 8) + dot(8, 8) + dot(13, 8) },
   'more-v': { f: dot(8, 3) + dot(8, 8) + dot(8, 13) },
   grip: GRIP,
-  'grip-h': { f: dot(4, 6) + dot(8, 6) + dot(12, 6) + dot(4, 10) + dot(8, 10) + dot(12, 10) },
   'chevron-down': 'M3.75 5.75l4 4 4-4',
   'chevron-up': 'M3.75 9.75l4-4 4 4',
   'chevron-left': 'M9.75 3.75l-4 4 4 4',
   'chevron-right': 'M5.75 3.75l4 4-4 4',
-  'chevrons-up-down': 'M4.75 5.75l3-3 3 3M4.75 9.75l3 3 3-3',
   'arrow-up': 'M7.75 12.75v-10M3.75 6.75l4-4 4 4',
   'arrow-down': 'M7.75 2.75v10M3.75 8.75l4 4 4-4',
   'arrow-left': 'M12.75 7.75h-10M6.75 3.75l-4 4 4 4',
@@ -212,16 +211,11 @@ export const ICONS = {
   bezier: 'M2.75 10.75h2.5v2.5h-2.5zM10.75 2.75h2.5v2.5h-2.5zM4 10.75A6.75 6.75 0 0 1 10.75 4',
   'loop-in': 'M5.25 2.75h-2.5v10.5h2.5' + cycle(10, 8, 3.25, 40, 330, 1.75),
   'loop-out': 'M10.75 2.75h2.5v10.5h-2.5' + cycle(6, 8, 3.25, -40, -330, 1.75),
-  'repeat-stroke': 'M2.75 6.75l2.5-4 2.5 4 2.5-4 2.5 4M13.25 9.25v.5a2 2 0 0 1-2 2h-8.5M4.75 9.75l-2 2 2 2',
   random: { s: SQUARE, f: dot(5.5, 5.5) + dot(8, 8) + dot(10.5, 10.5) },
   normalize: 'M2.75 2.75h10.5M2.75 13.25h10.5M2.75 10.25l2.5-4.5 2.5 4.5 2.5-4.5 2.5 4.5',
   expand: 'M9.25 2.75h4v4M13.25 2.75l-4.5 4.5M6.75 13.25h-4v-4M2.75 13.25l4.5-4.5',
   collapse: 'M8.75 3.25v4h4M8.75 7.25l4.5-4.5M7.25 12.75v-4h-4M7.25 8.75l-4.5 4.5',
-  pip: { s: 'M1.75 2.75h12.5v10.5H1.75z', f: 'M8 8h4.5v3.5H8z' },
-  fullscreen: 'M2.75 6.25v-3.5h3.5M9.75 2.75h3.5v3.5M13.25 9.75v3.5h-3.5M6.25 13.25h-3.5v-3.5',
-  'exit-fullscreen': 'M6.25 2.75v3.5h-3.5M13.25 6.25h-3.5v-3.5M9.75 13.25v-3.5h3.5M2.75 9.75h3.5v3.5',
   drag: GRIP,
-  'cursor-text': 'M5.75 2.75h1c.55 0 1 .45 1 1v8.5c0 .55-.45 1-1 1h-1M9.75 2.75h-1c-.55 0-1 .45-1 1v8.5c0 .55.45 1 1 1h1M6.25 7.75h3',
   hand: 'M5.25 8.75v-4.5a1 1 0 0 1 2 0v3.5M7.25 7.25v-4a1 1 0 0 1 2 0v4M9.25 7.25v-3a1 1 0 0 1 2 0v4M11.25 8.25v-1.5a1 1 0 0 1 2 0v2.5c0 2.5-1.75 4-4 4h-.75c-1.4 0-2.4-.6-3.15-1.75L3.4 9.4a1 1 0 0 1 1.6-1.15l.25.35',
   brush: 'M13.25 2.75L9 7M7.25 6.75l2 2M7.25 8.25c-1.75-.25-3 .75-3 2.5 0 1-.5 1.75-1.5 2.5 3 .75 5.75-.25 6.25-3.25',
   eraser: 'M9.25 2.75l4 4-6.5 6.5H4.25l-1.75-1.75a1 1 0 0 1 0-1.5zM6 6l4 4M7.25 13.25h6',
@@ -237,21 +231,23 @@ export const ICONS = {
   gear: { f: cog(8, 4.75, 6.25, 13, 9, 2.75) },
   bug: 'M5.25 6.25h5.5v3.5a2.75 2.75 0 0 1-5.5 0zM6.25 6.25a1.75 1.75 0 0 1 3.5 0M7.75 8.25v3.75M2.75 8.75h2.5M10.75 8.75h2.5M3.25 4.75l2 1.5M12.75 4.75l-2 1.5M3.25 12.75l2.25-1.5M12.75 12.75l-2.25-1.5',
   log: 'M2.75 3.75h1.5M6.75 3.75h6.5M2.75 7.75h1.5M6.75 7.75h6.5M2.75 11.75h1.5M6.75 11.75h4.5',
-  terminal: 'M3.25 4.25l3.5 3.5-3.5 3.5M8.25 11.75h4.5',
   cpu: 'M4.75 4.75h6.5v6.5h-6.5zM6.75 2.25v2.5M9.25 2.25v2.5M6.75 11.25v2.5M9.25 11.25v2.5M2.25 6.75h2.5M2.25 9.25h2.5M11.25 6.75h2.5M11.25 9.25h2.5',
-  gpu: 'M2.25 2.75v10.5M2.25 3.75h11.5v6.5H2.25M5.75 10.25v2.5h5.5v-2.5' + C(6.25, 7, 1.5) + C(10.25, 7, 1.5),
   bluetooth: 'M4.5 5.25l6.5 5.5-3.25 2.5V2.75L11 5.25l-6.5 5.5',
   wifi: { s: arc(8, 12.75, 3.5, -45, 45) + arc(8, 12.75, 6.5, -45, 45) + arc(8, 12.75, 9.5, -40, 40), f: dot(8, 12.75, 1.1) },
-  usb: { s: 'M7.75 3.5v9M7.75 10.75l-3-2V7.5M7.75 9.25l3-2v-1', f: 'M7.75 1.5l1.75 2.5h-3.5z' + dot(4.75, 6.25, 1.25) + 'M9.75 3.75h2v2h-2z' + dot(7.75, 12.75, 1.5) },
-  battery: { s: 'M1.75 4.75h10v6.5h-10zM13.75 6.75v2.5', f: 'M3.5 6.5h4v3h-4z' },
   power: arc(7.75, 8.5, 5, 40, 320) + 'M7.75 2.25v5.5',
   'stop-circle': { s: STATUS + 'M6.75 6.75h2.5v2.5h-2.5z', f: 'M6.75 6.75h2.5v2.5h-2.5z' },
-  'play-circle': { s: STATUS + 'M6.75 5.75l3.75 2.25-3.75 2.25z', f: 'M6.75 5.75l3.75 2.25-3.75 2.25z' },
   timer: 'M3.75 2.75h8.5M3.75 13.25h8.5M5.25 2.75v2L8 7.75l-2.75 3v2.5M10.75 2.75v2L8 7.75l2.75 3v2.5',
   stopwatch: C(7.75, 8.75, 4.5) + 'M6.5 2.75H9M7.75 2.75v1.5M7.75 8.75l1.75-1.75M11.25 4.75l.75-.75',
   'heart-rate': 'M1.75 8.25h2.75l1.5-3.5 3 7 1.5-3.5h3.75',
   hash: 'M6.75 2.75l-1.5 10.5M11 2.75l-1.5 10.5M3.25 5.75h10M2.75 10.25h10',
   percent: 'M12.75 3.25l-9.5 9.5' + C(4.75, 4.75, 1.75) + C(11.25, 11.25, 1.75),
+
+  // ---- camera ----
+  'cam-move': 'M7.75 3.25v5M2.75 9.75c2.5 2.5 7.5 2.5 10 0M11.25 9.25l1.5.5-.25 1.5M4.25 9.25l-1.5.5.25 1.5',
+  'cam-turntable': { s: 'M13.25 8a5.25 5.25 0 0 1-10.5 0M2.75 8a5.25 5.25 0 0 1 8.5-4.1M11.75 2.25l-.5 1.65-1.7-.15', f: C(8, 8, 1.25) },
+  'shot-static': 'M4.75 2.75h6v3.5h-6zM7.75 6.25v2.5M7.75 8.75l-3.5 4.5M7.75 8.75l3.5 4.5M7.75 8.75v4.5',
+  'shot-reciprocal': 'M2.25 7.75c1.4-2.5 2.6-2.5 3.9 0s2.5 2.5 3.8 0 2.5-2.5 3.8 0M2.25 11.25c1.4-2.5 2.6-2.5 3.9 0s2.5 2.5 3.8 0 2.5-2.5 3.8 0',
+  'shot-pov': { s: 'M1.75 7.75c3.5-5 9-5 12.5 0-3.5 5-9 5-12.5 0z', f: C(8, 7.75, 1.75) },
 };
 
 export const ICON_NAMES = Object.freeze(Object.keys(ICONS));

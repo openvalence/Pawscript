@@ -37,7 +37,7 @@ export function editorSelection(app) {
  *  blurred or gone, it is not. make() -> the item ({nudge, drop?}); the element is blurred when Escape drops it. */
 export const editorItem = (make) => (el) => {
   let release = null;
-  const on = () => { release?.(); release = holdEditorItem({ ...make(), drop: () => { release = null; el.blur(); } }); };
+  const on = () => { release?.(); const it = make(); release = holdEditorItem({ ...it, drop: () => { release = null; el.blur(); it.drop?.(); } }); };
   const off = () => { release?.(); release = null; };
   el.dataset.editorItem = '';
   el.addEventListener('focus', on);

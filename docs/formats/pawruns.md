@@ -1,6 +1,6 @@
 # .pawruns
 
-Specification text: CC BY 4.0; implementing it needs no licence ([README](README.md)).
+Specification text: CC BY 4.0; implementing it needs no license ([README](README.md)).
 
 Every tracker run of a project, in one binary file beside the `.pawproj` with the same stem. It can be large (about
 120 MB for a long video with point trackers). There are two versions: a project's own file is version 2 (copy-on-write)
@@ -39,9 +39,13 @@ A JSON object, every key optional except these three:
 
 Signal values are written with 7 significant digits. Every other key (`n`, `tracker`, `name`, `params`, `roi`, `color`,
 `visible`, `ref`, `channel`, `scenes`, `flips`, `events`, `notes`, `orient`, `cameraMotion`, `lowMotion`,
-`sceneChannels`, `tag`, `mod`, ...) is plain JSON and kept as it is; a reader keeps keys it does not know. A reader fills
-these when absent: `scenes`, `flips`, `events`, `notes` = `[]`, `channel` = `"primary"`, `visible` = `true`, `ref` =
-`false`.
+`sceneChannels`, `tag`, `mod`, `cutFrom`, ...) is plain JSON and kept as it is; a reader keeps keys it does not know. A
+reader fills these when absent: `scenes`, `flips`, `events`, `notes` = `[]`, `channel` = `"primary"`, `visible` = `true`,
+`ref` = `false`.
+
+`cutFrom` is the id of the run a Split cut this one from. Such a run is the second half (or a later one) of a split run,
+and it shares that run's tracked data. It only exists while the `.pawproj`'s `runCuts` names it, so an undo back over the
+Split shelves it and a redo brings it back.
 
 `frames` (version 1):
 

@@ -39,7 +39,7 @@ mount(VideoPane, { target: document.getElementById('pane'), props: { app } });
 const P = app.player;
 
 // ---- demo overlay clients (what the tracking feature does) ----
-let roi = { kind: 'box', x: 120 / 640, y: 230 / 360, w: 80 / 640, h: 80 / 360 };   // the grey square of testsrc2
+let roi = { kind: 'box', x: 120 / 640, y: 230 / 360, w: 80 / 640, h: 80 / 360 };   // the gray square of testsrc2
 P.overlays.add({ id: 'demo.roi', order: 20, draw: (ctx, env) => drawRoi(ctx, env, roi) });
 let trackOn = false;
 // a synthetic run: box + mask polygon + point moving 1 px (of 640) per frame

@@ -73,13 +73,18 @@ def heat_maps(frames, seqlen=1024, probs=None, vocab=None, feats=None):
                     if t in m.index:
                         probs.setdefault(t, []).append(round(float(p[m.index[t]]), 3))
             cams = {t: cv2.blur(c, (3, 3)) for t, c in D._cams(m, fx, valid, grid, on).items()}
-            heat = {}
-            for lab, ts in vocab.items():
-                hs = [c / c.max() for t, c in cams.items() if t in ts and c.max() > 0]
-                if hs:
-                    heat[lab] = np.max(hs, 0)
-            out.append(heat)
+            out.append(label_heat(cams, vocab))
     return out
+
+
+def label_heat(cams, vocab):
+    """{tag: blurred CAM} -> {label: the max of its tags' maps, each normalized to its peak} (labels with no map left out)."""
+    heat = {}
+    for lab, ts in vocab.items():
+        hs = [c / c.max() for t, c in cams.items() if t in ts and c.max() > 0]
+        if hs:
+            heat[lab] = np.max(hs, 0)
+    return heat
 
 
 # ------------------------------------------------------------------ pinned semantic groups (points.box_seeds)
@@ -96,19 +101,20 @@ def hydra_ready():
     return torch.cuda.is_available()
 
 
-def sem_regions(bgr, box=(0.0, 0.0, 1.0, 1.0), probs=None, heat=None, labels=None, vocab=None, feats=None):
+def sem_regions(bgr, box=(0.0, 0.0, 1.0, 1.0), probs=None, heat=None, labels=None, vocab=None, feats=None, hm=None):
     """One tagger pass on the seed frame (BGR, true aspect) -> ({name: (ph, pw) bool mask over the frame}, {name:
     record}) for the SEM_LABEL groups whose tags pass at CONF and whose peak lies in box (x0, y0, x1, y1) normalized:
     the blob >= SEM_REL x the peak inside the box, 4-connected to it. record: label, source 'cam', score = the best
     tag probability, peak [x, y], cells = patches in the region. probs: as heat_maps. heat (dict, optional): filled
     with {name: (ph, pw) float32 CAM inside the box, 1 at the region's peak} (shape_regions' prompts).
     labels {name: VOCAB label} / vocab {label: tags}: default SEM_LABEL / VOCAB (suggest: SUGGEST / SUGGEST_VOCAB).
-    feats (list, optional, v4.18): heat_maps' out-param."""
+    feats (list, optional, v4.18): heat_maps' out-param. hm (optional): heat_maps' label heat of bgr already computed (with probs
+    filled): no tagger pass here (the hydra view)."""
     from scipy.ndimage import label as blobs
     probs = {} if probs is None else probs
     labels, kw = labels or SEM_LABEL, ({} if vocab is None else {"vocab": vocab}) | ({} if feats is None else {"feats": feats})
     vocab = VOCAB if vocab is None else vocab
-    hm = heat_maps([(0, bgr)], probs=probs, **kw)[0]
+    hm = heat_maps([(0, bgr)], probs=probs, **kw)[0] if hm is None else hm
     heat = {} if heat is None else heat
     regions, rec = {}, {}
     for name, lab in labels.items():
@@ -130,6 +136,61 @@ def sem_regions(bgr, box=(0.0, 0.0, 1.0, 1.0), probs=None, heat=None, labels=Non
     return regions, rec
 
 
+# ------------------------------------------------------------------ the hydra view (cli hydra_view): what the tagger sees on one frame
+def view_device():
+    """Where a hydra view runs: the GPU when the tagger is loaded there or the card has room for it now (HYDRA_GB inside this
+    process's budget: gpu_lock's reservation when set, else what is free less vram.MARGIN_GB), else the CPU (slow, never a spill)."""
+    from pawtrack import describe as D, vram
+    torch = vram._cuda()
+    if torch is None:
+        return "cpu"
+    if D._MODEL is not None and D._MODEL.embeds.proj.weight.device.type == "cuda":
+        return "cuda"
+    budget, _ = vram.budget_gb(torch)
+    return "cuda" if budget - sum(r["gb"] for n, r in vram.RESIDENT.items() if n != "hydra") >= HYDRA_GB else "cpu"
+
+
+def part_of_label():
+    """SUGGEST label -> its first part name (paws and foot share feet: paws)."""
+    out = {}
+    for n, lab in SUGGEST.items():
+        out.setdefault(lab, n)
+    return out
+
+
+def view(bgr, confidence=0.5, box_thresh=0.5, seqlen=1024, device="cuda"):
+    """One tagger pass on bgr -> {grid (ph, pw), tags: [{tag, p, thr, strong, part, box, cam}], parts: {name: {mask, ...rec}}}.
+    tags: every tag over describe's threshold at `confidence` (strong) plus the SUGGEST parts' tags over CONF (what the groups seed
+    from), best first; cam (ph, pw 0..1, blurred, 1 at its peak) for the localizable ones, box as describe.cam_box. parts: the CAM
+    regions sem_regions finds for SUGGEST (the blob the pinned / suggested groups start from, before GrabCut or SAM). Read-only."""
+    import cv2
+    import torch
+    with _tagger_modules() as D:
+        m = D.load(device=device, gb=HYDRA_GB)
+        thr, thr_c = D.thresholds(m, confidence), D.thresholds(m, CONF)
+        fx, valid, grid = D._features(m, bgr, seqlen)
+        with torch.no_grad():
+            p = m.forward_head(fx, valid)[0].float().cpu().numpy()
+        sug = {t for lab in set(SUGGEST.values()) for t in SUGGEST_VOCAB[lab] if t in m.index}
+        names = [l.label for l in m.labels]
+        keep = [i for i in np.argsort(-p) if p[i] >= thr[i] or (names[i] in sug and p[i] >= thr_c[i])]
+        raw = D._cams(m, fx, valid, grid, [names[i] for i in keep if names[i] in D.LOCALIZABLE or names[i] in sug])
+        cams = {t: cv2.blur(c, (3, 3)) for t, c in raw.items()}
+        probs = {t: [round(float(p[m.index[t]]), 3)] for t in sug}
+        hm = label_heat({t: c for t, c in cams.items() if t in sug and p[m.index[t]] >= thr_c[m.index[t]]}, SUGGEST_VOCAB)
+    part = part_of_label()
+    lab_of = {t: lab for lab in SUGGEST.values() for t in SUGGEST_VOCAB[lab]}
+    tags = []
+    for i in keep:
+        n = names[i]
+        c = cams.get(n)
+        tags.append({"tag": n, "p": round(float(p[i]), 4), "thr": round(float(thr[i]), 4), "strong": bool(p[i] >= thr[i]),
+                     "part": part.get(lab_of.get(n)), "box": D.cam_box(raw[n], box_thresh) if n in raw else None,
+                     "cam": c / c.max() if c is not None and c.max() > 0 else None})
+    regions, rec = sem_regions(bgr, probs=probs, labels=SUGGEST, vocab=SUGGEST_VOCAB, hm=hm)
+    return {"grid": grid, "tags": tags, "parts": {n: {"mask": regions[n], **rec[n]} for n in regions}}
+
+
 # ------------------------------------------------------------------ outline of a pinned region (points.wrap)
 # The CAM blob is 16 px patches on a ~512 px input: coarse, and its edge cells hold background or the other body, whose
 # points do not move with the part. The seed frame's own picture gives the outline: SAM 2 prompted from the CAM, else
@@ -142,16 +203,16 @@ SHAPE_MAX = 3.0     # a SAM mask > this x the blob's area swallowed the body: re
 SHAPE_MIN = 6       # a mask with fewer textured seed-grid pixels: rejected (-> the blob)
 CORE_REL = 0.8      # CAM core (GrabCut sure foreground, SAM's extra positives): >= this x the peak
 GC_W, GC_ITERS = 320, 5
-SEED_W, TEX_MIN, TEX_K = 256, 6.0, 5  # seed grid width (= points.FLOW_W); textured = grey std >= TEX_MIN
+SEED_W, TEX_MIN, TEX_K = 256, 6.0, 5  # seed grid width (= points.FLOW_W); textured = gray std >= TEX_MIN
                                       # (= RESEED_TEX) over TEX_K x TEX_K px
 APPEAR, APPEAR_D = False, 2.0  # appearance gate: drop mask pixels > APPEAR_D (Mahalanobis) off the core's descriptor
 _SAM = {}
 
 
-def texture(grey, k=TEX_K):
-    """Local grey std over k x k px (float32, same shape)."""
+def texture(gray, k=TEX_K):
+    """Local gray std over k x k px (float32, same shape)."""
     import cv2
-    g = grey.astype(np.float32)
+    g = gray.astype(np.float32)
     m = cv2.blur(g, (k, k))
     return np.sqrt(np.maximum(cv2.blur(g * g, (k, k)) - m * m, 0))
 
@@ -184,9 +245,15 @@ def _sam():
         from sam2.build_sam import build_sam2
         from sam2.sam2_image_predictor import SAM2ImagePredictor
         from pawtrack.trackers.sam2_mask import MODELS, _checkpoint
-        with vram.loading("sam_image", _SAM.clear):
+        with vram.loading("sam_image", _drop_sam):
             _SAM["p"] = SAM2ImagePredictor(build_sam2(MODELS[SAM_MODEL][0], str(_checkpoint(SAM_MODEL)), device="cuda"))
     return _SAM["p"]
+
+
+def _drop_sam():
+    from pawtrack import segment
+    _SAM.clear()
+    segment.forget()   # its kept embeddings hold the predictor
 
 
 def sam_prompt(blob, h, raw, others):
@@ -234,6 +301,9 @@ def grabcut(bgr, blob, core, other_cores=()):
         m[fit_mask(oc, gw, gh) & ~c] = cv2.GC_BGD
     if not (m == cv2.GC_BGD).any() or not c.any():
         return None
+    # paw-4vp4: GrabCut's GMM start draws from OpenCV's per-thread RNG, which serve's one worker thread carries from job to
+    # job (and every soft-cut refill advances): the same outline whatever ran before it, so Track gives the same result
+    cv2.setRNGSeed(0)
     cv2.grabCut(img, m, None, np.zeros((1, 65)), np.zeros((1, 65)), GC_ITERS, cv2.GC_INIT_WITH_MASK)
     fg = (m == cv2.GC_FGD) | (m == cv2.GC_PR_FGD)
     lb, _ = blobs(fg)
@@ -241,7 +311,7 @@ def grabcut(bgr, blob, core, other_cores=()):
 
 
 def appear(small, mask, core):
-    """Appearance gate on the seed grid: per pixel (mean r / g chromaticity, grey std) over TEX_K px; mask pixels >
+    """Appearance gate on the seed grid: per pixel (mean r / g chromaticity, gray std) over TEX_K px; mask pixels >
     APPEAR_D (Mahalanobis) from the core's median are dropped (core: mask & CAM core if >= 10 px, else the mask)."""
     import cv2
     f = small.astype(np.float32) + 1
@@ -412,31 +482,63 @@ SUGGEST = {"penis": "penis", "balls": "balls", "sheath": "sheath", "slit": "slit
            "tail": "tail", "head": "head", "hand": "hand", "paws": "feet", "torso": "torso",
            # v4.24: tagger tags exist for these (checked against the Hydra 3.5 tag list: knot, tongue / tongue_out, abdominal_bulge,
            # neck_bulge); thighs has none of its own (thick_thighs belongs to butt): seeder-only
-           "knot": "knot", "tongue": "tongue", "stomachbulge": "stomachbulge", "neckbulge": "neckbulge"}
+           "knot": "knot", "tongue": "tongue", "stomachbulge": "stomachbulge", "neckbulge": "neckbulge",
+           # taxonomy v3: foot = the old paws' feet tags; breasts / nipples and perineum are Hydra 3.5 tags
+           "foot": "feet", "breast": "breasts", "taint": "taint", "clit": "clit", "tentacle": "tentacle"}
 # v4.12: sheath and slit get their own CAMs (slit = genital_slit / cloaca; VOCAB keeps them under pussy for the labels)
-# v4.16: anus (the spurt pulse part, pawtrack/pulse.py): Hydra 3.5's anus tags that name the visible opening
+# v4.16: anus: Hydra 3.5's anus tags that name the visible opening
 SUGGEST_VOCAB = {**VOCAB, "torso": ("abs", "navel", "pecs"), "sheath": ("sheath",), "slit": ("genital_slit", "cloaca"),
                  "anus": ("anus", "presenting_anus", "puffy_anus", "spread_anus", "gaping_anus"),
-                 "tongue": ("tongue", "tongue_out"), "stomachbulge": ("abdominal_bulge",), "neckbulge": ("neck_bulge",)}
-WHOS = ("c1", "c2", "x")  # the characters' ids (paw-uzzr): Bottom, Top, Extra (groups.js WHOS; test/groups-vocab.test.mjs keeps them equal)
+                 "tongue": ("tongue", "tongue_out"), "stomachbulge": ("abdominal_bulge",), "neckbulge": ("neck_bulge",), "taint": ("perineum",),
+                 "clit": ("clitoris",), "tentacle": ("tentacles",)}
+WHOS = ("c1", "c2")  # the first Bottom and Top (groups.js WHOS; test/groups-vocab.test.mjs keeps them equal)
+# Entities (owner ruling 2026-11-21, groups.js entity): Bottom 1 c1, Top 1 c2, Bottom / Top n >= 2 b<n> / t<n>, Toy n y<n>, Tentacle n e<n>;
+# x (the retired Extra) is only read. = groups.js WHO_RE (test/groups-vocab.test.mjs).
+WHO_RE = r"c[12]|[bt](?:[2-9]|[1-9]\d+)|[ye][1-9]\d*|x"
+
+
+def is_who(w):
+    """An entity id a group may carry now (not the retired x)."""
+    import re
+    return isinstance(w, str) and w != "x" and re.fullmatch(WHO_RE, w) is not None
+
+
+def role(w):
+    """The Bottom / Top role of an entity for the learned who decode: c1 for any Bottom (c1, b<n>), c2 for any Top (c2, t<n>); a toy,
+    a tentacle or the retired x: None (never named Bottom / Top)."""
+    import re
+    w = w or ""
+    return "c1" if w == "c1" or re.fullmatch(r"b\d+", w) else "c2" if w == "c2" or re.fullmatch(r"t\d+", w) else None
+
+
 # parts that get a side: l / r = the CHARACTER's own left / right (paw-5r1: body side, not the picture's half; the owner's word). A suggestion
 # only proposes one (pair_sides: a character's first of a part l, its second r; the app shows it, F flips it before Enter); the old rule (the
-# image side of the character's centre) was measured at chance for body side (paw-38ht) and is gone.
-PAIRED = ("shoulder", "forearm", "hand", "thighs", "shin", "paws")
+# image side of the character's center) was measured at chance for body side (paw-38ht) and is gone.
+PAIRED = ("shoulder", "forearm", "hand", "thigh", "calf", "foot", "breast", "thighs", "shin", "paws")
 # Parts that LIVE ON another part (paw-noy2: a knot is seeded on top of the penis): child -> the parts it may overlap. The app's
 # groups.js ON_PART says the same (test/groups-vocab.test.mjs). In an overlap the seed points belong to the child only.
 ON_PART = {
     "knot": ("penis",),
-    "sheath": ("penis", "hips"),
+    "sheath": ("penis", "torso", "hips"),
     "tongue": ("head",),
     "stomachbulge": ("torso", "hips"),
-    "neckbulge": ("head", "torso"),
-    "balls": ("hips",),
-    "thighs": ("hips",),
-    "paws": ("thighs", "shin", "hips"),
+    "neckbulge": ("neck", "head", "torso"),
+    "fingers": ("hand",),
+    "toes": ("foot",),
+    "nipple": ("breast",),
+    "neck": ("torso", "head"),
+    "balls": ("torso", "hips"),
+    "thigh": ("torso",),
+    "calf": ("thigh",),
+    "foot": ("calf", "thigh"),
+    "breast": ("torso",),
+    "taint": ("torso",),
+    "clit": ("slit",),
     "shoulder": ("torso",),
     "forearm": ("shoulder",),
     "hand": ("forearm",),
+    "thighs": ("hips",),   # thighs / paws / shin: parts of label sets before taxonomy v3 (groups.js RETIRED)
+    "paws": ("thighs", "shin", "hips"),
     "shin": ("thighs",),
 }
 
@@ -444,7 +546,7 @@ ON_PART = {
 def _who_part(name):
     import re
     t = str(name or "").split("_")
-    who = t[0] if t[0] in WHOS else None
+    who = t[0] if is_who(t[0]) or t[0] == "x" else None
     return who, re.sub(r"\d+$", "", (t[1] if who and len(t) > 1 else t[0] if not who else ""))
 
 
@@ -472,7 +574,7 @@ BODY_MAX = 0.9                  # a SAM body mask over this share of the frame i
 
 
 def mask_poly(m):
-    """bool mask (h, w) -> [[x, y], ...] normalized (0..1, pixel centres): its largest outer contour, RDP-simplified
+    """bool mask (h, w) -> [[x, y], ...] normalized (0..1, pixel centers): its largest outer contour, RDP-simplified
     (POLY_EPS frame heights, grown until <= POLY_MAX vertices); None for an empty mask or < 3 vertices."""
     import cv2
     m = np.asarray(m, np.uint8)
@@ -535,20 +637,66 @@ HEAD_SHAPE = "sam"   # v4.34 default sam (the owner: the head says where and how
 LAST = {}            # the last suggest()'s SAM step record (seedsam.refine's: sam / head / dropped counts, why, ms), for the answer's `sam`
 
 
-def suggest(bgr, box=(0.0, 0.0, 1.0, 1.0), shape=None, head=None, who_split="bodies", who_ref=None, who_left="head", head_shape=None, key=None, margin=None):
+def suggest_traced(*a, **k):
+    """suggest() with the record of how it got there -> (groups, trace): the app's "What Suggest sees". The groups are suggest()'s own: the
+    steps only note what they throw out (seedsam.dropped). trace: {bar (the heat a blob needs), heat {part: {map (ph, pw) 0..1, score, source}},
+    dropped [{part, who, side, score, why, by, poly}] best first}."""
+    from pawtrack import seedsam
+    seedsam.DROPS = []
+    try:
+        groups = suggest(*a, **k)
+        drops = [{**{x: v for x, v in d.items() if x != "mask"}, "poly": mask_poly(d["mask"])} for d in sorted(seedsam.DROPS, key=lambda d: -d["score"])]
+        return groups, {**LAST.pop("heat"), "dropped": drops}
+    finally:
+        seedsam.DROPS = None
+        LAST.pop("heat", None)
+
+
+def note_heat(hm, use, thr, size, box, found, cams):
+    """suggest_traced's heat: every part the head answers for, smoothed as seeder.regions holds it against thr (one hot cell is no spot, so the raw
+    map would show a faint part as a sure one), the tagger's CAMs {part: map} for the others; and the blobs of that heat that seeder.exclusive took
+    away, or cut down to a fainter rest, noted as dropped 'hotter' (by: the part hotter at the blob's peak)."""
+    import cv2
+    from pawtrack import seeder, seedsam
+    out, ups = {n: {"map": m, "score": float(m.max()), "source": "tagger"} for n, m in cams.items()}, {}
+    if hm is not None:
+        for k, p in enumerate(seeder.PARTS):
+            if use[k]:
+                h = np.asarray(hm[..., k], np.float32)
+                up = ups[p] = seeder.smooth_up(cv2.blur(h, (3, 3)) * 0.5 + h * 0.5, size)
+                out[p] = {"map": cv2.resize(up, h.shape[::-1], interpolation=cv2.INTER_AREA), "score": float(up.max()), "source": "seeder"}
+        notes, seedsam.DROPS = seedsam.DROPS, []   # this pass is no step of suggest: its own drops only say what else was there
+        raw = [*seeder.regions(hm, size, use, thr, box), *(d for d in seedsam.DROPS if d["why"] == "tiny")]
+        seedsam.DROPS = notes
+        known = [*found, *notes]
+        for r in raw:
+            same = [o for o in known if o["part"] == r["part"]]
+            if any(o["score"] > r["score"] - 0.05 and (o["mask"] & r["mask"]).any() for o in same) or ("why" in r and same):
+                continue
+            y, x = np.unravel_index(int(np.argmax(np.where(r["mask"], ups[r["part"]], -1))), r["mask"].shape)
+            i, j = y * hm.shape[0] // size[1], x * hm.shape[1] // size[0]
+            by = max((q for q in seeder.PARTS if q != r["part"] and not seedsam.related(q, r["part"])), key=lambda q: hm[i, j, seeder.PI[q]])
+            if hm[i, j, seeder.PI[by]] > hm[i, j, seeder.PI[r["part"]]]:
+                seedsam.dropped(r, "hotter", by)
+                known.append(r)
+    LAST["heat"] = {"bar": float(thr), "heat": out}
+
+
+def suggest(bgr, box=(0.0, 0.0, 1.0, 1.0), shape=None, head=None, who_ref=None, head_shape=None, key=None, margin=None, cards=None, painted=None):
     """One tagger pass on bgr (true aspect) -> [{name, poly, score, source 'tagger' | 'seeder' | 'sam', outline, mask_from,
     pinned}]: the SUGGEST parts found (score = the best tag probability; outline = shape_regions' source), then with
     shape 'sam' (and SAM installed) up to two `body` groups (score = SAM's own mask score; pinned false).
     v4.18: head (seeder.Head, optional): the parts it answers for (head.use) come from its heat on the same pass's patch
     features instead of the tag CAM: source 'seeder', outline 'head' (the blob), score = the blob's peak heat,
-    `tentative` when below seeder.CONFIDENT. who_split 'bodies' (default, paw-svnz) | 'appearance' (v4.18) | 'position' (v4.17) and who_ref
-    ({c1, c2} mean features of the video's painted characters), who_left 'head' (default) | 'parts' (v4.18): see
-    assign_who.
+    `tentative` when below seeder.CONFIDENT. The characters: bodies first (paw-svnz, assign_bodies), else assign_who by appearance
+    with who_ref ({c1, c2} mean features of the video's painted characters); who_split / who_left went in paw-s57x.
     v4.29: head_shape 'sam' (v4.34: the default, HEAD_SHAPE; needs SAM, else the cleaned blobs with a note in LAST['sam']): the head LOCATES, SAM DRAWS (seedsam.refine, one image
     embedding for every part; `key` = the frame's (source, t_ms) shares it with `segment`'s cache): each learned part's and each
     CAM part's outline is SAM's mask from the head's peak (outline / `mask_from` 'sam'), the head's blob where SAM gave nothing
     acceptable (a confident one; `mask_from` 'head' | 'cam' for the CAM part's own outline), tentative blobs SAM cannot confirm
-    and near-duplicates of unrelated parts are dropped. v4.33 margin (the app's paint margin, %, default seedsam.MARGIN_DEFAULT): SAM's drawn masks are pulled that far inside by clean_mask, as every aid of the app does. head_shape 'head': the blobs, as v4.28 (`mask_from` 'head' | 'cam')."""
+    and near-duplicates of unrelated parts are dropped. vNEXT cards: the roster's character cards (assign_bodies). v4.33 margin (the app's paint margin, %, default seedsam.MARGIN_DEFAULT): SAM's drawn masks are pulled that far inside by clean_mask, as every aid of the app does. head_shape 'head': the blobs, as v4.28 (`mask_from` 'head' | 'cam').
+    vNEXT painted [{part, who, side, mask (bool, any size)}]: the owner's named regions on the picture, the context of tidy.finish's names and
+    secondaries (never returned)."""
     import cv2
     from pawtrack import seeder, seedsam, tidy
     probs, heat, fx = {}, {}, []
@@ -563,8 +711,11 @@ def suggest(bgr, box=(0.0, 0.0, 1.0, 1.0), shape=None, head=None, who_split="bod
     H, W = bgr.shape[:2]
     size = (seeder.MASK_W, max(8, round(seeder.MASK_W * H / W)))
     mg = seedsam.MARGIN_DEFAULT if margin is None else margin
-    hregs = seeder.proposals(head.heat(*fx[0]), size, head.use, box=box, thr=getattr(head, "thr", seeder.THR), margin=mg) if learned and fx else []   # v4.34: smooth, merged, cleaned
+    hm, thr = head.heat(*fx[0]) if learned and fx else None, getattr(head, "thr", seeder.THR)
+    hregs = seeder.proposals(hm, size, head.use, box=box, thr=thr, margin=mg) if hm is not None else []   # v4.34: smooth, merged, cleaned
     LAST.clear()
+    if seedsam.DROPS is not None:
+        note_heat(hm, getattr(head, "use", None), thr, size, box, hregs, {n: np.asarray(heat[n], np.float32) * float(rec[n]["score"]) for n in rec})
     cams = {n: tidy.clean_blob(cv2.resize(np.asarray(m, np.float32), size, interpolation=cv2.INTER_LINEAR) >= 0.5, mg) for n, m in masks.items()}   # CAM parts: the same cleaning
     drawn, states = {}, {}   # CAM part name -> 'sam' when SAM drew it; -> its SAM state (seedsam.refine's `sam`)
     if (HEAD_SHAPE if head_shape is None else head_shape) == "sam" and (hregs or cams):
@@ -595,9 +746,12 @@ def suggest(bgr, box=(0.0, 0.0, 1.0, 1.0), shape=None, head=None, who_split="bod
     for r in hregs:
         mf = r.get("mask_from", "head")
         out.append({"name": r["part"], "score": round(r["score"], 3), "source": "seeder", "outline": mf, "mask_from": mf, "_mask": r["mask"],
-                    "pinned": True, **({"tentative": True} if r["score"] < seeder.CONFIDENT else {}), **({"sam": r["sam"]} if "sam" in r else {})})
+                    "pinned": True, **({"tentative": True} if r["score"] < seeder.CONFIDENT else {}), **({"sam": r["sam"]} if "sam" in r else {}), **({"alt": r["alt"]} if "alt" in r else {}),
+                    **({"sam_why": r["sam_why"]} if seedsam.DROPS is not None and "sam_why" in r else {})})
     for g in out:
         g["poly"] = mask_poly(g["_mask"])
+        if not g["poly"]:
+            seedsam.dropped(g, "tiny")
     out = [g for g in out if g["poly"]]
     bodies = []
     if (SHAPE if shape is None else shape) == "sam" and rec and sam_ready():
@@ -608,11 +762,13 @@ def suggest(bgr, box=(0.0, 0.0, 1.0, 1.0), shape=None, head=None, who_split="bod
                 out.append({"name": "body", "poly": poly, "score": round(sc, 3), "source": "sam", "outline": "sam", "pinned": False})
     asp = bgr.shape[1] / bgr.shape[0]
     gs = None
-    if who_split == "bodies" and out and not bodies:   # paw-svnz: bodies first (a second head founds the other character), the one-per-part rule per body
-        gs, LAST["who"] = assign_bodies(out, asp, bgr, fx[0] if fx else None, key, ref=who_ref)
+    wm = (getattr(head, "info", None) or {}).get("who") if learned else None   # the learned Bottom / Top of the head's own features
+    if out and not bodies:   # paw-svnz: bodies first (a second head founds the other character), the one-per-part rule per body
+        gs, LAST["who"] = assign_bodies(out, asp, bgr, fx[0] if fx else None, key, ref=who_ref, who_model=wm, cards=cards)
     if gs is None:   # no body split here (more than two heads ...): the old split
-        gs = assign_who(out, bodies, asp, feats=fx[0] if fx and who_split in ("appearance", "bodies") else None, ref=who_ref, left_by=who_left)
-    res = tidy.finish(gs, asp, mg, mask_poly)   # v4.34: one per thing, isolation, overlap, slivers, cap
+        gs = cards_apply(assign_who(out, bodies, asp, feats=fx[0] if fx else None, ref=who_ref, who_model=wm), cards)
+    pm = [{**p, "mask": fit_mask(p["mask"], *size)} for p in painted or ()]
+    res = tidy.finish(gs, asp, mg, mask_poly, pm)   # v4.34: one per thing, isolation, overlap, slivers, cap; names fit what they touch
     for g in res:   # v4.37 (paw-om3e): the SAM state of a SAM-drawn proposal in the wire's encoding (prompts 0..1, SAM's chosen mask run-length coded)
         if "sam" in g:
             from pawtrack import segment
@@ -643,21 +799,23 @@ def frame_parts(frames, head=None):
     return out
 
 
-def assign_who(groups, bodies=(), aspect=16 / 9, feats=None, ref=None, left_by="head"):
+def assign_who(groups, bodies=(), aspect=16 / 9, feats=None, ref=None, left_by="head", who_model=None):
     """v4.12: a character (who c1 | c2), part and side for each suggested group; name = who_part_side (cli.parse_groups'
     rule). A starting point the owner corrects with the brush, not a detector:
       bodies (SAM masks on the seed grid, suggest's `body` groups in order): a part goes to the body whose mask holds
-        its centre (else the body with the nearest mask centroid); each body is its own character;
-      no bodies: the parts' centres split in two by 2-means (seeded on the farthest pair, true aspect); clusters closer
+        its center (else the body with the nearest mask centroid); each body is its own character;
+      no bodies: the parts' centers split in two by 2-means (seeded on the farthest pair, true aspect); clusters closer
         than SPLIT_MIN frame heights, or < 2 parts: one character. Parts touching across the two bodies (a penis inside
         the other's hips) can land on the wrong side: the owner swaps or repaints.
       v4.18 feats ((S, 1152) patch features, (ph, pw)) given and no bodies: two characters (2-means says so, or a
         non-paired part appears twice) are split by appearance + position with every non-paired part at most once per
         character (seeder.split_who; the probe's 0.84 vs 0.68 on painted parts); one character stays one.
     Bottom = the character further left in the picture: v4.19 left_by 'head' (default) by its head when it has one, else
-    the mean of its parts' centres (paw-cq4); 'parts' = the mean of its parts' centres (v4.18); v4.18 with ref ({c1, c2}: the video's painted
+    the mean of its parts' centers (paw-cq4); 'parts' = the mean of its parts' centers (v4.18); v4.18 with ref ({c1, c2}: the video's painted
     characters' mean features) the group nearer the painted Bottom in appearance (with feats, each group of a two-character
-    split gets `named` "painted" | "left"). Paired parts get a proposed side (pair_sides: the character's first l, second r; paw-5r1)."""
+    split gets `named` "painted" | "left"). Paired parts get a proposed side (pair_sides: the character's first l, second r; paw-5r1).
+    paw-yiim: with `who_model` and feats and no painted naming, the learned decode names the split (bodies.name_learned; who_by "learned",
+    `named` "learned")."""
     if not groups:
         return groups
     cen = np.array([np.mean(np.asarray(g["poly"], float), 0) for g in groups]) * [aspect, 1.0]
@@ -707,17 +865,77 @@ def assign_who(groups, bodies=(), aspect=16 / 9, feats=None, ref=None, left_by="
         who, part = f"c{ks.index(k) + 1}", g["name"]
         named = {"named": "painted" if first is not None else "left"} if feats is not None and len(ks) == 2 else {}
         out.append({**g, "name": "_".join(x for x in (who, part, side) if x), "who": who, "part": part, "side": side, **named})
+    ix = [i for i, g in enumerate(out) if "_mask" in g and g["part"] != "body"]
+    if who_model is not None and first is None and ix:   # paw-yiim: a trained head's learned decode names the split (bodies.name_learned)
+        from pawtrack.bodies import LEARNED_CONF, name_learned   # (the parameter `bodies` shadows the module here)
+        items = [{"part": out[i]["part"], "mask": np.asarray(out[i]["_mask"], bool), "score": float(out[i].get("score", 1.0))} for i in ix]
+        two = len({out[i]["who"] for i in ix}) == 2
+        wp = name_learned(items, [int(out[i]["who"] == "c2") for i in ix] if two else None, feats, who_model)
+        if wp is not None:
+            sides = pair_sides([(w, it["part"]) for w, it in zip(wp, items)])
+            for i, w, side in zip(ix, wp, sides):
+                g = {**out[i], "name": "_".join(x for x in (w, out[i]["part"], side) if x), "who": w, "side": side, "who_by": "learned", "who_conf": LEARNED_CONF}
+                if "named" in g:
+                    g["named"] = "learned"
+                out[i] = g
     return out
 
 
-def assign_bodies(groups, aspect, bgr, fx, key, whos=None, sam=True, hists=None, ref=None):
+CARD_CONF = 1.0   # a character the cards settle: above every gate (groups.js WHO_GATE)
+
+
+def card_owner(cards, part):
+    """vNEXT character cards: the one role (c1 / c2) that can own `part` by the cards, else None. Certain when exactly one of the two can
+    have it (the other's card marks it absent), or exactly one card marks it present and the other does not (owner ruling 2026-11-21)."""
+    if not cards:
+        return None
+    absent = [w for w in ("c1", "c2") if part in ((cards.get(w) or {}).get("absent") or ())]
+    present = [w for w in ("c1", "c2") if part in ((cards.get(w) or {}).get("present") or ())]
+    if len(absent) == 1:
+        return "c2" if absent[0] == "c1" else "c1"
+    if len(present) == 1 and not absent:
+        return present[0]
+    return None
+
+
+def card_absent(cards, who, part):
+    """Does `who`'s card mark `part` absent (never assigned to that character)?"""
+    return bool(cards) and part in ((cards.get(who) or {}).get("absent") or ())
+
+
+def cards_apply(groups, cards):
+    """The per-part card rules on named groups (the split without bodies): a part only one character can own goes to it, a part
+    the named character's card marks absent goes to the other (dropped when both mark it absent). No cards: unchanged."""
+    if not cards:
+        return groups
+    from pawtrack import seedsam
+    out = []
+    for g in groups:
+        w, p = g.get("who"), g.get("part")
+        if w not in ("c1", "c2") or not p:
+            out.append(g)
+            continue
+        o = card_owner(cards, p) or (("c2" if w == "c1" else "c1") if card_absent(cards, w, p) else w)
+        if card_absent(cards, o, p):
+            seedsam.dropped(g, "card")
+            continue
+        out.append(g if o == w else {**g, "who": o, "name": "_".join(x for x in (o, p, g.get("side")) if x), "who_by": "card", "who_conf": CARD_CONF})
+    return out
+
+
+def assign_bodies(groups, aspect, bgr, fx, key, whos=None, sam=True, hists=None, ref=None, predict=None, who_model=None, cards=None):
     """paw-svnz: who for suggest()'s groups by BODIES first, then ROLES (pawtrack/bodies.py): the distinct heads (else torsos / hips ...) are
     the characters, SAM's whole-object mask from each anchor is its body, every part goes to a body under the capacities (one of each
-    unpaired part, two of a paired one; halves count once), then the bodies are named: one body = Bottom, two = the left-head rule (who_conf says how little that is worth). `groups` carry `_mask` on the seed grid; fx = (patch features, grid) of the picture; `whos` {group index:
-    'c1' | 'c2'} the owner's own choice for some (names the bodies by vote). -> (groups with who / part / side / name / who_by / who_conf,
-    record {by, bodies, conf, sam, ms}) or (None, record with `fallback`) when it is no one- or two-character picture here."""
+    unpaired part, two of a paired one; halves count once), then the bodies are named: one body = Bottom, two = the left-head rule (who_conf says how little that is worth);
+    with `who_model` (a trained head's head.json `who`, bodies.fit_who) the learned decode instead (bodies.name_learned, who_by "learned"). `groups` carry `_mask` on the seed grid; fx = (patch features, grid) of the picture; `whos` {group index:
+    'c1' | 'c2'} the owner's own choice for some (names the bodies by vote). vNEXT `cards` {c1 / c2: {present: [parts], absent: [parts]}}
+    (the roster's character cards) are constraints first: a part a card marks absent never goes to that character (with both absent it is
+    dropped); a part only one character can own goes to it with certainty (who_by "card", above the gate); with two bodies those parts name
+    their bodies (the other body the other role) before the learned decode, which only breaks the ties the cards leave open. No cards:
+    exactly as before. -> (groups with who / part / side / name / who_by / who_conf, record {by, bodies, conf, sam, ms}) or (None, record with
+    `fallback`) when it is no one- or two-character picture here."""
     import time
-    from pawtrack import autoname, bodies
+    from pawtrack import autoname, bodies, seedsam
     t0 = time.perf_counter()
     idx = [i for i, g in enumerate(groups) if "_mask" in g and g.get("name") != "body"]
     rec = {"bodies": 0}
@@ -728,7 +946,7 @@ def assign_bodies(groups, aspect, bgr, fx, key, whos=None, sam=True, hists=None,
         m = np.asarray(groups[i]["_mask"], bool)
         parts.append({"part": groups[i]["name"], "mask": m, "score": float(groups[i].get("score", 1.0)),
                       "feat": autoname._unit(autoname._pool(fx[0], fx[1], m)) if fx is not None else None,
-                      "hist": hists[i] if hists is not None else autoname.colour_hist(bgr, m) if bgr is not None else None})
+                      "hist": hists[i] if hists is not None else autoname.color_hist(bgr, m) if bgr is not None else None})
     us = bodies.units(parts)
     sets = bodies.anchors(us, aspect)
     if sets is None:
@@ -736,12 +954,13 @@ def assign_bodies(groups, aspect, bgr, fx, key, whos=None, sam=True, hists=None,
     bods, used = [None] * len(sets), False
     if len(sets) == 2 and sam:
         try:
-            from pawtrack import seedsam, segment, vram
-            if not sam_ready():
-                raise RuntimeError("SAM 2 is not installed")
-            vram.cap("sam_image", segment.SEG_GB)
-            m0 = parts[0]["mask"]
-            predict = seedsam.sam_predict(_sam(), segment._fit(bgr), (m0.shape[1], m0.shape[0]), key)
+            if predict is None:   # v4.66: the held-out scorer passes its own predictor's (seedscore.product)
+                from pawtrack import segment, vram
+                if not sam_ready():
+                    raise RuntimeError("SAM 2 is not installed")
+                vram.cap("sam_image", segment.SEG_GB)
+                m0 = parts[0]["mask"]
+                predict = seedsam.sam_predict(_sam(), segment._fit(bgr), (m0.shape[1], m0.shape[0]), key)
             bods = bodies.bodies(us, sets, lambda pts, lab: predict(pts, lab, None))
             used = any(b is not None for b in bods)
         except Exception as e:   # no VRAM / a Track running / not installed: the joint assignment still runs on distance + appearance
@@ -754,12 +973,15 @@ def assign_bodies(groups, aspect, bgr, fx, key, whos=None, sam=True, hists=None,
     for u, l in zip(us, lab):
         for j in u["ids"]:
             blob[j] = l
-    who, by, conf = bodies.name(us, lab, None, aspect)   # ponytail: the learned Role did not beat the left-head rule held out (RESULTS.md), so it is not wired in
+    who, by, conf = bodies.name(us, lab, aspect)   # the left-head rule: only without a trained `who` model
+    wp = bodies.name_learned(parts, blob if len(set(lab)) == 2 else None, fx, who_model, us)   # per part, or None
+    if wp is not None:
+        by, conf = "learned", bodies.LEARNED_CONF
     if len(set(lab)) == 2 and ref and fx is not None:   # the video's painted Bottom / Top (v4.18 refs) name the bodies by appearance
         from pawtrack import seeder
         k = seeder.name_by_refs([p["mask"] for p in parts], blob, fx[0], fx[1], ref)
         if k is not None:
-            who, by, conf = [("c1" if l == k else "c2") for l in lab], "painted", 0.7
+            who, by, conf, wp = [("c1" if l == k else "c2") for l in lab], "painted", 0.7, None
     given = {}
     for gi, w in (whos or {}).items():
         if gi in idx:
@@ -770,16 +992,43 @@ def assign_bodies(groups, aspect, bgr, fx, key, whos=None, sam=True, hists=None,
             k0, w0 = next(iter(vote.items()))
             first = (k0 == 0) == (w0 == "c1")
             who = [("c1" if (l == 0) == first else "c2") for l in lab]
-            by, conf = "given", 0.8   # the grouping alone is right for ~0.77-0.81 of the blobs held out
+            by, conf, wp = "given", 0.8, None   # the grouping alone is right for ~0.77-0.81 of the blobs held out
     if len(set(lab)) == 1 and given:   # one body and the owner already named a blob of it: that character, not the solo = Bottom default
         w0 = max((w for v in given.values() for w in v), key=lambda w: sum(w in v for v in given.values()))
-        who, by, conf = [w0] * len(us), "given", 0.8
-    wb = {j: who[int(np.flatnonzero([j in u["ids"] for u in us])[0])] for j in range(len(parts))}
+        who, by, conf, wp = [w0] * len(us), "given", 0.8, None
+    certain = {j: r for j, r in ((j, card_owner(cards, groups[i]["name"])) for j, i in enumerate(idx)) if r}
+    if len(set(lab)) == 2 and certain and by != "given":   # the cards settle the bodies: a certain part's body is its character's
+        cv = {}
+        for j, r in certain.items():
+            cv.setdefault(int(blob[j]), []).append(r)
+        cv = {k: max(set(v), key=v.count) for k, v in cv.items()}
+        if len(cv) == 2 and cv[0] != cv[1] or len(cv) == 1:
+            k0, w0 = next(iter(cv.items()))
+            first = (k0 == 0) == (w0 == "c1")
+            who, by, conf, wp = [("c1" if (l == 0) == first else "c2") for l in lab], "card", CARD_CONF, None
+    if len(set(lab)) == 1 and certain and by != "given":   # one body: the character the cards name for its parts
+        v = list(certain.values())
+        who, by, conf, wp = [max(set(v), key=v.count)] * len(us), "card", CARD_CONF, None
+    wb = {j: wp[j] if wp is not None else who[int(np.flatnonzero([j in u["ids"] for u in us])[0])] for j in range(len(parts))}
+    pby, drop = {}, set()
+    for j, i in enumerate(idx):   # the per-part card rules: certain parts to their character, an absent part never to its character
+        p = groups[i]["name"]
+        if j in certain:
+            wb[j], pby[j] = certain[j], "card"
+        elif card_absent(cards, wb[j], p):
+            o = "c2" if wb[j] == "c1" else "c1"
+            if card_absent(cards, o, p):
+                drop.add(i)
+                seedsam.dropped(groups[i], "card")
+            else:
+                wb[j], pby[j] = o, "card"
     out = [dict(g) for g in groups]
     sides = pair_sides([(wb[j], groups[i]["name"]) for j, i in enumerate(idx)])
     for j, i in enumerate(idx):
         g, part, w, side = out[i], groups[i]["name"], wb[j], sides[j]
-        g.update({"name": "_".join(x for x in (w, part, side) if x), "who": w, "part": part, "side": side, "who_by": by, "who_conf": round(float(conf), 3)})
+        g.update({"name": "_".join(x for x in (w, part, side) if x), "who": w, "part": part, "side": side, "who_by": pby.get(j, by),
+                  "who_conf": round(float(CARD_CONF if j in pby else conf), 3)})
+    out = [g for i, g in enumerate(out) if i not in drop]
     rec.update({"bodies": len(sets), "by": by, "conf": round(float(conf), 3), "sam": rec.get("sam", "used" if used else "none"), "ms": int(round(1000 * (time.perf_counter() - t0)))})
     return out, rec
 
@@ -792,13 +1041,13 @@ def match_prior(groups, prior, aspect=16 / 9):
     with no suggestion of their part are returned in `missing` (names). Unmatched suggestions are returned unchanged.
     Matching: the characters may swap sides at a cut, so first Bottom / Top of the suggestions are swapped when that makes
     more parts agree with the prior's who; then per part (and side for hand / paws, when both have one) the pairs are
-    taken nearest first (the prior polygon's centre, true aspect; without a polygon: any order), same who preferred.
+    taken nearest first (the prior polygon's center, true aspect; without a polygon: any order), same who preferred.
     ponytail: greedy nearest pairs, no appearance model; a part the tagger misses at the new framing is just missing."""
     if not prior:
         return groups, []
     import re
     def split_name(n):  # 'c1_hand_l' -> (c1, hand, l); a plain name -> (None, name without digits, None) (groups.js splitName)
-        m = re.match(r"^(c[12]|x)_([a-z0-9]+?)(?:_([lr]))?\d*$", n or "")
+        m = re.match(rf"^({WHO_RE})_([a-z0-9]+?)(?:_([lr]))?\d*$", n or "")
         return (m.group(1), m.group(2), m.group(3)) if m else (None, re.sub(r"\d+$", "", n or ""), None)
     pri = []
     for q in prior:

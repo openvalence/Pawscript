@@ -1,7 +1,10 @@
 // paw-xyu9: the shot's after-tracking settings (derive) are per RUN: two runs on one shot keep their own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveOf, withDerive, runDerives, shotsFor } from '../src/lib/rederive.js';
+import { deriveOf, withDerive, runDerives as derivesOf, shotsFor } from '../src/lib/rederive.js';
+import { T } from './timeline-fixtures.mjs';
+
+const runDerives = (run, s, pv) => derivesOf(run, T({ shots: s }), pv);   // Task 5.4: runDerives reads the timeline
 
 const shots = () => [{ start_ms: 0, end_ms: 1000 }, { start_ms: 1000, end_ms: 2000 }];
 const runA = { id: 'A', range: { start: 0, end: 2000 }, scenes: [{ start_ms: 0, end_ms: 1000 }, { start_ms: 1000, end_ms: 2000 }] };

@@ -29,11 +29,11 @@ assert.deepEqual(boxSelect(s, view, W, H, 90, 0, 310, posToY(H, 90)), [100, 300]
 assert.deepEqual(boxSelect(s, view, W, H, 310, H, 90, 0), [100, 200, 300], 'any corner order');
 
 // ---- LOD ----
-assert.deepEqual(lod(80, 1000), { envelope: false, handles: true, heat: true });
-assert.deepEqual(lod(100, 1000), { envelope: false, handles: false, heat: true }, 'handles need ~12 px between points (QA: roll lane read as oooo)');
-assert.deepEqual(lod(400, 1000), { envelope: false, handles: false, heat: false }, 'speed colours only on segments >= 3 px');
-assert.deepEqual(lod(600, 1000), { envelope: true, handles: false, heat: false }, 'envelope from 2 px per point (QA: solid block at mid zoom)');
-assert.deepEqual(lod(100000, 1000), { envelope: true, handles: false, heat: false });
+assert.deepEqual(lod(80, 1000), { envelope: false, handles: true, dots: true, heat: true });
+assert.deepEqual(lod(100, 1000), { envelope: false, handles: false, dots: true, heat: true }, 'handles need ~12 px between points (QA: roll lane read as oooo); plain dots from 6');
+assert.deepEqual(lod(400, 1000), { envelope: false, handles: false, dots: false, heat: false }, 'speed colors only on segments >= 3 px');
+assert.deepEqual(lod(600, 1000), { envelope: true, handles: false, dots: false, heat: false }, 'envelope from 2 px per point (QA: solid block at mid zoom)');
+assert.deepEqual(lod(100000, 1000), { envelope: true, handles: false, dots: false, heat: false });
 const big = Array.from({ length: 100000 }, (_, i) => ({ at: i * 10, pos: i % 2 ? 100 : 0 }));
 const e = envelope(big, 0, big.length, { start: 0, span: 1e6 }, 1000, H, null);
 assert.equal(e.w, 1000);
@@ -107,7 +107,7 @@ const F = 1000 / 30;
 const base = { script: s, idx: [1], anchor: 1, mode: 'clamp', fms: F, snap: true, targets: [], tolMs: 0, constrain: false, dxPx: 0, dyPx: 0, minGap: 1 };
 assert.deepEqual(resolveMove({ ...base, t: 140, pos: 100 }), { dt: 33, dp: 0, target: false }, '140 snaps to frame 4 = 133');
 assert.deepEqual(resolveMove({ ...base, t: 140, pos: 100, snap: false }), { dt: 40, dp: 0, target: false });
-assert.equal(resolveMove({ ...base, t: 900, pos: 100 }).dt, 67, 'clamped before the neighbour at 200, onto frame 5 = 167');
+assert.equal(resolveMove({ ...base, t: 900, pos: 100 }).dt, 67, 'clamped before the neighbor at 200, onto frame 5 = 167');
 assert.equal(resolveMove({ ...base, t: 900, pos: 100, snap: false }).dt, 99);
 assert.deepEqual(resolveMove({ ...base, t: 160, pos: 40, constrain: true, dxPx: 2, dyPx: 30 }), { dt: 0, dp: -60, target: false }, 'constrain to pos');
 assert.equal(resolveMove({ ...base, t: 160, pos: 40, constrain: true, dxPx: 30, dyPx: 2 }).dp, 0, 'constrain to time');
@@ -127,9 +127,9 @@ let nb = dragBox(b, 'n', 0, 50, false, lim);
 assert.deepEqual(nb, { t0: 100, t1: 300, p0: 0, p1: 50 });
 assert.deepEqual(mapThroughBox({ at: 300, pos: 100 }, b, nb), { at: 300, pos: 50 });
 nb = dragBox(b, 'e', 1000, 0, false, lim);
-assert.equal(nb.t1, 399, 'stretch stops before the next neighbour');
+assert.equal(nb.t1, 399, 'stretch stops before the next neighbor');
 nb = dragBox(b, 'w', 250, 0, true, lim);
-assert.deepEqual([nb.t0, nb.t1], [150, 250], 'symmetric stretch about the centre');
+assert.deepEqual([nb.t0, nb.t1], [150, 250], 'symmetric stretch about the center');
 nb = dragBox(b, 's', 0, 100, false, lim);
 let out = applyBox(s, idx, b, nb);
 assert.deepEqual(out.script.map((x) => x.pos), [0, 100, 100, 100, 50], 'top fixed, bottom dragged to top: flat');
@@ -137,7 +137,7 @@ out = applyBox(s, idx, b, { t0: 100, t1: 200, p0: 0, p1: 100 });
 assert.deepEqual(out.script.map((x) => x.at), [0, 100, 150, 200, 400]); assert.ok(isValid(out.script));
 assert.deepEqual(out.ats, [100, 150, 200]);
 assert.equal(minBoxSpan([{ at: 0, pos: 0 }, { at: 1, pos: 0 }, { at: 101, pos: 0 }], [0, 1, 2]), 101);
-// flat selection still scales about its centre without NaN
+// flat selection still scales about its center without NaN
 const flat = [{ at: 0, pos: 40 }, { at: 10, pos: 40 }];
 assert.deepEqual(applyBox(flat, [0, 1], { t0: 0, t1: 10, p0: 40, p1: 40 }, { t0: 0, t1: 10, p0: 60, p1: 60 }).script.map((x) => x.pos), [60, 60]);
 
@@ -191,6 +191,13 @@ assert.deepEqual(fitRecording(steps).map((p) => p.pos), [20, 20, 80, 80], 'held 
   assert.equal(rec[0].t, 2003, 'the first pass is gone, no seam sample left beside the new one');
   const r = fitRecording(rec);
   assert.ok(r.length <= 3 && r[0].pos === 100 && r[r.length - 1].pos <= 2, 'one clean ramp down: ' + JSON.stringify(r));
+  // stopped 100 ms into the next pass: only those 100 ms are replaced (the guide's walk: a recording in a loop left 3 points)
+  const cut = [];
+  for (let t = 2000; t <= 2600; t += 16) pushSample(cut, { t, pos: 20 });
+  for (let t = 2003; t <= 2103; t += 16) pushSample(cut, { t, pos: 90 });
+  assert.ok(cut.every((x, i) => !i || x.t > cut[i - 1].t), 'still in time order');
+  assert.equal(cut.at(-1).t, 2592, 'the rest of the pass before is kept');
+  assert.ok(cut.filter((x) => x.t <= 2099).every((x) => x.pos === 90) && cut.filter((x) => x.t > 2099).every((x) => x.pos === 20 && x.t > 2149), JSON.stringify(cut));
   const small = [{ t: 100, pos: 1 }, { t: 116, pos: 2 }];
   pushSample(small, { t: 90, pos: 3 });   // jitter inside the 50 ms window: kept, merged by time later
   assert.equal(small.length, 3);

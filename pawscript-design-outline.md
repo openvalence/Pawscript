@@ -17,10 +17,10 @@ slot on purpose; the editor has to be good on its own first.
 - First-class support for **looping animations**: script one cycle, tile it.
 - Live preview on real devices through an open protocol.
 - **Offline, private, no accounts.** No telemetry, no update pings unless the user
-  turns them on, no licence server. Everything is in the source for anyone to check.
+  turns them on, no license server. Everything is in the source for anyone to check.
 
 **Non-goals (for now)**
-- Selling anything, licence keys, paid tiers.
+- Selling anything, license keys, paid tiers.
 - One-click "generate the whole video" as the headline feature.
 - Cloud processing.
 
@@ -28,7 +28,7 @@ slot on purpose; the editor has to be good on its own first.
 
 ## 2. Licensing and clean-room rules
 
-- **Licence:** GPL-3.0 if you want every fork to stay open; MIT or Apache-2.0 if you
+- **License:** GPL-3.0 if you want every fork to stay open; MIT or Apache-2.0 if you
   want anyone, including closed apps, to reuse parts. For a "nobody should be able to
   close this" project, GPL-3.0 fits.
 - **Clean room.** Build from public specs and your own design. Do not copy code, UI
@@ -37,9 +37,9 @@ slot on purpose; the editor has to be good on its own first.
   where each idea and dependency came from; it costs nothing and ends arguments.
 - **Borrowing from open projects is fine, on their terms.** OpenFunscripter (OFS) is
   GPL-3.0: reading it is fine, copying code means your project must be GPL-compatible.
-- **Models (later):** check every model's licence before shipping it. Ultralytics YOLO
+- **Models (later):** check every model's license before shipping it. Ultralytics YOLO
   is AGPL-3.0; permissive options exist (for example Apache-2.0 detectors such as YOLOX,
-  RT-DETR's original repo, or D-FINE). List each model and its licence in
+  RT-DETR's original repo, or D-FINE). List each model and its license in
   `THIRD-PARTY.md`.
 
 ---
@@ -175,7 +175,7 @@ each with `do`/`undo`. Group drags and multi-step tools into one undo entry.
 │   (ROI boxes drawn here in Track) │  - transform tools      │
 │                                   │  - chapter / loop props │
 ├───────────────────────────────────┴─────────────────────────┤
-│ Overview: heatmap of the whole video + chapter colours       │
+│ Overview: heatmap of the whole video + chapter colors       │
 ├─────────────────────────────────────────────────────────────┤
 │ Lane: stroke   ▁▃▇▃▁▃▇▃▁ (editable graph, ghost lane overlay)│
 │ Lane: roll     ───╱╲───                                      │
@@ -195,7 +195,7 @@ each with `do`/`undo`. Group drags and multi-step tools into one undo entry.
   - **Scenes:** scenes, cuts, shots, loops: a clean timeline.
   - **Track:** ROI drawing, tracking controls, ghost lane.
   - **Refine:** clean video, point tools (the old Script mode).
-  - **Review:** heatmap, problems panel, device on by default.
+  - **Review:** heatmap, device on by default.
 
 **Starter shortcut map**
 
@@ -262,7 +262,7 @@ track(frames: iterator of (t_ms, image),
 6. Output to the ghost lane for review (§6.3).
 
 **Later:** detector plug-ins can sit behind the same contract. Keep models optional
-downloads, each with its licence shown before download.
+downloads, each with its license shown before download.
 
 ---
 
@@ -293,7 +293,7 @@ Write it in the README, not just the code:
 - No telemetry. No crash reporting unless the user opts in per report.
 - No network at all by default. Optional "check for updates" button that does one plain
   request to a public releases page.
-- No account, no licence check, no device identifiers.
+- No account, no license check, no device identifiers.
 - Anything the app downloads (models, tools) is listed, asked for, and shown in the UI.
 
 ---
@@ -309,7 +309,7 @@ pawscript/
 ├── ui/            main_window.py, timeline.py, lanes.py, inspector.py, video_view.py
 ├── tests/         core is tested without any UI
 ├── PROVENANCE.md  where ideas and dependencies came from
-├── THIRD-PARTY.md every dependency and model, with licence
+├── THIRD-PARTY.md every dependency and model, with license
 └── LICENSE
 ```
 
@@ -325,7 +325,7 @@ pawscript/
 | **M3 — Loops** | loop regions, tiling, seamless joins, re-tile |
 | **M4 — Devices** | Intiface preview, profiles, latency calibration, panic stop |
 | **M5 — Assisted** | ROI flow tracker, signal pipeline, ghost-lane review |
-| **M6 — Plug-ins** | tracker plug-in API documented; optional model plug-ins with licences shown |
+| **M6 — Plug-ins** | tracker plug-in API documented; optional model plug-ins with licenses shown |
 
 Ship M1 to yourself first. If it's already nicer than what you use today for loops,
 everything after is a bonus.

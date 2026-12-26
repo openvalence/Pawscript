@@ -23,7 +23,7 @@ import { directionOf, flipsClean, flippedAt } from './polarity.js';
 import { sceneAt } from './runs.js';
 import { deriveOf } from './rederive.js';
 import { detailClean, detailAt } from './detail.js';
-import { sceneRange, cutsOf } from '../features/timeline/shots.js';
+import { cutsOf } from '../features/timeline/shots.js';
 
 /** A run covers a shot when it overlaps this share of it. */
 export const OWN = 0.5;
@@ -32,18 +32,14 @@ export const MIN_ANCHORS = 3;
 /** Less of the loop than this (passes) in the target: a fragment (an owner clip: 0.6 pass, 1 point): offered. */
 export const MIN_PASS = 1;
 export const fillId = (shot) => `fill-${Math.round(shot.start_ms)}`;
-/** The shot's flag: undefined = automatic, 'off' = dismissed (never refilled until asked), 'on' = asked (fills past the
- *  guard), 'detached' = its derived run is an independent copy (stored like a tracked run, never follows). */
-export const FLAGS = ['off', 'on', 'detached'];
 
 const md = (x, m) => ((x % m) + m) % m;
 const over = (r, s) => Math.max(0, Math.min(r.range.end, s.end_ms) - Math.max(r.range.start, s.start_ms));
 const covers = (r, s) => !!r?.range && over(r, s) >= OWN * (s.end_ms - s.start_ms);
 /** A run that can feed others: tracked by the owner (not the reference, a modifier's, a camera / tagged helper, a derived). */
 const feeds = (r) => !!r && !r.ref && !r.mod && !r.tag && !r.derived && !!(Object.keys(r.channels || {}).length || r.points0Primary?.at?.length || r.points?.at?.length);
-const shotSpan = (s) => ({ t0: s.start_ms, t1: s.end_ms });
-/** paw-2lp7.4: an off-screen or cutaway shot is never a fill source or target (it is bridged, or an intermission): un-mark it first. */
-const unseen = (s) => !!s?.tags?.includes('offscreen') || !!s?.tags?.includes('cutaway');
+/** paw-b4iv.4: a cutaway shot (either kind) is never a fill source or target (it is bridged, or quiet): un-mark it first. */
+const unseen = (s) => !!s?.cutaway;
 
 /** The run shot s's signal comes from: its linked run (linkRun id) when it feeds, else the newest feeding run covering it. */
 export function sourceRun(runs, s, linkRun = '') {
@@ -62,11 +58,11 @@ let lm = { ix: undefined };
 const passesIn = (l, run, s, fm) => loopPasses(l, fm).filter((p) => p.t0 >= Math.max(run.range.start, s.start_ms) - 1 && p.t1 <= Math.min(run.range.end, s.end_ms) + 1);
 
 /**
- * Every shot that can be filled from a linked shot. o = {shots (doc.scenes as shots), ix (repeats index | null), loops
+ * Every shot that can be filled from a linked shot. o = {shots (the timeline's, T.shots), ix (repeats index | null), loops
  * (doc.loops), grid (the clock), crops (tracking shotLinks.links), autos (repeat-scenes.js autoLoops: crop keys), runs,
  * linkOf(i) -> the run id shot i's live link names | ''}. -> [{i, j, src, plan: {kind: 'exact', loop, passes, fam} | {kind:
  * 'crop', loop, passes, tLoop: {t0, end, n}, pS, pT, shift, tIsB, ratio, scale}}], at most one per target; exact repeats
- * before crops; the source with the most passes. Shots flagged 'off' are left out.
+ * before crops; the source with the most passes. Shots flagged off (linkfill 'off') and cutaway shots (unseen) are left out.
  */
 export function fillTargets({ shots = [], ix = null, loops = [], grid = 1000 / 30, crops = null, autos = [], runs = [], linkOf = () => '' } = {}) {
   const fm = frameLen(grid) || 1000 / 30, out = [];
@@ -83,7 +79,15 @@ export function fillTargets({ shots = [], ix = null, loops = [], grid = 1000 / 3
   const { groups, L } = lm;
   const loopIn = (j, ok) => loops.map((l, k) => ({ l, g: groups[k] })).filter(({ l, g }) => l.t0 >= shots[j].start_ms - fm && l.t0 < shots[j].end_ms && ok(l, g));
   const byKey = (k) => loops.find((l) => l.auto?.key === k) || (() => { const a = autos.find((x) => x.key === k); return a && { id: `auto:${a.key}`, t0: a.t0, t1: a.t1, auto: { key: a.key, t0: a.t0, t1: a.t1, end: a.end, n: a.n } }; })();
+  // paw-k52r: a link's shift counts frames from the loop starts it was measured on: the scan's automatic loop (its id
+  // `key@frame`; a link without one: the automatic loop of that key), not a loop saved under that key from another start
+  const zero = (k, id, l) => {
+    const a = autos.find((x) => x.key === k), f = id ? Number(id.split('@').pop()) : NaN;
+    if (!Number.isFinite(f)) return a ? a.t0 : l.t0;
+    return a && Math.round(a.t0 / fm) === f ? a.t0 : Math.round(f * fm);
+  };
   const at = (sp) => shots.findIndex((q) => Math.abs(q.start_ms - sp?.start_ms) < 1);
+  const ends = (crops || []).map((k) => [at(k.a), at(k.b)]);   // paw-juql: each link's two shots once, not per shot (400 shots: 2.6 M compares a sync)
   shots.forEach((T, i) => {
     if (T.linkfill === 'off' || unseen(T) || src[i] || hasOwn(runs, shots, i, linkOf(i))) return;
     let best = null;
@@ -96,16 +100,17 @@ export function fillTargets({ shots = [], ix = null, loops = [], grid = 1000 / 3
         for (const { l } of loopIn(j, (_, g) => g === f)) take({ i, j, src: S, plan: { kind: 'exact', loop: l, passes: passesIn(l, S, shots[j], fm), fam: f } });
       }
     }
-    for (const k of crops || []) {
+    for (const [n, k] of (crops || []).entries()) {
       if (k.kind && k.kind !== 'crop') continue;
-      const a = at(k.a), b = at(k.b), j = a === i ? b : b === i ? a : -1, tIsB = b === i;
+      const [a, b] = ends[n], j = a === i ? b : b === i ? a : -1, tIsB = b === i;
       if (j < 0 || j === i || !src[j]) continue;
       for (const lp of k.loops || []) {
         if (lp.ratio == null) continue;
         const lT = byKey(tIsB ? lp.b : lp.a), lS = byKey(tIsB ? lp.a : lp.b);
         if (!lT || !lS) continue;
         const pS = tIsB ? lp.periodA : lp.periodB, pT = tIsB ? lp.periodB : lp.periodA;
-        take({ i, j, src: src[j], plan: { kind: 'crop', loop: lS, passes: passesIn(lS, src[j], shots[j], fm), tLoop: { t0: lT.t0, end: lT.auto?.end ?? lT.t1, n: lT.auto?.n ?? 1 }, pS, pT, shift: lp.shift, tIsB, ratio: lp.ratio, scale: k.scale, score: lp.score, ...(lp.weak ? { weak: true } : {}) } });
+        const zS = zero(tIsB ? lp.a : lp.b, tIsB ? lp.ia : lp.ib, lS), zT = zero(tIsB ? lp.b : lp.a, tIsB ? lp.ib : lp.ia, lT);
+        take({ i, j, src: src[j], plan: { kind: 'crop', loop: lS, z0: zS, passes: passesIn(lS, src[j], shots[j], fm), tLoop: { t0: lT.t0, z0: zT, end: lT.auto?.end ?? lT.t1, n: lT.auto?.n ?? 1 }, pS, pT, shift: lp.shift, tIsB, ratio: lp.ratio, scale: k.scale, score: lp.score, ...(lp.weak ? { weak: true } : {}) } });
       }
     }
     if (best) out.push(best);
@@ -179,12 +184,12 @@ export function deriveFill(S, { i, j, plan }, { shots = [], ix = null, loops = [
         const t = ts[x];
         if (t < a - 0.5 || t >= b) continue;
         const q = lowerBound(m.u, t);
-        if (q > 0 && q < anchors && m.u[q] - m.u[q - 1] > R + 2 * fm) continue;   // other footage between two runs of it
+        if (q > 0 && q < anchors && m.u[q] > t && m.u[q] - m.u[q - 1] > R + 2 * fm) continue;   // other footage between two runs of it (paw-7p1h: a frame on the anchor is in)
         ys[x] = [m.at(t)];
       }
     }
   } else {
-    const L = plan.tLoop, f0 = frameAt(L.t0 + 0.5, grid), s0 = frameAt(plan.loop.t0 + 0.5, grid), base = frameTime(s0, grid);
+    const L = plan.tLoop, f0 = frameAt((L.z0 ?? L.t0) + 0.5, grid), s0 = frameAt((plan.z0 ?? plan.loop.t0) + 0.5, grid), base = frameTime(s0, grid);
     const off = md(base - passes[0].t0, R);   // S's loop start, as a phase of the reference pass
     for (let x = 0; x < ts.length; x++) {
       if (ts[x] < L.t0 - 0.5 || ts[x] >= L.end) continue;
@@ -240,18 +245,18 @@ export function deriveFill(S, { i, j, plan }, { shots = [], ix = null, loops = [
   };
 }
 
-/** The shots as derived run tId (target shot i) composes them while it follows: its shot without Adjust settings of its own
- *  takes the source shot j's (run sId), and without a Detail of its own (its scene's default unset, no override over it)
- *  the source's Detail there: the same settings give the same points. -> shots (the same array when nothing is taken). */
-export function inheritShots(shots, i, j, sId, tId) {
-  const T = shots[i], S = shots[j];
-  if (!T || !S) return shots;
-  let out = shots;
-  const put = (k, v) => { if (out === shots) out = shots.slice(); out[k] = v; };
-  if (!deriveOf(T, tId) && deriveOf(S, sId)) put(i, { ...T, derive: deriveOf(S, sId) });
-  const lo = sceneRange(shots, i)?.[0] ?? i, own = detailClean(shots[lo].detail), sd = detailAt(shots, (S.start_ms + S.end_ms) / 2);
-  const mine = own?.shape !== undefined || own?.spans?.some((x) => x.t0 < T.end_ms && x.t1 > T.start_ms);
-  if (!mine && sd) put(lo, { ...out[lo], detail: { ...(own || {}), spans: [...(own?.spans || []), { t0: T.start_ms, t1: T.end_ms, shape: sd.shape, sens: sd.sens }] } });
+/** The timeline as derived run tId (target shot i) composes it while it follows: its shot without Adjust settings of its
+ *  own takes the source shot j's (run sId), and without a Detail of its own (no document default, no override over the
+ *  shot: T.detail is the document's, so runs play no part) the source's override there, as an override over the shot:
+ *  the same settings give the same points. T: {shots, detail, ...}. -> T (the same object when nothing is taken). */
+export function inheritShots(T, i, j, sId, tId) {
+  const tg = T.shots?.[i], src = T.shots?.[j];
+  if (!tg || !src) return T;
+  let out = T;
+  if (!deriveOf(tg, tId) && deriveOf(src, sId)) out = { ...out, shots: T.shots.map((s, k) => (k === i ? { ...s, derive: deriveOf(src, sId) } : s)) };
+  const own = detailClean(T.detail), sd = detailAt(T.detail, (src.start_ms + src.end_ms) / 2);
+  const mine = own?.shape !== undefined || own?.spans?.some((x) => x.t0 < tg.end_ms && x.t1 > tg.start_ms);
+  if (!mine && sd.t0 !== undefined) out = { ...out, detail: { ...own, spans: [...(own?.spans || []), { t0: tg.start_ms, t1: tg.end_ms, shape: sd.shape, sens: sd.sens }] } };   // under the default: nothing to take
   return out;
 }
 

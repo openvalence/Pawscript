@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fadeEnvelopes, fadeShare, setFadeEnv, envelope, FADE_SHARE } from '../src/lib/autorange-env.js';
+import { T } from './timeline-fixtures.mjs';
 
 const fm = 40, shots = [{ start_ms: 0, end_ms: 6000 }];
 const fadeIn = (t1 = 400) => ({ kind: 'fade-in', f0: -1, f1: t1 / fm, t0: null, ts: 0, tm: 0, t1, b0: 0, b1: 80 });
@@ -34,9 +35,24 @@ test('editable and removable: share / off patches, null back to the default', ()
 test('the envelope narrows the band from its top over the fade (the auto band elsewhere)', () => {
   const plan = [{ i: 0, t0: 0, t1: 6000, source: 'tracked', stats: { turns: 8 }, rule: 'x', pieces: [{ t0: 0, t1: 6000, lo: 10, lo1: 10, hi: 90, hi1: 90 }] }];
   const fades = fadeEnvelopes(shots, [fadeIn()], fm, 6000);
-  const env = envelope(plan, [], { scenes: shots, fades });
+  const env = envelope(plan, [], { T: T({ shots }), fades });
   assert.deepEqual(env.auto(80), [90 - 80 * FADE_SHARE, 90]);
   assert.deepEqual(env.auto(1000), [10, 90]);
-  const off = envelope(plan, [], { scenes: shots, fades: fadeEnvelopes(shots, [fadeIn()], fm, 6000, { 'in:0': { off: true } }) });
+  const off = envelope(plan, [], { T: T({ shots }), fades: fadeEnvelopes(shots, [fadeIn()], fm, 6000, { 'in:0': { off: true } }) });
   assert.deepEqual(off.auto(80), [10, 90]);
+});
+
+test('his fade edit follows its cut a frame or two (nudge, frame snap, re-Detect) and is written back under its own key', async () => {
+  const { nudgeCut } = await import('../src/features/timeline/shotlist.js');
+  const fm = 1000 / 30, dur = 60000;
+  const x = { kind: 'through-black', f0: 1215, f1: 1245, t0: 40500, ts: 40533, tm: 41017, t1: 41500, b0: 40900, b1: 41100 };
+  const shots = [{ start_ms: 0, end_ms: 41017 }, { start_ms: 41017, end_ms: dur }];
+  const edits = setFadeEnv({}, 'in:41017', { off: true });
+  assert.equal(fadeEnvelopes(shots, [x], fm, dur, edits).find((f) => f.side === 'in').off, true);
+  const moved = nudgeCut(shots, 1, 1, fm);   // '.'
+  assert.notEqual(moved[1].start_ms, 41017);
+  const env = fadeEnvelopes(moved, [x], fm, dur, edits), fin = env.find((f) => f.side === 'in');
+  assert.equal(fin?.off, true, 'his "off" still applies after the nudged cut');
+  assert.equal(fin.key, 'in:41017', 'an edit goes back to the key it is stored under');
+  assert.equal(env.find((f) => f.side === 'out').off, false, 'the other side keeps its default');
 });

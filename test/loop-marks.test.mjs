@@ -1,4 +1,4 @@
-// paw-llaa: a loop as one thing on the timeline (loop-marks.js, pure): one colour per footage, the preferred frame once per
+// paw-llaa: a loop as one thing on the timeline (loop-marks.js, pure): one color per footage, the preferred frame once per
 // pass, carets for the other matches, linked shots, stepping through the same picture, the merged drawing on the Shots
 // strip, an automatic loop re-split at a cut; and the loop commands that moved from the Loops row.
 import { test } from 'node:test';
@@ -22,17 +22,17 @@ const ms = (f) => frameTime(f, FM);
 const auto = (f0, n, key = '0:0') => ({ id: 'a' + f0, t0: ms(f0), t1: ms(f0 + 8), auto: { key, t0: ms(f0), t1: ms(f0 + 8), end: ms(f0 + 8 * n), n } });
 const A1 = auto(60, 28), B1 = auto(288, 29, '8:0'), A2 = auto(600, 5, '0:35');
 
-test('colours: Okabe-Ito, the footages in time order take it in turn; the same footage shares; neighbours differ; stable', () => {
+test('colors: Okabe-Ito, the footages in time order take it in turn; the same footage shares; neighbors differ; stable', () => {
   assert.equal(LOOP_PALETTE.dark[0], '#E69F00', 'the first loop is orange');
   assert.equal(LOOP_PALETTE.dark.length, LOOP_PALETTE.light.length);
   const fams = [0, 8], c = loopColorIndex([{ id: 'a', t0: 0, group: 0 }, { id: 'b', t0: 10, group: 8 }, { id: 'c', t0: 20, group: 0 }], fams);
   assert.deepEqual([c.get('a'), c.get('b'), c.get('c')], [0, 1, 0], 'A orange, B sky blue, A again orange');
   const again = loopColorIndex([{ id: 'c', t0: 20, group: 0 }, { id: 'b', t0: 10, group: 8 }], fams);
-  assert.deepEqual([again.get('b'), again.get('c')], [1, 0], 'a footage keeps its colour whatever else is marked');
+  assert.deepEqual([again.get('b'), again.get('c')], [1, 0], 'a footage keeps its color whatever else is marked');
   const hand = loopColorIndex([{ id: 'a', t0: 0, group: 0 }, { id: 'h', t0: 5, group: -1 }, { id: 'b', t0: 10, group: 8 }], fams);
-  assert.notEqual(hand.get('h'), hand.get('a'), 'a loop with no footage still differs from its neighbour');
+  assert.notEqual(hand.get('h'), hand.get('a'), 'a loop with no footage still differs from its neighbor');
   const N = LOOP_PALETTE.dark.length, many = Array.from({ length: N + 1 }, (_, k) => k * 4), wrap = loopColorIndex([{ id: 'x', t0: 0, group: many.at(-1) }, { id: 'y', t0: 5, group: 0 }], many);
-  assert.notEqual(wrap.get('x'), wrap.get('y'), 'the palette wrapping round onto a neighbour: bumped');
+  assert.notEqual(wrap.get('x'), wrap.get('y'), 'the palette wrapping round onto a neighbor: bumped');
 });
 
 test('passes and the preferred frame: same phase in every pass, a drag picks inside the cycle (clamped), the nudge wraps', () => {
@@ -71,7 +71,7 @@ test('carets: repeated pictures outside the loops, one per run, in the footage o
   assert.ok(at.includes(284), 'the half pass after loop A\'s last whole pass: a caret');
   assert.ok(runs.every((r) => !spans.some((s) => r.t >= s.t0 && r.t < s.t1)), 'none inside a loop');
   const r680 = runs.find((r) => frameAt(r.t, FM) === 680);
-  assert.equal(r680.fam, ix.family.get(ix.loops[0].key), 'coloured as loop A');
+  assert.equal(r680.fam, ix.family.get(ix.loops[0].key), 'colored as loop A');
   assert.equal(frameAt(r680.t1, FM), 696, 'its run: 16 frames');
   const sp = spansOf(ix, r680.ids, (o) => runEnd(o, FM));
   assert.deepEqual(sp.map((s) => [frameAt(s.t0, FM), frameAt(s.t1, FM)]), [[60, 288], [600, 644], [680, 696]], 'click: every place those pictures play');
@@ -137,14 +137,9 @@ test('the Loops row\'s gestures moved: no row; keys on the Shots row / ruler; Al
   const keys = (id) => (cmds.match(new RegExp(`id: '${id.replace('.', '\\.')}'[^\\n]*?keys: \\[([^\\]]*)\\]`)) || [])[1];
   assert.equal(keys('loops.pickNext'), "'Alt+ArrowRight'");
   assert.equal(keys('loops.pickPrev'), "'Alt+ArrowLeft'");
-  assert.equal(keys('loops.outPlus'), "'Alt+Shift+ArrowRight'");
-  assert.equal(keys('loops.inMinus'), "'Ctrl+Alt+Shift+ArrowLeft'");
   assert.equal(keys('loops.nextSame'), "'Alt+.'");
   assert.equal(keys('loops.prevSame'), "'Alt+,'");
-  assert.equal(keys('loops.delete'), "'Delete', 'Backspace'");
-  assert.equal(keys('loops.open'), "'Enter'");
-  assert.match(cmds, /const sel = \(app\) => \['scenes', 'ruler', 'loops'\]\.includes\(tl\.focus\)/, 'a loop selected on the Shots row takes the keys');
-  const all = ['commands-drag', 'commands-loops', 'commands-scenes'].map((f) => readFileSync(new URL(`../src/features/timeline/${f}.js`, import.meta.url), 'utf8'));
+  assert.match(cmds, /const sel = \(app\) => \['scenes', 'filmstrip', 'ruler', 'loops'\]\.includes\(tl\.focus\)/, 'a loop selected on the Shots row takes the keys');
+  const all = ['commands-loops', 'commands-scenes'].map((f) => readFileSync(new URL(`../src/features/timeline/${f}.js`, import.meta.url), 'utf8'));
   assert.ok(!all.some((s) => /keys: \['Space'\]/.test(s)), 'Space stays play / pause');
-  assert.ok('commands-loops' < 'commands-scenes', 'loops sort first: a selected loop wins Delete over the shot keys');
 });

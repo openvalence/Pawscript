@@ -1,18 +1,14 @@
 // lib/graph types.js: every compat cell, adapters, signal and spans helpers, checks and summaries.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  TYPES, compat, compatParam, gridFor, makeSignal, signalAt, sliceSignal, sampleScript, resampleSeries, clipScript,
-  normSpans, flattenSpans, unionSpans, intersectSpans, invertSpans, spanAt, spansToAts, atsToSpans, valueAt,
-  summarize, checkValue, bytesOf, adapt, snapRate,
-} from '../src/lib/graph/types.js';
+import { TYPES, compat, compatParam, gridFor, makeSignal, signalAt, sliceSignal, sampleScript, clipScript, normSpans, flattenSpans, spanAt, valueAt, summarize, checkValue, bytesOf, adapt, snapRate } from '../src/lib/graph/types.js';
 
 const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o) && !ArrayBuffer.isView(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
 const ends = (spans) => spans.map((s) => [s.t0, s.t1, s.kind]);
 
-test('TYPES lists the five port types with SERIES colours', () => {
-  assert.deepEqual(Object.keys(TYPES), ['script', 'signal', 'spans', 'number', 'any']);
-  for (const t of Object.values(TYPES)) assert.ok(['sky', 'green', 'yellow', 'grey', 'violet'].includes(t.color));
+test('TYPES lists the six port types with SERIES colors', () => {
+  assert.deepEqual(Object.keys(TYPES), ['script', 'signal', 'spans', 'number', 'map', 'any']);
+  for (const t of Object.values(TYPES)) assert.ok(['sky', 'green', 'yellow', 'gray', 'orange', 'violet'].includes(t.color));
 });
 
 test('compat: every cell of the table', () => {
@@ -73,7 +69,7 @@ test('gridFor, makeSignal, signalAt', () => {
   const sig = { i0: 1, dt: 20, v: Float32Array.from([10, 20, NaN, 40]) };
   assert.equal(signalAt(sig, 20), 10);
   assert.equal(signalAt(sig, 30), 15);
-  assert.ok(Number.isNaN(signalAt(sig, 50)), 'NaN neighbour');
+  assert.ok(Number.isNaN(signalAt(sig, 50)), 'NaN neighbor');
   assert.ok(Number.isNaN(signalAt(sig, 60)), 'NaN sample');
   assert.equal(signalAt(sig, 80), 40);
   assert.ok(Number.isNaN(signalAt(sig, 19)), 'before');
@@ -101,21 +97,7 @@ test('sampleScript: linear, NaN outside, empty -> all NaN', () => {
   assert.deepEqual([...one.v].map((x) => (Number.isNaN(x) ? null : x)), [null, null, 7, null]);
 });
 
-test('resampleSeries: scale/offset, gaps, NaN sources', () => {
-  const t = Float64Array.from([0, 15, 30, 200, 215]);
-  const v = Float32Array.from([0, 0.5, 1, NaN, 1]);
-  const sig = resampleSeries(t, v, { i0: 0, n: 12, dt: 20 }, { maxGapMs: 50, scale: 100 });
-  const got = [...sig.v].map((x) => (Number.isNaN(x) ? null : Math.round(x)));
-  assert.equal(got[0], 0);
-  assert.equal(got[1], 67); // between 15 (50) and 30 (100)
-  assert.equal(got[2], null, 'gap 30..200 > maxGapMs');
-  assert.equal(got[10], null, 'next to a NaN source sample');
-  assert.equal(got[11], null, 'outside the series');
-  const off = resampleSeries(Float64Array.from([0, 100]), Float32Array.from([1, 1]), { i0: 0, n: 2, dt: 100 }, { offset: 5 });
-  assert.deepEqual([...off.v], [6, 6]);
-});
-
-test('clipScript keeps one neighbour outside each end', () => {
+test('clipScript keeps one neighbor outside each end', () => {
   const s = freeze([0, 100, 200, 300, 400, 500].map((at) => ({ at, pos: at / 10 })));
   assert.deepEqual(clipScript(s, 150, 320).map((a) => a.at), [100, 200, 300, 400]);
   assert.deepEqual(clipScript(s, 200, 300).map((a) => a.at), [100, 200, 300, 400]);
@@ -137,23 +119,6 @@ test('flattenSpans: the later start owns the overlap; points kept', () => {
   assert.deepEqual(flattenSpans([]), []);
 });
 
-test('unionSpans merges overlapping and touching spans, absorbs inner points', () => {
-  const u = unionSpans(freeze([{ t0: 0, t1: 10, kind: 'a' }, { t0: 5, t1: 20, kind: 'b' }, { t0: 30, t1: 30 }]), freeze([{ t0: 20, t1: 25, kind: 'c' }, { t0: 7, t1: 7 }, { t0: 30, t1: 30 }]));
-  assert.deepEqual(ends(u), [[0, 25, 'a'], [30, 30, undefined]]);
-});
-
-test('intersectSpans keeps a\'s fields; points survive where covered', () => {
-  const a = freeze([{ t0: 0, t1: 50, kind: 'k' }, { t0: 60, t1: 60, kind: 'pt' }]);
-  const b = freeze([{ t0: 10, t1: 20 }, { t0: 40, t1: 70 }, { t0: 5, t1: 5 }]);
-  assert.deepEqual(ends(intersectSpans(a, b)), [[5, 5, 'k'], [10, 20, 'k'], [40, 50, 'k'], [60, 60, 'pt']]);
-});
-
-test('invertSpans: gaps inside [t0, t1)', () => {
-  assert.deepEqual(invertSpans([{ t0: 10, t1: 20 }, { t0: 15, t1: 30 }, { t0: 50, t1: 50 }], 0, 40), [{ t0: 0, t1: 10 }, { t0: 30, t1: 40 }]);
-  assert.deepEqual(invertSpans([], 0, 10), [{ t0: 0, t1: 10 }]);
-  assert.deepEqual(invertSpans([{ t0: -5, t1: 15 }], 0, 10), []);
-});
-
 test('spanAt: flattened; a point matches only at t0', () => {
   const s = freeze([{ t0: 0, t1: 100, kind: 'a' }, { t0: 20, t1: 40, kind: 'b' }, { t0: 200, t1: 200, kind: 'p' }]);
   assert.equal(spanAt(s, 30).kind, 'b');
@@ -161,13 +126,6 @@ test('spanAt: flattened; a point matches only at t0', () => {
   assert.equal(spanAt(s, 100), null, 'half-open');
   assert.equal(spanAt(s, 200).kind, 'p');
   assert.equal(spanAt(s, 201), null);
-});
-
-test('spansToAts and atsToSpans', () => {
-  const script = freeze([0, 10, 20, 30, 40].map((at) => ({ at, pos: 50 })));
-  assert.deepEqual([...spansToAts(script, [{ t0: 10, t1: 30 }, { t0: 40, t1: 40 }, { t0: 35, t1: 35 }])].sort((a, b) => a - b), [10, 20, 40]);
-  assert.deepEqual(atsToSpans(new Set([30, 10, 10.2]), 'turn'), [{ t0: 10, t1: 10, kind: 'turn' }, { t0: 30, t1: 30, kind: 'turn' }]);
-  assert.deepEqual(atsToSpans([5]), [{ t0: 5, t1: 5 }]);
 });
 
 test('valueAt per type', () => {

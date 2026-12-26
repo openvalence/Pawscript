@@ -29,3 +29,12 @@ test('a blur inside a Svelte derived / block effect may drop the editor selectio
   assert.doesNotThrow(() => $.get($.derived(() => { holdEditorItem({ nudge() {} }); return 2; })), 'a focus there may take it too');
   r2();
 });
+
+test("Esc on a focused item runs the item's own drop too: one Esc also drops what it selected (a run piece, a marker)", async () => {
+  const { editorItem } = await import('../src/ui/kit/editor-item.svelte.js');
+  const on = {}, log = [], el = { dataset: {}, addEventListener: (k, f) => { on[k] = f; }, removeEventListener() {}, blur: () => { log.push('blur'); on.blur(); } };
+  editorItem(() => ({ nudge() {}, drop: () => log.push('own') }))(el);
+  on.focus();
+  editorSelection({}).drop();
+  assert.deepEqual([log, editorSelection({})], [['blur', 'own'], null]);
+});

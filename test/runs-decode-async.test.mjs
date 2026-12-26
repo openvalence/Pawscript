@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { writeRunsCow, readInParts } from '../src/lib/runs-cow.js';
 import { cowCommands } from '../dev/mock-cow.js';
 import { synthRuns } from '../dev/perf/synth-runs.mjs';
-import { strayFence } from '../src/lib/runs.js';
+import { strayFence, channelOf } from '../src/lib/runs.js';
 
 const P = 'C:/v/p.pawruns';
 const v1 = (runs) => Buffer.from(encodeRuns(runs)).toString('base64');
@@ -36,6 +36,12 @@ test('decodeRunsAsync: a version-1 file, the same runs, key and state; one run p
   const { runs, slices } = await same(bytes);
   assert.equal(runs.length, 4);
   assert.equal(slices, 3, `${slices} slices`);
+});
+
+test('decodeRunsAsync: one long run is several slices (paw-yy2nk), the same run', async () => {
+  const bytes = encodeRuns(decodeRuns(encodeRuns(synthRuns({ runs: 1, frames: 640, points: 32, groups: 2 }))));
+  const { slices } = await same(bytes);
+  assert.ok(slices >= 10, `${slices} slices`);   // one per 64 frames
 });
 
 test('decodeRunsAsync: a version-2 file, also damaged (a bad block, a missing record), the same as decodeRuns', async () => {
@@ -121,4 +127,10 @@ test('decodeRunsAsync: a broken file rejects as decodeRuns throws', async () => 
   const bytes = encodeRuns(synthRuns({ runs: 2, frames: 10, points: 8, groups: 1 })).slice(0, 40);
   assert.throws(() => decodeRuns(bytes), { code: 'corrupt' });
   await assert.rejects(decodeRunsAsync(bytes), { code: 'corrupt' });
+});
+
+test('paw-qul2y: a channel of reason codes keeps its rare codes (no stray fence); a measured one still loses its stray frames', () => {
+  const v = [...Array(280).fill(0), ...Array(117).fill(1), ...Array(3).fill(7)], pairs = v.map((y, i) => [i * 33, y]);
+  assert.deepEqual([...channelOf(pairs, 'sem_c2_penis_why').v], v);
+  assert.equal([...channelOf(pairs, 'sem_c2_penis_in').v].filter((y) => y === 7).length, 0);
 });

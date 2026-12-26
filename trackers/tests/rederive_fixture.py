@@ -1,7 +1,7 @@
 """Parity fixture for the frontend re-derive (src/lib/rederive.js, paw-a3n): a synthetic two-scene points run whose
 projected channels come from the sidecar's own stroke_proj (and groups.axis_dist with a given axis), written to
 test/fixtures/rederive-run.json. The JS test re-derives them from the stored centroids / camera and must match;
-test_rederive_fixture.py fails when the sidecar's maths drifts from the committed fixture.
+test_rederive_fixture.py fails when the sidecar's math drifts from the committed fixture.
 Run (from trackers/): .venv/Scripts/python.exe tests/rederive_fixture.py"""
 import json
 import sys

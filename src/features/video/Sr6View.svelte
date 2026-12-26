@@ -1,14 +1,14 @@
 <!--
   Sr6View: the six-axis preview over the video (paw-jyde.2; the pure parts, mapping and box geometry in sr6pose.js). A plug-in
-  overlay (overlay.js), every tab; on / off = app.player.ui.sr6 (the playback bar's button; double-click = back to its default
+  overlay (overlay.js), every tab; on / off = app.player.ui.sr6 (the playback bar's button; its right-click menu = back to its default
   place and view, commands video.sr6 / video.sr6Reset). A small 3-D view of a receiver (a sleeve: its opening ring in the
-  stroke colour, a stripe on its up side and a nub on top in the twist colour) on a fixed shaft, posed by the six axes at the
+  stroke color, a stripe on its up side and a nub on top in the twist color) on a fixed shaft, posed by the six axes at the
   playhead (60 fps while playing), with a faint dashed neutral pose and the opening's path over the last second. The frame is the
   wearer's (the shaft's owner; the floor = their body, marked "your up" / "your right"); views 3/4, you (the wearer's own eye,
   looking down the shaft), facing (looking back at the wearer), side (their left), feet (from their feet). Six gauges in the lanes'
-  axis colours under it (bars for the translations, arcs for the rotations; dim = no data in this shot; dot = measured, ring =
-  estimate, ? = read from a guessed view). Hover a gauge: that axis alone in its colour with its travel / turning circle, the
-  rest faded; click: solo it (the others held at centre; click again releases). Preview only: never edits a lane.
+  axis colors under it (bars for the translations, arcs for the rotations; dim = no data in this shot; dot = measured, ring =
+  estimate, ? = read from a guessed view). Hover a gauge: that axis alone in its color with its travel / turning circle, the
+  rest faded; click: solo it (the others held at center; click again releases). Preview only: never edits a lane.
   Source: the final lanes (live runs in them, paw-x7w7); in the Track tab while a track runs, the stroke as the machine preview
   follows its live trace. Flips / per-shot settings are in those scripts already.
   Pointer: the box only (drag = move, the top-right grip = resize, saved in settings 'video.sr6view' with the view and the
@@ -17,9 +17,12 @@
 -->
 <script>
   import { untrack } from 'svelte';
+  import { contextMenu } from '../../ui/kit/contextmenu.js';
+  import { sr6Items } from './menu.js';
   import { cssVar } from '../../ui/kit/color.js';
   import { onThemeChange } from '../../ui/kit/tokens.js';
   import { tooltip } from '../../ui/kit/tooltip.js';
+  import { helpAt } from '../help/at.js';
   import { followOf } from '../../lib/follow.svelte.js';
   import { posAt } from '../../lib/core/script.js';
   import { sceneAt } from '../../lib/runs.js';
@@ -29,7 +32,7 @@
   import { IDS, ROT, TCODE, VIEWS, viewOf, SLEEVE, SHAFT, pose, place, openingOf, masked, viewport, valuesAt, trail, pickScripts, hasData,
     qualityAt, gauge, hull, ARC, layout, boxOf, boxMove, boxResize } from './sr6pose.js';
 
-  // the lanes' axis colours, guarded like the Simulator does (the preview works without the lanes feature)
+  // the lanes' axis colors, guarded like the Simulator does (the preview works without the lanes feature)
   const mods = import.meta.glob(['../lanes/render.js'], { eager: true });
   const axisSeries = Object.values(mods).find((m) => typeof m.axisSeries === 'function')?.axisSeries;
 
@@ -81,7 +84,7 @@
     const v = (n, f) => cssVar(n, cv) || f;
     // paw-p8o2: on the theme: the guides in --guide over the panel's --glass, text at the type ramp's --fs-1
     C = { font: v('--font', 'sans-serif'), fs: parseFloat(v('--fs-1')) || 11, ink: v('--guide'), halo: v('--guide-halo'),
-      ax: Object.fromEntries(IDS.map((id) => [id, v('--series-' + (axisSeries?.(id) || 'grey'), v('--series-grey'))])) };
+      ax: Object.fromEntries(IDS.map((id) => [id, v('--series-' + (axisSeries?.(id) || 'gray'), v('--series-gray'))])) };
     kick();
   });
   $effect(() => {
@@ -107,7 +110,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, L.w, L.h);
     // per shot: which axes have data (recomputed when the shot or the scripts change)
-    const shots = app.doc.scenes || [], si = sceneAt(shots, t), shot = si >= 0 ? shots[si] : null;
+    const shots = app.doc.shots || [], si = sceneAt(shots, t), shot = si >= 0 ? shots[si] : null;
     if (cache.key !== shot || cache.scripts !== scripts) cache = { key: shot, scripts, has: Object.fromEntries(IDS.map((id) => [id, hasData(scripts[id], shot)])) };
     const raw = valuesAt(scripts, t, posAt), vals = Object.fromEntries(IDS.map((id) => [id, cache.has[id] ? raw[id] : NaN]));
     const q = Object.fromEntries(IDS.map((id) => [id, qualityAt(segs[id], t)]));
@@ -161,7 +164,7 @@
     sleeve(ctx, px, P, {});
     ctx.globalAlpha = 1;
     if (!A) return;
-    // the hovered axis: what it alone does (in its colour) and its travel / turning circle
+    // the hovered axis: what it alone does (in its color) and its travel / turning circle
     const col = C.ax[A], Pa = pose(masked(shown, A), k);
     sleeve(ctx, px, Pa, { col });
     if (!ROT.includes(A)) {
@@ -183,8 +186,8 @@
     }
   }
 
-  /** The receiver: its outline (the hull of its end rings), the top ring, the opening ring (stroke colour), the up-side stripe
-   *  and the nub on top (twist colour). ghost: the neutral pose, dashed and faint; col: one colour (a hovered axis). */
+  /** The receiver: its outline (the hull of its end rings), the top ring, the opening ring (stroke color), the up-side stripe
+   *  and the nub on top (twist color). ghost: the neutral pose, dashed and faint; col: one color (a hovered axis). */
   function sleeve(ctx, px, P, { ghost = false, col = null }) {
     const bot = BOT.map((v) => px(place(P, v))), top = TOP.map((v) => px(place(P, v))), h = hull([...bot, ...top]);
     const poly = (pts, close = true) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); if (close) ctx.closePath(); };
@@ -228,11 +231,11 @@
     const val = G.has ? String(Math.round(G.v)) : '–';
     if (mx + 4 + ctx.measureText(val).width <= g.x + g.w - 6) ctx.fillText(val, g.x + g.w - 6, g.y + 12);   // at --fs-1 a narrow cell keeps its name, the value in the tooltip
     if (G.kind === 'bar') {
-      const x0 = g.x + 5, x1 = g.x + g.w - 5, y = g.y + 23, X = x0 + (x1 - x0) * G.f, from = G.centre ? (x0 + x1) / 2 : x0;
+      const x0 = g.x + 5, x1 = g.x + g.w - 5, y = g.y + 23, X = x0 + (x1 - x0) * G.f, from = G.center ? (x0 + x1) / 2 : x0;
       ctx.lineCap = 'round'; ctx.lineWidth = 6; ctx.strokeStyle = rgba(C.ink, .13);
       ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
       if (G.has) { ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(from, y); ctx.lineTo(X, y); ctx.stroke(); }
-      if (G.centre) { ctx.lineWidth = 1; ctx.strokeStyle = rgba(C.ink, .6); ctx.beginPath(); ctx.moveTo((x0 + x1) / 2, y - 6); ctx.lineTo((x0 + x1) / 2, y + 6); ctx.stroke(); }
+      if (G.center) { ctx.lineWidth = 1; ctx.strokeStyle = rgba(C.ink, .6); ctx.beginPath(); ctx.moveTo((x0 + x1) / 2, y - 6); ctx.lineTo((x0 + x1) / 2, y + 6); ctx.stroke(); }
       if (G.has) { ctx.lineWidth = 2.5; ctx.strokeStyle = C.ink; ctx.beginPath(); ctx.moveTo(X, y - 6); ctx.lineTo(X, y + 6); ctx.stroke(); }
       if (g.id === 'stroke' && (ctx.font = `500 ${C.fs}px ${C.font}`) && ctx.measureText('deep out').width + 8 < x1 - x0) { ctx.fillStyle = rgba(C.ink, .55); ctx.textAlign = 'left'; ctx.fillText('deep', x0 - 1, y + 13); ctx.textAlign = 'right'; ctx.fillText('out', x1 + 1, y + 13); }
     } else {
@@ -258,13 +261,13 @@
   const qWords = (x) => (!x ? '' : `${x.label}${x.guessed ? ', from a guessed view' : ''} (${x.from ? FROM[x.from] || x.from : 'the run'})`);
   function tipOf(id) {
     const m = meta[id] || {}, unap = pick.src === 'unapplied' && followed?.[id];
-    const from = !m.has ? 'No data in this shot: held at centre.' : unap ? `From the track in progress${m.q ? `: ${qWords(m.q)}` : ''}.` : `From the ${id} lane.`;
-    return `${WHAT[id]} ${TCODE[id]}. ${from} Hover: this axis alone in its colour. Click: ${solo === id ? 'show every axis again' : 'show only this axis (preview only)'}.`;
+    const from = !m.has ? 'No data in this shot: held at center.' : unap ? `From the track in progress${m.q ? `: ${qWords(m.q)}` : ''}.` : `From the ${id} lane.`;
+    return `${WHAT[id]} ${TCODE[id]}. ${from} Hover: this axis alone in its color. Click: ${solo === id ? 'show every axis again' : 'show only this axis (preview only)'}.`;
   }
   const frameSeg = $derived(IDS.map((id) => meta[id]?.q?.frame).find(Boolean) || null);
   const srcTip = $derived(pick.src === 'unapplied' ? 'Previewing the live track' : 'Previewing the script');
   const kTip = 'Exaggerate the five secondary axes (surge, sway, twist, roll, pitch) so small moves show. The stroke is never exaggerated.';
-  const boxTip = 'Six-axis preview (a sketch: the travel per axis is a guess, not the device). Drag to move · the top-right grip resizes · the playback bar button hides it, double-click puts it back';
+  const boxTip = 'Six-axis preview, a sketch with a guessed travel per axis; drag to move, right-click for options';
 
   // ---- pointer: move / resize (the box only; never focus) ----
   let drag = null;
@@ -294,7 +297,7 @@
 {#if on && box && L}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="sr6" class:passive data-testid="sr6" data-grab={grab || undefined} style:left="{box.x}px" style:top="{box.y}px" style:width="{box.w}px" style:height="{L.h}px"
-    onmousedown={noFocus} onpointerdown={(e) => down(e, 'move')} onpointermove={move} onpointerup={up} onpointercancel={up}>
+    onmousedown={noFocus} onpointerdown={(e) => down(e, 'move')} onpointermove={move} onpointerup={up} onpointercancel={up} {@attach contextMenu(() => (passive ? [] : sr6Items(app)))}>
     <canvas bind:this={cv} style:width="{L.w}px" style:height="{L.h}px" aria-hidden="true"></canvas>
     <div class="head" style:height="{L.head}px">
       <span class="grow"></span>
@@ -305,7 +308,7 @@
       <button type="button" tabindex="-1" class="b" data-testid="sr6-k" onpointerdown={(e) => e.stopPropagation()}
         onclick={() => save({ k: k === 1 ? 3 : k === 3 ? 6 : 1 })} {@attach tooltip(kTip)}>×{k}</button>
     </div>
-    <div class="body" style:top="{L.view.y}px" style:height="{L.view.h}px" {@attach tooltip(passive ? '' : boxTip)}></div>
+    <div class="body" style:top="{L.view.y}px" style:height="{L.view.h}px" {@attach tooltip(passive ? '' : boxTip)} {@attach helpAt(() => ({ hit: 'sr6.sleeve' }))}></div>
     <div class="tags" style:top="{L.view.y}px">
       <span class="src" class:unap={pick.src === 'unapplied'} data-testid="sr6-src" {@attach tooltip(srcTip)}>{pick.src === 'unapplied' ? 'tracking' : 'script'}</span>
       {#if frameSeg}<span class="chip" data-testid="sr6-vs-frame" {@attach tooltip(frameWords(frameSeg))}>vs frame</span>{/if}
@@ -315,16 +318,16 @@
         style:left="{g.x}px" style:top="{g.y}px" style:width="{g.w}px" style:height="{g.h}px"
         onpointerenter={() => (hl = g.id)} onpointerleave={() => { if (hl === g.id) hl = null; }}
         onpointerdown={(e) => { e.stopPropagation(); gDown = g.id; }} onpointerup={() => { if (gDown === g.id) solo = solo === g.id ? null : g.id; gDown = null; }}
-        {@attach tooltip(tipOf(g.id))}></div>
+        {@attach tooltip(tipOf(g.id))} {@attach helpAt(() => ({ hit: 'sr6.gauge', name: g.id }))}></div>
     {/each}
-    <div class="rs" role="presentation" data-testid="sr6-resize" onpointerdown={(e) => down(e, 'resize')} {@attach tooltip('Drag: resize the six-axis preview')}></div>
+    <div class="rs" role="presentation" data-testid="sr6-resize" onpointerdown={(e) => down(e, 'resize')} {@attach tooltip('Drag: resize the six-axis preview')} {@attach helpAt(() => ({ hit: 'sr6.corner' }))}></div>
   </div>
 {/if}
 
 <style>
   /* fixed inside the stage's containment (as PosBar): placed in stage px. On the theme (paw-p8o2): the see-through --glass of
      everything over the picture, the 2 px radius, --fs-1 text, kit button states */
-  .sr6 { position: fixed; pointer-events: auto; border-radius: var(--radius); background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: 0 0 0 var(--bw) var(--line-2);
+  .sr6 { --glass: var(--glass-over); position: fixed; pointer-events: auto; border-radius: var(--radius); background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: 0 0 0 var(--bw) var(--line-2);
     user-select: none; -webkit-user-select: none; touch-action: none; cursor: move; font: 500 var(--fs-1) var(--font); color: var(--tx-hi); }
   .sr6.passive, .sr6.passive * { pointer-events: none; }
   .sr6[data-grab='move'] { cursor: grabbing; }

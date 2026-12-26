@@ -3,7 +3,6 @@
   import ComboBox from '../ComboBox.svelte';
   import Menu from '../Menu.svelte';
   import MenuBar from '../MenuBar.svelte';
-  import ContextMenu from '../ContextMenu.svelte';
   import { contextMenu } from '../contextmenu.js';
   import { shortcutText } from '../keys.js';
   import Button from '../Button.svelte';
@@ -264,9 +263,9 @@
   <section>
     <h3 class="k-caps">Context menu</h3>
     <div class="row top">
-      <ContextMenu items={laneItems} onselect={note('context')} class="target" tabindex="0" data-test="ctx" aria-label="Lane: right-click or Shift+F10">
+      <div class="target" tabindex="0" role="group" data-test="ctx" aria-label="Lane: right-click or Shift+F10" {@attach contextMenu(laneItems, { onselect: note('context') })}>
         <span class="k-hint">Lane: right-click, or focus and press Shift+F10</span>
-      </ContextMenu>
+      </div>
       <button type="button" class="chip k-ring" data-test="ctx-attach" {@attach contextMenu([{ id: 'rename', label: 'Rename…', icon: 'pen', shortcut: 'F2' }, { id: 'remove', label: 'Remove', icon: 'delete', shortcut: 'Del' }], { onselect: note('chip') })}>
         Attachment on a button
       </button>

@@ -1,17 +1,19 @@
 // paw-g56v: compact axis lanes (heights without a header bar) and the timeline's overscroll with the loop wrap ghost.
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { laneHeights, loopWrap, MIN_H, SHORT_MIN_H, COLLAPSED_H } from '../src/features/lanes/geom.js';
 import { moveLimits, resolveMove } from '../src/features/lanes/drag.js';
 import { oobBands, clampView } from '../src/lib/lane.js';
-import { drawBase, readTheme } from '../src/features/lanes/render.js';
+import { drawBase, readTheme, draftAt } from '../src/features/lanes/render.js';
 
 test('lane heights: minimums without a header bar', () => {
   assert.equal(MIN_H, 36); assert.equal(SHORT_MIN_H, 28); assert.equal(COLLAPSED_H, 22);
   assert.deepEqual(laneHeights([168, 104, 0], 400), [296, 104, 0]);   // spare room to the first open lane, collapsed stays 0
   const six = laneHeights([168, 104, 104, 104, 104, 104], 300);   // six lanes in 300 px: proportional, never under MIN_H, sum = avail
   const sum = six.reduce((a, b) => a + b, 0);
-  assert.ok(sum <= 300 && sum >= 300 - six.length, String(six));   // floors round down: at most a px a lane short
+  assert.equal(sum, 300, String(six));   // the px the floors round off go to the first open lane: no gap under the lanes
+  assert.deepEqual(laneHeights([168, 104], 179), [111, 68]);   // so a drag of the last lane's grip leaves the lane above where it was
   assert.ok(six.every((h) => h >= MIN_H), String(six));
   const tight = laneHeights([168, 104, 104, 104, 104, 104], 120);   // no room even for MIN_H: an even share, floored at SHORT_MIN_H
   assert.ok(tight.every((h) => h === SHORT_MIN_H), String(tight));
@@ -67,15 +69,33 @@ test('no point moves past the video end; existing clamps hold', () => {
 function texts(L, view = { start: 0, span: D }) {
   const said = [];
   const ctx = new Proxy({}, { get: (o, k) => (k === 'fillText' ? (t) => said.push(t) : k === 'measureText' ? () => ({ width: 40 }) : k === 'getTransform' ? () => ({ a: 1 }) : k in o ? o[k] : () => {}), set: (o, k, v) => ((o[k] = v), true) });
-  drawBase(ctx, 800, 120, view, { theme: readTheme(), selIdx: [], bookmarks: [], chapters: [], loops: [], ghosts: [], ...L });
+  drawBase(ctx, 800, 120, view, { theme: readTheme(), selIdx: [], bookmarks: [], loops: [], ghosts: [], ...L });
   return said;
 }
 
-test('an empty lane draws no hint; the wrap is labelled; the info words are drawn behind the curve', () => {
-  assert.deepEqual(texts({ script: [] }).filter((t) => !/^\d+$/.test(t)), []);   // owner 2026-11-15: no "Empty lane: press 0-9" text (only the pos scale)
+test('an empty lane draws no hint; the wrap is labeled; the canvas carries no scale and no counts (the header cell does)', () => {
+  assert.deepEqual(texts({ script: [] }), []);   // owner 2026-11-15: no "Empty lane: press 0-9" text
   const view = { start: -2000, span: 4000 }, wrap = loopWrap(S, LOOP, D, view, 33);
   assert.ok(texts({ script: S, wrap, dur: D }, view).includes('↻ end of loop'));
   const v2 = { start: 8000, span: 4000 };
   assert.ok(texts({ script: S, wrap: loopWrap(S, LOOP, D, v2, 33), dur: D }, v2).includes('↻ start of loop'));
-  assert.ok(texts({ script: S, dur: D, info: { x: 24, items: [{ text: '5 points' }] } }).includes('5 points'));
+  assert.deepEqual(texts({ script: S, dur: D }), [], 'strokes cross whatever is written on the lane: 100 / 50 / 0 and the point count are LaneHeader\'s');
+  const head = readFileSync(new URL('../src/features/lanes/LaneHeader.svelte', import.meta.url), 'utf8');
+  assert.match(head, /\{#each ticks as p \(p\)\}/); assert.match(head, /not soloed/); assert.match(head, /ghostsOn && !filtered/, 'filtered ghosts keep their button in view');
+});
+
+test('Autorange\'s suggested gap fills stay dashed zoomed out and say what they are; what plays (the final) is no draft', () => {
+  const script = Array.from({ length: 60 }, (_, k) => ({ at: 100 + k * 160, pos: k % 2 ? 100 : 82 }));   // 13 px a point in an 800 px lane
+  const ghost = (kind) => ({ id: 'g', name: 'Autorange gap fills (suggested)', color: '#F5B94D', axis: 'stroke', script, source: { kind } });
+  const dashOf = (g) => {   // the dash its line is stroked with
+    let dash = [], out = null;
+    const ctx = new Proxy({}, { get: (o, k) => (k === 'setLineDash' ? (d) => { dash = d; } : k === 'stroke' ? () => { if (o.strokeStyle === '#F5B94D') out = dash; } : k === 'getTransform' ? () => ({ a: 1 }) : k === 'measureText' ? () => ({ width: 1 }) : k in o ? o[k] : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+    drawBase(ctx, 800, 120, { start: 0, span: D }, { theme: readTheme(), selIdx: [], bookmarks: [], loops: [], script: [], ghosts: [g] });
+    return out;
+  };
+  assert.deepEqual(dashOf(ghost('autorange-preview')), [6, 3]);
+  assert.deepEqual(dashOf(ghost('final-preview')), []);
+  assert.equal(draftAt([ghost('autorange-preview')], 260, 98), 'Autorange gap fills (suggested): not in the script');
+  assert.equal(draftAt([ghost('autorange-preview')], 260, 50), null, 'away from its line');
+  assert.equal(draftAt([ghost('final-preview')], 260, 98), null);
 });

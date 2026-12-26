@@ -6,18 +6,22 @@
   lock: the webview banners it, "press Esc to show your cursor"; Shift fine, Ctrl snaps to round values), `onchange` live, one `oncommit` at release. A press
   without a drag focuses and selects the text. Wheel does nothing (it belongs to the timeline).
   Keys: ArrowUp/Down ±step (Shift ×0.1, Ctrl to the next round value), PageUp/Down ×10, one `oncommit` when the key is released.
-  Enter commits the typed text (parse, clamp, snap; unparseable text reverts) and keeps focus with the text
-  selected. Escape reverts typed text and keeps focus; with nothing typed it passes through (a dialog closes).
+  Enter commits the typed text (parse, clamp, snap; unparseable text reverts), Escape reverts it; both then let go of the
+  keyboard, so the next key is the app's. In a popover, a dialog or a form the field keeps it, the text selected: Enter there
+  may submit, and Escape with nothing typed passes through (it closes).
+  Without `tip` the tooltip names it: its label, value and ends (`label` set and nothing beside it says so already).
   `default`: right click offers Reset to default (<default>), Copy value, Paste value (contextmenu.js property()).
 -->
 <script>
+  import { tooltip } from './tooltip.js';
+  import Dither from './Dither.svelte';
   import { tick } from 'svelte';
-  import { snap, nudge, scrub as scrubBy, parseNumber, formatNumber } from './math.js';
-  import { numberChars, displayDecimals, tidy, listen } from './fields.js';
+  import { fraction, snap, nudge, scrub as scrubBy, parseNumber, formatNumber } from './math.js';
+  import { numberChars, displayDecimals, tidy, listen, valueTip } from './fields.js';
   import { property } from './contextmenu.js';
 
   let {
-    value = $bindable(0), min = -Infinity, max = Infinity, step = 1, decimals, unit = '', scrub = true, pxPerStep = 4,
+    tip, value = $bindable(0), min = -Infinity, max = Infinity, step = 1, decimals, unit = '', scrub = true, pxPerStep = 4,
     size = 'md', disabled = false, readonly = false, invalid = false, label = '', full = false, inputEl = $bindable(),
     default: dflt, onchange, oncommit, class: cls = '', ...rest
   } = $props();
@@ -35,6 +39,12 @@
   const bad = $derived(dirty && !Number.isFinite(parseNumber(text)));
   const canScrub = $derived(scrub && !disabled && !readonly && !focused);
 
+  // While it is dragged: where the number sits between its ends (from zero when zero lies between them), so the hand sees how
+  // much room is left. The slider's cells: a checkerboard at the low end that closes to solid at the high end.
+  const strip = $derived(scrubbing && Number.isFinite(min) && Number.isFinite(max) && max > min && Number.isFinite(value)
+    ? [fraction(Math.min(max, Math.max(min, 0)), min, max), fraction(value, min, max)] : null);
+  const cov = (x, y, w, h, [z, v]) => (x >= Math.min(z, v) * w && x < Math.max(z, v) * w ? 0.5 + 0.5 * (x / w) : 0);
+
   // Follow the value whenever the person is not mid-typing.
   $effect(() => { const t = fmt(value); if (!dirty) text = t; });
 
@@ -43,6 +53,8 @@
     value = v;
     onchange?.(v, e);
   }
+  const withUnit = (v) => (Number.isFinite(v) ? fmt(v) + (unit ? ' ' + unit : '') : '');
+  const selfTip = () => valueTip({ label, value: withUnit(value), min, max, format: withUnit });
   const selectAll = () => tick().then(() => inputEl?.select());
 
   function commitText(e) {
@@ -57,9 +69,16 @@
   // ---- keys -----------------------------------------------------------------
   let held = null; // { from } while a nudge key is down: one commit per hold
   const NUDGE = { ArrowUp: 1, ArrowDown: -1, PageUp: 1, PageDown: -1 };
+  /** Give the keyboard back, else T, K or Space go into the field. false: it stays, in a popup or a form. */
+  function leave() {
+    if (inputEl.closest('[role=dialog], dialog, form')) { selectAll(); return false; }
+    const card = inputEl.closest('[data-gid]');   // a node's own field: its canvas keeps the keys
+    if (card) card.focus({ preventScroll: true }); else inputEl.blur();
+    return true;
+  }
   function keydown(e) {
-    if (disabled || readonly) return;
     const dir = NUDGE[e.key];
+    if (disabled || (readonly && dir)) return;
     if (dir) {
       e.preventDefault();
       const typed = parseNumber(text);
@@ -70,12 +89,11 @@
       selectAll();
     } else if (e.key === 'Enter' && !e.isComposing) {
       commitText(e);
-      selectAll();
-    } else if (e.key === 'Escape' && dirty) {
-      e.preventDefault();
-      e.stopPropagation();
+      leave();
+    } else if (e.key === 'Escape') {
+      const typed = dirty;
       dirty = false;
-      selectAll();
+      if (leave() || typed) { e.preventDefault(); e.stopPropagation(); }   // else it is the popup's
     }
   }
   function endHold() {
@@ -92,10 +110,10 @@
     set(snap(v, bounds));
     if (value !== from) oncommit?.(value);
   }
-  const asProperty = (node) => (dflt === undefined ? undefined : property(() => ({
+  const asProperty = (node) => property(() => ({
     value, default: dflt, disabled: disabled || readonly, set: gesture, parse: parseNumber,
     format: (v) => (Number.isFinite(v) ? fmt(v) + (unit ? ' ' + unit : '') : String(v)),
-  }))(node));
+  }))(node);
 
   // ---- scrub ----------------------------------------------------------------
   let g = null; // the press: { id, from, base, acc, lastX, on, shift, ctrl }
@@ -158,6 +176,7 @@
   onpointerdown={pointerdown}
   onmousedown={(e) => { if (canScrub) e.preventDefault(); }}
   {@attach asProperty}
+  {@attach tooltip(tip || { text: selfTip, quiet: true })}
 >
   <input
     bind:this={inputEl}
@@ -183,12 +202,13 @@
     onfocus={() => (focused = true)}
     onblur={(e) => { focused = false; endHold(); commitText(e); }}
   />
-  {#if unit}<span class="k-number-field-unit" aria-hidden="true">{unit}</span>{/if}
+  {#if strip}<span class="kit-number-field-strip"><Dither v={strip} {cov} ink="var(--highlight)" settle={0} /></span>{/if}
+  {#if unit}<span class="k-number-field-unit k-unit" aria-hidden="true">{unit}</span>{/if}
 </div>
 
 <style>
   .k-number-field {
-    display: inline-flex; align-items: center; gap: var(--space-2); vertical-align: middle;
+    position: relative; display: inline-flex; align-items: baseline; gap: var(--space-2); vertical-align: middle;
     min-width: 0; max-width: 100%; height: var(--ctl-h); padding: 0 var(--pad-x);
     background: var(--bg-sunken); border: var(--bw) solid var(--line-ctl); border-radius: var(--radius);
     box-shadow: var(--recess); color: var(--tx-val); font-size: var(--fs-ui); cursor: text;
@@ -199,6 +219,15 @@
   .kit-number-field-full { display: flex; width: 100%; }
   .kit-number-field-scrub { cursor: ew-resize; touch-action: pan-y; user-select: none; }
   .kit-number-field-scrub input { cursor: ew-resize; }
+  /* it drags: a small arrow at each end, inside the padding */
+  .kit-number-field-scrub::before, .kit-number-field-scrub::after {
+    content: ''; position: absolute; top: calc(50% - 3px); width: 3px; height: 6px; background: var(--line-3); pointer-events: none;
+    clip-path: polygon(100% 0, 100% 100%, 0 50%); transition: background-color var(--t-quick) var(--ease-out);
+  }
+  .kit-number-field-scrub::before { left: var(--space-1); }
+  .kit-number-field-scrub::after { right: var(--space-1); scale: -1 1; }
+  .kit-number-field-scrub:hover::before, .kit-number-field-scrub:hover::after { background: var(--tx-val); }
+  [data-scrubbing]::before, [data-scrubbing]::after, [data-scrubbing]:hover::before, [data-scrubbing]:hover::after { background: var(--highlight); }
   .k-number-field:hover { border-color: var(--line-ctl-hover); }
   .k-number-field:focus-within { border-color: var(--focus); box-shadow: var(--recess), 0 0 0 1px var(--focus); color: var(--tx-hi); }
   [data-scrubbing], [data-scrubbing]:hover { border-color: var(--highlight); color: var(--tx-hi); }
@@ -212,6 +241,7 @@
     background: none; border: 0; outline: none; color: inherit; font-size: inherit; line-height: normal;
   }
   input:disabled { cursor: not-allowed; }
-  .k-number-field-unit { flex: none; margin-left: auto; color: var(--tx-mut); font-size: var(--fs-2); white-space: nowrap; }
-  [data-size='sm'] .k-number-field-unit { font-size: var(--fs-1); }
+  .k-number-field-unit { margin-left: auto; }
+  /* two cells along the bottom edge, clear of the digits */
+  .kit-number-field-strip { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; pointer-events: none; }
 </style>

@@ -5,6 +5,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { docT } from './timeline-fixtures.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 let server, M, P, D, H, K;
@@ -21,8 +22,8 @@ after(() => server?.close());
 
 const VIDEO = 'C:/clips/gen.mp4', PROJ = 'C:/clips/gen.pawproj', HIST = 'C:/clips/gen.pawhistory', FUN = 'C:/clips/gen.funscript';
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
-// two scenes: shots [0, 2000) [2000, 4000) joined, then [4000, 8000)
-const SCENES = [{ start_ms: 0, end_ms: 4000, shots: [{ start_ms: 0, end_ms: 2000 }, { start_ms: 2000, end_ms: 4000 }] }, { start_ms: 4000, end_ms: 8000, shots: [{ start_ms: 4000, end_ms: 8000 }] }];
+// two scenes: shots [0, 2000) [2000, 4000) joined (one action marked over them), then [4000, 8000); pawproj v5
+const v5 = () => { const t = docT(project_shots()); return { version: 5, shots: t.shots, marks: { v: 1, list: t.marks } }; };
 const projectText = (o = {}) => JSON.stringify({ format: 'pawproj', version: 3, media: { path: VIDEO, name: 'gen.mp4', durationMs: 8000, fps: 30 },
   axes: { stroke: [[500, 0], [1000, 100], [2500, 0], [3000, 100], [5000, 0], [6000, 100]] }, ...o }, null, 2);
 function start(be, storage = memStorage()) {
@@ -40,8 +41,20 @@ const ats = (app) => app.doc.axes.stroke.map((p) => p.at);
 const fresh = (o) => { const be = M.mockBackend(); be.files.set(VIDEO, 'v'); be.files.set(PROJ, projectText(o)); return be; };
 const index = (be) => JSON.parse(be.files.get(`${HIST}/index.json`)).checkpoints;
 
+test('the first commit of a video just started: the automatic entry before it becomes the commit and keeps what it lists', async () => {
+  const be = M.mockBackend(); be.files.set(VIDEO, 'v');
+  const { app, project } = start(be);
+  await project.openVideo(VIDEO);
+  add(app, 2600);
+  const auto = await project.checkpoint('After a track');
+  assert.ok(auto.changes.length);
+  const c = await project.commit({ note: 'first', diff: await project.pendingChanges() });
+  assert.equal(c.kind, 'commit');
+  assert.deepEqual(c.changes, auto.changes);
+});
+
 test('commit: Ctrl+S lists the changes since the last commit by section; one shot only = a commit for that shot; nothing new = nothing to commit', async () => {
-  const be = fresh({ scenes: SCENES });
+  const be = fresh(v5());
   const { app, project, asked } = start(be);
   await project.openProject(PROJ);
   add(app, 2600); add(app, 2700);
@@ -66,13 +79,13 @@ test('commit: Ctrl+S lists the changes since the last commit by section; one sho
   assert.equal(p.scope.kind, 'project');
   assert.deepEqual(p.groups.map((g) => D.scopeLabel(g.scope)), ['Shot 1', 'Shot 3']);
   // two shots of one scene: a commit for the scene
-  const q = D.diffDocs({ axes: { stroke: [] }, scenes: project_shots() }, { axes: { stroke: [{ at: 100, pos: 1 }, { at: 2100, pos: 2 }] }, scenes: project_shots() });
+  const q = D.diffDocs({ axes: { stroke: [] }, ...docT(project_shots()) }, { axes: { stroke: [{ at: 100, pos: 1 }, { at: 2100, pos: 2 }] }, ...docT(project_shots()) });
   assert.equal(q.scope.kind, 'scene');
-  assert.equal(q.scope.label, 'Scene 1');
+  assert.equal(q.scope.label, 'Action run 1');
   assert.equal(asked(), 0, 'no choice dialog');
 });
 test('paw-es11: a commit that takes over the newest automatic entry gets its own scope: none when its changes span shots (no "Project" section, no dead section restore)', async () => {
-  const be = fresh({ scenes: SCENES });
+  const be = fresh(v5());
   const { app, project } = start(be);
   await project.openProject(PROJ);
   add(app, 2600);
@@ -139,7 +152,7 @@ test('restore: one undo step, the present checkpointed first; editing after it c
 });
 
 test('a section commit restores that section alone: points outside it never move; one undo step', async () => {
-  const be = fresh({ scenes: SCENES });
+  const be = fresh(v5());
   const { app, project } = start(be);
   await project.openProject(PROJ);
   add(app, 2600);
@@ -229,6 +242,24 @@ test('an old project whose funscript is what Pawscript last wrote adopts it as v
   assert.equal(d.project.published, null);
 });
 
+test('Import funscript over a script made only of tracks asks first; Cancel changes nothing', async () => {
+  const be = fresh(), IN = 'C:/other/theirs.funscript';
+  be.files.set(IN, JSON.stringify({ actions: [{ at: 0, pos: 10 }, { at: 900, pos: 90 }] }));
+  const { app, project } = start(be);
+  await project.openProject(PROJ);
+  const script = app.doc.axes.stroke, ghosts = app.doc.ghosts;
+  app.doc.axes = {};
+  app.liveOf = (axis) => (axis === 'stroke' ? { script, spans: [{ t0: 0, t1: 8000, kind: 'run', id: 'r1' }] } : null);   // what the tracking store registers for tracked shots
+  const asked = [];
+  app.choose = async (o) => { asked.push(o); return 'cancel'; };
+  assert.equal(await project.importFile(IN), false);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].message, 'The stroke axis already has 6 points.');
+  assert.deepEqual(asked[0].choices.map((c) => c.id), ['axis', 'ghost', 'cancel']);
+  assert.deepEqual(app.doc.axes, {});
+  assert.deepEqual(app.doc.ghosts, ghosts);
+});
+
 test('compare: an entry\'s script as a ghost over the current one, never saved; again = off', async () => {
   const be = fresh();
   const { app, project } = start(be);
@@ -252,15 +283,33 @@ test('compare: an entry\'s script as a ghost over the current one, never saved; 
   assert.equal(be.files.has(`${HIST}/${c.id}.pawproj`), false);
 });
 
+test('compare: a version that was only tracked shows what its run played, hand edits in; one with no points says so', async () => {
+  const be = fresh({ ...v5(), axes: {} });
+  const { app, project, toasts } = start(be);
+  await project.openProject(PROJ);
+  const none = await project.commit({ note: 'empty' });
+  assert.equal(await project.compareCheckpoint(none.id), false);
+  assert.equal(toasts.at(-1).msg, 'That version has no points to compare');
+  app.doc.ghosts = [{ id: 'r1', name: 'run 1', script: [{ at: 100, pos: 0 }, { at: 600, pos: 90 }, { at: 1100, pos: 10 }, { at: 5000, pos: 80 }], visible: true, axis: 'stroke', source: { kind: 'tracker' } }];
+  app.doc.runRanges = [{ id: 'g', run: 'r1', t0: 0, t1: 2000, layer: 0 }];
+  app.doc.fx = [{ id: 'n1', kind: 'nudge', t0: 100, t1: 1100, params: { at: 600, dms: 0, dpos: -20 } }];
+  const c = await project.commit({ note: 'tracked' });
+  app.doc.ghosts = []; app.doc.runRanges = []; app.doc.fx = [];
+  assert.equal(await project.compareCheckpoint(c.id), true);
+  const g = app.doc.ghosts.find((x) => x.source?.kind === 'checkpoint');
+  assert.equal(g.axis, 'stroke');
+  assert.deepEqual(g.script, [{ at: 100, pos: 0 }, { at: 600, pos: 70 }, { at: 1100, pos: 10 }]);
+});
+
 test('diffDocs speaks the app\'s terms: points per axis, runs, modifiers, cuts; summaries', () => {
   const shots = project_shots();
-  const a = { axes: { stroke: [{ at: 100, pos: 0 }, { at: 4500, pos: 10 }] }, scenes: shots, ghosts: [], fx: [] };
-  const b = { axes: { stroke: [{ at: 100, pos: 0 }, { at: 4500, pos: 20 }, { at: 4600, pos: 5 }], roll: [{ at: 5000, pos: 50 }] }, scenes: shots,
+  const a = { axes: { stroke: [{ at: 100, pos: 0 }, { at: 4500, pos: 10 }] }, ...docT(shots), ghosts: [], fx: [] };
+  const b = { axes: { stroke: [{ at: 100, pos: 0 }, { at: 4500, pos: 20 }, { at: 4600, pos: 5 }], roll: [{ at: 5000, pos: 50 }] }, ...docT(shots),
     ghosts: [{ id: 'r2', name: 'run 2', script: [{ at: 4100, pos: 1 }, { at: 7000, pos: 2 }], source: { kind: 'tracker' } }], fx: [{ id: 'f', kind: 'spurt', t0: 6000, t1: 6000 }] };
   const d = D.diffDocs(a, b);
   assert.equal(d.scope.label, 'Shot 3');
   assert.deepEqual(d.groups[0].lines, ['+1 point on stroke, 1 moved', '+1 point on roll', 'run 2 tracked', 'spurt marker added at 0:06.000']);
-  const cut = D.diffDocs(a, { ...a, scenes: [...shots.slice(0, 2), { start_ms: 4000, end_ms: 6000 }, { start_ms: 6000, end_ms: 8000 }] });
+  const cut = D.diffDocs(a, { ...a, shots: [...a.shots.slice(0, 2), { start_ms: 4000, end_ms: 6000 }, { start_ms: 6000, end_ms: 8000 }] });
   assert.equal(cut.scope.kind, 'project');
   assert.deepEqual(cut.groups[0].lines, ['Shots: 1 cut added']);
   assert.equal(D.summaryText(D.summaryOf(b)), '3 on stroke · 1 on roll · 1 run · 3 shots');
@@ -269,14 +318,18 @@ test('diffDocs speaks the app\'s terms: points per axis, runs, modifiers, cuts; 
 
 test('paw-vhcd: the commit list in words: no field or channel names, a run by its number, across scenes said once; names never nest', () => {
   const shots = project_shots(), run = { id: 'r1', name: 'S1–S3 · 0:00.0–0:08.0 · #1', script: [{ at: 100, pos: 1 }, { at: 7900, pos: 2 }], source: { kind: 'tracker' } };
-  const a = { axes: {}, scenes: shots, ghosts: [run], fx: [], project: { extra: {} } };
-  const b = { ...a, scenes: shots.map((s, i) => (i === 2 ? { ...s, derives: { x: 1 }, tags: ['anal'] } : s)),
-    runRanges: [{ id: 'g', run: 'r1', t0: 1000, t1: 7000, layer: 0 }], project: { extra: { links: { v: 1, scenes: [{ t0: 4000, t1: 8000, run: 'r1', channel: 'proj_cam' }] }, review: { ignore: [1] } } } };
+  const a = { axes: {}, ...docT(shots), ghosts: [run], fx: [], project: { extra: {} } };
+  const b = { ...a, ...docT(shots.map((s, i) => (i === 2 ? { ...s, derives: { x: 1 }, tags: ['anal'] } : s))),
+    runRanges: [{ id: 'g', run: 'r1', t0: 1000, t1: 7000, layer: 0 }], project: { extra: { links: { v: 1, scenes: [{ t0: 4000, t1: 8000, run: 'r1', channel: 'proj_cam' }] }, review: { ignore: { ids: ['x'], kinds: [] } } } } };
   const lines = D.diffDocs(a, b).groups.flatMap((g) => g.lines);
-  assert.ok(lines.includes('source, tags changed'), lines.join(' | '));
+  assert.ok(lines.includes('source changed'), lines.join(' | '));
+  assert.ok(lines.includes('action Anus added at 0:04.000'), 'Task 2.4: a tag is an action marked (a mark), not a shot field');
   assert.ok(lines.includes('run #1 plays here'));
   assert.ok(lines.includes('run #1 range added at 0:01.000 (shots 1–3)'), 'across scenes: by its shots, not "outside the shots" too');
   assert.ok(lines.includes('Review marks set aside changed'));
+  // paw-o01ir: opening a project saved without the block, then Ctrl+S: Review's empty block is no change (either way round)
+  const none = { ...a, project: { extra: { review: { ignore: { ids: [], kinds: [] } } } } };
+  assert.ok(D.diffDocs(a, none).empty && D.diffDocs(none, a).empty, 'no rule set aside: nothing changed');
   assert.ok(!lines.some((l) => /derives|proj_cam|outside the shots|S1–S3/.test(l)), lines.join(' | '));
   assert.equal(H.bareName('Before going back to “Before going back to “As opened””'), 'As opened');
   assert.equal(H.bareName('Back to “Go back to “v2 final””'), 'v2 final');
@@ -290,4 +343,24 @@ test('pack: the published scripts and version, not the unpublished work', async 
   assert.deepEqual(s.map((x) => [x.name, x.raw.actions.length]), [['gen.funscript', 1]]);
   const m = K.buildManifest({ names: K.packNames({ video: VIDEO }), published: { version: 4, at: Date.UTC(2026, 10, 18) } });
   assert.equal(m.published.version, 4);
+});
+
+test('a throbbing mark and the modifier it owns are one line in the commit list; a change to the owned modifier alone is the mark changed', () => {
+  const shots = project_shots();
+  const a = { axes: {}, ...docT(shots), ghosts: [], fx: [] };
+  const mark = { id: 'm1', kind: 'mod', tag: 'throbbing', t0: 5000, t1: 6000 }, fx = { id: 'x1', kind: 'throb', on: 'm1', t0: 5000, t1: 6000, params: { period: 400 } };
+  const b = { ...a, marks: [...a.marks, mark], fx: [fx] };
+  assert.deepEqual(D.diffDocs(a, b).groups.flatMap((g) => g.lines), ['modifier Throbbing added at 0:05.000']);
+  const c = { ...b, fx: [{ ...fx, params: { period: 300 } }] };
+  assert.deepEqual(D.diffDocs(b, c).groups.flatMap((g) => g.lines), ['modifier Throbbing changed']);
+  const act = { ...a, marks: [...a.marks, { id: 'm2', kind: 'base', t0: 5000, t1: 6000, tag: 'MO1', path: { rw: 'c1', gw: 'c2', rp: 'mouth', gp: 'penis', act: 'MO1' } }] };
+  assert.deepEqual(D.diffDocs(a, act).groups.flatMap((g) => g.lines), ['action Fellatio added at 0:05.000'], 'by its name on the row, never the picture\'s id');
+});
+
+test('a missing video is said once: by the video pane, with its Locate button, not by a toast as well', async () => {
+  const be = fresh(); be.files.delete(VIDEO);
+  const { app, project, toasts } = start(be);
+  await project.openProject(PROJ);
+  assert.equal(app.doc.media.path, VIDEO, 'the project opened');
+  assert.deepEqual(toasts.filter((t) => /not found|Locate/i.test(t.msg)), []);
 });

@@ -198,10 +198,10 @@ fn backup_copy(root: &Path, path: &Path, keep: usize) -> Result<PathBuf> {
   }
   let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
   let mut ms = files::now_ms();
-  let mut dest = dir.join(format!("{ms:013}-{name}"));
+  let mut dest = dir.join(files::stamped(ms, &name));
   while dest.exists() {
     ms += 1;
-    dest = dir.join(format!("{ms:013}-{name}"));
+    dest = dir.join(files::stamped(ms, &name));
   }
   files::write_atomic_with(&dest, |f| io::copy(&mut File::open(path)?, f).map(|_| ()))?;
   files::prune(&dir, keep.max(1))?;

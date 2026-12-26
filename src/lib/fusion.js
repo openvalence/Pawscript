@@ -2,16 +2,16 @@
 // run stored (test/fusion.test.mjs; scored against the owner's scripts by experiments/fusion/score.mjs). Fuzzy, not rigid:
 // nothing switches a part on or off by a name list or a cut-off; every factor is a smooth 0..1 membership, multiplied.
 // The constants are FUSE / ROLE / ROWS / ACT_ROWS below. Per run scene:
-//  1. parts: every painted group's centre (camera removed, aspect-scaled) as its motion around its own 2 s average. A part
-//     painted in pieces (a repeat: 'c1_thighs_r2', 'head2': something in front of it) is ONE part: the pieces' motions are
+//  1. parts: every painted group's center (camera removed, aspect-scaled) as its motion around its own 2 s average. A part
+//     painted in pieces (a repeat: 'c1_thigh_r2', 'head2': something in front of it) is ONE part: the pieces' motions are
 //     averaged where they are seen, so their changing sizes and gaps do not matter.
 //  2. bodies: each character's parts describe one body moving. A side of a relationship made of several parts of one
-//     character ('Bottom hips / thighs') is that body's motion: the parts' mean weighted by role (core: hips, thighs,
-//     torso; genitals; extremities: head, hands, paws, tail count little) and by how well each part agrees with the
+//     character ('Bottom torso / thigh') is that body's motion: the parts' mean weighted by role (core: hips, thigh,
+//     torso; genitals; extremities: head, hands, feet, tail count little) and by how well each part agrees with the
 //     rest of its body (a tail or a hand moving on its own is an outlier by degree). More parts = a better body
 //     estimate, never more votes.
-//  3. relationships: a fixed catalogue, not every pair: the two bodies against each other, the penis against the other
-//     body, a head / hand / paws against the other one's genitals or body, a hand on its own genitals, a body against the
+//  3. relationships: a fixed catalog, not every pair: the two bodies against each other, the penis against the other
+//     body, a head / hand / foot against the other one's genitals or body, a hand on its own genitals, a body against the
 //     camera, each part alone (ROWS). One character only (solo, or one painted): the extremity nearest the genitals
 //     against them, then the body against the camera, then the hips or head alone (SOLO_ROWS: a preference by prior,
 //     not an if-chain). The scene's act tags tilt the priors (ACT_ROWS: rimming = Top head vs Bottom hips, ...); several
@@ -23,8 +23,11 @@
 //     1 / (1 + (lag / LAG_HALF)^2)), coherence (smoothstep), sign (an anti-phase row is the other side of the stroke).
 //  5. weights per 2 s window (0.5 s hop, triangular cross-fade: an occluded part hands over smoothly): prior x pad x the
 //     owner's own weight x quality x phase x (its agreement with the reference there)^2. fused = the weighted mean of the
-//     sign-aligned, normalised rows, each minus its moving average over two strokes (a shallow stroke stays shallow);
+//     sign-aligned, normalized rows, each minus its moving average over twice the rows' median rhythm period (a shallow stroke stays shallow);
 //     oriented like the scene's sidecar pick (the F flip decides the final direction); 0..1 per scene.
+//  6. paw-8i5g: the output waveform is one carrier row, sign-aligned by the mix: its share of the mix x how clean it is
+//     (carrierScore: rhythm x stroke steadiness x noise x presence x fit). The weighted mean only fills where the carrier is not
+//     seen: a mix of rows with different stroke shapes swings the amplitude stroke to stroke (info.carrier).
 // Controls (a shot's derive.fuse, rederive.js fuseClean): exclude [id] / pin [id] (the owner's choice always wins: an
 // excluded part or row weighs 0; with pins only pinned rows, or a pinned part's own row, count), pad {x, y} (-1..1: x =
 // relative <-> absolute, y = core <-> extremities; scales the priors smoothly, never to 0), prior (0..1: the act tags'
@@ -39,11 +42,20 @@
 // paw-wg2d: a run scene with the owner's anchors (derive.anchors) is solved backwards to them (fuseScene -> lib/anchors.js
 // anchorFit, on the forward result): the mix, its polarity and the turns' timing; no anchors = the forward result exactly.
 import { sceneAt } from './runs.js';
-import { splitName, whoName, partWord } from '../features/tracking/groups.js';
-import { readHow, HOW } from './fusion-how.js';
+import { splitName, whoName, partWord, RETIRED, TAXONOMY, entity } from '../features/tracking/groups.js';
+import { readHow, howSteps, HOW } from './fusion-how.js';
 import { savgol, signalTurns } from './strokes.js';
-import { seatDepth, depthRef, bodyScale, depthWord, CAM } from './depth-seat.js';
-import { anchorLocal } from './anchors.js';
+import { seatDepth, depthRef, levelDrift, DEPTH, bodyScale, depthWord, shaftLead, pairLead, sizeLead, bulgeLead, bulgeDepth, gripLead, CAM } from './depth-seat.js';
+import { BLEND_MS } from './signal-source.js';
+import { anchorLocal, marksTeach, marksRead, withShaftMarks, lickOnly } from './anchors.js';
+/** paw-b52d: a hand works the shaft and nothing goes in (lib/depth-seat.js gripLead leads it) */
+const HAND_ACTS = ['handjob', 'masturbation'];
+const handOnly = (acts) => (acts || []).some((a) => HAND_ACTS.includes(a)) && !(acts || []).some((a) => a === 'penetration' || a === 'oral');
+/** paw-zgqt: where the hand acts hold in the run scene ([[t0, t1]], derive.actSpans), or null when one holds over all of it */
+const handSpans = (der) => {
+  const sp = (der?.actSpans || []).filter((e) => HAND_ACTS.includes(e.id));
+  return sp.length && !(der.acts || []).some((a) => HAND_ACTS.includes(a) && !sp.some((e) => e.id === a)) ? sp.map((e) => [e.t0, e.t1]) : null;
+};
 
 const fin = Number.isFinite;
 /** Experiments only (experiments/fusion/jitter-*.mjs): with on, weigh() keeps its analysis and per-sample row weights. */
@@ -52,7 +64,7 @@ export const DEBUG = { on: false, last: null };
 // ---- the knobs, in one place ----
 export const FUSE = {
   GAP_MS: 300,            // gaps bridged in a part's track
-  HP_MS: 2000,            // a part's motion = its centre minus its moving average over this
+  HP_MS: 2000,            // a part's motion = its center minus its moving average over this
   WIN_MS: 2000, HOP_MS: 500,   // weighting windows
   LAG_MAX_MS: 400,        // phase search range
   // paw-bc9d: a lag of half a stroke with the sign flipped looks the same as no lag, so a phase search stays under this share
@@ -69,8 +81,8 @@ export const FUSE = {
   FLOOR: 0.05,            // no membership goes below this: nothing is switched off by the data alone
   REF_SHARP: 2,           // the reference stroke weighs rows by weight^this: the most trusted rows define the stroke, not a blend between phases
   PAD_GAIN: 4,            // the pad at an edge multiplies the rows of that kind by this and divides the opposite ones
-  EXTRA: 0.7,             // a Top row instantiated for the Extra character
   NEAR_FH: 0.15,          // solo: an extremity this much farther from the genitals than the nearest has 1/e of its prior
+  NEAR_CLEAR: 3,          // ... and counts by how clearly it beats next to the body's own beat, ratio ^ this (2 to 4 score alike)
   NEAR_PAIRED: 0.3,       // ... and its rows count this much when the tags name an act of two (one character painted: the hand is less likely the stroke than the body)
   // paw-439e: the scene type limits itself. A row the act tags raise keeps its lift (prior x gain over its untagged prior)
   // only as far as it behaves in THIS shot: lift ^ (strength x limit), limit = behave x (1 - contradicted) x (TAG_ALONE +
@@ -79,7 +91,7 @@ export const FUSE = {
   //   confirmed    agreement (COH, |r| at the best lag) with a rhythmic relationship that shares none of its parts
   //   contradicted an alternative at least as strong without the tags (its untagged prior x quality over the row's,
   //                TAG_DOM) and more periodic (TAG_RHY) that does not agree with it
-  TAG_BASE: 0.3,          // the untagged prior of a row only an act names (the catalogue's extremity-to-other-body prior)
+  TAG_BASE: 0.3,          // the untagged prior of a row only an act names (the catalog's extremity-to-other-body prior)
   TAG_RHYTHM: [0, 0.25],  // rhythm -> how well a tagged row behaves (no floor; real strokes read 0.15..0.8)
   TAG_COH: [0.3, 0.8],    // |r| between the tagged row and another -> agreement (none below, full above)
   TAG_DOM: [0.7, 1.4],    // an alternative's untagged standing over the tagged row's -> how strongly it can contradict
@@ -97,8 +109,8 @@ export const FUSE = {
   // there it is absent, and at a span edge inside the scene its say in its body and its rows' weights ramp from 0 over
   // this (smoothstep), so the fused stroke does not step where the part comes into view. Runs without spans: unchanged
   JOIN_MS: 400,
-  // paw-5ynj: a part whose mean centre sits this close to a frame edge (frame fractions; none below, full above) is a sliver
-  // the frame cuts: its centre is the visible sliver's, not the part's. On a POV shot that is the camera owner's own body
+  // paw-5ynj: a part whose mean center sits this close to a frame edge (frame fractions; none below, full above) is a sliver
+  // the frame cuts: its center is the visible sliver's, not the part's. On a POV shot that is the camera owner's own body
   // (hips at the bottom edge, leading the shaft and carrying camera motion of their own), which the contact row 'Bottom head
   // <-> Top penis / hips' otherwise averaged into the penis side: the turns landed early. Its say in its side and its fit
   // (so its rows' quality) x floor(smooth(distance, EDGE)). null = off
@@ -111,22 +123,30 @@ export const FUSE = {
   //   dir     one stroke direction per scene (rows within DIR_SNAP read along it, a row's share of motion across it lowers
   //           its weight per window: DIR_COH). Off by default: mixed on the owner's shots
   JIT: { dir: false, rel: true, refine: 0.15 },
+  // paw-vumj: the run's own signal (the sidecar's points: what the scene plays without Smart stroke) is one more row,
+  // 'primary': a whole frame against the camera, so its prior is the catalog's body-against-the-camera row's
+  // (SOLO_ROWS with one character or none named, ROWS with two) x this. It joins the reference and the mix like any row, by
+  // quality x phase x agreement: parts that do not carry a stroke never outweigh it, and a scene with no part seen plays it.
+  // It neither confirms nor contradicts an act tag (those weigh relationships). null = off
+  PRIMARY: 1,
+  CARRY_R: 0.9,           // paw-8i5g: a row that moves with the carrier this closely (r over the scene) is averaged into it
+  BULGE_SHARE: 0.05,      // paw-8i5g: a bulge row with this share of the mix orients the scene (deeper = in: lib/depth-seat.js bulgeDepth)
   REFINE_KEEP: 2,
   DIR_COH: [0.3, 0.7],
   DIR_SNAP: (35 * Math.PI) / 180,
 };
 /** What a part is to its body: core (the body itself), gen (genitals), ext (extremities), measure (tracked for a measure:
  *  knot, bulges, tongue: no stroke say unless pinned), other. */
-export const ROLE = { hips: 'core', thighs: 'core', torso: 'core', body: 'core', belly: 'core', head: 'ext', hand: 'ext', paws: 'ext', tail: 'ext', arm: 'ext', leg: 'ext', foot: 'ext', feet: 'ext', ear: 'ext',
-  shoulder: 'ext', forearm: 'ext', shin: 'ext',   // paw-5r1: limb segments, extremities like hand / paws
+export const ROLE = { hips: 'core', thigh: 'core', torso: 'core', breast: 'core', taint: 'core', clit: 'gen', tentacle: 'ext', body: 'core', belly: 'core', head: 'ext', hand: 'ext', foot: 'ext', tail: 'ext', arm: 'ext', leg: 'ext', feet: 'ext', ear: 'ext',
+  shoulder: 'ext', forearm: 'ext', calf: 'ext',   // paw-5r1: limb segments, extremities like hand / foot
   penis: 'gen', balls: 'gen', sheath: 'gen', slit: 'gen', anus: 'gen', knot: 'measure', tongue: 'measure', stomachbulge: 'measure', neckbulge: 'measure' };
 export const roleOf = (part) => ROLE[part] || 'other';
 /** A part's say in its body's motion, by role. */
 export const ROLE_BODY = { core: 1, gen: 0.6, ext: 0.2, other: 0.2, measure: 0 };
-const GROUPS = { core: ['hips', 'thighs', 'torso', 'body', 'belly'], gen: ['penis', 'balls', 'sheath', 'slit', 'anus'], ext: ['head', 'hand', 'paws', 'tail'] };
+const GROUPS = { core: ['hips', 'thigh', 'torso', 'taint', 'body', 'belly'], gen: ['penis', 'balls', 'sheath', 'slit', 'anus'], ext: ['head', 'hand', 'foot', 'tail'] };
 /**
  * The relationships fusion considers: [side A, side B ('cam' = against the camera), prior]. A side 'who:parts': who B =
- * Bottom (c1), T = Top (c2; also instantiated for the Extra at EXTRA), A = each character, O = each other character than
+ * Bottom (c1, the first Bottom), T = Top (c2, the first Top; a Toy's penis stands in for its penis when it has none), A = each character, O = each other character than
  * A, S = the same character as A; parts 'a|b' or a group name (core, gen, ext). Rows whose parts are not painted drop out.
  */
 export const ROWS = [
@@ -135,7 +155,7 @@ export const ROWS = [
   ['B:penis', 'T:core', 0.3],
   ['A:head', 'O:penis|core', 0.3],
   ['A:hand', 'O:penis|balls|core', 0.3],
-  ['A:paws', 'O:penis|core', 0.2],
+  ['A:foot', 'O:penis|core', 0.2],
   ['A:hand', 'S:penis|balls', 0.15],    // a hand on its own genitals
   ['A:core', 'cam', 0.12],              // a body against the camera (frame)
 ];
@@ -149,9 +169,13 @@ export const SOLO_ROWS = [
 ];
 /** paw-0sn8 (fuse.jit.rel): the Top's genitals ride the Top: against the Bottom, and the penis against its own base. */
 export const REL_ROWS = [['T:sheath|knot', 'B:core', 0.8], ['T:penis', 'S:sheath|knot', 0.5]];
+/** paw-8i5g: a bulge zone is the shaft seen through the receiver's body: its place against that body is a direct reading of how
+ *  deep the tip is (a measure part: no say in its body's motion, a row of its own here, and its own row against the frame). */
+export const BULGE = ['stomachbulge', 'neckbulge'];
+export const BULGE_ROWS = [['A:stomachbulge|neckbulge', 'S:core', 1]];
 const SINGLE_PRIOR = 0.04, SINGLE_SOLO = 0.08, ACT_BASE = 1;   // each part alone; a row only an act names starts here
 /** Acts of two characters (timeline/acts.js ids): with one of them tagged, a lone painted character is half of the act. */
-export const TWO_ACTS = ['penetration', 'oral', 'licking', 'tonguefucking', 'handjob', 'footjob', 'grinding', 'fingering', 'fisting', 'titfuck', 'kissing', 'facesitting'];
+export const TWO_ACTS = ['penetration', 'oral', 'licking', 'tonguefucking', 'handjob', 'footjob', 'thighjob', 'hotdogging', 'grinding', 'fingering', 'fisting', 'titfuck', 'kissing', 'facesitting'];
 /** An act row's 4th field: one row per painted part of side A (paw-0yfp: limbs), not one side of all of them; solo: only
  *  when one character is painted. */
 const EACH = { each: true }, EACH_SOLO = { each: true, solo: true };
@@ -159,21 +183,26 @@ const EACH = { each: true }, EACH_SOLO = { each: true, solo: true };
  *  specific matching entries win (fellatio = oral + penetration hides plain penetration); several acts blend (the mean
  *  gain per row). Edit here. */
 export const ACT_ROWS = [
-  { acts: ['penetration'], rows: [['T:penis|hips', 'B:hips|thighs', 3], ['B:core', 'T:core', 1.5]] },
+  { acts: ['penetration'], rows: [['T:penis|hips', 'B:hips|thigh', 3], ['B:core', 'T:core', 1.5]] },
   // self penetration (its own penis in itself, opt-in by its tag: a lone painted Bottom of a pair has its own penis swinging
   // against its own hips too, so plain penetration never reads that): the penis against its own opening / hips. A penis is
   // no extremity, so SOLO_ROWS' nearest extremity (which carries one's own tail in oneself) never reads it. Hides plain
   // penetration (implied by the tag)
-  ...[['selfpen'], ['selfpen', 'penetration']].map((acts) => ({ acts, rows: [['A:penis', 'S:anus|slit|hips|thighs', 3]] })),
+  ...[['selfpen'], ['selfpen', 'penetration']].map((acts) => ({ acts, rows: [['A:penis', 'S:anus|slit|hips|thigh', 3]] })),
   { acts: ['oral', 'penetration'], rows: [['B:head', 'T:penis|hips', 3]] },
   { acts: ['oral'], rows: [['B:head', 'T:penis|hips', 3]] },
   { acts: ['oral', 'licking'], rows: [['B:head', 'T:penis|balls|hips', 3]] },
-  { acts: ['licking'], rows: [['T:head', 'B:hips|thighs', 3]] },                // rimming, cunnilingus
-  { acts: ['tonguefucking'], rows: [['T:head', 'B:hips|thighs', 3]] },
+  { acts: ['licking'], rows: [['T:head', 'B:hips|thigh', 3]] },                // rimming, cunnilingus
+  { acts: ['licking', 'penis'], rows: [['A:head', 'O:penis|balls', 3]] },      // a tongue on a penis (where penis): either one licks
+  { acts: ['tonguefucking'], rows: [['T:head', 'B:hips|thigh', 3]] },
   { acts: ['handjob'], rows: [['A:hand', 'O:penis|balls|hips', 3]] },
   { acts: ['masturbation'], rows: [['A:hand', 'S:penis|balls|hips', 3]] },
-  { acts: ['footjob'], rows: [['A:paws', 'O:penis|hips', 3]] },
-  { acts: ['grinding'], rows: [['B:hips|thighs', 'T:hips|thighs', 3]] },
+  { acts: ['footjob'], rows: [['A:foot', 'O:penis|hips', 3]] },
+  { acts: ['grinding'], rows: [['B:hips|thigh', 'T:hips|thigh', 3]] },
+  // the penis against the partner's thighs / against the partner's hips (taxonomy v3: no buttock part, the cheeks are in the torso
+  // that `hips` takes, with the taint); either character giving
+  { acts: ['thighjob'], rows: [['A:penis', 'O:thigh|hips', 3]] },
+  { acts: ['hotdogging'], rows: [['A:penis', 'O:hips', 3]] },
   // paw-0yfp: an arm goes in (or holds what goes in): the giver's limb chain hand - forearm - upper arm (shoulder) against
   // the receiver's hips / thighs, either character giving (O), or one's own arm in oneself (S; only with one character
   // painted: beside a partner the giver's own hips are no receiver). EACH: one row per painted
@@ -182,10 +211,10 @@ export const ACT_ROWS = [
   // and slides along its own length (a row reads along its own principal direction); the upper arm as support. Fingering:
   // the hand shows, the forearm supports. Toy: the hand holding it
   ...[['fisting', 'forearm', 3, 'hand', 1.5], ['fingering', 'hand', 3, 'forearm', 1.5], ['toy', 'hand', 2, 'forearm', 1]].flatMap(([act, lead, g, sup, gs]) => {
-    const rows = ['O', 'S'].flatMap((w) => [[`A:${lead}`, `${w}:hips|thighs`, g, w === 'S' ? EACH_SOLO : EACH], [`A:${sup}`, `${w}:hips|thighs`, gs, w === 'S' ? EACH_SOLO : EACH], ['A:shoulder', `${w}:hips|thighs`, 1, w === 'S' ? EACH_SOLO : EACH]]);
+    const rows = ['O', 'S'].flatMap((w) => [[`A:${lead}`, `${w}:hips|thigh`, g, w === 'S' ? EACH_SOLO : EACH], [`A:${sup}`, `${w}:hips|thigh`, gs, w === 'S' ? EACH_SOLO : EACH], ['A:shoulder', `${w}:hips|thigh`, 1, w === 'S' ? EACH_SOLO : EACH]]);
     return [{ acts: [act], rows }, { acts: [act, 'penetration'], rows }];   // the arm, not a penis, is what goes in: hides plain penetration
   }),
-  { acts: ['titfuck'], rows: [['B:torso', 'T:penis|hips', 3]] },
+  { acts: ['titfuck'], rows: [['B:breast|torso', 'T:penis|hips', 3]] },
   { acts: ['kissing'], rows: [['B:head', 'T:head', 2]] },
   { acts: ['dancing'], rows: [['A:hips', 'cam', 3], ['A:core', 'cam', 1.5]] },   // paw-n00h: the hips against the frame, then the body; a swinging penis is not the dance
   // paw-210e: a tail on a penis, a partner's or its own (as handjob + masturbation; never its own hips: a tail wags on its
@@ -193,17 +222,20 @@ export const ACT_ROWS = [
   // the sitter's hips on the other's head, either one sitting (a row reads along its own repeating direction: a sideways
   // rock is the stroke)
   { acts: ['tailjob'], rows: [['A:tail', 'O:penis|balls|hips', 3], ['A:tail', 'S:penis|balls', 3]] },
-  { acts: ['tailpen'], rows: [['T:tail', 'B:hips|thighs', 3]] },
+  { acts: ['tailpen'], rows: [['T:tail', 'B:hips|thigh', 3]] },
   { acts: ['facesitting'], rows: [['A:hips', 'O:head', 3]] },
 ];
 
-/** The run's painted groups with a stored centre: [{key: 'sem_c1_hips', name: 'c1_hips', who, part}]. */
+/** The run's painted groups with a stored center: [{key: 'sem_c1_hips', name: 'c1_hips', who, part}]. */
 export function fusionGroups(run) {
   const ch = run?.channels || {};
-  return Object.keys(ch).filter((k) => /^sem_[a-z0-9_]+_x$/.test(k) && ch[k.slice(0, -2) + '_y']).map((k) => {
+  const gs = Object.keys(ch).filter((k) => /^sem_[a-z0-9_]+_x$/.test(k) && ch[k.slice(0, -2) + '_y']).map((k) => {
     const name = k.slice(4, -2), s = splitName(name);
-    return { key: k.slice(0, -2), name, who: s.who, part: s.part };
+    return { key: k.slice(0, -2), name, who: s.who, part: s.part === 'hips' ? 'hips' : RETIRED[s.part] || s.part };   // a run tracked before taxonomy v3: its leg parts by their v3 names
   });
+  // a run tracked with the retired Extra (x): read as the project conversion reads it (only shaft parts: Toy 1, else Top 2)
+  const xs = gs.filter((g) => g.who === 'x'), xTo = xs.every((g) => ['penis', 'balls', 'sheath', 'knot'].includes(g.part)) ? 'y1' : 't2';
+  return xs.length ? gs.map((g) => (g.who === 'x' ? { ...g, who: xTo } : g)) : gs;
 }
 /** Does the run have parts to fuse (two groups or more with data)? */
 export const canFuse = (run) => fusionGroups(run).filter((g) => run.channels[g.key + '_x'].v.some((y) => y === y)).length >= 2;
@@ -226,7 +258,9 @@ function movAvgNaN(v, w) {
   for (let i = 0; i < n; i++) { const a = Math.max(0, i - h), b = Math.min(n, i + h + 1), c = cn[b] - cn[a]; out[i] = v[i] === v[i] && c ? (cs[b] - cs[a]) / c : NaN; }
   return out;
 }
-const med = (a) => { const b = a.filter(fin).sort((x, y) => x - y), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : NaN; };
+/** The median of a's finite values; medAbs: of their sizes. */
+const med = (a, f = (x) => x) => { const o = new Float64Array(a.length); let n = 0; for (let i = 0; i < a.length; i++) if (fin(a[i])) o[n++] = f(a[i]); const b = o.subarray(0, n).sort(), m = n >> 1; return n ? (n % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : NaN; };
+const medAbs = (a) => med(a, Math.abs);
 function corr(x, y, a = 0, b = x.length, lag = 0) {
   let n = 0, sx = 0, sy = 0, sxy = 0, sxx = 0, syy = 0;
   for (let i = Math.max(a, a - lag); i < Math.min(b, b - lag); i++) {
@@ -264,7 +298,8 @@ function axisDir(axis, aspect) {
  *  stroke period, 0 = none), r (that peak, 0..1: how periodic)}. On velocity, never on a detrended position: a moving
  *  average's own ripple would read as a rhythm. */
 export function rhythmOf(vel, dt) {
-  const d = Float64Array.from(vel, (a) => (a === a ? a : 0)), n = d.length;
+  const n = vel.length, d = new Float64Array(n);
+  for (let i = 0; i < n; i++) d[i] = vel[i] === vel[i] ? vel[i] : 0;
   let mu = 0;
   for (let i = 0; i < n; i++) mu += d[i];
   mu /= n || 1;
@@ -417,18 +452,25 @@ function partsOf(run, idx, t, aspect, exclude) {
 }
 
 // ---- 3: the relationships ----
-const CHARS = ['c1', 'c2', 'x'];
+const CHARS = ['c1', 'c2'];   // the entities with a say: the first Bottom and Top (every other one is tracked, exported, without a say yet)
+const isToy = (w) => entity(w)?.kind === 'toy';
 const expand = (spec) => spec.split('|').flatMap((s) => GROUPS[s] || [s]);
-/** The rows of the scene (catalogue + solo + acts, resolved on the painted parts). */
-function rowsOf(parts, acts, J = FUSE.JIT) {
-  const chars = CHARS.filter((w) => parts.some((p) => p.who === w && p.say > 0));
+/** The rows of the scene (catalog + solo + acts, resolved on the painted parts). roles (paw-85px, rederive.js `roles`: the
+ *  action's path has the Bottom giving): who the rows' B (receives) and T (gives) are; null = c1 B, c2 T as labeled. */
+function rowsOf(parts, acts, J = FUSE.JIT, v3 = false, roles = null) {
+  const chars = CHARS.filter((w) => parts.some((p) => p.who === w && p.say > 0)), RB = roles?.B || 'c1', RT = roles?.T || 'c2';
+  // a Toy's penis stands in for the Top's in the rows that name a Top penis while the Top has none (a toy in the Bottom, no Top painted)
+  const toyPen = parts.some((p) => p.who === RT && p.part === 'penis') ? [] : parts.filter((p) => isToy(p.who) && p.part === 'penis' && p.say > 0);
   const solo = chars.length <= 1;
   // unnamed parts (plain 'penis', 'hips': seeded by the tagger, no character) stand in for a part the character lacks
   // paw-439e: a body side ('core') also takes its character's extremities that earned say there (partsOf: in step with the
   // body), each weighing EXT_CEIL x what it earned (an unearned one: nothing)
   const earned = (p) => Object.create(p, { say: { value: FUSE.EXT_CEIL * p.earn }, earned: { value: true } });
   const side = (w, spec, not = []) => {
-    const want = expand(spec), no = new Set(not.map((p) => p.id)), named = w ? parts.filter((p) => p.who === w && want.includes(p.part)) : [];
+    // taxonomy v3: a side naming the hips takes the taint (the pelvis' own patch) where painted and, in a run tracked from v3 groups
+    // (run.taxonomy), the torso (the whole trunk) of a character with no hips group
+    const want0 = expand(spec), hipless = v3 && w && want0.includes('hips') && !parts.some((p) => p.who === w && p.part === 'hips');
+    const want = want0.includes('hips') ? [...want0, ...(want0.includes('taint') ? [] : ['taint']), ...(hipless && !want0.includes('torso') ? ['torso'] : [])] : want0, no = new Set(not.map((p) => p.id)), named = w ? [...parts.filter((p) => p.who === w && want.includes(p.part)), ...(w === RT && want.includes('penis') ? toyPen : [])] : [];
     const un = parts.filter((p) => !p.who && want.includes(p.part) && (!w || !chars.length || (p.role === 'gen' && !parts.some((q) => q.who && q.part === p.part))));
     const ext = w && spec.split('|').includes('core') ? parts.filter((p) => p.who === w && p.role === 'ext' && p.earn > 0 && !want.includes(p.part)).map(earned) : [];
     // paw-0sn8: a measure part named by a REL_ROWS side (the knot) counts there like a genital part
@@ -450,10 +492,11 @@ function rowsOf(parts, acts, J = FUSE.JIT) {
   const each = (a, b, f) => {
     const [ak, as] = a.split(':'), [bk, bs] = b === 'cam' ? [null, 'cam'] : b.split(':');
     const has = (ws) => ws.filter((w) => chars.includes(w));
-    const whoA = ak === 'B' ? has(['c1']) : ak === 'T' ? has(['c2', 'x']) : chars.length ? chars : [null];
+    const tops = chars.includes(RT) || toyPen.length ? [RT] : [];
+    const whoA = ak === 'B' ? has([RB]) : ak === 'T' ? tops : chars.length ? chars : [null];
     for (const wa of whoA) {
-      const k = wa === 'x' && ak === 'T' ? FUSE.EXTRA : 1;
-      const whoB = bs === 'cam' ? [null] : bk === 'B' ? has(['c1']) : bk === 'T' ? has(['c2', 'x']) : bk === 'S' ? [wa] : chars.filter((c) => c !== wa && !(c === 'x' && wa === 'c2') && !(c === 'c2' && wa === 'x'));   // never Top x Extra (paw-uzzr)
+      const k = 1;
+      const whoB = bs === 'cam' ? [null] : bk === 'B' ? has([RB]) : bk === 'T' ? tops : bk === 'S' ? [wa] : chars.filter((c) => c !== wa);
       for (const wb of whoB) if (bs === 'cam' || wb !== wa || bk === 'S') f(wa, as, wb, bs, k);
     }
   };
@@ -469,9 +512,11 @@ function rowsOf(parts, acts, J = FUSE.JIT) {
   }
   for (const [a, b, pr] of ROWS) each(a, b, (wa, as, wb, bs, k) => put(wa, as, wb, bs, pr * k));
   if (J.rel && !solo) { meas = true; for (const [a, b, pr] of REL_ROWS) each(a, b, (wa, as, wb, bs, k) => put(wa, as, wb, bs, pr * k)); meas = false; }
+  meas = true; for (const [a, b, pr] of BULGE_ROWS) each(a, b, (wa, as, wb, bs, k) => put(wa, as, wb, bs, pr * k, { kind: 'bulge' })); meas = false;
   if (parts.some((p) => !p.who && p.part === 'penis') && parts.some((p) => !p.who && p.part === 'hips')) put(null, 'penis', null, 'hips', 0.8);
   // each part alone (a part with a side, 'c1_hand_r', is its own row): the panel and pins reach every part; measure parts weigh 0
-  for (const p of parts) add(`${p.id}~cam`, [p], null, p.role === 'measure' ? 0 : solo ? SINGLE_SOLO : SINGLE_PRIOR, { single: p.id });
+  // (a bulge zone does not: it reads the depth against the frame too)
+  for (const p of parts.filter((q) => !q.who || CHARS.includes(q.who))) add(`${p.id}~cam`, [p], null, p.role === 'measure' && !BULGE.includes(p.part) ? 0 : solo ? SINGLE_SOLO : SINGLE_PRIOR, { single: p.id });
   // the scene type: the most specific matching entries, their gains blended per row
   const tags = new Set(acts || []), hit = ACT_ROWS.filter((e) => e.acts.every((a) => tags.has(a)));
   const used = hit.filter((e) => !hit.some((o) => o !== e && o.acts.length > e.acts.length && e.acts.every((a) => o.acts.includes(a))));
@@ -497,6 +542,8 @@ function rowsOf(parts, acts, J = FUSE.JIT) {
     const all = [...r.A, ...(r.B || [])];
     r.abs = r.B ? 0 : 1;
     r.ext = all.reduce((s, p) => s + (p.role === 'ext' ? 1 : 0), 0) / all.length;
+    // paw-ahdrv: the act tags name this extremity (a tail in a tail act, a hand in a hand act): its place is the owner's word
+    if (r.kind === 'near') r.byAct = used.some((e) => e.rows.some((x) => [x[0], x[1]].some((z) => z !== 'cam' && expand(z.split(':')[1]).includes(r.A[0].part))));
     if (!r.kind) r.kind = r.single ? 'single' : r.B ? (r.A[0].who && r.A[0].who === r.B[0].who ? 'own' : 'relative') : 'camera';
   }
   return { rows: [...rows.values()], solo, chars, acts: used.map((e) => e.acts.join('+')) };
@@ -531,24 +578,61 @@ function sideMotion(S, m) {
   return { dx, dy, vx, vy, fit, on, w: say.map((s) => s / tot), ramp };
 }
 
+/** paw-vumj: the run's own signal over the scene's times t as a row ('primary'): the sidecar's own points (points0Primary
+ *  once a compose has run, never the composed points0: that would read Smart stroke's own output back; 4 or more inside the
+ *  scene, else its samples), linear between them, NaN outside; its motion about its own HP_MS average (wHP samples); its
+ *  quality from its rhythm and presence (positions, not frame heights: no noise floor). null with under 8 samples or no
+ *  motion. */
+function primaryRow(run, t, dt, wHP, prior) {
+  const P = run.points0Primary || run.points0, m = t.length, inside = P?.at ? P.at.filter((a) => a >= t[0] && a <= t[m - 1]).length : 0;
+  const S = inside >= 4 ? { t: P.at, v: P.pos } : run.samples, n = S?.t?.length;   // under two strokes of points: no stroke to read
+  if (!(n >= 2)) return null;
+  const y = new Float64Array(m).fill(NaN);
+  let j = 0;
+  for (let q = 0; q < m; q++) {
+    while (j + 1 < n && S.t[j + 1] <= t[q]) j++;
+    if (t[q] < S.t[0] || t[q] > S.t[n - 1]) continue;
+    const a = S.v[j], b = S.v[Math.min(n - 1, j + 1)], ta = S.t[j], tb = S.t[Math.min(n - 1, j + 1)];
+    y[q] = tb > ta && b === b && a === a ? a + ((b - a) * (t[q] - ta)) / (tb - ta) : a;
+  }
+  let ok = 0;
+  for (const x of y) if (x === x) ok++;
+  if (ok < 8) return null;
+  const M = movAvgNaN(y, wHP), x = y.map((v, q) => v - M[q]), sigma = 1.4826 * medAbs(x);
+  if (!(sigma > 0)) return null;
+  const vel = y.map((v, q) => (q ? v - y[q - 1] : NaN)), pk = rhythmOf(vel, dt), on = x.map((v) => (v === v ? 1 : 0));
+  return { id: 'primary', A: [], B: null, prior, prior0: prior, gains: [], alias: [], gain: 1, abs: 1, ext: 0, kind: 'primary', wA: [], wB: null, ramp: null, axis: null, X: null, Y: null,
+    x, on, fit: new Float64Array(m).fill(1), sigma, z: x.map((v) => v / sigma), vel, period: pk.ms, rhythm: pk.r, qRhythm: floor(smooth(pk.r, FUSE.RHYTHM)), qNoise: 1,
+    pres: ok / m, fitMean: 1, label: "Tracker's choice" };
+}
+/** paw-vumj: the distance between the two sides of row r along the line joining their mean positions, about its average
+ *  (m samples; larger = farther apart); null when the sides sit on one spot. */
+function separation(r, m) {
+  const at = (S) => { let x = 0, y = 0, w = 0; for (const p of S) { const s = Math.max(1e-3, p.say); x += s * p.at[0]; y += s * p.at[1]; w += s; } return [x / w, y / w]; };
+  const a = at(r.A), b = at(r.B), ux = a[0] - b[0], uy = a[1] - b[1], L = Math.hypot(ux, uy);
+  if (!(L > 1e-6)) return null;
+  const P = sideMotion(r.A, m), Q = sideMotion(r.B, m);
+  return P.dx.map((x, q) => ((x - Q.dx[q]) * ux + (P.dy[q] - Q.dy[q]) * uy) / L);
+}
+
 // ---- the analysis (cached): parts, bodies, rows and their data-only quality ----
 const CACHE = new WeakMap();
-function analyse(run, idx, { aspect, axis, exclude, acts, J = FUSE.JIT, loopMs = 0 }) {
+function analyze(run, idx, { aspect, axis, exclude, acts, roles = null, J = FUSE.JIT, loopMs = 0 }) {
   const ch = run.channels, gs = fusionGroups(run), src = ch[gs[0].key + '_x'];
   // ponytail: keyed on the first group's channel object + the group names; a caller that swaps one other group's channel
   // alone (nothing does: fusionInput rebuilds them all) would read a stale analysis
-  const key = JSON.stringify([gs.map((g) => g.name), idx[0], idx.length, idx[idx.length - 1], aspect, axis || null, [...exclude].sort(), acts || null, (run.groupSeeds || []).map((s) => s?.span || null), !!J.dir, !!J.rel, J.dir ? FUSE.DIR_SNAP : 0, CAM.ZOOM, FUSE.EDGE,...(loopMs > 0 ? [loopMs] : [])]);
+  const key = JSON.stringify([gs.map((g) => g.name), idx[0], idx.length, idx[idx.length - 1], aspect, axis || null, [...exclude].sort(), acts || null, roles, (run.groupSeeds || []).map((s) => s?.span || null), !!J.dir, !!J.rel, J.dir ? FUSE.DIR_SNAP : 0, CAM.ZOOM, FUSE.EDGE, FUSE.PRIMARY, (run.points0Primary || run.points0)?.at?.length || run.samples?.t?.length || 0, run.taxonomy || 0, ...(loopMs > 0 ? [loopMs] : [])]);
   let memo = CACHE.get(src);
   if (!memo) CACHE.set(src, (memo = new Map()));
   if (memo.has(key)) return memo.get(key);
   const m = idx.length, t = idx.map((j) => src.t[j]), dt = (t[m - 1] - t[0]) / (m - 1) || 1000 / 30, u = axisDir(axis, aspect);
   const parts = partsOf(run, idx, t, aspect, exclude);
-  const R = parts.length ? rowsOf(parts, acts, J) : { rows: [], solo: true, chars: [], acts: [] };
+  const R = parts.length ? rowsOf(parts, acts, J, run.taxonomy === TAXONOMY, roles) : { rows: [], solo: true, chars: [], acts: [] };
   const lw = (per) => Math.max(3, Math.round(Math.min(4000, Math.max(800, 2 * (per || FUSE.HP_MS / 2))) / dt));
   const SM = R.rows.map((r) => [sideMotion(r.A, m), r.B ? sideMotion(r.B, m) : null]);
   // a row's 2-D motion: its sides' velocities (A minus B) summed into a relative position where both are seen, minus its own
   // moving average over HP_MS there. paw-0sn8: built from velocities, not from each part's position about its own average,
-  // so a part seen only part of the time (dropping out, a piece) is centred on the same frames as its other side and its
+  // so a part seen only part of the time (dropping out, a piece) is centered on the same frames as its other side and its
   // gaps are absence, never motion
   const wHP = Math.max(3, Math.round(FUSE.HP_MS / dt));
   // paw-gy1r: in body units where the camera zooms (depth-seat.js bodyScale: the characters' own size per frame; null = no
@@ -603,7 +687,7 @@ function analyse(run, idx, { aspect, axis, exclude, acts, J = FUSE.JIT, loopMs =
     r.x = v ? X.map((x, q) => x * v[0] + Y[q] * v[1]) : new Float64Array(m).fill(NaN);
     r.on = r.x.map((x) => (x === x ? 1 : 0));
     r.fit = a.fit.map((f, q) => (b ? f * b.fit[q] : f));
-    r.sigma = 1.4826 * med(Array.from(r.x, Math.abs));
+    r.sigma = 1.4826 * medAbs(r.x);
     r.z = r.x.map((x) => x / (r.sigma || 1));
     const VX = a.vx.map((x, q) => (b ? x - b.vx[q] : x)), VY = a.vy.map((y, q) => (b ? y - b.vy[q] : y));
     r.vel = v ? VX.map((x, q) => (x * v[0] + VY[q] * v[1]) / (S ? S[q] : 1)) : S ? VX.map((x, q) => x / S[q]) : VX;
@@ -617,12 +701,31 @@ function analyse(run, idx, { aspect, axis, exclude, acts, J = FUSE.JIT, loopMs =
     r.fitMean = fn ? fs / fn : 0;
     r.label = rowLabel(r);
   });
+  if (FUSE.PRIMARY && !exclude.has('primary')) { const pr = primaryRow(run, t, dt, wHP, FUSE.PRIMARY * (R.solo ? SOLO_ROWS : ROWS).find(([a, b]) => a === 'A:core' && b === 'cam')[2]); if (pr) R.rows.push(pr); }
   // paw-zhn4: on an exact loop every row repeats at the loop length, so its rhythm there says nothing; when the rows' own
   // motion says the loop holds k strokes, each row's rhythm and period are read at the stroke (loop / k) instead
   const LK = loopMs > 0 ? loopStroke(R.rows, dt, loopMs) : null;
   if (LK) for (const r of R.rows) { const pk = rhythmNear(r.vel, dt, LK.ms); r.period = pk.ms; r.rhythm = pk.r; r.qRhythm = floor(smooth(pk.r, FUSE.RHYTHM)); }
   for (const r of R.rows) r.q = r.qRhythm * r.qNoise * r.pres * r.fitMean;
-  // paw-439e: a row the act tags lift: its own behaviour, and its agreement (|r| at the best lag) with every other row and
+  // paw-ahdrv: one character: what lies nearest the genitals is the stroke only where it beats more clearly than the body it
+  // is measured on: as clearly = the body's own prior, less clearly = less (a tail, hand or head riding or swinging beside a
+  // stroking body led on its place alone, and the body's rows were then judged against it). Place and beat together pick the
+  // nearest, which pays no distance. ponytail: a swing steadier than the stroke still leads; only its tag or a pin tells
+  const near = R.rows.filter((r) => r.kind === 'near');
+  if (near.length) {
+    const top = Math.max(...near.map((r) => r.prior)), even = SOLO_ROWS.find(([a, b]) => a === 'A:core' && b === 'cam')[2];
+    const own = (r) => {
+      if (r.byAct || !(top > 0)) return 1;
+      const b = sideMotion(r.B, m), X = relPos(b.vx, null, b, null), Y = relPos(b.vy, null, b, null), v = u || pca(X, Y);
+      if (!v) return 1;
+      const vel = b.vx.map((x, q) => x * v[0] + b.vy[q] * v[1]), sg = 1.4826 * medAbs(X.map((x, q) => x * v[0] + Y[q] * v[1]));
+      const body = (LK ? rhythmNear(vel, dt, LK.ms) : rhythmOf(vel, dt)).r * (sg > 0 ? 1 / (1 + (FUSE.NOISE_FH / sg) ** 4) : 0);
+      return body > 0 ? Math.min(1, (even / top) * (r.rhythm / body) ** FUSE.NEAR_CLEAR) : 1;
+    };
+    const k = near.map(own), lead = near.reduce((x, r, i) => (r.prior * k[i] > near[x].prior * k[x] ? i : x), 0), up = near[lead].prior > 0 ? top / near[lead].prior : 1;
+    near.forEach((r, i) => { r.prior = Math.min(top, r.prior * up) * k[i]; r.prior0 = Math.min(top, r.prior0 * up) * k[i]; });
+  }
+  // paw-439e: a row the act tags lift: its own behavior, and its agreement (|r| at the best lag) with every other row and
   // whether it shares a part with it (data only: the limit itself is weighed per call, so pins / excludes count)
   const Lag = Math.max(1, Math.round(FUSE.LAG_MAX_MS / dt));
   for (const r of R.rows) {
@@ -631,15 +734,22 @@ function analyse(run, idx, { aspect, axis, exclude, acts, J = FUSE.JIT, loopMs =
     if (!(r.lift > 1 + 1e-9)) continue;
     r.behave = smooth(r.rhythm, FUSE.TAG_RHYTHM) * r.qNoise * r.pres * r.fitMean;
     const mine = new Set([...r.A, ...(r.B || [])].map((p) => p.id));
-    r.vs = R.rows.map((o) => (o === r || !(o.prior0 > 0) ? null : { c: Math.abs(maxCorr((k) => corr(r.z, o.z, 0, m, k), Lag).r), indep: ![...o.A, ...(o.B || [])].some((p) => mine.has(p.id)) }));
+    r.vs = R.rows.map((o) => (o === r || !(o.prior0 > 0) || o.kind === 'primary' ? null : { c: Math.abs(maxCorr((k) => corr(r.z, o.z, 0, m, k), Lag).r), indep: ![...o.A, ...(o.B || [])].some((p) => mine.has(p.id)) }));
   }
-  // the rows' final form: minus a moving average over two strokes (bodies settling go, a shallow stroke stays shallow)
-  const per = med(R.rows.filter((r) => r.q > 0.05 && r.prior > 0).map((r) => r.period).filter((x) => x > 0)) || 0;
+  // paw-0vom: two periods, each with one reader. per = the scene's stroke period (strokePeriod; on an exact loop holding k
+  // strokes the rows are already read at loop / k) -> info.periodMs: the depth seat's window, the anchors' search, the Shaft
+  // source's repeats. rowPer = the rows' median rhythm period -> only the rows' detrend below: where extra parts sway it is
+  // shorter than the stroke and the window then filters the sway. Do not put the detrend on per: the head-led scenes and the
+  // depth seat's dropout scene (test/fusion.test.mjs, test/depth-seat.test.mjs) lose their stroke to the body sway
+  const rowPer = med(R.rows.filter((r) => r.q > 0.05 && r.prior > 0).map((r) => r.period).filter((x) => x > 0)) || 0;
+  const per = (LK ? 0 : strokePeriod(R.rows, t)) || rowPer;
+  // the rows' final form: minus a moving average over lw(rowPer) (bodies settling go, a shallow stroke stays shallow)
   // (the position from the row's velocity, summed: no 2 s detrend in it, and no jump where a piece of a part comes or goes)
   for (const r of R.rows) {
     let acc = 0;
-    const pos = r.x.map((x, q) => { const d = r.vel[q]; if (d === d) acc += d; return x === x ? acc : NaN; }), b = movAvgNaN(pos, lw(per));
+    const pos = r.x.map((x, q) => { const d = r.vel[q]; if (d === d) acc += d; return x === x ? acc : NaN; }), b = movAvgNaN(pos, lw(rowPer));
     r.f = pos.map((x, q) => (x - b[q]) / (r.sigma || 1));
+    r.steady = steadiness(t, r.f);
   }
   const W = Math.max(8, Math.round(FUSE.WIN_MS / dt)), hop = Math.max(1, Math.round(FUSE.HOP_MS / dt)), starts = [];
   for (let s = 0; s + W <= m; s += hop) starts.push(s);
@@ -653,12 +763,26 @@ function analyse(run, idx, { aspect, axis, exclude, acts, J = FUSE.JIT, loopMs =
   return out;
 }
 
+/** paw-0vom: the scene's stroke period (ms) before any control weighs in: the median full-stroke turn spacing (a turn to the
+ *  next of its kind, as lagRange) of the automatic reference stroke: the rows by (prior x act gain x quality)^REF_SHARP,
+ *  sign-aligned to the strongest (weigh()'s reference with no pin, pad or exclusion). 0 = under 3 full strokes. Never the
+ *  rows' own rhythm periods: a swaying part's autocorrelation peak is not the stroke's. */
+function strokePeriod(rows, t) {
+  const w = rows.map((r) => (r.prior > 0 && fin(r.sigma) && r.sigma > 0 ? (r.prior * r.gain * r.q) ** FUSE.REF_SHARP : 0)), m = t.length;
+  let a = -1;
+  w.forEach((x, i) => { if (x > 0 && (a < 0 || x > w[a])) a = i; });
+  if (a < 0) return 0;
+  const S = new Float64Array(m), D = new Float64Array(m);
+  rows.forEach((r, i) => { if (!(w[i] > 0)) return; const s = i === a || !((corr(r.z, rows[a].z) || 0) < 0) ? 1 : -1; for (let q = 0; q < m; q++) { const z = r.z[q]; if (z === z) { S[q] += w[i] * s * z; D[q] += w[i]; } } });
+  const tu = signalTurns(t, Float64Array.from(S, (x, q) => (D[q] > 0 ? x / D[q] : NaN))).turns, iv = tu.slice(2).map(([i], k) => t[i] - t[tu[k][0]]).sort((x, y) => x - y);
+  return iv.length >= 3 ? iv[iv.length >> 1] : 0;
+}
 /** paw-0sn8 (jit.refine): the stroke period the refinement scales with, on the short side (it must never eat a real
  *  stroke): twice the 25th percentile of the turn-to-turn intervals the strokes step finds on v, or the fused rhythm when
  *  that is clear (r >= 0.3) and shorter. */
 function refinePeriod(v, t, dt, tu) {
   const iv = tu.slice(1).map(([i], k) => t[i] - t[tu[k][0]]).sort((a, b) => a - b);
-  const rh = rhythmOf(Array.from(v, (x, q) => (q && x === x && v[q - 1] === v[q - 1] ? x - v[q - 1] : NaN)), dt);
+  const rh = rhythmOf(v.map((x, q) => (q ? x - v[q - 1] : NaN)), dt);
   const p = Math.min(iv.length >= 4 ? 2 * iv[Math.floor(0.25 * iv.length)] : Infinity, rh.r >= 0.3 && rh.ms > 0 ? rh.ms : Infinity);
   return fin(p) ? Math.min(2500, Math.max(300, p)) : 0;
 }
@@ -669,7 +793,7 @@ function refinePeriod(v, t, dt, tu) {
 function refine(v, dt, hMs, turns) {
   const h = Math.round(hMs / dt);
   if (h < 2) return;
-  const raw = Float64Array.from(v), R = Math.round(FUSE.REFINE_KEEP * h), keep = new Float64Array(v.length);
+  const raw = v.slice(), R = Math.round(FUSE.REFINE_KEEP * h), keep = new Float64Array(v.length);
   for (const [i] of turns) for (let q = Math.max(0, i - R); q <= Math.min(v.length - 1, i + R); q++) keep[q] = Math.max(keep[q], 1 - Math.abs(q - i) / (R + 1));
   for (let i = 0; i < v.length;) {
     if (v[i] !== v[i]) { i++; continue; }
@@ -729,7 +853,7 @@ export function phase(z, ref, L, P = 0, M = L) {
 export function lagRange(t, v, dt, tu = signalTurns(t, v).turns) {
   const M = Math.max(1, Math.round(FUSE.LAG_MAX_MS / dt)), iv = tu.slice(2).map(([i], k) => t[i] - t[tu[k][0]]).sort((a, b) => a - b);
   let ms = iv.length >= 3 ? iv[Math.floor(0.25 * iv.length)] : 0;
-  if (!ms) { const rh = rhythmOf(Array.from(v, (x, q) => (q && x === x && v[q - 1] === v[q - 1] ? x - v[q - 1] : NaN)), dt); ms = rh.r >= 0.3 ? rh.ms : 0; }
+  if (!ms) { const rh = rhythmOf(v.map((x, q) => (q ? x - v[q - 1] : NaN)), dt); ms = rh.r >= 0.3 ? rh.ms : 0; }
   if (!(ms > 0)) return { L: M, P: 0, M };
   const P = Math.max(300, ms) / dt;
   return { L: Math.max(1, Math.min(M, Math.floor(FUSE.LAG_P * P))), P, M };
@@ -777,7 +901,7 @@ function winStats(A) {
       }
       // paw-gy1r: while the camera moves (zoom / pan: A.cam.move), a body against the frame carries camera residue: less say
       let mv = 0;
-      if (r.abs && A.cam?.move) for (let q = st; q < e; q++) mv = Math.max(mv, A.cam.move[q]);
+      if (r.abs && r.A.length && A.cam?.move) for (let q = st; q < e; q++) mv = Math.max(mv, A.cam.move[q]);
       return { pres, fit, dc, mv };
     });
     for (let q = st; q < e; q++) den[q] += tw[q - st];
@@ -785,8 +909,17 @@ function winStats(A) {
   });
   return { win, den };
 }
+/** paw-0apju: what the weighting reads of two rows, or of one, that no control changes, made when first asked and kept on the analysis. */
+function rowFacts(A) {
+  const { rows, t } = A, n = rows.length, z = new Map(), f = new Map(), on = [], keep = (M, k, make) => { let x = M.get(k); if (x === undefined) M.set(k, (x = make())); return x; };
+  return {
+    zz: (i, j) => keep(z, i * n + j, () => corr(rows[i].z, rows[j].z) || 0),
+    ff: (i, j) => keep(f, i * n + j, () => corr(rows[i].f, rows[j].f) || 0),
+    seen: (i) => (on[i] ??= presence(rows[i].on, t, FUSE.JOIN_MS, rows[i].ramp)),
+  };
+}
 function weigh(A, ctl) {
-  const { rows, m, dt, starts, W } = A, s = ctl.prior ?? 1, pins = ctl.pins, excl = ctl.excl;
+  const { rows, m, dt, starts } = A, s = ctl.prior ?? 1, pins = ctl.pins, excl = ctl.excl, K = A.facts || (A.facts = rowFacts(A));
   const named = (r, set) => set.has(r.id) || r.alias.some((x) => set.has(x)), pinned = (r) => named(r, pins) || (r.single && pins.has(r.single));
   // paw-0yfp: pins narrow the mix only while one pinned row is on (not left out, not at x0): the owner turning his only pin
   // off means "not this one", never "nothing at all"
@@ -798,15 +931,18 @@ function weigh(A, ctl) {
   const w0 = rows.map((r, i) => (live[i] ? P[i] * r.q : 0));
   // the reference stroke: rows by (prior x quality)^REF_SHARP, sign-aligned to the strongest; each row's phase (lag,
   // coherence, sign) against it. The prior leads; the data vetoes through quality (a wandering or noisy row cannot lead)
+  // paw-8i5g: a bulge zone earns its say by moving with the stroke the other rows define: it is not in the reference unless
+  // nothing else is
+  const wr = w0.some((w, i) => w > 0 && rows[i].kind !== 'bulge') ? w0.map((w, i) => (rows[i].kind === 'bulge' ? 0 : w)) : w0;
   let anchor = -1;
-  w0.forEach((w, i) => { if (w > 0 && (anchor < 0 || w > w0[anchor])) anchor = i; });
+  wr.forEach((w, i) => { if (w > 0 && (anchor < 0 || w > wr[anchor])) anchor = i; });
   if (anchor < 0) return null;
-  const sign = rows.map((r, i) => (i === anchor ? 1 : (corr(r.z, rows[anchor].z) || 0) < 0 ? -1 : 1));
+  const sign = rows.map((r, i) => (i === anchor ? 1 : K.zz(i, anchor) < 0 ? -1 : 1));
   const S = new Float64Array(m), D = new Float64Array(m);
-  rows.forEach((r, i) => { const w = w0[i] ** FUSE.REF_SHARP; if (w > 0) for (let q = 0; q < m; q++) { const z = r.z[q]; if (z === z) { S[q] += w * sign[i] * z; D[q] += w; } } });
-  const ref = Float64Array.from(S, (x, q) => (D[q] > 0 ? x / D[q] : NaN)), L = lagRange(A.t, ref, dt).L;
+  rows.forEach((r, i) => { const w = wr[i] ** FUSE.REF_SHARP; if (w > 0) for (let q = 0; q < m; q++) { const z = r.z[q]; if (z === z) { S[q] += w * sign[i] * z; D[q] += w; } } });
+  const ref = S.map((x, q) => (D[q] > 0 ? x / D[q] : NaN)), L = lagRange(A.t, ref, dt).L;
   // (paw-bc9d: the mix keeps the largest |r| inside the range; the sub-sample peak choice is for the parts' readings: phase())
-  const ph = rows.map((r, i) => { if (!live[i]) return { lag: 0, r: 0 }; const z = r.z.map((x) => sign[i] * x), b = maxCorr((k) => corr(z, ref, 0, m, k), L); return { lag: b.k, r: b.r }; });
+  const ph = rows.map((r, i) => { if (!live[i]) return { lag: 0, r: 0 }; const b = maxCorr((k) => corr(r.z, ref, 0, m, k), L); return { lag: b.k, r: sign[i] < 0 ? -b.r : b.r }; });   // (a signal turned over: the same r, turned over)
   ph.forEach((p, i) => { if (p.r < 0) { sign[i] = -sign[i]; p.r = -p.r; } });
   const mPhase = ph.map((p) => 1 / (1 + ((p.lag * dt) / FUSE.LAG_HALF_MS) ** 2)), mCoh = ph.map((p) => floor(smooth(p.r, FUSE.COH)));
   // window weights, cross-faded per sample (paw-o60v.2: what does not depend on the controls, per window and row, is kept on
@@ -841,13 +977,55 @@ function weigh(A, ctl) {
     if (w > 0) { v[q] = sv / w; conf[q] = ag / w; tim[q] = wt > 0 ? st / wt : v[q]; }
   }
   const tot = rows.map((_, i) => wsum[i].reduce((x, y) => x + y, 0)), all = tot.reduce((x, y) => x + y, 0) || 1;
+  // paw-8i5g: one carrier. The waveform is the row with the most say in the mix (share: prior, tags, the owner's controls,
+  // agreement) x how clean it is (carrierScore), averaged with the rows that move as it does (|r| >= CARRY_R) by fixed weights for
+  // the scene; the mix only fills where none of them is seen, matched to its scale and cross-faded over JOIN_MS. Never splice
+  // rows per window: rows with different stroke shapes move the amplitude stroke to stroke. The timing series stays the mix's
+  // (it only places the carrier's own turns, never makes one)
+  const cl = rows.map((r, i) => (live[i] ? (tot[i] / all) * carrierScore(r) : 0));
+  let ci = -1;
+  cl.forEach((x, i) => { if (x > 0 && (ci < 0 || x > cl[ci])) ci = i; });
+  if (ci >= 0) {
+    const mem = cl.map((x, i) => (x > 0 && (i === ci || sign[i] * sign[ci] * K.ff(i, ci) >= FUSE.CARRY_R) ? i : -1)).filter((i) => i >= 0);
+    const sum = new Float64Array(m), wt = new Float64Array(m), cv = new Float64Array(m).fill(NaN), k = new Float64Array(m);
+    for (const i of mem) {
+      const kq = K.seen(i), f = rows[i].f, sg = sign[i], c = cl[i];
+      for (let q = 0; q < m; q++) { const u = c * kq[q], x = sg * f[q]; if (u > 0 && x === x) { sum[q] += u * x; wt[q] += u; } if (kq[q] > k[q]) k[q] = kq[q]; }
+    }
+    for (let q = 0; q < m; q++) if (wt[q] > 0) cv[q] = sum[q] / wt[q];
+    let g = 1;
+    { const a = new Float64Array(m), b = new Float64Array(m); let n = 0; for (let q = 0; q < m; q++) if (k[q] > 0.99 && cv[q] === cv[q] && v[q] === v[q]) { a[n] = cv[q]; b[n++] = v[q]; } const s = medAbs(b.subarray(0, n)); if (n >= 8 && s > 1e-9) g = medAbs(a.subarray(0, n)) / s; }
+    for (let q = 0; q < m; q++) {
+      const x = cv[q], fill = v[q] === v[q] ? g * v[q] : NaN;
+      if (tim[q] !== tim[q]) tim[q] = x;
+      v[q] = x === x && k[q] >= 1 ? x : x === x && k[q] > 0 && fill === fill ? k[q] * x + (1 - k[q]) * fill : fill;
+    }
+  }
   if (DEBUG.on) DEBUG.last = { A, wq: WQ, sign: [...sign], L };
-  const raw = Float64Array.from(v), tu = signalTurns(A.t, v).turns, lv = lagRange(A.t, raw, dt, tu);   // paw-0sn8: HOW reads the parts at the unrefined signal's turns (a rounder turn is no rest); paw-bc9d: lv = the parts' search range against it
+  const raw = v.slice(), found = signalTurns(A.t, v), tu = found.turns, lv = lagRange(A.t, raw, dt, tu);   // paw-0sn8: HOW reads the parts at the unrefined signal's turns (a rounder turn is no rest); paw-bc9d: lv = the parts' search range against it
   if (ctl.J?.refine > 0) {
     const Pm = refinePeriod(v, A.t, dt, tu);
     if (Pm) { refine(v, dt, Pm * ctl.J.refine, tu); refine(tim, dt, Pm * ctl.J.refine, tu); }
   }
-  return { v, raw, conf, tim, sign, ph, mPhase, mCoh, P, live, lim, windows, share: tot.map((x) => x / all), lv, pinsOff: pins.size > 0 && !pinOn };
+  return { v, raw, found, conf, tim, sign, ph, mPhase, mCoh, P, live, lim, windows, share: tot.map((x) => x / all), lv, pinsOff: pins.size > 0 && !pinOn, carrier: ci >= 0 ? ci : null };
+}
+/** paw-8i5g: how clean a row is as the carrier: its rhythm (velocity autocorrelation peak, unsaturated) x its stroke steadiness x
+ *  signal over noise x presence x fit. */
+const carrierScore = (r) => (fin(r.rhythm) ? r.rhythm : 0) * (r.steady || 0) * r.qNoise * r.pres * r.fitMean;
+/** How steady a signal's strokes are: p25 / p75 of its half-stroke sizes at the strokes step's turns (1 = every stroke alike; a
+ *  row that adds wiggles or swings its amplitude stroke to stroke reads low). 0 under 6 turns. */
+function steadiness(t, f) {
+  const { y, turns } = signalTurns(t, f);
+  if (turns.length < 6) return 0;
+  const a = turns.slice(1).map(([i], k) => Math.abs(y[i] - y[turns[k][0]])).sort((p, q) => p - q), at = (p) => a[Math.floor(p * (a.length - 1))];
+  return at(0.75) > 0 ? at(0.25) / at(0.75) : 0;
+}
+/** 0..1 per sample: 1 where on (and its join ramp) holds, smoothstep down to 0 over ms toward each gap. */
+function presence(on, t, ms, ramp = null) {
+  const m = on.length, d = new Float64Array(m).fill(Infinity);
+  for (let q = 0, last = -Infinity; q < m; q++) { if (!on[q]) last = t[q]; d[q] = t[q] - last; }
+  for (let q = m - 1, next = Infinity; q >= 0; q--) { if (!on[q]) next = t[q]; d[q] = Math.min(d[q], next - t[q]); }
+  return d.map((x, q) => (on[q] ? smooth(x, [0, ms]) * (ramp ? ramp[q] : 1) : 0));
 }
 /** Where weights sit on the pad: the share-weighted (relative -1 .. absolute +1, core -1 .. extremities +1). */
 function padSpot(rows, share) {
@@ -868,7 +1046,7 @@ export function voicesOf(A, v, lr = lagRange(A.t, v, A.dt)) {
     if (n < 0.2 * m) continue;
     const ax = pca(p.dx, p.dy), a0 = ax ? p.dx.map((x, q) => x * ax[0] + p.dy[q] * ax[1]) : Float64Array.from(p.dx);
     const ph = phase(a0, v, L, P, M), s = ph.r < 0 ? -1 : 1, a = a0.map((x) => s * x), lag = ph.lag;
-    const amp = 1.4826 * med(Array.from(a, Math.abs)), d2 = [];
+    const amp = 1.4826 * medAbs(a), d2 = [];
     for (let q = 1; q + 1 < m; q++) { const x = a[q + 1] - 2 * a[q] + a[q - 1]; if (x === x) d2.push(Math.abs(x)); }
     const noise = (1.4826 * med(d2)) / Math.sqrt(6) || 1e-9;
     // the stroke's share of the part (dx, dy on v at the part's lag, least squares), the rest is its own motion
@@ -915,35 +1093,41 @@ export function fuseScene(run, idx, { anchors = null, ...o } = {}) {
 const OUT_A = new WeakMap();
 /** Experiments only (experiments/anchors): a fuseScene result's analysis and rows ({A, live, raw} | null). */
 export const forwardOf = (out) => OUT_A.get(out) || null;
-function fuseForward(run, idx, { aspect = 16 / 9, axis = null, fuse = null, acts = null, orient = null, live = false, loopMs = 0 } = {}) {
+function fuseForward(run, idx, { aspect = 16 / 9, axis = null, fuse = null, acts = null, roles = null, orient = null, live = false, loopMs = 0, sceneSign = 1, turn = null } = {}) {
   const ch = run.channels, gs = fusionGroups(run);
   if (idx.length < 16 || !gs.length) return null;
-  // paw-o60v.2: per analysis (cached per run scene: analyse), the exact results by the owner's controls: a pad drag re-weighs
+  // paw-o60v.2: per analysis (cached per run scene: analyze), the exact results by the owner's controls: a pad drag re-weighs
   // only the scene it moves, a release lands on what the rest computed. live (a drag between rests): no HOW (the parts'
-  // readings against the new mix: the last exact one stands in until the pointer rests); never kept
+  // readings against the new mix: the last exact one stands in until the pointer rests); never kept. paw-0apju: but its mix is
+  // (mix: the last one), so the rest only adds the HOW. turn {until (performance.now()), more} (with live): that HOW made ahead,
+  // as far as the time goes; more = not all of it yet
   const ex0 = [...new Set(fuse?.exclude || [])].filter((x) => !x.includes('~')), tags0 = [...new Set(acts || [])], off0 = tags0.filter((a) => (fuse?.actsOff || []).includes(a));
-  const A0 = analyse(run, idx, { aspect, axis, acts: off0.length ? tags0.filter((a) => !off0.includes(a)) : acts, J: { ...FUSE.JIT, ...(fuse?.jit || {}) }, exclude: new Set(ex0), loopMs });
+  const A0 = analyze(run, idx, { aspect, axis, acts: off0.length ? tags0.filter((a) => !off0.includes(a)) : acts, roles, J: { ...FUSE.JIT, ...(fuse?.jit || {}) }, exclude: new Set(ex0), loopMs });
   let M = DEBUG.on ? null : MEMO.get(A0);   // (the experiments' DEBUG hook reads each weigh: never cached there)
-  if (DEBUG.on) return fuseScene0(run, idx, { aspect, axis, fuse, acts, orient, loopMs, live: false, M: { res: new Map(), neutral: new Map(), how: null } });
-  if (!M) MEMO.set(A0, (M = { res: new Map(), neutral: new Map(), how: null }));
-  const mk = JSON.stringify([fuse, acts, orient]), oc = (orient && ch[orient]) || null, hit = M.res.get(mk);
+  if (DEBUG.on) M = { res: new Map(), neutral: new Map(), how: null, mix: null };
+  if (!M) MEMO.set(A0, (M = { res: new Map(), neutral: new Map(), how: null, mix: null }));
+  const mk = JSON.stringify([fuse, acts, roles, orient, sceneSign]), oc = (orient && ch[orient]) || null, hit = M.res.get(mk);
   if (hit && hit.oc === oc) return hit.out;
-  const out = fuseScene0(run, idx, { aspect, axis, fuse, acts, orient, loopMs, live, M });
+  if (M.mix?.mk !== mk || M.mix.oc !== oc) M.mix = { mk, oc, mix: fuseMix(run, idx, { aspect, axis, fuse, acts, roles, orient, loopMs, sceneSign, M }) };
+  const X = M.mix.mix;
+  if (turn && X) { X.steps ??= howOf(X); while (!X.how && performance.now() < turn.until) X.how = X.steps.next().value; if (!X.how) turn.more = true; }
+  const out = X && withHow(X, live, M);
   if (!live) { if (M.res.size >= 8) M.res.delete(M.res.keys().next().value); M.res.set(mk, { oc, out }); if (out) M.how = out.info.how; }
   return out;
 }
 const MEMO = new WeakMap();
-function fuseScene0(run, idx, { aspect, axis, fuse, acts, orient, loopMs, live, M }) {
+/** The mix under the owner's controls, the right way up -> {A, res, found, v, conf, tim, info (all but its HOW)} | null (nothing usable). */
+function fuseMix(run, idx, { aspect, axis, fuse, acts, roles = null, orient, loopMs, sceneSign = 1, M }) {
   const ch = run.channels;
   const excl = new Set(fuse?.exclude || []), pins = new Set(fuse?.pin || []);
   // paw-439e: the shot's act tags minus the ones the owner turned off for this shot / run (fuse.actsOff)
   const tags = [...new Set(acts || [])], off = tags.filter((a) => (fuse?.actsOff || []).includes(a));
   const J = { ...FUSE.JIT, ...(fuse?.jit || {}) };
-  const opt = { aspect, axis, acts: off.length ? tags.filter((a) => !off.includes(a)) : acts, J, loopMs }, exParts = [...excl].filter((x) => !x.includes('~'));
-  let A = analyse(run, idx, { ...opt, exclude: new Set(exParts) }), none = false;
+  const opt = { aspect, axis, acts: off.length ? tags.filter((a) => !off.includes(a)) : acts, roles, J, loopMs }, exParts = [...excl].filter((x) => !x.includes('~'));
+  let A = analyze(run, idx, { ...opt, exclude: new Set(exParts) }), none = false;
   // paw-0yfp: the owner's controls never make the scene vanish (the panel that would bring them back goes with it): every
   // part left out, every relationship left out or at x0 -> the automatic mix plays, said so (info.none)
-  if (!A.rows.length && exParts.length) { A = analyse(run, idx, { ...opt, exclude: new Set() }); none = true; }
+  if (!A.rows.length && exParts.length) { A = analyze(run, idx, { ...opt, exclude: new Set() }); none = true; }
   if (!A.rows.length) return null;
   const ctl = { prior: fuse?.prior ?? 1, pad: fuse?.pad || null, w: fuse?.w || null, pins, excl, J };
   let res = none ? null : weigh(A, ctl);
@@ -958,28 +1142,47 @@ function fuseScene0(run, idx, { aspect, axis, fuse, acts, orient, loopMs, live, 
     else { const w = weigh(A, { ...ctl, pad: null, w: null }); neutral = w || res; if (M.neutral.size >= 8) M.neutral.delete(M.neutral.keys().next().value); M.neutral.set(nk, w); }
   }
   DEBUG.last = dbg;
-  // orientation: like the scene's sidecar pick (or who_pair: farther apart = out); a shot that played another channel is
-  // matched to that one when it switches (runs-channel.js channelPatch, paw-s80k: this alone is a coin toss off the pick)
+  // orientation: like the scene's sidecar pick, except that a mix led by a relationship between two characters goes the
+  // bodies' way (paw-vumj: farther apart = out, as the scene plays it: x sceneSign, the sign the points multiply by) unless
+  // the pick is the sidecar's own distance between the characters (who_pair*, who_p1h2*, who_p2h1*: the same reading, from
+  // all their points); a shot that played another channel is matched to that one when it switches (runs-channel.js
+  // channelPatch, paw-s80k)
   const ref = orient && ch[orient] ? idx.map((j) => ch[orient].v[j]) : null;
   const { v, conf, tim, sign } = res;
-  if (ref && (corr(v, ref) || 0) < 0) { for (let q = 0; q < v.length; q++) { v[q] = -v[q]; tim[q] = -tim[q]; res.raw[q] = -res.raw[q]; } for (let i = 0; i < sign.length; i++) sign[i] = -sign[i]; }
+  const li = res.share.reduce((b, x, i) => (b < 0 || x > res.share[b] ? i : b), -1), lr = A.rows[li];
+  // paw-8i5g: a bulge zone in the mix is the most direct reading of the direction: farther from the entry = deeper = in
+  const bi = A.rows.findIndex((r, i) => r.kind === 'bulge' && res.share[i] >= FUSE.BULGE_SHARE), bd = bi >= 0 ? (A.bulge ??= bulgeDepth(run, A.t, { aspect }) || false) : null;
+  const D = !bd && !/^who_p/.test(orient || '') && lr?.B && sideWho(lr.A) && sideWho(lr.B) && sideWho(lr.A) !== sideWho(lr.B) ? (lr.apart ??= separation(lr, A.m) || false) : null;
+  const way = bd ? -(corr(v, bd.d) || 0) * (sceneSign < 0 ? -1 : 1) : D ? (corr(v, D) || 0) * (sceneSign < 0 ? -1 : 1) : ref ? corr(v, ref) || 0 : 0;
+  if (way < 0) { for (let q = 0; q < v.length; q++) { v[q] = -v[q]; tim[q] = -tim[q]; res.raw[q] = -res.raw[q]; } for (let i = 0; i < sign.length; i++) sign[i] = -sign[i]; }
   const info = explain(A, res, neutral, ctl, fuse);
-  info.scene.tags = tags; info.scene.off = off;
+  info.scene.tags = tags; info.scene.off = off; info.orient = bd ? 'bulge' : D ? 'bodies' : ref ? 'pick' : null;
   if (A.loop) info.loop = A.loop;   // paw-zhn4: an exact loop of loopMs holding k strokes: the rhythm read at the stroke (ms)
   if (none) info.none = true;   // paw-0yfp: nothing the owner kept contributes: the automatic mix plays (its shares shown)
   else if (res.pinsOff) info.pinsOff = true;   // every pin is off: the pins do not narrow the mix
+  return { A, res, found: way < 0 ? null : res.found, v, conf, tim, info };
+}
+/** A mix -> what fuseScene gives, with its own info and HOW. */
+function withHow(X, live, M) {
   // paw-t11b: HOW each half-stroke goes, from every part (the turns the strokes step finds on this signal). The Detail reads
   // it only where the scene has a secondary part (tracked, with next to no say in the depth: balls, a tail, a head, a
   // bulge): measured against the owner's scripts it is not clearly better everywhere, so plain runs keep today's Detail
-  const out = { v, conf, timing: tim, info };
+  const { A, res, v, conf, tim } = X, info = { ...X.info }, out = { v, conf, timing: tim, info };
   OUT_A.set(out, { A, live: res.live, raw: res.raw, anc: new Map() });   // paw-wg2d: what the anchors' solve needs
   if (live) { info.how = M.how || { turns: [], halves: [], types: [], secondary: [], used: false }; return out; }
+  X.steps ??= howOf(X);
+  while (!X.how) X.how = X.steps.next().value;
+  info.how = X.how;
+  return out;
+}
+/** A mix's HOW, in steps (howSteps): yields nothing until the last, which returns it. */
+function* howOf({ A, res, found, info }) {
   const vs = voicesOf(A, res.raw, res.lv), say = {};
   for (const b of info.bodies) for (const p of b.parts) say[p.id] = p.say;
-  info.how = readHow(A.t, res.raw, vs);
-  info.how.secondary = vs.filter((x) => x.wr >= HOW.SECONDARY[0] && (say[x.id] || 0) < HOW.SECONDARY[1]).map((x) => x.id);
-  info.how.used = info.how.secondary.length > 0;
-  return out;
+  const how = yield* howSteps(A.t, res.raw, vs, { found });
+  how.secondary = vs.filter((x) => x.wr >= HOW.SECONDARY[0] && (say[x.id] || 0) < HOW.SECONDARY[1]).map((x) => x.id);
+  how.used = how.secondary.length > 0;
+  return how;
 }
 
 /** paw-439e: what the scene type did here, one line per lifted row whose limit cut its lift: "handjob tag: Bottom hand ↔
@@ -1008,7 +1211,7 @@ function explain(A, res, neutral, ctl, fuse) {
     const sp = split(r, i);
     for (const x of sp) say[x.part] = (say[x.part] || 0) + res.share[i] * x.w;
     const top = (S, w) => S[w.indexOf(Math.max(...w))]?.names[0];
-    return { id: r.id, label: r.label, kind: r.kind, abs: r.abs, ext: rnd(r.ext), parts: r.B ? [top(r.A, r.wA), top(r.B, r.wB)] : [top(r.A, r.wA)], split: sp,
+    return { id: r.id, label: r.label, kind: r.kind, abs: r.abs, ext: rnd(r.ext), parts: r.B ? [top(r.A, r.wA), top(r.B, r.wB)] : r.A.length ? [top(r.A, r.wA)] : [], split: sp,
       sideA: r.A.map((p) => p.id), sideB: r.B ? r.B.map((p) => p.id) : null,
       prior: rnd(r.prior), gain: rnd(r.gain), acts: r.gains.length ? [...new Set(r.gains.map((g) => g.act))] : undefined, pad: rnd(padGain(r, ctl.pad)), user: ctl.w?.[r.id] ?? 1,
       ...(res.lim[i] ? { lift: rnd(r.lift), limit: rnd(res.lim[i].L), behave: rnd(res.lim[i].behave), confirmed: rnd(res.lim[i].confirmed), contra: rnd(res.lim[i].contra), against: res.lim[i].by >= 0 ? rows[res.lim[i].by].label : undefined } : {}),
@@ -1043,10 +1246,19 @@ function explain(A, res, neutral, ctl, fuse) {
     solo: soloRule, dir, jit: ctl.J, auto: padSpot(rows, neutral.share), mix: padSpot(rows, res.share), pad: ctl.pad || { x: 0, y: 0 }, conf: confAll, periodMs: Math.round(A.per || 0), windows: res.windows,
     // the rows in the old candidate shape (the lane's strip, the Fusion view, the Fused from list)
     candidates: order.map((i) => { const c = relations[i]; return { id: c.id, label: c.label, kind: c.sideB ? 'pair' : 'single', parts: c.parts, split: c.split, sign: c.sign, share: c.share, r: c.coh, lagMs: c.lagMs, lagging: c.phase < 0.5, excluded: c.excluded, pinned: c.pinned, off: (!c.prior && !c.pinned) || undefined }; }),
-    motion: A.motion, fuse: fuse || null,
+    motion: A.motion, fuse: fuse || null, carrier: res.carrier != null ? { id: rows[res.carrier].id, label: relations[res.carrier].label } : null,
+    // owner Dec 18 (the pad moved ten times, the output the same): the waveform is one carrier row (step 6), so the pad and the
+    // weights only change it by changing the carrier; autoCarrier = the one the automatic mix picks (the pad at the center)
+    autoCarrier: neutral.carrier != null ? { id: rows[neutral.carrier].id, label: relations[neutral.carrier].label } : null,
   };
 }
 
+const PART_R = 0.3;   // |r| from which two signals of one shot say how they lie to each other (runs-channel.js MATCH_R)
+/** A part's explanation with its signal the other way up (a copy: the info is cached). */
+const turnedInfo = (I) => {
+  const row = (c) => ({ ...c, sign: -c.sign, ...(c.split ? { split: c.split.map((x) => ({ ...x, s: -x.s })) } : {}) }), dir = (h) => ({ ...h, dir: -h.dir });
+  return { ...I, relations: I.relations?.map(row), candidates: I.candidates?.map(row), ...(I.how ? { how: { ...I.how, turns: I.how.turns.map((x) => ({ ...x, kind: -x.kind })), halves: I.how.halves.map(dir), types: I.how.types.map(dir) } } : {}) };
+};
 /**
  * The run's 'fused' channel: every run scene fused (fuseScene), 0..1 per scene by its min..max; scenes that cannot be
  * fused stay NaN. ctx {aspect, derives (rederive.js runDerives: a scene's axis / fuse / acts), trackedAxis}. ->
@@ -1055,47 +1267,126 @@ function explain(A, res, neutral, ctl, fuse) {
  * paw-gy1r: a scene whose derive.fuse.depth names a reference (lib/depth-seat.js) is seated on its level and size before the
  * 0..1 scaling: + level (Float32Array, the level used, same scale as v; NaN elsewhere), depth [per run scene: {from, used,
  * r, name} | {from, why} | null] (also info[k].depth).
+ * paw-t09g: derive.parts (rederive.js runDerives: a run scene that more than one action holds): each part is fused on its own span with its
+ * own acts and roles, 0..1 on its own, the way up the whole scene's fusion plays (never a direction of its own), cross-faded at its
+ * ends over that, which stays where a part cannot be fused.
  * paw-zhn4: loops [per run scene: the period (ms) of the exact loop it is, 0 = none] -> the rows' rhythm and the scene's
  * period (periodMs: the detrend, the depth seat, the Shaft source's repeats) at the stroke when the loop holds several.
  */
-export function fusedChannel(run, { aspect = 16 / 9, derives = [], trackedAxis = null, live = false, loops = null, signs = null } = {}) {
+export function fusedChannel(run, { aspect = 16 / 9, derives = [], trackedAxis = null, live = false, loops = null, signs = null, tracked = null, turn = null } = {}) {
   const gs = fusionGroups(run);
   if (gs.length < 2) return null;
   const T = run.channels[gs[0].key + '_x'].t, n = T.length, scenes = run.scenes || [], per = new Map();
   for (let j = 0; j < n; j++) { const k = sceneAt(scenes, T[j]); if (!per.has(k)) per.set(k, []); per.get(k).push(j); }
-  const v = new Float32Array(n).fill(NaN), conf = new Float32Array(n), timing = new Float32Array(n).fill(NaN), info = [], how = { turns: [], halves: [] };
-  const level = new Float32Array(n).fill(NaN), depth = [];
+  const v = new Float32Array(n).fill(NaN), conf = new Float32Array(n), timing = new Float32Array(n).fill(NaN), infos = [], how = { turns: [], halves: [] };
+  const level = new Float32Array(n).fill(NaN), depths = [], timed = new Map(), parts = [];   // timed: run scene -> the [lo, hi] of its timing series
   let kept = false;
   const chosen = (k) => (run.notes || []).find((x) => x?.code === 'primary' && (x.scene_index ?? 0) === Math.max(0, k))?.data?.chosen;
-  for (const [k, idx] of per) {
+  const jobs = [...per].flatMap(([k, idx]) => {
     const d = derives[k] ?? (k < 0 ? derives[0] : null) ?? null;
+    return [[k, idx, d, null], ...(d?.parts || []).map((p) => [k, idx.filter((j) => T[j] >= p.t0 && T[j] < p.t1), { ...d, acts: p.acts, actSpans: p.actSpans, roles: p.roles }, p])];
+  });
+  for (const [k, idx, d, part] of jobs) {
+    const info = part ? [] : infos, depth = part ? [] : depths;   // a part's own record (merged below)
     const o = [chosen(k), 'who_pair_proj', run.params?.primary].find((c) => c && run.channels[c] && c !== 'fused');
     // paw-wg2d: the run scene's anchors (derive.anchors: pos 0 = fully in) as values of this signal, which plays its scene's
     // way up (signs(k, ms): the scene sign x the owner's whole-scene flip x a flipped stretch over ms; +1 when not given)
     const sgn = (ms) => ((signs ? signs(Math.max(0, k), ms) : 1) < 0 ? -1 : 1);
-    const anchors = d?.anchors?.length ? d.anchors.map((a) => { const sg = sgn(a.ms); return { ms: a.ms, pos: a.pos, sign: sg, y: sg > 0 ? a.pos / 100 : 1 - a.pos / 100 }; }) : null;
-    const f = fuseScene(run, idx, { aspect, axis: d?.axis || trackedAxis, fuse: d?.fuse, acts: d?.acts, orient: o, live, loopMs: loops?.[Math.max(0, k)] || 0, anchors });
+    // paw-8i5g: + the shaft's hilted / fully out marks (lib/anchors.js withShaftMarks: not on a licking-only shot)
+    const acts = d?.acts || [], lick = lickOnly(acts), marks = withShaftMarks(d?.anchors, d?.shaft, acts).filter((a) => !part || (a.ms >= part.t0 && a.ms < part.t1));
+    const anchors = marks.length ? marks.map((a) => { const sg = sgn(a.ms); return { ms: a.ms, pos: a.pos, sign: sg, y: sg > 0 ? a.pos / 100 : 1 - a.pos / 100 }; }) : null;
+    const f = fuseScene(run, idx, { aspect, axis: d?.axis || trackedAxis, fuse: d?.fuse, acts: d?.acts, roles: d?.roles || null, orient: o, sceneSign: scenes[Math.max(0, k)]?.sign ?? 1, live, turn, loopMs: loops?.[Math.max(0, k)] || 0, anchors });
     info[Math.max(0, k)] = f ? f.info : null;
     if (!f) continue;
-    if (f.info.how?.used) { how.turns.push(...f.info.how.turns); how.halves.push(...f.info.how.halves.map((h) => ({ ...h, type: `${k}:${h.type}` }))); }
+    if (!part && f.info.how?.used) { how.turns.push(...f.info.how.turns); how.halves.push(...f.info.how.halves.map((h) => ({ ...h, type: `${k}:${h.type}` }))); }
     // paw-gy1r: the motion seated on the depth reference's level and size (the timing series with the same map)
     let fv = f.v, ft = f.timing, lv = null;
-    const from = d?.fuse?.depth;
+    // paw-miltm: no depth chosen, the carrier IS the sidecar pick and the pick's slow level travels more than its strokes do (the
+    // owner's knot shot: a 2.9 s sink 77 -> 0 under 30-unit bounces; fusion's 2 s detrend took that level out and made a rise of it):
+    // seated on the pick, said as automatic (auto); only in a scene of DEPTH.AUTO_MAX_MS or less (lib/depth-seat.js: a long scene's pick
+    // level is tracker / camera wander on the gold clips). His 'fusion' chip (fuse.depth 'fusion') keeps fusion's own
+    const picked = d?.fuse?.depth, own = picked === 'fusion';
+    let from = own ? null : picked, auto = false;
+    if (!from && !own && f.info.carrier?.id === 'primary' && o && o !== 'who_pair_proj' && T[idx[idx.length - 1]] - T[idx[0]] <= DEPTH.AUTO_MAX_MS) {
+      const ref = depthRef(run, k, idx, T, 'pick', { pick: o });
+      auto = !!ref.x && levelDrift(idx.map((j) => T[j]), ref.x) > DEPTH.AUTO_PICK;
+      if (auto) from = 'pick';
+    }
     if (from) {
       const ref = depthRef(run, k, idx, T, from, { pick: o, calib: d?.shaft, aspect, scale: bodyScale(run, idx, T, aspect), motion: { t: Float64Array.from(idx, (j) => T[j]), v: f.v } });
       const s = ref.x ? seatDepth(idx.map((j) => T[j]), f.v, ref.x, { periodMs: f.info.periodMs }) : ref;
-      depth[Math.max(0, k)] = f.info.depth = s.v ? { from, used: +s.used.toFixed(3), r: +s.r.toFixed(3), name: ref.name, word: depthWord(from) } : { from, why: `${depthWord(from)}: ${s.why}`, word: depthWord(from) };
+      // (an automatic seat the pick refuses says nothing: fusion's own, as without it)
+      if (s.v || !auto) depth[Math.max(0, k)] = f.info.depth = s.v ? { from, used: +s.used.toFixed(3), r: +s.r.toFixed(3), name: ref.name, word: depthWord(from), ...(auto ? { auto } : {}) } : { from, why: `${depthWord(from)}: ${s.why}`, word: depthWord(from) };
       if (s.v) { fv = s.v; ft = s.map(f.timing); lv = s.level; }
     }
+    if (!depth[Math.max(0, k)]) delete f.info.depth;   // (f.info is cached per run scene: no earlier seat's word left on it)
+    // paw-o23z / paw-8i5g: where the shaft's mask measure is confident it teaches the depth scale, stretch by stretch (lib/depth-seat.js shaftLead), in
+    // the script's units already (kept 0..1); the marks and the readings are evidence in the same fit (marksTeach below)
+    // paw-im5l: the scene's own sign only, never the owner's flips / stretches (signs): a reading oriented by them turned fusion
+    // over to agree, and the points step flipped it back, so F changed nothing. A flip mirrors what plays (paw-s80k); marks keep signs
+    const lsg = () => ((scenes[Math.max(0, k)]?.sign ?? 1) < 0 ? -1 : 1);
+    // vNEXT: a tongue on the shaft (licking, nothing goes in) has no insertion to lead with; its place along the shaft leads last,
+    // so it holds wherever it is read (lib/depth-seat.js pairLead)
+    const tt = idx.map((j) => T[j]);
+    // paw-b52d: a hand on the shaft (handjob / masturbation, nothing goes in): SAM's grip (or the visible length) leads as it reads
+    // where confident, fusion fills its gaps on that scale (lib/depth-seat.js gripLead); no shaft, size or bulge lead over it
+    // (SAM's channels as tracked (tracked: channelPatch's stored run): a drawn-on-twos retime re-scaled its depth, 0.10 -> 0.27 on an owner clip)
+    const grip = handOnly(acts) ? gripLead(tracked || run, k, tt, fv, lsg, { calib: d?.shaft, aspect, periodMs: f.info.periodMs, spans: handSpans(d) }) : null;
+    if (grip) { fv = grip.v; ft = grip.map(ft); info[Math.max(0, k)] = { ...f.info, grip: { share: +grip.share.toFixed(3), from: grip.from, name: grip.name } }; }
+    const lead = !lick && !grip ? shaftLead(run, k, tt, fv, lsg, { calib: d?.shaft, aspect, periodMs: f.info.periodMs, motion: { t: Float64Array.from(tt), v: f.v } }) : null;
+    if (lead) { fv = lead.v; ft = lead.map(ft); info[Math.max(0, k)] = { ...f.info, lead: { share: +lead.share.toFixed(3), from: lead.from, area: lead.area, length: lead.length, disagree: lead.disagree, stretches: lead.stretches } }; }   // (f.info is cached per run scene)
+    // paw-8i5g: a bulge zone teaches the depth scale after the shaft (the same kind of evidence, read through the body)
+    const bl = grip ? null : bulgeLead(run, k, tt, fv, lsg, { aspect, periodMs: f.info.periodMs });
+    if (bl) { fv = bl.v; ft = bl.map(ft); info[Math.max(0, k)] = { ...(info[Math.max(0, k)] || f.info), bulge: { share: +bl.share.toFixed(3), from: bl.from, name: bl.name, stretches: bl.stretches } }; }
+    // end-on: where the geometry says the stroke runs along the lens, the size reading leads (lib/depth-seat.js sizeLead); after the
+    // shaft, so a round (end-on) shaft's flat reading never holds there
+    const sz = grip ? null : sizeLead(run, k, tt, fv, lsg, { aspect, view: d?.view, periodMs: f.info.periodMs });
+    if (sz) { fv = sz.v; ft = sz.map(ft); info[Math.max(0, k)] = { ...(info[Math.max(0, k)] || f.info), size: { share: +sz.share.toFixed(3), from: sz.from, owner: sz.owner, src: sz.src, stretches: sz.stretches } }; }
+    const pair = pairLead(run, k, tt, fv, lsg, { calib: d?.shaft, aspect, periodMs: f.info.periodMs });
+    if (pair) { fv = pair.v; ft = pair.map(ft); info[Math.max(0, k)] = { ...(info[Math.max(0, k)] || f.info), pair: { share: +pair.share.toFixed(3), from: pair.from, bounded: pair.bounded, contact: pair.contact, stretches: pair.stretches } }; }
     let lo = Infinity, hi = -Infinity;
-    // paw-ze8n: an anchored scene keeps the automatic signal's scale (f.range), so its untouched sections stay as they were
-    if (f.range && !lv) { [lo, hi] = f.range; kept = true; } else for (const x of fv) if (x === x) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    // paw-ze8n: an anchored scene no reading taught keeps the automatic signal's scale (f.range), so its untouched sections stay as they were
+    if (pair ? pair.bounded : (lead || grip) && !sz && !bl) { lo = 0; hi = 1; kept = true; } else if (f.range && !lv && !lead && !grip && !bl && !sz && !pair) { [lo, hi] = f.range; kept = true; } else for (const x of fv) if (x === x) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
     const sc = (x) => (hi - lo > 1e-12 ? (x - lo) / (hi - lo) : 0.5);
-    idx.forEach((j, q) => { const x = fv[q]; if (x === x) { v[j] = sc(x); conf[j] = f.conf[q]; timing[j] = lv ? sc(ft[q]) : ft[q]; if (lv) level[j] = sc(lv[q]); } });
+    // paw-8i5g: the marks set the scene's scale and direction on that (lib/anchors.js marksTeach); no marks: the scale above exactly
+    const mt = anchors ? marksTeach(tt, fv, anchors, [lo, hi], { periodMs: f.info.periodMs }) : null, U = mt?.map ? mt.map(fv) : null;
+    if (mt) { const I = info[Math.max(0, k)] || f.info; info[Math.max(0, k)] = { ...I, anchors: marksRead(I.anchors, anchors, tt, U, mt.info) }; }
+    if (U) kept = true;
+    const UT = U && lv ? mt.map(ft) : null, UL = U && lv ? mt.map(lv) : null;
+    if (part) {   // (put in below, once all are fused)
+      parts.push({ k, idx, part, info: info[Math.max(0, k)], conf: f.conf, how: f.info.how?.used ? f.info.how : null, marked: !!U, y: Float64Array.from(fv, (x, q) => (x === x ? (U ? U[q] : sc(x)) : NaN)),
+        tm: Float64Array.from(ft, (x, q) => (lv ? (U ? UT[q] : sc(x)) : U && mt.flipped ? 1 - sc(x) : sc(x))), lv: lv && Float64Array.from(lv, (x, q) => (U ? UL[q] : sc(x))) });
+      continue;
+    }
+    timed.set(k, lv || !(hi - lo > 1e-12) ? [0, 1] : U && mt.flipped ? [-hi, -lo] : [lo, hi]);
+    idx.forEach((j, q) => { const x = fv[q]; if (x === x) { v[j] = U ? U[q] : sc(x); conf[j] = f.conf[q]; timing[j] = lv ? (U ? UT[q] : sc(ft[q])) : U && mt.flipped ? -ft[q] : ft[q]; if (lv) level[j] = U ? UL[q] : sc(lv[q]); } });
+  }
+  // paw-t09g: each part is oriented by what its own act reads (the bodies' distance, the pick, the shaft), so two parts of one shot could
+  // play opposite ways up. The whole scene's fusion, before any part is in, is what his flips and marks were set on: a part that runs
+  // against it is turned over; one it hardly moves with (|r| < PART_R) goes the way the scene's other parts went. His marks in a part
+  // say its direction themselves.
+  // ponytail: the whole scene's mix can itself switch where the actions meet (one row each, their signs from what little the resting one
+  // moves); the parts then follow it, as the shot played before. The parts' own readings (info.orient 'bodies') could settle that
+  for (const p of parts) p.r = corr(p.y, p.idx.map((j) => v[j])) || 0;
+  for (const p of parts) {
+    const { k, idx, part, y, tm } = p, near = Math.abs(p.r) >= PART_R ? p.r : parts.reduce((n, q) => n + (q.k === k && Math.abs(q.r) >= PART_R ? Math.sign(q.r) * q.idx.length : 0), 0), over = !p.marked && near < 0, up = over ? (x) => 1 - x : (x) => x;
+    const all = per.get(k), t0 = T[idx[0]], t1 = T[idx.at(-1)], B = Math.min(BLEND_MS, (t1 - t0) / 2), in0 = idx[0] !== all[0], out1 = idx.at(-1) !== all.at(-1), [a, b] = timed.get(k) ?? [0, 1];   // in0, out1: an end inside the scene fades
+    const mix = (x, z, w) => (x === x ? x + w * (z - x) : z);
+    idx.forEach((j, q) => {
+      if (y[q] !== y[q]) return;
+      const w = Math.min(in0 ? smooth(T[j] - t0, [0, B]) : 1, out1 ? smooth(t1 - T[j], [0, B]) : 1);
+      v[j] = mix(v[j], up(y[q]), w); timing[j] = mix(timing[j], a + up(tm[q]) * (b - a), w); conf[j] = mix(conf[j], p.conf[q], w); if (p.lv) level[j] = mix(level[j], up(p.lv[q]), w);
+    });
+    const mine = over ? turnedInfo(p.info) : p.info, H = p.how && (over ? mine.how : p.how), I = infos[Math.max(0, k)], grip = I?.grip ?? mine.grip;
+    how.turns = [...how.turns.filter((x) => x.t < part.t0 || x.t >= part.t1), ...(H?.turns || [])];
+    how.halves = [...how.halves.filter((x) => x.t0 < part.t0 || x.t0 >= part.t1), ...(H?.halves || []).map((h) => ({ ...h, type: `${k}@${part.t0}:${h.type}` }))];
+    // the panel reads the mix of the part at the scene's middle; the marks and the depth reference are the whole scene's.
+    // ponytail: one grip part makes the strokes step keep every part's depth as fused (pointsFromChannel), not SAM's own per part
+    if (part.main || grip !== I?.grip) infos[Math.max(0, k)] = { ...(part.main || !I ? mine : I), ...(I?.anchors ? { anchors: I.anchors } : {}), ...(I?.depth ? { depth: I.depth } : {}), ...(grip ? { grip } : {}) };
   }
   let min = kept ? 0 : Infinity, max = kept ? 1 : -Infinity;   // (a kept scale spans 0..1 as the automatic one did)
   for (const y of v) if (y === y) { min = Math.min(min, y); max = Math.max(max, y); }
   if (min > max) min = max = 0;
   how.turns.sort((a, b) => a.t - b.t); how.halves.sort((a, b) => a.t0 - b.t0);
-  return { t: Float64Array.from(T), v, min, max, scaled: Float32Array.from(v, (y) => (y - min) / (max - min || 1)), conf, timing, info, how, ...(depth.length ? { level, depth } : {}) };
+  return { t: Float64Array.from(T), v, min, max, scaled: Float32Array.from(v, (y) => (y - min) / (max - min || 1)), conf, timing, info: infos, how, ...(depths.length ? { level, depth: depths } : {}) };
 }

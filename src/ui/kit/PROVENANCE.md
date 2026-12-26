@@ -17,7 +17,7 @@ Apache-2.0). Ideas and values were carried over; the code is new unless a line s
   and line values copied; highlight changed from white to yellow so focus and text differ; 3px ring.
 - Fonts: Chakra Petch and Martian Mono, referenced from `src/fonts/` (copied there by the shell agent from
   Phosphor `src/fonts/`).
-- Not from Phosphor: the series palette (optimised for colour-vision deficiencies), density tokens, the px
+- Not from Phosphor: the series palette (optimized for color-vision deficiencies), density tokens, the px
   type and space scales, z layers, `--sel-*`.
 
 ## Control language
@@ -27,19 +27,19 @@ Apache-2.0). Ideas and values were carried over; the code is new unless a line s
 - Switch: `.og-switch` square track and thumb, reality when on.
 - Fields: `.og-num` / `.value-input` recess (sunken fill, inset shadow, mono numerals with `'wdth' 90`),
   focus = highlight frame; `.field-label` quiet lowercase label voice (`--label-case`); unit suffix style.
-- NumberField drag-to-scrub and step modifiers: `plugins/kit.js stepper()` and `drag()` (behaviour idea).
+- NumberField drag-to-scrub and step modifiers: `plugins/kit.js stepper()` and `drag()` (behavior idea).
 - Slider: Phosphor's 2px hairline track and rectangular thumb with highlight + glow while dragged.
 - Menus: `plugins/kit.js menu()` and `.ui-menu*` (submenu beside its row, the pointer-wander grace timer,
-  checked rows, sections, Escape/Tab behaviour).
+  checked rows, sections, Escape/Tab behavior).
 - Tooltip: `#ph-tip` (framed card with an outline held off it, never takes the pointer, one shared element).
 - Dialog: `.og-panel` corner brackets (`--og-brackets`), redrawn from tokens as `.k-brackets`.
 - Section / PanelHeader: `.dash-title` head voice with the ▸ marker, `.ui-caret` rotation.
 - Tabs: `.ui-seg[role=tablist]` (Phosphor marks the open tab with highlight; Pawscript uses reality, the
-  kit's one "selected" colour).
+  kit's one "selected" color).
 - Status bar tone bar and toasts' left tone bar: `.foot-status`.
 - Scroll edge shades: `[data-shade]` / `ui/scrollshade.js`; splitter: `.ui-split`.
 - Popovers in the top layer (`popover="manual"`) and the rise-in motion: `style.css [popover]` rules.
 - Icons: Phosphor's icon style (`ui/navIcons.js`: 16-unit viewBox, 1.5 open stroke, round caps); the
   `wave`, `settings`, `link`, `plug` and `chapters`-style glyphs started from Phosphor paths, the rest are new.
-- Colour maths (`color.js`): WCAG contrast as in `model/theme.js contrast()`; OKLab and the CVD simulation
+- Color math (`color.js`): WCAG contrast as in `model/theme.js contrast()`; OKLab and the CVD simulation
   (Machado 2009 matrices) are new.

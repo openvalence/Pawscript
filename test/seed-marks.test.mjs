@@ -27,7 +27,7 @@ test('a repeating picture: seed xN in its bucket hue, a fainter mark on each oth
   const m = seedMarks([f(2000) * FM], ix, FM, run.range, '#4DA6FF');
   assert.deepEqual(m.map((x) => [x.t, x.label, x.seed, x.alpha]), [[f(2000) * FM, 'seed ×4', true, undefined], [4000, 'seed', false, 0.35], [6000, 'seed', false, 0.35]]);   // 12000 is past the run
   assert.ok(m.every((x) => x.color === bucketColor(0)));
-  assert.match(m[1].tip, /^Same picture as the seed frame \(0:02\.0\d\d\)$/);
+  assert.match(m[1].tip, /^Same picture as the painted frame \(0:02\.0\d\d\)$/);
 });
 
 // ---- paw-46du: every seed frame of the video, for the timeline (before any run, per run, several, old projects) ----

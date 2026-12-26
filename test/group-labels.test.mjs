@@ -6,7 +6,8 @@ import { PARTS, PAIRED, WHOS, groupName } from '../src/features/tracking/groups.
 
 test('short tags: RS, LT2, ?3; unique among every name of a character, and across characters with the who letter', () => {
   assert.equal(shortTag('c1_shoulder_r'), 'RS');
-  assert.equal(shortTag('c1_thighs_l2'), 'LT2');
+  assert.equal(shortTag('c1_thighs_l2'), 'LT.02');
+  assert.equal(shortTag('c1_thigh_l', false, true), 'LT.01'); assert.equal(shortTag('c1_thigh_l'), 'LT');
   assert.equal(shortTag('c1_shin_r'), 'RSn');
   assert.equal(shortTag('c1_tail'), 'Ta');
   assert.equal(shortTag('unassigned_3'), '?3');
@@ -42,5 +43,5 @@ test('chipTag: the character letter, a dash, the part tag (the toolbar chips)', 
   assert.equal(chipTag('c1_hand_l'), 'B-LH');
   assert.equal(chipTag('c2_thighs_l'), 'T-LT');
   assert.equal(chipTag('c1_penis'), 'B-P');
-  assert.equal(chipTag('c1_tail2'), 'B-Ta2');
+  assert.equal(chipTag('c1_tail2'), 'B-Ta.02');
 });

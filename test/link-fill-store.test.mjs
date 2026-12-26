@@ -13,41 +13,43 @@ const ms = (f) => Math.round(f * FM);
 async function setup() {
   const { createServer } = await import('vite');
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
-  const M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
-  const R = await server.ssrLoadModule('/src/features/timeline/repeats.svelte.js'), RS = await server.ssrLoadModule('/src/features/timeline/repeat-scenes.js');
-  const RF = await server.ssrLoadModule('/src/lib/runs-file.js'), RU = await server.ssrLoadModule('/src/lib/runs.js'), RC = await server.ssrLoadModule('/src/lib/runs-channel.js');
-  const RP = await server.ssrLoadModule('/src/features/timeline/repeats.js');
-  // pictures: the loop 5 passes in shot 1 (frames 30-129), shot 3 replays it from picture 7 for 90 frames (the last pass cut)
-  const pic = new Array(420).fill(-1);
-  for (let f = 30; f < 130; f++) pic[f] = (f - 30) % F;
-  for (let f = 300, k = 0; f < 390; f++, k++) pic[f] = (7 + k) % F;
-  const buckets = Array.from({ length: F }, () => []);
-  for (let f = 0; f < 420; f++) if (pic[f] >= 0) buckets[pic[f]].push({ f0: f, f1: f, t_ms: ms(f) });
-  const raw = { frames: 420, exact: 4, buckets };
-  const scenes = [[0, 150], [150, 300], [300, 420]].map(([a, b]) => ({ start_ms: ms(a), end_ms: ms(b) }));
-  const doc = { ...M.sampleDoc({ minutes: 1 }), axes: { stroke: [] }, scenes, ghosts: [], loops: [], media: { ...M.sampleDoc().media, path: 'C:/v/loop.mp4', fps: 30, durationMs: ms(420), width: 640, height: 360 } };
-  const backend = { ...M.mockBackend(), frameRepeats: () => ({ promise: Promise.resolve(raw), cancel() {} }) };
-  const app = M.createMockApp({ doc, keys: false, backend });
-  app.mode = 'track';
-  const toasts = [];
-  const toast0 = app.toast.bind(app);
-  app.toast = (m, k, o) => { toasts.push(m); return toast0(m, k, o); };
-  const tr = T.trackingFor(app);
-  tr.path = doc.media.path;
-  R.loadRepeats(app);
-  await new Promise((r) => setTimeout(r, 10));
-  const ix = R.repeatsOf(app);
-  assert.ok(ix, 'repeats loaded');
-  app.doc.loops = RS.autoLoops(ix, FM, FM).map((c, k) => ({ id: 'lp' + k, t0: c.t0, t1: c.t1, auto: { key: c.key, t0: c.t0, t1: c.t1, end: c.end, n: c.n } }));
-  // the source run: tracked over shot 1, channel proj = the picture's truth
-  const pairs = Array.from({ length: 150 }, (_, f) => [ms(f), pic[f] >= 0 ? truth(pic[f]) + Math.sin(f * 12.9898) : 20]);
-  const turns = []; for (let f = 31; f < 129; f++) if (pic[f] === 5 || pic[f] === 15) turns.push({ at: ms(f), pos: pic[f] === 5 ? 90 : 10 });
-  const S = RU.makeRun({ n: 1, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: {}, range: { start: 0, end: ms(150) }, roi: null, frames: null, runs: [],
-    result: { samples: pairs, points: turns, scenes: [{ start_ms: 0, end_ms: ms(150), sign: 1 }], channels: { proj: pairs } } });
-  S.channel = 'proj';
-  tr.runs = [S];
-  app.doc.ghosts = [tr.ghostOf(S)];
-  return { server, app, tr, S, toasts, RF, RC, RP, pic };
+  try {
+    const M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
+    const R = await server.ssrLoadModule('/src/features/timeline/repeats.svelte.js'), RS = await server.ssrLoadModule('/src/features/timeline/repeat-scenes.js');
+    const RF = await server.ssrLoadModule('/src/lib/runs-file.js'), RU = await server.ssrLoadModule('/src/lib/runs.js'), RC = await server.ssrLoadModule('/src/lib/runs-channel.js');
+    const RP = await server.ssrLoadModule('/src/features/timeline/repeats.js');
+    // pictures: the loop 5 passes in shot 1 (frames 30-129), shot 3 replays it from picture 7 for 90 frames (the last pass cut)
+    const pic = new Array(420).fill(-1);
+    for (let f = 30; f < 130; f++) pic[f] = (f - 30) % F;
+    for (let f = 300, k = 0; f < 390; f++, k++) pic[f] = (7 + k) % F;
+    const buckets = Array.from({ length: F }, () => []);
+    for (let f = 0; f < 420; f++) if (pic[f] >= 0) buckets[pic[f]].push({ f0: f, f1: f, t_ms: ms(f) });
+    const raw = { frames: 420, exact: 4, buckets };
+    const scenes = [[0, 150], [150, 300], [300, 420]].map(([a, b]) => ({ start_ms: ms(a), end_ms: ms(b) }));
+    const doc = { ...M.sampleDoc({ minutes: 1 }), axes: { stroke: [] }, shots: scenes, ghosts: [], loops: [], media: { ...M.sampleDoc().media, path: 'C:/v/loop.mp4', fps: 30, durationMs: ms(420), width: 640, height: 360 } };
+    const backend = { ...M.mockBackend(), frameRepeats: () => ({ promise: Promise.resolve(raw), cancel() {} }) };
+    const app = M.createMockApp({ doc, keys: false, backend });
+    app.mode = 'track';
+    const toasts = [];
+    const toast0 = app.toast.bind(app);
+    app.toast = (m, k, o) => { toasts.push(m); return toast0(m, k, o); };
+    const tr = T.trackingFor(app);
+    tr.path = doc.media.path;
+    R.loadRepeats(app);
+    await new Promise((r) => setTimeout(r, 10));
+    const ix = R.repeatsOf(app);
+    assert.ok(ix, 'repeats loaded');
+    app.doc.loops = RS.autoLoops(ix, FM, FM).map((c, k) => ({ id: 'lp' + k, t0: c.t0, t1: c.t1, auto: { key: c.key, t0: c.t0, t1: c.t1, end: c.end, n: c.n } }));
+    // the source run: tracked over shot 1, channel proj = the picture's truth
+    const pairs = Array.from({ length: 150 }, (_, f) => [ms(f), pic[f] >= 0 ? truth(pic[f]) + Math.sin(f * 12.9898) : 20]);
+    const turns = []; for (let f = 31; f < 129; f++) if (pic[f] === 5 || pic[f] === 15) turns.push({ at: ms(f), pos: pic[f] === 5 ? 90 : 10 });
+    const S = RU.makeRun({ n: 1, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: {}, range: { start: 0, end: ms(150) }, roi: null, frames: null, runs: [],
+      result: { samples: pairs, points: turns, scenes: [{ start_ms: 0, end_ms: ms(150), sign: 1 }], channels: { proj: pairs } } });
+    S.channel = 'proj';
+    tr.runs = [S];
+    app.doc.ghosts = [tr.ghostOf(S)];
+    return { server, app, tr, S, toasts, RF, RC, RP, pic };
+  } catch (e) { server.close(); throw e; }   // paw-us5qj: a load that throws leaves no server behind; not awaited: with a module that never finishes loading, close() never returns
 }
 const fillOf = (tr) => tr.runs.find((r) => r.derived);
 
@@ -96,7 +98,7 @@ test('a loop tracked in shot 1 fills shot 3 by itself; follows a flip; plays liv
     assert.deepEqual(saved.map((r) => r.id), [S.id]);
     // detach: one undo step; written to the .pawruns; no longer follows
     assert.ok(tr.detachFill(id));
-    assert.equal(app.doc.scenes[2].linkfill, 'detached');
+    assert.equal(app.doc.shots[2].linkfill, 'detached');
     tr.syncFills();
     assert.ok(!tr.isLiveFill(tr.run(id)));
     const frozen = Array.from(tr.run(id).points.pos);
@@ -108,7 +110,7 @@ test('a loop tracked in shot 1 fills shot 3 by itself; follows a flip; plays liv
     saved = RF.decodeRuns(await app.backend.readBytes('D:/auto/runs.pawruns'));
     assert.deepEqual(saved.map((r) => r.id).sort(), [S.id, id].sort(), 'a detached copy is stored like a run');
     app.undo();
-    assert.equal(app.doc.scenes[2].linkfill, undefined);
+    assert.equal(app.doc.shots[2].linkfill, undefined);
     tr.syncFills();
     assert.ok(tr.isLiveFill(tr.run(id)), 'undo: following again');
     assert.notDeepEqual(Array.from(tr.run(id).points.pos), frozen, 'and it took the source\'s current direction');
@@ -124,7 +126,7 @@ test('a loop tracked in shot 1 fills shot 3 by itself; follows a flip; plays liv
     tr.dismissFill(id); tr.syncFills();
     // refill ("Fill from shot 1"): one undo step
     assert.ok(tr.refill(2));
-    assert.equal(app.doc.scenes[2].linkfill, 'on');
+    assert.equal(app.doc.shots[2].linkfill, 'on');
     tr.syncFills();
     assert.ok(tr.run(id));
     // an older build: the ghost has no keep -> no run rebuilt from it, just the ghost (no crash)

@@ -131,7 +131,7 @@ def test_a_pack_that_cannot_load_falls_back_to_hydra_with_a_note(tmp_path, monke
     assert seeder.status(seeder.Head.load(sd))["stale"] is True, "the pack is there: the next Train (when it loads) switches"
 
 
-def test_no_pack_is_exactly_the_old_behaviour(tmp_path, monkeypatch):
+def test_no_pack_is_exactly_the_old_behavior(tmp_path, monkeypatch):
     fake = Fake(monkeypatch)
     labels, sd = _labels(tmp_path), str(tmp_path / "seed")
     r = seeder.train(sd, (), (), labels=labels)

@@ -1,12 +1,11 @@
-// Shared fixtures for the node-catalogue tests (not a test file itself): seeded random scripts, signals and spans,
+// Shared fixtures for the signal-node tests (not a test file itself; the signal nodes are lib/six-axis.js's math): seeded random scripts, signals and spans,
 // a synthetic document snapshot, a minimal Sources over it, fixture source nodes and an engine runner.
 import { mulberry32 } from '../src/lib/gen/util.js';
 import { normalize } from '../src/lib/core/script.js';
-import { defineNode, emptyGraph, addNode, connect } from '../src/lib/graph/model.js';
+import { defineNode, createRegistry, emptyGraph, addNode, connect } from '../src/lib/graph/model.js';
 import { compile, evaluateSync, createCache } from '../src/lib/graph/eval.js';
 import { clipScript, sliceSignal, makeSignal, sampleScript, gridFor, normSpans } from '../src/lib/graph/types.js';
-import { createCatalogue } from '../src/lib/graph/nodes/index.js';
-import { compilePlan } from '../src/lib/gen/plan.js';
+import { smooth, slew, fillGaps, toScript } from '../src/lib/graph/nodes/signal.js';
 
 export const DUR = 60000;
 export const KINDS = ['foreplay', 'oral', 'penetration', 'knotting', 'climax', 'afterglow'];
@@ -70,7 +69,7 @@ export function fakeRun(rng, id = 'run1') {
       g1_proj: unit((ms) => 0.5 + 0.5 * Math.sin(ms / 400)), g2_proj: unit((ms) => 0.5 + 0.2 * Math.sin(ms / 400 + 1)),
       pair_proj: unit((ms) => 0.5 - 0.5 * Math.sin(ms / 400)) },
     points: { at: Float64Array.from(pts, (a) => a.at), pos: Float64Array.from(pts, (a) => a.pos) },
-    events: [{ t_ms: 5000, kind: 'still', label: 'still' }, { t_ms: 50000, end_ms: 58000, kind: 'orgasm', label: 'orgasm' }],
+    events: [{ t_ms: 5000, kind: 'cycle', label: 'cycle 1' }, { t_ms: 50000, end_ms: 58000, kind: 'orgasm', label: 'orgasm' }],
     scenes: [{ start_ms: 0, end_ms: 30000, sign: 1 }, { start_ms: 30000, end_ms: DUR, sign: -1 }], flips: [],
   };
 }
@@ -102,7 +101,6 @@ export function makeSnapshot(seed = 1) {
       { id: 'p5', t0: 46000, t1: 54000, kind: 'orgasm' },
       { id: 'p6', t0: 54000, t1: 60000, kind: 'afterglow' },
     ],
-    chapters: [{ id: 'c1', t0: 0, t1: 30000, name: 'Part 1' }, { id: 'c2', t0: 30000, t1: 60000, name: 'Part 2' }],
     loops: [{ id: 'l1', t0: 10000, t1: 10800, tiledTo: { t0: 10000, t1: 16000 } }],
     bookmarks: [1000, 2000, 2500, 9000, 31000].map((at, i) => ({ id: 'b' + i, at, note: 'beat ' + i })),
     range: { t0: 12000, t1: 24000 },
@@ -149,7 +147,7 @@ const fx = (type, T) => defineNode({
 export const FX = { script: fx('fx.script', 'script'), signal: fx('fx.signal', 'signal'), spans: fx('fx.spans', 'spans'), number: fx('fx.number', 'number') };
 
 export function testRegistry() {
-  return createCatalogue({ compilePlan }).add(Object.values(FX));
+  return createRegistry([smooth, slew, fillGaps, toScript, ...Object.values(FX)]);
 }
 
 /**

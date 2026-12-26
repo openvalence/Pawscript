@@ -30,6 +30,7 @@ test('grab: typed values are exact offsets along the constraint (none = time); m
   assert.equal(typedValue(feed(m0, '-').m), null, 'a lone minus is not a value: the mouse still drives');
   assert.deepEqual(amounts(feed(m0, '-').m), { dt: 33, dp: -4 });
   assert.equal(feed(m0, '1', '.', '.', '5').m.typed, '1.5', 'one decimal point');
+  assert.equal(feed(m0, '0', ',', '5').m.typed, '0.5', 'a decimal comma counts');
 });
 
 test('Esc cancels from any state; unknown keys change nothing', () => {

@@ -1,6 +1,6 @@
 <!--
   Minimap: the whole graph in a 180 x 112 canvas (nodes, frames, selection, the viewport). Press or drag to
-  centre the canvas there; the wheel zooms the canvas around that point.
+  center the canvas there; the wheel zooms the canvas around that point.
 -->
 <script>
   import { fitCanvas, tok } from './editor/plot.js';

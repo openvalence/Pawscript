@@ -1,7 +1,7 @@
 // keyboard.js -- the keyboard chain: spatial node navigation, following wires, reading order, and ranking
 // connect targets for the C picker. Pure (test/graph-editor-keyboard.test.mjs).
 
-/** Ids in reading order: rows (centres within `rowTol` of each other) top to bottom, then left to right. */
+/** Ids in reading order: rows (centers within `rowTol` of each other) top to bottom, then left to right. */
 export function readingOrder(rects, rowTol = 40) {
   const s = [...rects].sort((a, b) => a.y - b.y || a.x - b.x);
   const rows = [];
@@ -12,22 +12,22 @@ export function readingOrder(rects, rowTol = 40) {
   return rows.flatMap((row) => row.sort((a, b) => a.x - b.x)).map((r) => r.id);
 }
 
-const centre = (r) => [r.x + r.w / 2, r.y + r.h / 2];
+const center = (r) => [r.x + r.w / 2, r.y + r.h / 2];
 /**
  * The nearest rect from `fromId` in direction 'left' | 'right' | 'up' | 'down', scored by distance along the
  * direction plus twice the sideways offset.
  */
-export function neighbour(rects, fromId, dir) {
+export function neighbor(rects, fromId, dir) {
   const from = rects.find((r) => r.id === fromId);
   if (!from) return rects[0]?.id ?? null;
-  const [fx, fy] = centre(from);
+  const [fx, fy] = center(from);
   const [ax, ay] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir] || [0, 0];
   // first within a cone of about +-63 degrees around the direction, else anywhere in its half-plane
   for (const cone of [0.5, 0]) {
     let best = null, bs = Infinity;
     for (const r of rects) {
       if (r.id === fromId) continue;
-      const [cx, cy] = centre(r), dx = cx - fx, dy = cy - fy;
+      const [cx, cy] = center(r), dx = cx - fx, dy = cy - fy;
       const along = dx * ax + dy * ay, side = Math.abs(dx * ay - dy * ax);
       if (along <= 0 || along < side * cone) continue;
       const s = along + 2 * side;
@@ -69,7 +69,7 @@ export function siblings(graph, id, posOf = () => [0, 0]) {
 /**
  * Ranked connect targets for a socket. from = { node, port, side: 'out' | 'in' }.
  * portsOf(nodeId) -> { ins, outs, params } (Port[]); plan({from, out, to, in}) -> planLink result;
- * posOf(nodeId) -> [x, y] (centre). Returns [{ node, port, side, adapter, replace, dist, label }] with valid
+ * posOf(nodeId) -> [x, y] (center). Returns [{ node, port, side, adapter, replace, dist, label }] with valid
  * targets only, ordered: no adapter before adapter, then by distance.
  */
 export function connectTargets({ graph, from, portsOf, plan, posOf }) {

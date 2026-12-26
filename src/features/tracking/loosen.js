@@ -22,7 +22,6 @@ export const EDGE_PX = 2 * DIAL_FINE;       // mask px (the app's mask is ~320 w
 export const EDGE_MAX = 24 / DIAL_FINE;     // at most this many edge-aware notches either way
 export const MIN_FRAC = 0.2;    // inward steps keep at least this share of the mask they started from ...
 export const MIN_PX = 12;       // ... and this many pixels
-export const STALL = 1.0002;     // an outward notch that grows the area by less than this ratio is the end of the road
 
 const count = (a, th = 0.5) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] >= th) n++; return n; };
 
@@ -276,6 +275,23 @@ export function logitsOfMask(a, w, h) {
   const sd = signedDistance(bin(a), w, h), L = new Float32Array(w * h);
   for (let i = 0; i < L.length; i++) L[i] = Math.max(-12, Math.min(12, -2 * sd[i]));
   return L;
+}
+
+/** One notch on logits L alone (SAM's, or logitsOfMask's): the threshold moved in TAU_GRAIN steps, at most TAU_MAX, until the area changes by TAU_AREA.
+ *  -> {raw (0 / 1), L (shifted: its 0 level is raw, so the next notch goes on from there)} | null (no room). */
+export function logitStep(L, dir) {
+  let a0 = 0;
+  for (let i = 0; i < L.length; i++) if (L[i] > 0) a0++;
+  for (let d = TAU_GRAIN; d <= TAU_MAX; d += TAU_GRAIN) {
+    let n = 0;
+    for (let i = 0; i < L.length; i++) if (L[i] + dir * d > 0) n++;
+    if (dir > 0 ? n >= a0 * TAU_AREA && n > a0 : n <= a0 / TAU_AREA && n < a0) {
+      const S = new Float32Array(L.length), raw = new Float32Array(L.length);
+      for (let i = 0; i < L.length; i++) { S[i] = L[i] + dir * d; raw[i] = S[i] > 0 ? 1 : 0; }
+      return { raw, L: S };
+    }
+  }
+  return null;
 }
 
 /**

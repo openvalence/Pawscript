@@ -32,7 +32,7 @@
 // type). A type's pooled shape is its members' median (many passes at different frame phases: sub-frame resolution). The
 // Detail decides per type (stroke-shape.js shapeFit o.how): one layout per type, its own evidence per stroke type.
 import { signalTurns, savgol } from './strokes.js';
-import { PROF, medProf } from './stroke-shape.js';
+import { PROF, medProf, mid, put } from './stroke-shape.js';
 
 export const HOW = Object.freeze({
   BAND: 0.06,            // a voice rests at a turn while it stays within this share of its stroke there of its turn level (the strokes step's band, on the part smoothed like the signal; at least 1.5 x its jitter)
@@ -50,7 +50,7 @@ export const HOW = Object.freeze({
 const fin = Number.isFinite;
 const smooth = (x, [a, b]) => (x <= a ? 0 : x >= b ? 1 : ((x - a) / (b - a)) ** 2 * (3 - (2 * (x - a)) / (b - a)));
 const rnd = (x, k = 3) => (fin(x) ? +x.toFixed(k) : 0);
-const median = (a) => { const s = a.filter(fin).sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : NaN; };
+const median = (a) => { const f = a.filter(fin), s = f.length > 99 ? Float64Array.from(f).sort() : f.sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : NaN; };
 export function wmedian(xs, ws) {
   const o = xs.map((x, i) => [x, ws[i]]).filter((p) => fin(p[0]) && p[1] > 0).sort((a, b) => a[0] - b[0]), tot = o.reduce((s, p) => s + p[1], 0);
   if (!tot) return NaN;
@@ -58,8 +58,8 @@ export function wmedian(xs, ws) {
   for (const [x, w] of o) { acc += w; if (acc >= tot / 2 - 1e-12) return x; }
   return o[o.length - 1][0];
 }
-const pctl = (a, p) => { const b = Array.from(a).filter(fin).sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(p * b.length))] : NaN; };
-const rms = (x, y) => { let s = 0; for (let k = 0; k < PROF; k++) s += (x[k] - y[k]) ** 2; return Math.sqrt(s / PROF); };
+/** RMS of x - y; read no further once it is over `than`: Infinity. */
+const rms = (x, y, than) => { const max = than * than * PROF * (1 + 1e-9); let s = 0; for (let k = 0; k < PROF; k++) { s += (x[k] - y[k]) ** 2; if (s > max) return Infinity; } return Math.sqrt(s / PROF); };
 /** a smoothed like the strokes step smooths the signal (Savitzky-Golay over ~150 ms, per seen stretch: jitter is not a
  *  rest or a move); NaN where unseen. */
 function smoothed(a, dt) {
@@ -75,9 +75,12 @@ function smoothed(a, dt) {
 }
 /** f at time x (t ascending, linear; NaN across a hole). */
 function at(t, f, x) {
-  let lo = 0, hi = t.length - 1;
-  if (!(x >= t[0] && x <= t[hi])) return NaN;
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t[m] <= x) lo = m; else hi = m; }
+  const n = t.length - 1;
+  if (!(x >= t[0] && x <= t[n])) return NaN;
+  let lo = Math.max(0, Math.min(n - 1, Math.floor(((x - t[0]) / (t[n] - t[0])) * n) || 0));   // (frames: evenly spaced but for a gap, so a step or none from there)
+  while (lo > 0 && t[lo] > x) lo--;
+  while (lo < n - 1 && t[lo + 1] <= x) lo++;
+  const hi = Math.min(n, lo + 1);
   return t[hi] === t[lo] ? f[lo] : f[lo] + ((f[hi] - f[lo]) * (x - t[lo])) / (t[hi] - t[lo]);
 }
 /** The move ta -> tb (exact ms) on f as its deviation from the straight line at u = k / 16 (stroke-shape.js profile), or null. */
@@ -110,27 +113,31 @@ function restAt(am, kind, band, c, lo, hi, t) {
 
 /**
  * HOW the strokes of one run scene go. t (ms), v (the fused signal, NaN = none), voices [{id, label, role, a, lag, w, wr, on, fit, rx, ry, amp}]
- * (fusion.js voicesOf), o {strokes: the strokes step's options for its turns} -> {turns: [{t, kind (+1 = a top of v),
+ * (fusion.js voicesOf), o {strokes: the strokes step's options for its turns, found: signalTurns' answer on v where the caller has it} -> {turns: [{t, kind (+1 = a top of v),
  * dwell, fs, fe, hit, ring, impact, strength, conf, by: [{id, label, d}], ringBy: [{id, label, r}]}], halves: [{t0, t1,
  * m0, m1 (the move between the rests), dir, T (m1 - m0), A, rest (the dwell it leaves), prof (m0..m1), sprof (the signal's
  * own), asym, conf, type}], types: [{id, label, dir, n, T, A, rest, prof}]}.
  */
-export function readHow(t, v, voices = [], o = {}) {
-  const n = t.length, { y, turns } = signalTurns(t, v, o.strokes || {});
+export function readHow(...a) { const g = howSteps(...a); let s; do s = g.next(); while (!s.done); return s.value; }
+/** readHow in steps (paw-0apju: a long shot's takes several turns of the window's thread): returns what it gives. */
+export function* howSteps(t, v, voices = [], o = {}) {
+  const n = t.length, { y, turns } = o.found || signalTurns(t, v, o.strokes || {});
   const out = { turns: [], halves: [], types: [] };
   if (turns.length < 2) return out;
   const dt = (t[n - 1] - t[0]) / (n - 1) || 1000 / 30;
   const V = voices.filter((x) => x.w > 0 || x.wr > 0).map((x) => {
-    const am = smoothed(Float64Array.from(x.a, (a, q) => (x.on[q] ? a : NaN)), dt), d2 = [];
-    for (let q = 1; q + 1 < n; q++) { const z = x.a[q + 1] - 2 * x.a[q] + x.a[q - 1]; if (z === z && x.on[q - 1] && x.on[q] && x.on[q + 1]) d2.push(Math.abs(z)); }
+    const xa = x.a.map((a, q) => (x.on[q] ? a : NaN)), am = smoothed(xa, dt), d2 = new Float64Array(n).fill(NaN);   // xa: its motion where seen (paw-o60v.2: once, not per half)
+    for (let q = 1; q + 1 < n; q++) d2[q] = Math.abs(xa[q + 1] - 2 * xa[q] + xa[q - 1]);
     const rv = new Float64Array(n).fill(NaN);
     for (let q = 1; q < n; q++) if (x.on[q] && x.on[q - 1]) { const d = Math.hypot(x.rx[q] - x.rx[q - 1], x.ry[q] - x.ry[q - 1]); if (d === d) rv[q] = d; }
-    return { ...x, am, noise: (1.4826 * median(d2)) / Math.sqrt(6) || 0, rv, floor: median(Array.from(rv)) || 1e-9, xa: Float64Array.from(x.a, (u, q) => (x.on[q] ? u : NaN)) };   // xa: its motion where seen (paw-o60v.2: once, not per half)
+    return { ...x, am, noise: (1.4826 * median(d2)) / Math.sqrt(6) || 0, rv, floor: median(rv) || 1e-9, xa };
   });
   const T = turns.map(([i]) => i), tt = T.map((i) => t[i] + sub(y, i) * dt);   // sub-frame turn times
   const seen = (x, a, b) => { let k = 0, c = 0; for (let q = Math.max(0, a); q <= Math.min(n - 1, b); q++) { c++; if (x.on[q]) k++; } return c ? k / c : 0; };
   const rmsOf = (f, a, b) => { let s = 0, c = 0; for (let q = Math.max(1, a); q <= Math.min(n - 1, b); q++) if (f[q] === f[q]) { s += f[q] * f[q]; c++; } return c ? Math.sqrt(s / c) : NaN; };
+  yield;
   for (let j = 0; j < T.length; j++) {
+    yield;
     const i = T[j], lo = j > 0 ? T[j - 1] : Math.max(-1, i - (T[1] - T[0])), hi = j + 1 < T.length ? T[j + 1] : Math.min(n, i + (T[j] - T[j - 1]));
     const Tb = t[i] - t[Math.max(0, lo)], Ta = t[Math.min(n - 1, hi)] - t[i], mean = (Tb + Ta) / 2 || dt;
     // ring: what each voice does right after the stroke arrives (where the signal enters its turn's band: the turn itself can
@@ -183,6 +190,7 @@ export function readHow(t, v, voices = [], o = {}) {
   // the halves: the move between the rests at its two turns (where the turn falls inside a rest is noise), its shape from
   // the most confident voices there, each at its own lag; sub-frame turn times
   for (let j = 0; j + 1 < T.length; j++) {
+    yield;
     const a = T[j], b = T[j + 1], ta = tt[j], tb = tt[j + 1], A0 = out.turns[j], B0 = out.turns[j + 1];
     let m0 = ta + A0.fe * (tb - ta), m1 = tb - B0.fs * (tb - ta);
     if (!(m1 - m0 >= 0.3 * (tb - ta))) { m0 = ta; m1 = tb; }
@@ -223,6 +231,7 @@ export function readHow(t, v, voices = [], o = {}) {
     const hm = smooth(B0.hit, HOW.HIT);
     B0.impact = rnd(Math.max(hm * (0.4 + 0.6 * B0.ring), B0.ring * (0.5 + 0.5 * hm)));
   }
+  yield;
   out.types = typesOf(out.halves);
   return out;
 }
@@ -232,19 +241,31 @@ export function readHow(t, v, voices = [], o = {}) {
 export function typesOf(halves, tol = HOW.TYPE) {
   const types = [];
   // (a dwell is measured on whole frames: its tolerance grows by 1.5 frames' share of the half)
-  const dist = (h, y) => Math.max(Math.abs(Math.log(h.T / y.T)) / Math.log(1 + tol.dur), Math.abs(Math.log(Math.max(h.A, 1e-9) / Math.max(y.A, 1e-9))) / Math.log(1 + tol.amp), rms(h.prof, y.prof) / tol.shape,
-    Math.abs((h.rest || 0) - (y.rest || 0)) / (tol.rest + 1.5 * Math.max(h.fr || 0, y.fr || 0)));
+  // paw-0apju: the largest of four; one over the nearest type's so far (bd) is enough to pass a type by (a long shot asks for each half and type)
+  const LT = Math.log(1 + tol.dur), LA = Math.log(1 + tol.amp), dist = (h, y, bd) => {
+    const rest = Math.abs((h.rest || 0) - (y.rest || 0)) / (tol.rest + 1.5 * Math.max(h.fr || 0, y.fr || 0));
+    if (rest > bd) return Infinity;
+    const shape = rms(h.prof, y.prof, bd * tol.shape) / tol.shape;
+    return shape > bd ? Infinity : Math.max(rest, shape, Math.abs(Math.log(h.T / y.T)) / LT, Math.abs(Math.log(Math.max(h.A, 1e-9) / Math.max(y.A, 1e-9))) / LA);
+  };
   const fr = (y) => median(y.mem.map((h) => h.fr || 0));
   const pool = (y) => { y.T = median(y.mem.map((h) => h.T)); y.A = median(y.mem.map((h) => h.A)); y.rest = median(y.mem.map((h) => h.rest || 0)); y.fr = fr(y); y.prof = medProf(y.mem.map((h) => h.prof)); };
+  // pool, a half at a time: its values kept in order (paw-g5hio: pooled anew per half it took the square of a long shot's strokes)
+  const by = new Map(), grow = (y, h) => {
+    const l = by.get(y) || by.set(y, { T: [], A: [], rest: [], fr: [], prof: Array.from(h.prof, () => []) }).get(y);
+    for (const k of ['T', 'A', 'rest', 'fr']) { const x = k === 'T' || k === 'A' ? h[k] : h[k] || 0; if (fin(x)) put(l[k], x); y[k] = mid(l[k]); }
+    l.prof.forEach((x, k) => put(x, h.prof[k]));
+    y.prof = Float64Array.from(l.prof, mid);
+  };
   for (const dir of [1, -1]) {
     const hs = halves.filter((h) => h.dir === dir), mine = [];
     for (const h of hs) {   // 1. in time order: the nearest type within tolerance, else a new one
       let best = null, bd = 1;
-      for (const y of mine) { const d = dist(h, y); if (d <= bd) { bd = d; best = y; } }
-      if (best) { best.mem.push(h); pool(best); } else { const y = { dir, mem: [h] }; pool(y); mine.push(y); }
+      for (const y of mine) { const d = dist(h, y, bd); if (d <= bd) { bd = d; best = y; } }
+      if (best) { best.mem.push(h); grow(best, h); } else { const y = { dir, mem: [h] }; grow(y, h); mine.push(y); }
     }
     for (let pass = 0; pass < 2; pass++) {   // 2. every half to its nearest type (a returning type is the same type)
-      const to = hs.map((h) => { let best = null, bd = Infinity; for (const y of mine) { const d = dist(h, y); if (d < bd - 1e-12) { bd = d; best = y; } } return best; });
+      const to = hs.map((h) => { let best = null, bd = Infinity; for (const y of mine) { const d = dist(h, y, bd); if (d < bd - 1e-12) { bd = d; best = y; } } return best; });
       for (const y of mine) y.mem = [];
       hs.forEach((h, q) => to[q].mem.push(h));
       for (let k = mine.length - 1; k >= 0; k--) if (!mine[k].mem.length) mine.splice(k, 1);

@@ -42,7 +42,7 @@ export function mayRemove(path, { runs = false, dataDir = '' } = {}) {
   // paw-y2br: the app's own folders under its data folder, not any user folder of that name (D:/Projects/...); with no data
   // folder known, any folder of those names
   const own = root ? k.startsWith(root + '/') && /^(autosave|backups|checkpoints|history)\//.test(k.slice(root.length + 1)) : /\/(autosave|backups|checkpoints|history|projects)\//.test(k);
-  if (/\.(funscript|pawproj|pawpack|bak)$/.test(n) || /\.pawhistory(\/|$)/.test(k) || own) return false;
+  if (/\.(funscript|pawproj|paw|pawpack|bean|bak)$/.test(n) || /\.pawhistory(\/|$)/.test(k) || own) return false;
   if (/\.pawruns$/.test(n)) return runs;
   return !!dataDir && k.startsWith(pathKey(dataDir).replace(/\/+$/, '') + '/thumbs/') && /\.jpg$/.test(n);
 }
@@ -52,7 +52,7 @@ export function cleanTip(est, { runs = false } = {}) {
   if (est?.shell === false) return 'Needs an app restart / update: this build of the shell cannot clean one project yet';
   const what = runs
     ? 'Also removes every tracker run\'s frame data (the .pawruns goes to the Recycle Bin, or into the backups folder on a drive without one). The accepted script points stay as they are; changing anything derived from the runs (re-composing a shot, Adjust, groups, Fusion) needs re-tracking.'
-    : 'Removes what this project keeps cached (scrub cache, proxies, filmstrip, waveform, scan results); it all rebuilds when needed. Never the video, the project, the .funscript files or the tracker runs.';
+    : 'Removes what this project keeps cached (scrub cache, proxies, filmstrip, waveform, scan results); all but the proxies rebuild when needed. Never the video, the project, the .funscript files or the tracker runs.';
   if (!est?.items) return what;
   const items = runs && est.runsBytes ? [...est.items, { kind: 'runs', bytes: est.runsBytes }] : est.items;
   return `${freedText(items, 'Would free')}.\n${what}`;

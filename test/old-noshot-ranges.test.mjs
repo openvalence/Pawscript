@@ -26,7 +26,7 @@ const memStorage = (m = new Map()) => ({ getItem: (k) => m.get(k) ?? null, setIt
 /** The old project on disk: two runs, no shots, no runRanges (saved before ranges); baked points before both runs. */
 function disk(extra = {}) {
   const be = M.mockBackend();
-  const d = { media: { path: VIDEO, name: 'old.mp4', durationMs: 60000, fps: 30 }, axes: { stroke: [{ at: 0, pos: 50 }, { at: 400, pos: 10 }] }, activeAxis: 'stroke', chapters: [], bookmarks: [], loops: [], plan: [], graphs: [], scenes: [], fx: [],
+  const d = { media: { path: VIDEO, name: 'old.mp4', durationMs: 60000, fps: 30 }, axes: { stroke: [{ at: 0, pos: 50 }, { at: 400, pos: 10 }] }, activeAxis: 'stroke', bookmarks: [], loops: [], plan: [], graphs: [], shots: [], fx: [],
     ghosts: [ghost('run1', 1000, 9000, 30, 70), ghost('run2', 2000, 12000, 10, 90)], runRanges: null, project: { path: PROJ }, ...extra };
   be.files.set(VIDEO, 'v'); be.files.set(PROJ, IO.serialize(L.projectDoc(d), { projectPath: PROJ, ghostScripts: true }));
   return be;
@@ -66,7 +66,7 @@ test('open with no resume entry (nothing was selected on reopen): nothing live, 
 });
 
 test('left alone: a project with shots (its links decide) or with ranges already; a resume run that is gone', async () => {
-  const shots = await open(disk({ scenes: [{ start_ms: 0, end_ms: 30000 }, { start_ms: 30000, end_ms: 60000 }] }), 'run2');
+  const shots = await open(disk({ shots: [{ start_ms: 0, end_ms: 30000 }, { start_ms: 30000, end_ms: 60000 }] }), 'run2');
   assert.equal(shots.app.doc.runRanges, null);
   const ranged = await open(disk({ runRanges: [{ id: 'x', run: 'run1', t0: 1000, t1: 5000, layer: 0 }] }), 'run2');
   assert.deepEqual(ranged.app.doc.runRanges.map((r) => r.run), ['run1']);

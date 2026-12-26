@@ -33,15 +33,23 @@ test('the feature source in one line', () => {
 });
 
 test('the headline line is plain', () => {
-  assert.equal(scoreLine(score), 'held-out: found 51 % · overlap 27 % · centre 5.9 % · 5.2 extra per picture · 26 sources');
+  assert.equal(scoreLine(score), 'held-out: found 51 % · overlap 27 % · center 5.9 % · 5.2 extra per picture · 26 sources');
   assert.equal(scoreLine({ pending: true }), 'held-out score: computing…');
   assert.match(scoreLine({ overall: { n: 0, found: null } }), /not enough labels/);
   assert.equal(scoreLine(null), '');
   assert.equal(hasScore({ pending: true }), false);
 });
 
+test('v4.66: joins and size on the Suggest path; a path change is not compared', () => {
+  const s = { ...score, path: 'suggest', overall: { ...score.overall, merges: 2.2, lost: 0.265, ratio: 1.03, cov: 0.83 } };
+  assert.equal(scoreLine(s), 'held-out: found 51 % · overlap 27 % · center 5.9 % · joins 2.2 a picture, 27 % of parts lost · size 1.03×, covers 83 % · 5.2 extra per picture · 26 sources');
+  assert.match(scoreChange(s), /different path/);
+  assert.match(scoreTip(s), /what Suggest returns/);
+  assert.equal(scoreChange({ ...s, previous: { ...score.previous, path: 'suggest' } }), scoreChange(score));
+});
+
 test('the change since the previous Train, in points', () => {
-  assert.equal(scoreChange(score), '+3.2 found, −0.4 overlap, −0.3 centre points since the previous Train (40 frames then)');
+  assert.equal(scoreChange(score), '+3.2 found, −0.4 overlap, −0.3 center points since the previous Train (40 frames then)');
   assert.equal(scoreChange({ ...score, previous: undefined }), '');
 });
 

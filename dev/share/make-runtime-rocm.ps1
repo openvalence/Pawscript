@@ -1,5 +1,5 @@
 # dev/share/make-runtime-rocm.ps1 -- the AMD runtime archive, runtime-rocm-<date>.zip (paw-vdb3.2): the same shape as the
-# CUDA runtime (dev/share/runtime/runtime-2026-11-18.txt) with AMD's ROCm-on-Windows PyTorch instead of the CUDA build,
+# CUDA runtime (dev/share/runtime/runtime-2026-12-22.txt) with AMD's ROCm-on-Windows PyTorch instead of the CUDA build,
 # laid out to unpack BESIDE it (paw-vdb3.3, src-tauri/src/portable.rs ZIPS): python-rocm\ + ffmpeg.exe + ffprobe.exe (the
 # same files as the CUDA zip's) + runtime-rocm.stamp. The app downloads it as runtime-rocm.zip. Its record:
 # dev/share/runtime/runtime-rocm-<date>.txt.
@@ -53,6 +53,19 @@ $git = foreach ($n in 'sam-2', 'tapnet') {
 }
 $env:SAM2_BUILD_CUDA = '0'   # sam2's optional CUDA op is unused (as in pyproject.toml)
 Native uv pip install -p $py --break-system-packages --no-deps @git
+
+# short paths, as make-runtime.ps1 (its comment): torch's headers out, its license files up. hipBLASLt's and rocBLAS' kernel
+# files had the longest names (194 characters, so the folder could take 64: less than a packaged app's cache folder); they
+# move to python-rocm\hbl and \rbl, where rocm-libs.pth (run at every Python start) points the two libraries.
+$home_ = Join-Path $build 'python-rocm'
+$site = Join-Path $home_ 'Lib\site-packages'
+Remove-Item (Join-Path $site 'torch\include') -Recurse -Force
+$lic = Join-Path $site 'torch-*.dist-info\licenses'
+if (Test-Path $lic) { Move-Item $lic (Join-Path $home_ 'torch-licenses') }
+foreach ($l in @('hipblaslt', 'hbl'), @('rocblas', 'rbl')) { Move-Item (Join-Path $site "_rocm_sdk_libraries\bin\$($l[0])\library") (Join-Path $home_ $l[1]) }
+# given a folder, hipBLASLt looks in it directly, not in a folder per GPU (every file's name ends in its GPU's)
+Get-ChildItem (Join-Path $home_ 'hbl') -Directory | ForEach-Object { Get-ChildItem $_.FullName | Move-Item -Destination (Join-Path $home_ 'hbl'); Remove-Item $_.FullName }
+Set-Content (Join-Path $site 'rocm-libs.pth') "import os, sys; [os.environ.setdefault(k, os.path.join(sys.prefix, d)) for k, d in (('HIPBLASLT_TENSILE_LIBPATH', 'hbl'), ('HIPBLASLT_EXT_OP_LIBRARY_PATH', 'hbl'), ('ROCBLAS_TENSILE_LIBPATH', 'rbl'))]"
 
 # <folder>\trackers on sys.path (pawtrack and the shared build's sitecustomize.py), as in the CUDA runtime
 Set-Content (Join-Path $build 'python-rocm\Lib\site-packages\pawtrack.pth') '../../../trackers'

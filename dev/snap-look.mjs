@@ -28,7 +28,7 @@ await scrub('scenes', '[data-tl-lane=ruler] canvas', () => 12);
 await scrub('refine', '.lrow canvas.over', (h) => h / 2);
 const a = await scrub('refine', '[data-tl-lane=ruler] canvas', () => 12);
 // structure from that playhead: a cut on the frame's start (undone after)
-const cut = await ev(() => { const before = app.doc.scenes.map((s) => s.start_ms); app.commands.run('timeline.shot.split'); const now = app.doc.scenes.map((s) => s.start_ms).filter((t) => !before.includes(t)); app.undo(); return now; });
+const cut = await ev(() => { const before = app.doc.shots.map((s) => s.start_ms); app.commands.run('timeline.shot.split'); const now = app.doc.shots.map((s) => s.start_ms).filter((t) => !before.includes(t)); app.undo(); return now; });
 check(cut.length === 1 && Math.abs(cut[0] - (await ev(() => app.player.timeOfFrame(app.player.frame)))) < 0.6, `"Cut here" at ${a.at.toFixed(2)} ms put the cut at ${cut[0]} (the frame's start)`);
 // a frame step lands on a frame start again
 await ev(() => app.commands.run('player.stepFwd'));

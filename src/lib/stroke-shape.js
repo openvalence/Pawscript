@@ -13,11 +13,11 @@
 //     the arrival and the hold where motion resumes, both at the turn's level (a flat rest on the device). A full stroke
 //     has at most one hold at the top and one at the bottom; per half-stroke at most a midpoint plus the hold of the
 //     turn it leaves.
-// Both are decided per GROUP of alike strokes, not per stroke (paw-e82, UNIFORM): near-identical neighbours get the same
+// Both are decided per GROUP of alike strokes, not per stroke (paw-e82, UNIFORM): near-identical neighbors get the same
 // layout, with the midpoint / hold at the group's phase; the layout changes where the motion changes.
 // paw-t11b: with fusion's HOW (o.how: lib/fusion-how.js, the fused channel's `how`) the Detail reads how each stroke goes
 // from every tracked part instead of re-measuring the one blended signal: a half-stroke fusion described is grouped by its
-// TYPE over the whole scene (not only with its neighbours), its hold score is the parts' dwell at the turn (raised by an
+// TYPE over the whole scene (not only with its neighbors), its hold score is the parts' dwell at the turn (raised by an
 // impact there: x (1 + HOW_HOLD.impact x impact)) over holdFrac(sens), where the hold starts / motion resumes from the
 // parts, its shape for the midpoint the parts' (the most confident ones), each blended with today's signal measure by the
 // evidence's conf (thin evidence: mostly the signal). A half or turn fusion did not describe (no parts, another channel,
@@ -37,7 +37,7 @@
 // stroke gets the best layout the cap allows (fitted blind and then filtered, every point broke it: a bare triangle wave).
 export const SHAPES = ['turns', 'mid', 'hold', 'render', 'free'];
 export const SHAPE = Object.freeze({ shape: 'render', sens: 50 });   // paw-na9u: By render is the default ('hold' = the old Detail, one chip away)
-export const SHAPE_NAMES = { turns: 'Turns only', mid: '+ Midpoint', hold: '+ Midpoint + Hold', render: 'By render', free: 'Free' };
+export const SHAPE_NAMES = { turns: 'Turns only', mid: '+ Midpoint', hold: '+ Midpoint + Hold', render: 'Device curve', free: 'Free' };
 const fin = Number.isFinite;
 const s01 = (sens) => Math.min(1, Math.max(0, (fin(+sens) ? +sens : SHAPE.sens) / 100));
 /** Lopsided deviation from the straight line (share of the half's amplitude) a midpoint needs: 0.35 at 0, 0.20 at 50,
@@ -75,13 +75,14 @@ export const RENDER = Object.freeze({ N: 33, price: 0.06, kmax: 2, flatZ: 2, gap
 export const RENDER_DEBUG = { price: 1, agree: 1, knot: RENDER.knot, vcap: 1 };   // vcap 0: the fit ignores the speed cap (paw-6t7d's before)
 export const RENDER_MODEL = 'generic smooth device: a move from rest to rest is an S (smoothstep), a point inside a move is passed smoothly';
 const priceOf = (sens) => RENDER.price * RENDER_DEBUG.price * 2 ** (1 - s01(sens) * 3);   // 0: x2, 50: x0.71, 100: x0.25
+const VB = [], VC = [], VD = [], LX = [], LY = [], LV = [];   // legVel's / legErr's working numbers (paw-g5hio: a fit asks thousands of times, so nothing is allocated)
 /** Velocities at a rest-to-rest leg's knots (x ascending, its ends at rest): the clamped cubic spline (least bending), each
  *  limited so the leg stays monotone (Fritsch-Carlson: at most 3 x the smaller chord slope beside it, 0 next to a flat),
  *  x RENDER.knot (the planner passes an inner point slower than the spline would). */
-function legVel(x, y) {
-  const n = x.length, v = new Float64Array(n), m = n - 2;
+function legVel(x, y, n = x.length, v = new Float64Array(n)) {
+  const m = n - 2, B = VB, C = VC, D = VD;
+  v[0] = v[n - 1] = 0;
   if (m < 1) return v;
-  const B = new Float64Array(m), C = new Float64Array(m), D = new Float64Array(m);
   for (let k = 1; k < n - 1; k++) { const h0 = x[k] - x[k - 1], h1 = x[k + 1] - x[k]; B[k - 1] = 2 / h0 + 2 / h1; C[k - 1] = 1 / h1; D[k - 1] = 3 * ((y[k] - y[k - 1]) / (h0 * h0) + (y[k + 1] - y[k]) / (h1 * h1)); }
   for (let i = 1; i < m; i++) { const w = 1 / (x[i] - x[i - 1]) / B[i - 1]; B[i] -= w * C[i - 1]; D[i] -= w * D[i - 1]; }
   for (let i = m - 1; i >= 0; i--) v[i + 1] = (D[i] - (i + 1 < m ? C[i] * v[i + 2] : 0)) / B[i];
@@ -91,7 +92,7 @@ function legVel(x, y) {
   }
   return v;
 }
-/** The leg (x, y, v) at q (cubic Hermite between its knots). */
+/** The leg (x, y, v) at q (cubic Hermite between its knots). legErr below has the same sum written out: keep the two alike, to the last bit. */
 function legAt(x, y, v, q) {
   let k = 0;
   while (k + 2 < x.length && q > x[k + 1]) k++;
@@ -120,11 +121,24 @@ export function renderScript(pts, ts) {
   return out;
 }
 /** A half-stroke's shape on [0, 1] (y 0 at its first turn, 1 at the next; target: RENDER.N samples at u = k / (N - 1)) and
- *  the knots [[u, d]] inside -> the rendered RMS error. */
-function legErr(target, knots) {
-  const N = target.length, x = [0, ...knots.map((k) => k[0]), 1], y = [0, ...knots.map((k) => k[1]), 1], v = legVel(x, y);
+ *  the knots [[u, d]] inside -> the rendered RMS error. than: the error to beat (one that cannot, read or not to its end: Infinity). */
+function legErr(target, knots, than = Infinity) {
+  const N = target.length, n = knots.length + 2, x = LX, y = LY, max = than * than * (N - 2) * (1 + 1e-9);
+  x[0] = y[0] = 0; x[n - 1] = y[n - 1] = 1;
+  for (let k = 0; k < n - 2; k++) { x[k + 1] = knots[k][0]; y[k + 1] = knots[k][1]; }
+  const v = legVel(x, y, n, LV);
   let e = 0;
-  for (let k = 1; k < N - 1; k++) { const d = legAt(x, y, v, k / (N - 1)) - target[k]; e += d * d; }
+  for (let j = 0, k = 1; j < n - 1; j++) {
+    const x0 = x[j], x1 = x[j + 1], y0 = y[j], y1 = y[j + 1], v0 = v[j], v1 = v[j + 1], h = x1 - x0, last = j + 2 >= n;
+    for (; k < N - 1; k++) {
+      const q = k / (N - 1);
+      if (!last && q > x1) break;
+      const s = Math.min(1, Math.max(0, (q - x0) / h)), s2 = s * s, s3 = s2 * s;
+      const d = (2 * s3 - 3 * s2 + 1) * y0 + (s3 - 2 * s2 + s) * h * v0 + (-2 * s3 + 3 * s2) * y1 + (s3 - s2) * h * v1 - target[k];
+      e += d * d;
+      if (e > max) return Infinity;   // (the sum only grows)
+    }
+  }
   return Math.sqrt(e / (N - 2));
 }
 /**
@@ -133,26 +147,43 @@ function legErr(target, knots) {
  * move per share of the half: the speed cap; 0 = none)} -> {knots: [[u, d]] (0 <= d <= 1, ascending), err,
  * err0 (turns only), errs [per count]}. Coarse grid then a pattern search; deterministic.
  */
-const FITS = new Map();   // fitLeg's answers (a recompose fits the same strokes again): key = its inputs
+let FITS = new Map(), FITS0 = new Map();   // fitLeg's answers (a recompose fits the same strokes again): key = its inputs. Full: the older half goes (paw-g5hio: a long
+const HALF = 25000;                        // shot's sources fill it in one look at the menu, and all of it cleared took the fits of the row just asked for)
+const fitOf = (key) => { let f = FITS.get(key); if (!f && (f = FITS0.get(key))) keep(key, f); return f; };
+const keep = (key, fit) => { if (FITS.size >= HALF) { FITS0 = FITS; FITS = new Map(); } FITS.set(key, fit); };
 export function fitLeg(target, o = {}) {
-  const key = `${Array.from(target, (x) => Math.round(x * 1e4)).join(',')}|${o.du}|${o.price}|${o.kmax}|${o.vmax}`;
-  let hit = FITS.get(key);
-  if (!hit) { if (FITS.size > 50000) FITS.clear(); hit = fitLegNow(target, o); FITS.set(key, hit); }   // ponytail: cleared whole when full, an LRU if that ever shows
+  let q = '';
+  for (let k = 0; k < target.length; k++) q += Math.round(target[k] * 1e4) + ',';
+  const key = `${q}|${o.du}|${o.price}|${o.kmax}|${o.vmax}`;
+  let hit = fitOf(key);
+  if (!hit && asked) { asked.set(key, [Float64Array.from(target), { du: o.du, price: o.price, kmax: o.kmax, vmax: o.vmax }]); return { knots: [], err: 0, err0: 0, errs: [0] }; }
+  if (!hit) { hit = fitLegNow(target, o); keep(key, hit); }
   return { ...hit, knots: hit.knots.map((k) => k.slice()) };
 }
+let asked = null;   // while askFits runs: key -> the fit's inputs
+/** paw-g5hio: make() run without making the fits it lacks (most of a long shot's first compose, and nothing but numbers in and out) ->
+ *  {out} as made when none was lacking, else {need: Map}: fitted elsewhere (fitAll, in fit.worker.js), kept (keepFits), make() then has
+ *  them. What it made meanwhile is not a result and is dropped. */
+export function askFits(make) {
+  const was = asked, need = (asked = new Map());
+  try { const out = make(); return need.size ? { need } : { out }; } finally { asked = was; }
+}
+export const fitAll = (list) => list.map(([target, o]) => fitLegNow(target, o));
+export const keepFits = (keys, fits) => keys.forEach((k, i) => { if (!fitOf(k)) keep(k, fits[i]); });
 function fitLegNow(target, o) {
   const du = Math.max(0.02, o.du ?? 0.08), price = o.price ?? RENDER.price, kmax = o.kmax ?? RENDER.kmax, vmax = o.vmax > 0 ? o.vmax : Infinity;
-  const ok = (ks) => { let pu = 0, pd = 0; for (let q = 0; q < ks.length; q++) { const [u, d] = ks[q]; if (u - pu < du - 1e-9 || d < pd - 1e-9 || d > 1 || d < 0 || d - pd > vmax * (u - pu) + 1e-9) return false; pu = u; pd = d; } return 1 - pu >= du - 1e-9 && 1 - pd <= vmax * (1 - pu) + 1e-9; };
+  const ok = (ks) => { let pu = 0, pd = 0; for (let q = 0; q < ks.length; q++) { const u = ks[q][0], d = ks[q][1]; if (u - pu < du - 1e-9 || d < pd - 1e-9 || d > 1 || d < 0 || d - pd > vmax * (u - pu) + 1e-9) return false; pu = u; pd = d; } return 1 - pu >= du - 1e-9 && 1 - pd <= vmax * (1 - pu) + 1e-9; };
   const refine = (ks, e) => {
+    ks = ks.map((k) => k.slice());
     for (let st = 0.05; st >= 0.0015; st /= 2) {
       for (let moved = true, guard = 0; moved && guard < 40; guard++) {
         moved = false;
         for (let q = 0; q < ks.length; q++) for (const c of [0, 1]) for (const s of [-st, st]) {
-          const tr = ks.map((k) => k.slice()); tr[q][c] += s;
-          if (c && Math.abs(tr[q][1] - Math.round(tr[q][1])) < 1e-9) tr[q][1] = Math.round(tr[q][1]);   // (a level exactly at a turn's)
-          if (!ok(tr)) continue;
-          const te = legErr(target, tr);
-          if (te < e - 1e-12) { ks = tr; e = te; moved = true; }
+          const k = ks[q], was = k[c];
+          k[c] += s;
+          if (c && Math.abs(k[1] - Math.round(k[1])) < 1e-9) k[1] = Math.round(k[1]);   // (a level exactly at a turn's)
+          const te = ok(ks) ? legErr(target, ks, e) : Infinity;
+          if (te < e - 1e-12) { e = te; moved = true; } else k[c] = was;
         }
       }
     }
@@ -163,7 +194,7 @@ function fitLegNow(target, o) {
     for (let iu = 0; du + iu * 0.1 <= 1 - du + 1e-9; iu++) for (let id = 0; id <= 10; id++) {   // (coarse: the refine below goes from 0.05)
       const ks = [...base, [du + iu * 0.1, id / 10]].sort((a, b) => a[0] - b[0]);
       if (!ok(ks)) continue;
-      const e = legErr(target, ks);
+      const e = legErr(target, ks, be);
       if (e < be - 1e-12) { be = e; best = ks; }
     }
     return best ? refine(best, be) : null;
@@ -194,12 +225,24 @@ export function flatTest(ts, slope, sigma) {
   return { flat: z < RENDER.flatZ && drop <= RENDER.flatZ * Math.max(1, sigma), z };
 }
 
-function rdp(t, y, a, b, eps, keep) {
+/** Douglas-Peucker on y (times t) between samples a and b at tolerance eps: keep[i] = 1 for each sample it keeps (in place). */
+export function rdp(t, y, a, b, eps, keep) {
   if (b - a < 2) return;
   let best = -1, bd = eps;
   for (let i = a + 1; i < b; i++) { const c = y[a] + ((y[b] - y[a]) * (t[i] - t[a])) / (t[b] - t[a] || 1), d = Math.abs(y[i] - c); if (d > bd) { bd = d; best = i; } }
   if (best < 0) return;
   keep[best] = 1; rdp(t, y, a, best, eps, keep); rdp(t, y, best, b, eps, keep);
+}
+/** A move from turn i that ends held to the last sample (an insertion that stays in to the cut): the first sample of that hold
+ *  (within END_BAND of the move from the end level, minMs or longer, after a move of minMs or longer) -> its index, or -1. That
+ *  arrival is a turn though nothing reverses after it (the strokes step, Simplify): without it the end was no half-stroke, no
+ *  Detail dressed it, one ramp from the last turn to the end. */
+export const END_BAND = 0.06;
+export function heldArrival(t, y, i, minMs) {
+  const e = y.length - 1, band = END_BAND * Math.abs(y[i] - y[e]);
+  let m = e;
+  while (m - 1 > i && Math.abs(y[m - 1] - y[e]) <= band) m--;
+  return band > 0 && t[e] - t[m] >= minMs && t[m] - t[i] >= minMs ? m : -1;
 }
 export const PROF = 15;   // a move's shape is sampled at u = 1/16 .. 15/16
 /** The shape of the move a..b on f (fa -> fb): its deviation from the straight line (share of the move, > 0 = ahead of
@@ -218,7 +261,10 @@ function profile(t, f, a, b, fa, fb) {
   }
   return out;
 }
-const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+export const mid = (s) => { const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };   // s ascending
+const median = (a) => mid([...a].sort((x, y) => x - y));
+/** x put into l (ascending), in its place. */
+export const put = (l, x) => { let a = 0, b = l.length; while (a < b) { const m = (a + b) >> 1; if (l[m] <= x) a = m + 1; else b = m; } l.splice(a, 0, x); };
 /** Uniform detail (paw-e82). Owner: "it should try and be uniform if motion is super similar, accounting for
  *  differences, dynamic but not random". Consecutive half-strokes whose motion is alike (duration and amplitude within
  *  dur / amp of the group's median for that direction, shape (the whole move's deviation from the straight line, RMS)
@@ -317,14 +363,16 @@ export function shapeFit(t, p, anchors, turn, at, o = {}) {
     let g = null, lastJ = -9;
     const fits = (h) => {
       if (!g || h.j !== lastJ + 2 || h.key !== g[0].key) return false;
-      const near = (k, tol) => { const m = median(g.map((x) => x[k])); return Math.abs(h[k] - m) <= tol * Math.max(Math.abs(h[k]), Math.abs(m)); };
-      return near('T', UNIFORM.dur) && near('A', UNIFORM.amp) && rms(h.prof, medProf(g.map((x) => x.prof))) <= UNIFORM.shape;
+      const near = (k, tol) => { const m = mid(g.by[k]); return Math.abs(h[k] - m) <= tol * Math.max(Math.abs(h[k]), Math.abs(m)); };
+      return near('T', UNIFORM.dur) && near('A', UNIFORM.amp) && rms(h.prof, g.by.prof.map(mid)) <= UNIFORM.shape;
     };
+    // (paw-g5hio: the group's values kept in order as it grows: sorting them all again per stroke took the square of a long shot's strokes)
+    const join = (h) => { g.push(h); put(g.by.T, h.T); put(g.by.A, h.A); g.by.prof.forEach((l, k) => put(l, h.prof[k])); };
     seq.forEach((h, q) => {
-      if (fits(h)) { g.push(h); gOf.set(h.j, g.id); lastJ = h.j; return; }
+      if (fits(h)) { join(h); gOf.set(h.j, g.id); lastJ = h.j; return; }
       const nx = seq[q + 1];
       if (g && h.j === lastJ + 2 && nx?.j === h.j + 2 && (lastJ = h.j, fits(nx))) { gOf.set(h.j, g.id); return; }
-      g = [h]; g.id = gid++; gOf.set(h.j, g.id); lastJ = h.j;
+      g = []; g.by = { T: [], A: [], prof: Array.from({ length: PROF }, () => []) }; join(h); g.id = gid++; gOf.set(h.j, g.id); lastJ = h.j;
     });
   }
   for (const h of halves) if (h.rec?.conf >= 0.5) gOf.set(h.j, `T${h.rec.type}|${h.key}`);   // paw-t11b: fusion's type over the whole scene (where its evidence is not thin)
@@ -369,7 +417,7 @@ export function shapeFit(t, p, anchors, turn, at, o = {}) {
   for (const d of dw) {
     const id = `${d.g}|${d.kind}`;
     if (holdPlan.has(id)) continue;
-    // (a fusion type is not a neighbour of the group before it: no hysteresis across types, a borderline type stays plain)
+    // (a fusion type is not a neighbor of the group before it: no hysteresis across types, a borderline type stays plain)
     const mem = dw.filter((x) => x.g === d.g && x.kind === d.kind), held = mem.filter((x) => x.dur > 0), on = decide(median(mem.map((x) => x.score)), isType(d.g) ? undefined : prev['h' + d.kind], HOLD_BAND);
     prev['h' + d.kind] = on;
     const plan = on && held.length ? { fs: median(held.map((x) => x.fs)), fe: median(held.map((x) => x.fe)) } : null;
@@ -388,8 +436,9 @@ export function shapeFit(t, p, anchors, turn, at, o = {}) {
     if (P.pic >= 0) { const e2 = findPic(P.pic, k, Math.min(d.hi, t.length) - 1, t[e]); if (e2 >= 0) e = e2; }
     while (s < k && lo >= 0 && t[s] - t[lo] < minIv) s++;
     while (e > k && d.hi < t.length && t[d.hi] - t[e] < minIv) e--;
-    if (d.how && maxSpeed > 0) {   // ... and leaves the moves either side under the speed cap (else the turn's depth would be clamped)
-      const fast = (a, b, pa, pb) => (1000 * Math.abs(pb - pa)) / Math.max(1e-9, t[b] - t[a]) > maxSpeed;
+    if (maxSpeed > 0) {   // ... and leaves the moves either side under the speed cap (else the turn's depth would be clamped; paw-yqsf: every hold)
+      const tm = (i) => o.turnAt?.get(i) ?? t[i];   // a turn's own point sits at its exact time (dressPoints), not its sample's
+      const fast = (a, b, pa, pb) => (1000 * Math.abs(pb - pa)) / Math.max(1e-9, tm(b) - tm(a)) > maxSpeed;
       while (s < k && lo >= 0 && fast(lo, s, lvl[j - 1], lvl[j])) s++;
       while (e > k && d.hi < t.length && j + 1 < n && fast(e, anchors[j + 1], lvl[j], lvl[j + 1])) e--;
     }
@@ -437,7 +486,7 @@ export function shapeFit(t, p, anchors, turn, at, o = {}) {
       if (i > x.a && i < x.b) midAt.set(x.j, { i, pos: x.pa + df * A, u: ux, df, ...(ip >= 0 ? { at: t[ip] } : {}) });
     }
   }
-  const renderAt = renderPlan(t, p, anchors, halves, gOf, at, lvl, howTurn, { minIv, maxSpeed, log: o.fitLog, raw: o.raw, turnAt: o.turnAt });
+  const renderAt = renderPlan(t, p, anchors, halves, gOf, at, lvl, howTurn, { minIv, maxSpeed, minMs: o.minMs, log: o.fitLog, raw: o.raw, turnAt: o.turnAt });
   const out = [];
   for (let j = 0; j < n; j++) {
     const k = anchors[j];
@@ -457,10 +506,29 @@ export function shapeFit(t, p, anchors, turn, at, o = {}) {
   return out;
 }
 
-/** A turn between samples: the parabola through sample i and its neighbours -> {t, y} of its vertex (at most half a sample off). */
+/** A turn between samples: the parabola through sample i and its neighbors -> {t, y} of its vertex (at most half a sample off). */
 const vtx = (t, p, i) => { if (i < 1 || i + 1 >= p.length) return { t: t[i], y: p[i] }; const den = p[i - 1] - 2 * p[i] + p[i + 1], d = Math.abs(den) < 1e-12 ? 0 : Math.max(-0.5, Math.min(0.5, (0.5 * (p[i - 1] - p[i + 1])) / den)); return { t: t[i] + d * (d > 0 ? t[i + 1] - t[i] : t[i] - t[i - 1]), y: p[i] - 0.25 * (p[i - 1] - p[i + 1]) * d }; };
 /** f at time x on samples (t ascending, linear; clamped to the ends). */
 const lin = (t, f, x) => { let lo = 0, hi = t.length - 1; if (x <= t[0]) return f[0]; if (x >= t[hi]) return f[hi]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t[m] <= x) lo = m; else hi = m; } return f[lo] + ((f[hi] - f[lo]) * (x - t[lo])) / (t[hi] - t[lo] || 1); };
+/**
+ * paw-2pje: may knots [[u, d]] of a half (its shape y on RENDER.N samples, T ms long, amp pos from turn to turn) hold a flat pair
+ * inside the move? The band is the turns' hold band (6 % of the stroke, at least 2 pos). A pair within the band of each other and
+ * clear of both turns' levels by it (next to a turn it is that turn's hold) is a rest only where the trace stays within the band
+ * of their level for at least holdFrac(sens) x T (the hold rule at a turn), never under minMs (no stroke is shorter: strokes.js)
+ * and at most RENDER.gapMs (a rest to any device).
+ */
+export function restsAt(ks, y, T, sens, amp, minMs = 120) {
+  const N = y.length, B = Math.max(BAND, MIN_BAND / Math.max(1e-9, Math.abs(amp))), need = Math.max(minMs, Math.min(holdFrac(sens) * T, RENDER.gapMs)) / T;
+  for (let q = 1; q < ks.length; q++) {
+    const [u0, d0] = ks[q - 1], [u1, d1] = ks[q], L = (d0 + d1) / 2;
+    if (Math.abs(d1 - d0) > B || Math.min(d0, d1) < B || Math.max(d0, d1) > 1 - B) continue;
+    const c = Math.round(((u0 + u1) / 2) * (N - 1)), inB = (k) => Math.abs(y[k] - L) <= B;
+    let lo = c, hi = c;
+    if (inB(c)) { while (lo > 0 && inB(lo - 1)) lo--; while (hi + 1 < N && inB(hi + 1)) hi++; }
+    if (!inB(c) || (hi - lo) / (N - 1) < need) return false;
+  }
+  return true;
+}
 /**
  * paw-na9u: the 'render' halves of shapeFit. Each half-stroke's shape (the trace over it on [0, 1], between its turns at
  * their final times) fitted by fitLeg at the sensitivity's price x (1 + agree x (1 - the parts' agreement on its bow,
@@ -502,11 +570,15 @@ function renderPlan(t, p0, anchors, halves, gOf, at, lvl0, howTurn, o) {
     // the cap and was left out afterwards (the owner's 0 of 42). A half where the cap cost shape (without it another layout
     // would win at the same price) is reported: res.capped
     const vmax = (gs) => (o.maxSpeed > 0 && RENDER_DEBUG.vcap ? Math.min(...gs.map((m) => (0.97 * o.maxSpeed * m.T) / (1000 * Math.max(1e-9, Math.abs(m.qb - m.qa))))) : 0);
-    const fitC = (y, du, pr, vm) => { const f = fitLeg(y, { du, price: pr, vmax: vm }); if (vm > 0) { const f0 = fitLeg(y, { du, price: pr }); f.capped = f0.err + f0.knots.length * pr < f.err + f.knots.length * pr - 1e-9; } return f; };
-    const fit = loop ? fitC(Float64Array.from({ length: N }, (_, k) => median(g.map((m) => m.y[k]))), Math.max(0.04, o.minIv / Math.min(...g.map((m) => m.T))), price(g[0]), vmax(g)) : null;
+    const fitOne = (y, du, pr, vm, kmax) => { const f = fitLeg(y, { du, price: pr, vmax: vm, kmax }); if (vm > 0) { const f0 = fitLeg(y, { du, price: pr, kmax }); f.capped = f0.err + f0.knots.length * pr < f.err + f.knots.length * pr - 1e-9; } return f; };
+    // paw-2pje (the owner: "mid hold like this shouldn't happen"): the fit's knots never go back, so a micro-reversal in the trace
+    // (a one-frame dip the turns step rightly dropped as shorter than minMs) came out as two points at one level mid-stroke. Such
+    // a flat pair stays only where the trace rests there (restsAt); else the half gets its best single point
+    const fitC = (y, du, pr, vm, T, amp) => { const f = fitOne(y, du, pr, vm); return restsAt(f.knots, y, T, g[0].S.sens, amp, o.minMs) ? f : fitOne(y, du, pr, vm, 1); };
+    const fit = loop ? fitC(Float64Array.from({ length: N }, (_, k) => median(g.map((m) => m.y[k]))), Math.max(0.04, o.minIv / Math.min(...g.map((m) => m.T))), price(g[0]), vmax(g), median(g.map((m) => m.T)), median(g.map((m) => m.qb - m.qa))) : null;
     const kindOf = ([u, d]) => (d >= 0.75 && u >= 0.5 ? 1 : d <= 0.25 && u <= 0.5 ? 0 : -1);
     g.forEach((m, r) => {
-      const f = loop ? fit : fitC(m.y, Math.max(0.04, o.minIv / m.T), price(m), vmax([m])), ks = f.knots, logged = [];
+      const f = loop ? fit : fitC(m.y, Math.max(0.04, o.minIv / m.T), price(m), vmax([m]), m.T, m.qb - m.qa), ks = f.knots, logged = [];
       if (f.capped) res.capped.add(m.j);
       if (!loop || !r) o.log?.push({ j: m.j, n: loop ? g.length : 1, err0: f.err0, err: f.err, errs: f.errs, agree: loop ? agree : m.agree, knots: ks.map(([u, d]) => [+u.toFixed(3), +d.toFixed(3)]), points: logged, ...(f.capped ? { capped: true } : {}) });
       const pts = [], tb = m.ta + m.T;
@@ -541,7 +613,7 @@ function renderPlan(t, p0, anchors, halves, gOf, at, lvl0, howTurn, o) {
 }
 
 /**
- * Detail on points made elsewhere (paw-otoh): the sidecar's points, the classic fit's, anything that is turns. Changing
+ * Detail on points made elsewhere (paw-otoh): the sidecar's points, anything that is turns. Changing
  * the Detail must never move the strokes, so the reversals of `pts` [{at, pos}] (and its two ends) stay exactly, time
  * and depth; between two, shapeFit on the signal they were made from (t ms ascending, v any units and sign; NaN = lost),
  * each half-stroke mapped linearly onto its own two turns (a half where the signal runs the other way, or not at all,
@@ -586,7 +658,9 @@ export function dressPoints(pts, t, v, at, o = {}) {
   let cur = null;   // the anchor last placed (a hold departs from it)
   for (const q of fit) {
     if (q.why === 'turn' || q.why === 'end') { cur = byIdx.get(q.k); out.push({ at: q.i === q.k ? cur.at : Math.min(t[q.i], cur.at), pos: cur.pos, why: q.why }); }
-    else if (q.why === 'hold') out.push({ at: Math.max(t[q.i], cur.at), pos: cur.pos, why: 'hold' });
+    // (a held turn's departure; By render's hold (rel 'turns') is either turn's level and is placed like its other points: paw-rp8qs,
+    // one before the next turn took the turn before's level and dropped the whole range in its last frames)
+    else if (q.why === 'hold' && q.rel !== 'turns') out.push({ at: Math.max(t[q.i], cur.at), pos: cur.pos, why: 'hold' });
     else out.push({ at: t[q.i], pos: q.pos, why: q.why, u: q.u, df: q.df, t: q.at, rel: q.rel, by: q.by });
   }
   return placeMids(out, o.minIntervalMs);
@@ -623,7 +697,7 @@ function placeMids(out, minGap = 60) {
   return res;
 }
 
-// ---- generated strokes (fills, bridges) dressed like their neighbours (paw-uiu, paw-e82) ----
+// ---- generated strokes (fills, bridges) dressed like their neighbors (paw-uiu, paw-e82) ----
 /** The turns of a points script: [{a (arrival index), d (departure index: a + 1 for a hold, else a), kind}]; a hold is
  *  a flat pair at a reversal. */
 function turnsOf(s) {
@@ -667,7 +741,7 @@ export function layoutOf(parts) {
  * Generated turn-to-turn strokes (`script`, points with a turn at every reversal) dressed with a layout (layoutOf): the
  * same midpoint at the same phase on every half-stroke of that direction and the same hold on every turn of that kind,
  * where the Detail there allows it (at: shapeAt; 'turns' / 'free' leave them as they are). Every point keeps at least
- * minGapMs from its neighbours. -> a new script (the same one when nothing is added).
+ * minGapMs from its neighbors. -> a new script (the same one when nothing is added).
  */
 export function dressScript(script, layout, at, { minGapMs = 60 } = {}) {
   if (!layout || !script?.length || script.length < 3) return script;
@@ -679,9 +753,11 @@ export function dressScript(script, layout, at, { minGapMs = 60 } = {}) {
   const held = [];
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i], f = p.turn && layout.hold[p.turn];
-    if (f && i > 0 && i + 1 < pts.length && /^(hold|render)$/.test(at(p.at).shape)) {   // (By render: the neighbours' layout too, paw-na9u)
+    if (f && i > 0 && i + 1 < pts.length && /^(hold|render)$/.test(at(p.at).shape)) {   // (By render: the neighbors' layout too, paw-na9u)
       const d = f * mean([p.at - pts[i - 1].at, pts[i + 1].at - p.at]), a = Math.round(p.at - d / 2), e = Math.round(p.at + d / 2);
-      if (e - a >= minGapMs && a - pts[i - 1].at >= 2 * minGapMs && pts[i + 1].at - e >= 2 * minGapMs) { held.push({ at: a, pos: p.pos, turn: p.turn }, { at: e, pos: p.pos, dep: true }); continue; }
+      // from the last point laid, not its turn time: a departure needs minGap, a plain turn 2x as before
+      const last = held[held.length - 1];
+      if (e - a >= minGapMs && a - last.at >= (last.dep ? 1 : 2) * minGapMs && pts[i + 1].at - e >= 2 * minGapMs) { held.push({ at: a, pos: p.pos, turn: p.turn }, { at: e, pos: p.pos, dep: true }); continue; }
     }
     held.push(p);
   }

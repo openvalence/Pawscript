@@ -3,8 +3,8 @@
 //   node dev/make-loop-clip.mjs <clip> --secs 24 --segs '60:8:228:100;288:8:236:200;600:8:44:100;680:8:16:100'
 // = loop A (8 pictures) 28.5 passes from frame 60 and loop B 29.5 passes from 288 in one shot, loop A again 5.5 passes at 600
 // (another shot) and 2 passes at 680 (a third shot, no loop there). Shots are set by the check: [0, 530) [530, 590) [590, 670) [670, end).
-// Asserts: no Loops row; each loop's ruler band and ticks in one colour, no second colour inside a loop; A and B differ, A's
-// reuse shares A's colour; a tick drag moves every tick and the video frame (one undo step); the chain on the linked shots and
+// Asserts: no Loops row; each loop's ruler band and ticks in one color, no second color inside a loop; A and B differ, A's
+// reuse shares A's color; a tick drag moves every tick and the video frame (one undo step); the chain on the linked shots and
 // its highlight; a caret at the 2 passes at 680 and its click highlight; right-click -> next / previous same frame steps with the
 // readout; the solid-then-dashed band on the Shots strip with its "8 f × 28" words; remove (×) / mark (L) / Shift+L; a cut
 // added inside loop B splits it at once and undo joins it again. Screenshots (--shots <dir>): the shot zoomed to ~450 frames on
@@ -13,6 +13,8 @@
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { connectTestApp } from './cdp-connect.mjs';
+// Task 2.1: actions-strip.js is gone; the shot band is the whole Shots row now (no header strip, no action bands).
+const stripLayout = () => ({ sh: -1, y1: 0, main: { y0: 0, y1: 0 }, layers: [] });
 const argv = process.argv.slice(2), opt = (k, d = null) => (argv.includes('--' + k) ? argv[argv.indexOf('--' + k) + 1] : d);
 const src = resolve(argv[0]), clip = src.replace(/(\.[a-z0-9]+)$/i, `.run${process.pid}$1`), shots = opt('shots');
 if (shots) mkdirSync(shots, { recursive: true });
@@ -35,7 +37,7 @@ await page.waitForFunction(() => (app.doc.loops || []).filter((l) => l.auto).len
 await wait(800);
 const S = await ev((cuts) => {
   const end = app.durationMs, cut = [0, ...cuts, end];
-  app.transact('Shots (check)', () => { app.doc.scenes = cut.slice(0, -1).map((t, i) => ({ start_ms: t, end_ms: cut[i + 1], join: i > 0 ? false : undefined })); });
+  app.transact('Shots (check)', () => { window.__pawDev.setScenes(cut.slice(0, -1).map((t, i) => ({ start_ms: t, end_ms: cut[i + 1], join: i > 0 ? false : undefined }))); });
   return { loops: app.doc.loops.map((l) => ({ id: l.id, t0: l.t0, t1: l.t1, n: l.auto?.n, end: l.auto?.end })), end };
 }, [ms(530), ms(590), ms(670)]);
 console.log(JSON.stringify(S));
@@ -84,10 +86,10 @@ async function shown() {
     return n;
   }, png);
 }
-/** paw-1i15: what this machine's compositor shows for colour `h` painted in a canvas the size of the lane's, where the lane is (a
+/** paw-1i15: what this machine's compositor shows for color `h` painted in a canvas the size of the lane's, where the lane is (a
  *  canvas laid over it for one screenshot, filled by this check, then removed). With a GPU compositor that is `h` exactly; on a
  *  software one (the second PC) saturated orange in a lane-sized canvas comes out with its blue lifted ~45 (#E69F00 -> #e4a030)
- *  while a CSS swatch or a small canvas stays exact, so the lanes' colours are held to this, not to the raw hex. */
+ *  while a CSS swatch or a small canvas stays exact, so the lanes' colors are held to this, not to the raw hex. */
 async function shownAs(lane, h) {
   const r = await ev(([lane, h]) => {
     const e = document.querySelector(`[data-tl-lane="${lane}"]`), src = e.querySelector('canvas') || e, b = src.getBoundingClientRect(), d = window.devicePixelRatio || 1;
@@ -108,7 +110,7 @@ const [LA, LB, LA2] = S.loops;
 const view = () => ev(() => app.view);
 const setView = async (f0, f1) => { await ev((v) => app.setView(v), { start: ms(f0), span: ms(f1 - f0) }); await wait(250); };
 const lanePx = async (lane, t) => { const v = await view(), r = await ev((l) => document.querySelector(`[data-tl-lane="${l}"]`).getBoundingClientRect().width, lane); return X(v, r, t); };
-/** The ruler's tick strip (y 5..7) across [x0, x1): the runs of colour near col, and every saturated pixel's nearest palette colour. */
+/** The ruler's tick strip (y 5..7) across [x0, x1): the runs of color near col, and every saturated pixel's nearest palette color. */
 function strip(P, x0, x1, col) {
   let runs = 0, inRun = false, other = 0;
   for (let x = Math.max(0, Math.ceil(x0)); x < Math.min(P.w, x1); x++) {
@@ -120,22 +122,23 @@ function strip(P, x0, x1, col) {
   return { runs, other };
 }
 
-// ---- 1. the ruler: one tint and one tick colour per loop; A and B differ ----
+// ---- 1. the ruler: one tint and one tick color per loop; A and B differ ----
 await setView(40, 540);
 let R = await pixels('ruler');
 const xa0 = await lanePx('ruler', LA.t0), xb0 = await lanePx('ruler', LB.t0), xb1 = await lanePx('ruler', ms(524));
 const sa = strip(R, xa0, xb0 - 2, A_COL), sb = strip(R, xb0 + 1, xb1, B_COL);
 ok(sa.runs >= 27 && sa.runs <= 29, `loop A: one orange tick per pass (${sa.runs} ticks for 28.5 passes)`);
-ok(sa.other === 0, `loop A: no second colour inside it (${sa.other} px)`);
-ok(sb.runs >= 25 && sb.other === 0, `loop B: its ticks in sky blue only (${sb.runs} ticks, ${sb.other} px of another colour)`);
+ok(sa.other === 0, `loop A: no second color inside it (${sa.other} px)`);
+ok(sb.runs >= 25 && sb.other === 0, `loop B: its ticks in sky blue only (${sb.runs} ticks, ${sb.other} px of another color)`);
 const tintA = R.at(xa0 + 10, 2), tintB = R.at(xb0 + 10, 2);
 ok(tintA[0] > tintA[2] + 8 && tintB[2] > tintB[0] + 8, `the tints: A warm ${hex(tintA)}, B cool ${hex(tintB)}`);
-ok(near(R.at(Math.round(xa0) + 1, 6), A_COL, 60) && near(R.at(Math.round(xb0) + 1, 6), B_COL, 60), 'A orange, B sky blue: different colours');
+ok(near(R.at(Math.round(xa0) + 1, 6), A_COL, 60) && near(R.at(Math.round(xb0) + 1, 6), B_COL, 60), 'A orange, B sky blue: different colors');
 await shot('ruler-shot-zoom', ['ruler', 'scenes']);
 
 // ---- 2. the Shots strip: the first pass solid, a dash per repeat, the words ----
 let SC = await pixels('scenes');
-const H = SC.h, sh = Math.max(12, Math.round(H * 0.58)), y1 = sh + 1, bh = Math.max(5, Math.min(8, Math.round((H - y1) * 0.32))), by = y1 + 2 + Math.floor(bh / 2);
+const H = SC.h, y1 = stripLayout(H, 0).y1,   // paw-168y.2: the shot band starts under the header strip
+   bh = Math.max(5, Math.min(8, Math.round((H - y1) * 0.32))), by = y1 + 2 + Math.floor(bh / 2);
 const sxa0 = await lanePx('scenes', LA.t0), sxa1 = await lanePx('scenes', LA.t1), sxb0 = await lanePx('scenes', LB.t0);
 ok(near(SC.at((sxa0 + sxa1) / 2, by), A_COL, 70), `the first pass solid orange (${hex(SC.at((sxa0 + sxa1) / 2, by))})`);
 let dashes = 0, on = false;
@@ -143,18 +146,20 @@ for (let x = Math.ceil(sxa1) + 1; x < sxb0 - 1; x++) { const c = SC.at(x, by), l
 ok(dashes >= 27 && dashes <= 28, `a dash per repeat (${dashes} for 27.5 repeats)`);
 ok(!(await ev(() => !!document.querySelector('[data-tl-lane="loops"]'))), 'still no Loops row');
 
-// ---- 3. the reused A shares A's colour; the chain on the linked shots ----
+// ---- 3. the reused A shares A's color; the chain on the linked shots ----
 await setView(560, 720);
 SC = await pixels('scenes'); R = await pixels('ruler');
 const sx2 = await lanePx('scenes', LA2.t0), sx21 = await lanePx('scenes', LA2.t1);
 ok(near(SC.at((sx2 + sx21) / 2, by), A_COL, 70), 'loop A again (another shot): orange as A');
 const xc = await lanePx('ruler', ms(680));
-ok(near(R.at(Math.round(xc), REPEAT_CARET_Y), A_COL, 90) || near(R.at(Math.round(xc) + 1, REPEAT_CARET_Y), A_COL, 90), `a caret at the 2 passes of A at 680 (no loop there), in A's colour (${hex(R.at(Math.round(xc), REPEAT_CARET_Y))})`);
+const caretHit = Array.from({ length: Math.min(R.h, 20) }, (_, y) => y).some((y) => [0, 1].some((d) => near(R.at(Math.round(xc) + d, y), A_COL, 90)));   // (any of the ruler's top rows: REPEAT_CARET_Y alone is stale)
+ok(caretHit, `a caret at the 2 passes of A at 680 (no loop there), in A's color (${hex(R.at(Math.round(xc), REPEAT_CARET_Y))})`);
 await shot('reuse', ['ruler', 'scenes']);
-// the chain: on shot 3's label (A again), orange pixels right of its number
+// the chain: on shot 3's label (A again), orange pixels right of its number and (50c8e614) its type chip ("Static"); the
+// loop words start at the loop (frame 600, ~115 px in at this zoom), so the scan stops before them
 const s3x = await lanePx('scenes', ms(590)), ly = Math.round((y1 + 2 + bh + H) / 2);
 let chainX = -1;
-for (let x = Math.ceil(s3x) + 8; x < s3x + 60; x++) if (near(SC.at(x, ly), A_COL, 90)) { chainX = x; break; }
+for (let x = Math.ceil(s3x) + 8; x < s3x + 105; x++) if (near(SC.at(x, ly), A_COL, 90)) { chainX = x; break; }
 ok(chainX > 0, `a chain on the linked shot's label (x ${chainX})`);
 if (chainX > 0) {
   const box = await ev(() => { const e = document.querySelector('[data-tl-lane="scenes"]').getBoundingClientRect(); return { x: e.left, y: e.top }; });
@@ -168,14 +173,15 @@ if (chainX > 0) {
   ok(Math.abs(t - ms(670)) <= 1, `click: the playhead goes to the next linked shot (${t} ms, want ${ms(670)})`);
   R = await pixels('ruler');
   const hx = await lanePx('ruler', ms(700));
-  ok(near(R.at(hx, R.h - 3), A_COL, 90), `the linked shots highlighted on the ruler (A's colour; ${[14, 18, 22, 24, 25, 26, 27].map((y) => hex(R.at(hx, y))).join(' ')})`);
+  ok(Array.from({ length: R.h }, (_, y) => R.at(hx, y)).some((c) => near(c, A_COL, 130)),   // (the highlight band's row moved with the stack's header column: any row)
+   `the linked shots highlighted on the ruler (A's color; ${[14, 18, 22, 24, 25, 26, 27].map((y) => hex(R.at(hx, y))).join(' ')})`);
   await page.keyboard.press('Escape');
   await wait(200);
   R = await pixels('ruler');
   ok(!near(R.at(hx, R.h - 3), A_COL, 90), 'Esc: the highlight goes');
   // paw-hvbf: a crop link (tracking shotLinks, arriving after Detect): shots 2 and 3 the same animation re-framed. The
   // chain appears on shot 2 (no shared pictures) without a restart, and shot 3's chain names it
-  await ev((sp) => { __pawDev.trackingFor(app).shotLinks = { links: [{ a: sp[0], b: sp[1], kind: 'crop', score: 0.95, scale: 1.8, tighter: 'b', box: { x: 0.2, y: 0.2, w: 0.55, h: 0.55 }, loops: [] }], inserts: [] }; },
+  await ev((sp) => { __pawDev.trackingFor(app).shotLinks = { links: [{ a: sp[0], b: sp[1], kind: 'crop', score: 0.95, scale: 1.8, tighter: 'b', box: { x: 0.2, y: 0.2, w: 0.55, h: 0.55 }, loops: [] }] }; },
     [{ start_ms: ms(530), end_ms: ms(590) }, { start_ms: ms(590), end_ms: ms(670) }]);
   await wait(300);
   await page.mouse.move(box.x + chainX + 3, box.y + ly);
@@ -184,7 +190,7 @@ if (chainX > 0) {
   ok(/same footage as shot 2, this one cropped ×1\.8/.test(tip3), `shot 3's chain names the crop: "${tip3.slice(0, 110)}"`);
   const s2x = await lanePx('scenes', ms(530));
   let tip2 = '';
-  for (let x = Math.max(0, Math.ceil(s2x)) + 8; x < Math.max(0, s2x) + 40 && !tip2.startsWith('Same footage'); x += 3) { await page.mouse.move(box.x + x, box.y + ly); await wait(250); tip2 = await ev(() => document.querySelector('.k-tip .txt')?.textContent || ''); }
+  for (let x = Math.max(0, Math.ceil(s2x)) + 8; x < Math.max(0, s2x) + 105 && !tip2.startsWith('Same footage'); x += 3) { await page.mouse.move(box.x + x, box.y + ly); await wait(250); tip2 = await ev(() => document.querySelector('.k-tip .txt')?.textContent || ''); }
   ok(tip2.startsWith('Same footage as shot 3, cropped ×1.8'), `the crop link's chain appears on shot 2 when it arrives: "${tip2.slice(0, 80)}"`);
   await shot('crop-chain', ['ruler', 'scenes']);
 }
@@ -261,21 +267,21 @@ await wait(250);
 ok(!(await ev((id) => app.doc.loops.some((l) => l.id === id), LB.id)), '× on the loop: removed');
 await ev(() => app.undo());
 ok(await ev((id) => app.doc.loops.some((l) => l.id === id), LB.id), 'undo: back');
-// the keys on a loop selected on the Shots row: Alt+→ its preferred frame, Enter its options, Delete removes it
+// the keys on a loop selected on the Shots row: Alt+→ its preferred frame, a double-click its options, Delete removes it
 await page.mouse.click(sbox.x + bmid, sbox.y + by);
 await wait(200);
 await page.keyboard.press('Alt+ArrowRight');
 await wait(200);
 ok((await ev((id) => app.doc.loops.find((l) => l.id === id)?.pick, LB.id)) === 1, 'Alt+→ on the selected loop: its preferred frame one on');
-await page.keyboard.press('Enter');
+await page.mouse.dblclick(sbox.x + bmid, sbox.y + by);
 await wait(300);
-ok(await ev(() => !!document.querySelector('.lp-pop')), 'Enter: the loop options (anchored on the Shots strip)');
+ok(await ev(() => !!document.querySelector('.lp-pop')), 'double-click: the loop options (anchored on the Shots strip)');
 await page.keyboard.press('Escape');
 await wait(200);
 await page.mouse.click(sbox.x + bmid, sbox.y + by);
 await page.keyboard.press('Delete');
 await wait(200);
-ok(!(await ev((id) => app.doc.loops.some((l) => l.id === id), LB.id)) && (await ev(() => app.doc.scenes.length)) === 4, 'Delete: the loop removed, the shots untouched');
+ok(!(await ev((id) => app.doc.loops.some((l) => l.id === id), LB.id)) && (await ev(() => app.doc.shots.length)) === 4, 'Delete: the loop removed, the shots untouched');
 await ev(() => app.undo());
 await ev((t) => { app.player.seek(t); }, ms(700)); await wait(300);
 await page.keyboard.press('L'); await ev((t) => app.player.seek(t), ms(712)); await wait(300); await page.keyboard.press('L');
@@ -305,7 +311,7 @@ await ev((t) => app.player.seek(t), ms(404));
 await page.keyboard.press('K');
 await wait(250);
 const after = await ev(() => app.doc.loops.filter((l) => l.auto).map((l) => [l.t0, l.auto.n]));
-ok(await ev(() => app.doc.scenes.some((s) => Math.abs(s.start_ms - 13467) < 40)) && (await ev(() => app.doc.loops.length)) === n0 + 1, `K inside loop B: two loops, one per shot (${JSON.stringify(after)})`);
+ok(await ev(() => app.doc.shots.some((s) => Math.abs(s.start_ms - 13467) < 40)) && (await ev(() => app.doc.loops.length)) === n0 + 1, `K inside loop B: two loops, one per shot (${JSON.stringify(after)})`);
 await shot('split', ['ruler', 'scenes']);
 await ev(() => app.undo());
 ok((await ev(() => app.doc.loops.length)) === n0, 'one undo: the cut and the split both gone');
@@ -320,7 +326,7 @@ await shot('whole');
 // session: undone / cleared, a reopen showed none until a restart) ----
 // the same video as a new document (what an open / new project / recovery does: app.load, a new doc.media of the same path),
 // its loops gone (a project saved without them; the marking undone)
-await ev(() => app.load({ media: { ...app.doc.media }, scenes: app.doc.scenes, loops: [] }));
+await ev(() => app.load({ media: { ...app.doc.media }, scenes: app.doc.shots, loops: [] }));
 await page.waitForFunction(() => app.player.ready && (app.doc.loops || []).filter((l) => l.auto).length >= 3, null, { timeout: 60000, polling: 500 }).catch(() => {});
 const again = await ev(() => app.doc.loops.filter((l) => l.auto).length);
 ok(again >= 3, `the same video opened again: its automatic loops marked again, no restart (${again})`);

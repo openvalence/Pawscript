@@ -31,10 +31,11 @@
   const ovTabs = [{ id: 'alpha', label: 'Alpha' }, { id: 'beta', label: 'Beta', badge: 3 }, { id: 'off', label: 'Off', disabled: true },
     { id: 'gamma', label: 'Gamma' }, { id: 'delta', label: 'Delta' }, { id: 'omega', label: 'Omega' }];
   let ovTab = $state('alpha');
+  const icTabs = [{ id: 'points', label: 'Points', icon: 'dot' }, { id: 'machine', label: 'Machine', icon: 'move' }, { id: 'history', label: 'Undo history', icon: 'history' }, { id: 'set', label: 'Settings', icon: 'settings' }];
+  let icTab = $state('points');
   let slider = $state(50);
   let dlgOpen = $state(false);
   let num = $state(10), numCommits = $state(0), numChanges = $state(0);
-  let split = $state(200), splitEvents = $state(0);
   let tipSelf = $state(true), tipKeyed = $state(true);
   let gapMenuOpen = $state(false), gapMenuBtn = $state();
   const gapItems = [{ id: 'kind', label: 'Custom glyph', icon: { path: 'M2.75 8h10.5M8 2.75v10.5' } }, { id: 'named', label: 'Kit glyph', icon: 'play' }];
@@ -52,6 +53,7 @@
     <div class="slot">{#if tipKeyed}<button type="button" class="b" data-testid="tip-keyed" {@attach tooltip('Close by key', 'Esc')} onclick={() => (tipKeyed = false)}>Close me by key</button>{/if}</div>
     <!-- a trigger whose parent is hidden under a still pointer (no pointerleave, no teardown) -->
     <div class="slot"><div data-testid="tip-parent"><button type="button" class="b" data-testid="tip-hidden" {@attach tooltip('Hidden by parent')}>Parent hides</button></div></div>
+    <span style="display: flex; width: 90px" {@attach tooltip('Host tip')}><kit.Button full data-testid="tip-cut">A label too long for its box</kit.Button><kit.Button data-testid="tip-uncut">x</kit.Button></span>
     <button type="button" class="b" data-testid="tip-plain" {@attach tooltip('Plain', 'P')}>Plain</button>
     <button type="button" class="b" data-testid="tip-reset" onclick={() => { tipSelf = true; tipKeyed = true; }}>Reset</button>
   </section>
@@ -69,6 +71,7 @@
         <p>body</p>
       </Section>
     </div>
+    <div style="display: flex; width: 165px" data-testid="seg-narrow"><kit.SegmentedControl full label="Theme" value="d" options={[{ value: 'd', label: 'Dark' }, { value: 'l', label: 'Light' }, { value: 'h', label: 'High contrast' }]} /></div>
     <div class="row300" data-testid="grow-row"><Button grow data-testid="grow-btn">Grow</Button><Button data-testid="fixed-btn">Fixed</Button></div>
     <button type="button" class="b" bind:this={gapMenuBtn} data-testid="gap-menu-btn" {@attach tooltip('Kinds')} onclick={() => (gapMenuOpen = !gapMenuOpen)}>Kinds</button>
     <Menu bind:open={gapMenuOpen} anchor={gapMenuBtn} items={gapItems} label="Kinds" onselect={(it) => say('gap:' + it.id)} />
@@ -104,6 +107,7 @@
       <div style="width: 180px" data-testid="tabs-ov">
         <kit.Tabs label="Overflow tabs" tabs={ovTabs} bind:value={ovTab} onchange={(id) => say('tabs-ov:' + id)} />
       </div>
+      <div style="width: 220px" data-testid="tabs-ic"><kit.Tabs size="sm" label="Icon tabs" tabs={icTabs} bind:value={icTab} /></div>
     {:else}<p class="k-hint">Tabs not landed</p>{/if}
     <output data-testid="tab-ov-value">{ovTab}</output>
   </section>
@@ -137,19 +141,6 @@
     <output data-testid="num-value">{num}</output> <output data-testid="num-commits">{numCommits}</output> <output data-testid="num-changes">{numChanges}</output>
   </section>
 
-  <section data-testid="split-block">
-    <h3 class="k-caps">SplitPane (600 px, min 100, minOther 150)</h3>
-    <div class="split" data-testid="split">
-      {#if kit.SplitPane}
-        <kit.SplitPane direction="horizontal" defaultSize={200} min={100} minOther={150} bind:size={split} onresize={() => splitEvents++}>
-          {#snippet first()}<div class="pane" data-testid="split-first">first</div>{/snippet}
-          {#snippet second()}<div class="pane">second</div>{/snippet}
-        </kit.SplitPane>
-      {:else}<p class="k-hint">SplitPane not landed</p>{/if}
-    </div>
-    <output data-testid="split-size">{split}</output>
-  </section>
-
   <section data-testid="vlist-block">
     <h3 class="k-caps">VirtualList (100 000 rows)</h3>
     <div class="vlist" data-testid="vlist">
@@ -171,9 +162,6 @@
   .narrow { width: 240px; display: grid; grid-template-columns: 1fr; overflow: auto; border: var(--bw) solid var(--line-1); }
   .row300 { width: 300px; display: flex; gap: var(--gap); }
   .slot { width: 160px; height: var(--ctl-h); }
-  section[data-testid='split-block'] { grid-column: 1 / -1; }
-  .split { width: 600px; height: 120px; display: flex; flex-direction: column; border: var(--bw) solid var(--line-1); }
-  .pane { height: 100%; padding: var(--space-3); }
   .vlist { width: 300px; height: 240px; display: flex; flex-direction: column; border: var(--bw) solid var(--line-1); }
   output { font: var(--fs-2) var(--mono); }
 </style>

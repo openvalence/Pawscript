@@ -1,6 +1,6 @@
 """Loop period, held frames (animation on twos/threes), loop folding and retiming. No ML.
 
-Everything works on tiny grey thumbnails (THUMB_W wide), so it costs nothing next to decoding."""
+Everything works on tiny gray thumbnails (THUMB_W wide), so it costs nothing next to decoding."""
 import warnings
 
 import cv2
@@ -10,7 +10,7 @@ from scipy.signal import find_peaks
 from pawtrack.registry import param
 
 THUMB_W = 64
-MAX_FRAMES = 4000  # ponytail: only the first 4000 frames are analysed (period up to ~66 s at 30 fps); band-limited diffs if longer
+MAX_FRAMES = 4000  # ponytail: only the first 4000 frames are analyzed (period up to ~66 s at 30 fps); band-limited diffs if longer
 LOOP_PARAMS = [
     param("loop_min_confidence", "Min loop confidence", "float", 0.5, 0.0, 1.0),
 ]
@@ -22,11 +22,11 @@ FOLD_PARAMS = [
 ]
 
 
-def thumb(bgr):
-    """Full or small BGR frame -> THUMB_W-wide grey float32."""
+def thumb(bgr, tw=THUMB_W):
+    """Full or small BGR frame -> tw-wide (default THUMB_W) gray float32."""
     h, w = bgr.shape[:2]
-    if w != THUMB_W:
-        bgr = cv2.resize(bgr, (THUMB_W, max(2, round(h * THUMB_W / w))), interpolation=cv2.INTER_AREA)
+    if w != tw:
+        bgr = cv2.resize(bgr, (tw, max(2, round(h * tw / w))), interpolation=cv2.INTER_AREA)
     return cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
 
 
@@ -66,7 +66,7 @@ def detect_period(thumbs):
         return none
     d = lag_curve(thumbs, n // 2)  # d[L] = lag L; up to n/2 so >= 2 cycles are seen
     med = float(np.median(d[1:]))
-    if med < 0.5:  # ~static scene (grey levels)
+    if med < 0.5:  # ~static scene (gray levels)
         return none
     pk, pr = find_peaks(-d, prominence=0.03 * med)
     prom = pr["prominences"][pk >= MIN_LAG] / med
@@ -91,20 +91,22 @@ def held_frames(thumbs):
     return held_from_diffs([np.percentile(np.abs(a - b), 99) for a, b in zip(thumbs[1:], thumbs[:-1])])
 
 
-def held_from_diffs(c):
+def held_from_diffs(c, thr=None):
     """c: per pair (frame i vs i-1) 99th percentile |diff|, len = frames - 1. -> held_frames' dict plus
-    "thr": the new-drawing threshold on c (None: too short or static scene, every frame new).
+    "thr": the new-drawing threshold on c (None: too short or static scene, every frame new). thr: a fixed threshold
+    instead of the automatic one (the pixel pass's tuning knob).
     Shared by the thumb path above and the point trackers' working-res held_input."""
     c = np.asarray(c, float)
     new = np.ones(len(c) + 1, bool)
     flat = {"step": 1, "ratio": 0.0, "new": new, "thr": None}
     if len(c) < 2:
         return flat
-    hi = float(np.percentile(c, 90))
-    # ponytail: fixed noise floor (8 grey levels at the 99th pct, 64 px wide); a calibrated codec noise model if it misfires
-    if hi < 8:
-        return flat  # static scene
-    thr = max(4.0, 0.3 * hi)
+    if thr is None:
+        hi = float(np.percentile(c, 90))
+        # ponytail: fixed noise floor (8 gray levels at the 99th pct, 64 px wide); a calibrated codec noise model if it misfires
+        if hi < 8:
+            return flat  # static scene
+        thr = max(4.0, 0.3 * hi)
     new[1:] = c > thr
     starts = np.flatnonzero(new)
     runs = np.diff(starts)
@@ -112,14 +114,44 @@ def held_from_diffs(c):
     return {"step": step, "ratio": round(float(1 - new.mean()), 3), "new": new, "thr": thr}
 
 
-def retime(t, v, new):
+def held_from_changed(changed, npix, frac=0.0005):
+    """changed: per pair (frame i vs i-1) the pixels whose gray changed by more than 12 levels, len = frames - 1; npix: the
+    frame's pixels. -> held_from_diffs' dict. A held frame repeats its drawing (only codec noise, under 12 levels), so a new
+    drawing is any pair with at least frac of the frame changed (0.05 %: ~15 px of a 160 px scan). Unlike held_from_diffs'
+    automatic threshold (30 % of the video's 90th percentile), it does not scale with how much the rest of the video moves,
+    so a gentle stretch's drawings are not taken as held (owner 2026-12-18: Fold skipped 1598-1992 of a clip in one step)."""
+    c = np.asarray(changed, float)
+    new = np.ones(len(c) + 1, bool)
+    if len(c) < 2:
+        return {"step": 1, "ratio": 0.0, "new": new, "thr": None}
+    thr = max(1.0, frac * npix)
+    new[1:] = c >= thr
+    runs = np.diff(np.flatnonzero(new))
+    step = int(np.bincount(runs).argmax()) if len(runs) else 1
+    return {"step": step, "ratio": round(float(1 - new.mean()), 3), "new": new, "thr": thr}
+
+
+RAMP_MAX = 4   # frames: the longest ramp between two drawings (retime's step)
+
+
+def retime(t, v, new, step=None):
     """Keep one sample per drawing (where it first appears) and interpolate between them,
-    instead of a staircase. NaN (lost) samples stay NaN."""
+    instead of a staircase. NaN (lost) samples stay NaN.
+    step (held_from_diffs'; paw-7ired): a drawing held longer than that is a hold, not slow motion: flat until `step` frames (RAMP_MAX
+    at most) before the next one. None: a ramp over any length (an 11 frame hold with a one-frame jump after it became an 11 frame slide)."""
     t, v = np.asarray(t, float), np.asarray(v, float)
     keep = new & np.isfinite(v)
     if keep.sum() < 2:
         return v
-    out = np.interp(t, t[keep], v[keep])
+    k = np.flatnonzero(keep)
+    if step:
+        w = max(1, min(int(step), RAMP_MAX))
+        far = np.flatnonzero(np.diff(k) > w)
+        t0, v0 = np.r_[t[k], t[k[far + 1] - w]], np.r_[v[k], v[k[far]]]
+        o = np.argsort(t0, kind="stable")
+        out = np.interp(t, t0[o], v0[o])
+    else:
+        out = np.interp(t, t[k], v[k])
     out[~np.isfinite(v)] = np.nan
     return out
 

@@ -2,7 +2,7 @@
 // procedurally as a single smooth surface (pure, no DOM). A signed distance field is a smooth union of ellipsoids and
 // capsules (glutes with a clean cleft, pelvis, a tapered waist over a flat abdomen, the ribcage fading out at the
 // shoulders, thighs down to the floor with a gap, an optional tail) minus a blind canal along the rail axis; it is
-// polygonised with surface nets and given gradient normals. World mm: the opening at the origin, y = depth into the
+// polygonized with surface nets and given gradient normals. World mm: the opening at the origin, y = depth into the
 // body (away from the machine), x across, z up. Height scales it (scale = height / 175), weight adds soft volume;
 // characters change the proportions and the tail (a small kit: a spline from the tail's root, a radius profile, an
 // optional hair shell; characters.js). A placeholder form, not anatomy.
@@ -68,7 +68,7 @@ export function tailSdf(tail, s) {
 }
 const boxDist = (x, y, z, lo, hi) => len3(Math.max(lo[0] - x, 0, x - hi[0]), Math.max(lo[1] - y, 0, y - hi[1]), Math.max(lo[2] - z, 0, z - hi[2]));
 
-// The Human base: a slim, soft young adult (androgynous), curvy rather than athletic, on all fours with the back
+// The Human base: a slim adult (androgynous), curvy rather than athletic, on all fours with the back
 // arched and the hips presented to the rail, mm at 175 cm (the Height control scales it all; the opening at the
 // origin, y toward the head, z up = dorsal, x across). The owner's target (paw-2vh): the hips and glutes dominate the
 // silhouette (the widest part, waist ~0.65-0.7 of them by width), full round high glutes projecting rearward with a
@@ -80,7 +80,7 @@ const boxDist = (x, y, z, lo, hi) => len3(Math.max(lo[0] - x, 0, x - hi[0]), Mat
 // ~120 above the knee; femur (hip joint to knee) ~0.245 H = 430; hip joints ~210 apart, the knees ~280 apart.
 //   (Gordon et al., "2012 Anthropometric Survey of U.S. Army Personnel" (ANSUR II), 2014, and its female sample for
 //   hip / waist ratios; Loomis, "Figure Drawing for All It's Worth", 1943: the 7.5-8 head canon.)
-// Torso sections along y: [y, centre z, half-width, dorsal radius, ventral radius]. The dorsal line (centre + dorsal
+// Torso sections along y: [y, center z, half-width, dorsal radius, ventral radius]. The dorsal line (center + dorsal
 // radius) dips over the lumbar spine and rises to the ribcage: the lordosis that gives the arched, presented posture
 // on all fours. The rear closes over CAP mm behind the first section, behind the glutes.
 const TORSO = [
@@ -94,7 +94,7 @@ const TORSO = [
   [640, -10, 140, 116, 118],
 ];
 const SQ = 2.35, CAP = 62;    // superellipse exponent of the sections (a broad back, rounded sides); the rear cap, mm
-const GLUTE = { c: [80, 30, 40], r: [86, 76, 98] };   // each gluteal mass: centre (x mirrored), radii (across, back, up): full and
+const GLUTE = { c: [80, 30, 40], r: [86, 76, 98] };   // each gluteal mass: center (x mirrored), radii (across, back, up): full and
 // high, projecting rearward past the opening (a deep cleft) with the pelvis tilted forward in the arched pose
 const HIP = [104, 92, -34], KNEE = [140, 150, -404], SHIN = [134, -70, -432];   // the femur line (near vertical, the knees a
 // little forward and wider than the hips: the inner thighs and the perineum open to view); the shin back along the floor
@@ -194,8 +194,8 @@ export function rearSdf({ scale = 1, width = 1, tail = false, weight = 0.25, gen
 }
 
 /** The torso's section at y for the narrowest body any character has (the slim build, width 0.9), at a height
- *  scale: [centre z, half-width, dorsal radius, ventral radius] (mm, superellipse exponent SQ). The internal path's
- *  toy is kept inside it (centreline.js). */
+ *  scale: [center z, half-width, dorsal radius, ventral radius] (mm, superellipse exponent SQ). The internal path's
+ *  toy is kept inside it (centerline.js). */
 export const TORSO_SQ = SQ;
 export function torsoSection(y, scale = 1) {
   const s = scale, [, zc, hw, rt, rb] = sectionAt(SLIM, y / s);
@@ -209,13 +209,13 @@ export function torsoSection(y, scale = 1) {
  *  past the sacral promontory with the lumbar curve no tighter than a stiff toy can follow. A straight toy along the rail
  *  (the canal's line, z = 0) passes ~60 mm ventral of the promontory: as in life, a long rigid object along the canal's
  *  axis is directed toward the umbilicus, not the back. Nothing of the toy ever
- *  crosses it past BONE_FROM (centreline.js): a toy meeting it slides along it and is forced ventrally, toward the
+ *  crosses it past BONE_FROM (centerline.js): a toy meeting it slides along it and is forced ventrally, toward the
  *  belly. Short of BONE_FROM the coccyx's tip is mobile (it swings back around a wide toy at the top of the canal).
  */
 export const BONE_FROM = 92;   // mm at 175 cm along y: the sacrococcygeal joint (the coccyx, ~30-40 mm, yields short of it)
 const BONE = [[40, 54], [80, 62], [120, 66], [160, 60], [220, 40], [300, 16], [400, 20], [640, 60]];
 export const boneAt = (y, scale = 1) => sectionAt(BONE, y / scale)[1] * scale;
-/** The bone line for the skin's gate (the bulge shader and centreline.js bulgeAt: linear between the BONE points, the
+/** The bone line for the skin's gate (the bulge shader and centerline.js bulgeAt: linear between the BONE points, the
  *  same in both): [y0, z0, y1, z1, ...] at a height scale. */
 export const boneLine = (scale = 1) => Float32Array.from(BONE.flatMap(([y, z]) => [y * scale, z * scale]));
 /** Linear on a boneLine. */
@@ -238,7 +238,7 @@ export function rearBounds({ scale = 1, width = 1, weight = 0.25, tail = null } 
 /** Surface nets over sdf on a grid of `cell` mm in bounds -> {pos, nor, idx (Uint16), uv}. The field is evaluated on
  *  every second point first; a point next to a coarse value clearly away from the surface (over 5 cells) takes that
  *  value (only its sign matters there), the rest are evaluated: the same mesh for a fraction of the work. */
-export function polygonise(sdf, { min, max }, cell) {
+export function polygonize(sdf, { min, max }, cell) {
   const nx = Math.ceil((max[0] - min[0]) / cell) + 1, ny = Math.ceil((max[1] - min[1]) / cell) + 1, nz = Math.ceil((max[2] - min[2]) / cell) + 1;
   const F = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k), far = 5 * cell;
   for (let k = 0; k < nz; k += 2) for (let j = 0; j < ny; j += 2) for (let i = 0; i < nx; i += 2) F[at(i, j, k)] = sdf(min[0] + i * cell, min[1] + j * cell, min[2] + k * cell);
@@ -293,7 +293,7 @@ export function rearMesh(p = {}, cell = 5) {
   const key = keyOf(p, cell);
   if (!cache.has(key)) {
     let c = cell * Math.max(0.6, Math.min(1.6, p.scale ?? 1)), m = null;
-    while (!m) { try { m = polygonise(rearSdf(p), rearBounds(p), c); } catch { c *= 1.12; } }
+    while (!m) { try { m = polygonize(rearSdf(p), rearBounds(p), c); } catch { c *= 1.12; } }
     cache.set(key, m);
     if (cache.size > 8) cache.delete(cache.keys().next().value);
   }

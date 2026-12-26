@@ -1,9 +1,10 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { normalize } from '../src/lib/core/script.js';
-import { GENERIC, findProblems, compare } from '../src/lib/analyze/index.js';
+import { GENERIC, findProblems, compare, statistics } from '../src/lib/analyze/index.js';
 import * as P from '../src/features/review/logic/problems.js';
-import * as F from '../src/features/review/logic/fixes.js';
 import * as C from '../src/features/review/logic/charts.js';
 import * as K from '../src/features/review/logic/compare.js';
 import * as D from '../src/features/review/logic/profiles.js';
@@ -23,9 +24,9 @@ test('real finder sees speed, closeness, gaps, redundancy', () => {
 test('ids are stable under edits elsewhere and unique for same start', () => {
   const s = seeded(), a = norm(s);
   const b = norm(normalize([...s, { at: 99000, pos: 50 }, { at: 99400, pos: 5 }]));
-  const d = P.diffProblems(a.filter((p) => p.kind !== 'long-gap'), b.filter((p) => p.kind !== 'long-gap'));
-  assert.equal(d.removed.length, 0);
-  assert.ok(d.added.every((p) => p.t0 >= 20000));
+  const old = a.filter((p) => p.kind !== 'long-gap').map((p) => p.id), now = b.filter((p) => p.kind !== 'long-gap');
+  assert.ok(old.every((id) => now.some((p) => p.id === id)));
+  assert.ok(now.filter((p) => !old.includes(p.id)).every((p) => p.t0 >= 20000));
   const dup = P.normalizeProblems([{ kind: 'x', t0: 5 }, { kind: 'x', t0: 5 }], 'a');
   assert.notEqual(dup[0].id, dup[1].id);
 });
@@ -55,53 +56,6 @@ test('incremental update equals a full recompute', () => {
   assert.ok(idx.update('stroke', cur, { ...prof, maxSpeed: 50 }, 'k2').length > 0);
 });
 
-test('filter, sort, ignore, counts, neighbour', () => {
-  const list = P.normalizeProblems([
-    { kind: 'speed-limit', severity: 'error', t0: 3000, message: 'Speed 500' }, { kind: 'long-gap', severity: 'info', t0: 1000, t1: 9000, message: 'gap 8s' },
-    { kind: 'too-close', severity: 'warning', t0: 2000, message: 'close' }], 'stroke');
-  assert.equal(list[0].kind, 'long-gap');
-  const f = P.defaultFilter();
-  assert.equal(P.filterProblems(list, f, null).length, 3);
-  assert.equal(P.filterProblems(list, { ...f, severities: ['error'] }, null).length, 1);
-  assert.equal(P.filterProblems(list, { ...f, kinds: ['long-gap', 'too-close'] }, null).length, 2);
-  assert.equal(P.filterProblems(list, { ...f, q: 'SPEED' }, null)[0].kind, 'speed-limit');
-  assert.deepEqual(P.sortProblems(list, 'severity').map((p) => p.kind), ['speed-limit', 'too-close', 'long-gap']);
-  assert.equal(P.sortProblems(list, 'length')[0].kind, 'long-gap');
-  let ig = P.ignoreKind(P.emptyIgnore(), 'long-gap');
-  assert.equal(P.filterProblems(list, f, ig).length, 2);
-  assert.equal(P.filterProblems(list, { ...f, showIgnored: true }, ig).length, 3);
-  ig = P.ignoreId(ig, list[1].id);
-  assert.equal(P.countBy(list, ig).total, 1);
-  assert.equal(P.pruneIgnore(ig, [list[0]]).ids.length, 0);
-  assert.equal(P.ignoreKind(ig, 'long-gap', false).kinds.length, 0);
-  const s = P.sortProblems(list);
-  assert.equal(P.neighbour(s, 1500, 1).kind, 'too-close');
-  assert.equal(P.neighbour(s, 3000, 1).kind, 'long-gap', 'wraps');
-  assert.equal(P.neighbour(s, 2000, -1).kind, 'long-gap');
-  assert.equal(P.neighbour(s, 1000, -1).kind, 'speed-limit', 'wraps back');
-});
-
-test('every fix resolves its problem; all-of-kind resolves every one; no-op returns same array', () => {
-  const s = seeded(), probs = norm(s);
-  for (const kind of ['speed-limit', 'too-close', 'redundant']) {
-    const p = probs.find((x) => x.kind === kind);
-    assert.ok(F.hasFix(p), kind);
-    const out = F.applyFix(s, p);
-    assert.notEqual(out, s, kind);
-    assert.ok(!norm(out).some((q) => q.id === p.id), `${kind} problem gone`);
-    const all = F.applyFix(s, p, { all: true });
-    assert.equal(norm(all).filter((q) => q.kind === kind).length, 0, `all ${kind}`);
-  }
-  assert.ok(!F.hasFix(probs.find((x) => x.kind === 'long-gap')), 'gaps need a human');
-  const p = probs.find((x) => x.kind === 'speed-limit');
-  const fixed = F.applyFix(s, p, { all: true });
-  assert.equal(F.applyFix(fixed, p, { all: true }), fixed, 'idempotent, same array when nothing to do');
-  const jit = normalize([{ at: 0, pos: 50 }, { at: 100, pos: 52 }, { at: 200, pos: 50 }, { at: 300, pos: 52 }, { at: 400, pos: 90 }]);
-  const jp = { fix: { op: 'removeMicroReversals', opts: { threshold: 3 } } };
-  assert.ok(F.applyFix(jit, jp).length < jit.length);
-  assert.equal(F.applyFix(jit, { fix: { op: 'nope' } }), jit);
-});
-
 test('charts: speed histogram, amplitude series, spm resample', () => {
   const s = stroke(21, 400); // 80 pos in 400 ms = 200 u/s
   const h = C.speedHistogram(s, 0, 8000, { bins: 12, cap: 600, limit: 150 });
@@ -128,7 +82,6 @@ test('compare: shaping, mismatches, disagreements', () => {
   assert.equal(rows.find((r) => r.key === 'f1').value, '81.2%'); assert.ok(rows.some((r) => r.key === 'dt_median_ms' && r.value === '33 ms'));
   assert.equal(rows[0].value, '8 / 1 / 2');
   assert.equal(K.grade(0.9), 'good'); assert.equal(K.grade(0.3), 'poor'); assert.equal(K.grade(null), 'none');
-  assert.equal(K.shapeScenes([{ t0: 0, t1: 1000, f1: 0.5 }])[0].f1, 0.5);
   const a = stroke(21, 400), b = a.map((x, i) => (i >= 10 ? { ...x, pos: 100 - x.pos } : x));
   const d = K.disagreements(a, b, 0, 8000, { binMs: 2000 });
   assert.ok(d.length && d.every((x) => x.t0 >= 3000));
@@ -139,23 +92,22 @@ test('compare: shaping, mismatches, disagreements', () => {
   assert.ok(m.every((x, i) => !i || x.at >= m[i - 1].at));
 });
 
-test('kind labels and unit wording', () => {
-  assert.equal(P.kindLabel('speed-limit'), 'Speed limit');
-  assert.equal(P.kindLabel('jitter'), 'Jitter');
-  const [p] = P.normalizeProblems([{ kind: 'speed-limit', t0: 0, message: 'Peak 900 units/s exceeds' }], 'stroke');
-  assert.equal(p.message, 'Peak 900 u/s exceeds');
-  assert.equal(P.filterProblems([p], { ...P.defaultFilter(), q: 'speed limit' }, P.emptyIgnore()).length, 1);
+// The app scores one span, and score.py then sends `sign` and `f1_fixed_sign` (inverted_share comes from aggregate(), for scenes only)
+test('compare: a tracker score says when the script is upside down, and what it scores as it is', () => {
+  const val = (raw) => Object.fromEntries(K.shapeScore(raw).map((r) => [r.label, r.value]));
+  const down = { f1: 0.95, f1_fixed_sign: 0.04, sign: -1, lag_ms: 10 }, up = { f1: 0.95, f1_fixed_sign: 0.95, sign: 1, lag_ms: 10 };
+  assert.deepEqual(val(down), { Direction: 'Upside down', 'Turning-point F1': '95.0%', 'F1 as it is': '4.0%', 'Best lag': '10 ms' });
+  assert.deepEqual(val(up), { Direction: 'Right way up', 'Turning-point F1': '95.0%', 'Best lag': '10 ms' });
+  assert.ok(K.upsideDown(down) && !K.upsideDown(up) && !K.upsideDown(null));
+  const a = stroke(21, 400), quick = compare(a, a, { t0: 0, t1: 8000 });
+  assert.equal(quick.sign, 1); assert.ok(!('Direction' in val(quick)), 'the quick numbers never check the direction');
 });
 
-test('around(): per-chapter statistics on the slice equal those on the whole script', async () => {
-  const { statistics } = await import('../src/lib/analyze/index.js');
-  const s = seeded();
-  for (const [t0, t1] of [[0, 4025], [1234, 9876], [3990, 4060], [10100, 25000], [-500, 1e6]]) {
-    const cut = C.around(s, t0, t1);
-    assert.ok(cut.length <= s.length);
-    assert.deepEqual(statistics(cut, { t0, t1 }), statistics(s, { t0, t1 }), `stats ${t0}-${t1}`);
-    assert.deepEqual(C.speedHistogram(cut, t0, t1, { bins: 1, cap: 1e9, limit: 300 }), C.speedHistogram(s, t0, t1, { bins: 1, cap: 1e9, limit: 300 }));
-  }
+test('unit wording, counts', () => {
+  const [p] = P.normalizeProblems([{ kind: 'speed-limit', t0: 0, message: 'Peak 900 units/s exceeds' }], 'stroke');
+  assert.equal(p.message, 'Peak 900 pos/s exceeds');
+  assert.equal(P.markerItems([p])[0].message, 'Peak 900 pos/s exceeds', 'the tick of a problem shows its sentence');
+  assert.deepEqual(P.countBy([p, { ...p, severity: 'error' }]), { total: 2, error: 1, warn: 1, info: 0 });
 });
 
 test('stat labels match the inspector and counts group like the lane header', () => {
@@ -163,7 +115,23 @@ test('stat labels match the inspector and counts group like the lane header', ()
   assert.equal(C.fmtCount(999), '999');
   const labels = C.STAT_ROWS.map(([k]) => k);
   assert.ok(labels.includes('Strokes/min') && !labels.some((k) => k.includes('Strokes / min')));
-  assert.equal(C.STAT_ROWS.find(([k]) => k === 'Actions')[1]({ actions: 12345 }), '12 345');
+  assert.equal(C.STAT_ROWS.find(([, fn]) => { try { return fn({ avgStrokeMs: 250 }) === '250 ms'; } catch { return false; } })[0], 'Mean move time', 'a time says so');
+  assert.equal(C.STAT_ROWS.find(([k]) => k === 'Points that play')[1]({ actions: 12345 }), '12 345');
+});
+
+test('strokes per minute over an odd span: no drop to 0 after the last window', () => {
+  const s = Array.from({ length: 9001 }, (_, i) => ({ at: 400 + i * 397, pos: i % 2 ? 90 : 10 })), t0 = s[0].at, t1 = s.at(-1).at + 0.3, win = (t1 - t0) / 40;
+  for (const end of [t1, t1 + 1.1, t1 + 7.7]) {
+    const w = (end - t0) / 40, st = statistics(s, { t0, t1: end, windowMs: w, stepMs: w });
+    const v = C.spmSeries(st.strokesPerMinSeries, t0, end, 40).values;
+    assert.ok(Math.min(...v) > 0.9 * Math.max(...v), `lowest ${Math.min(...v)} of ${Math.max(...v)}`);
+  }
+});
+
+test('chart tops are round numbers, units come apart from their value', () => {
+  assert.deepEqual([[86.7], [212], [100], [], [null, 7]].map(C.niceMax), [100, 250, 100, 1, 8]);
+  assert.deepEqual(['830 pos/s', '12', '-', '4 – 97', '3% of segments', '1.2 s', '10 / 12 pos/s'].map(C.splitUnit),
+    [['830', ' pos/s'], ['12', ''], ['-', ''], ['4 – 97', ''], ['3%', ' of segments'], ['1.2', ' s'], ['10 / 12', ' pos/s']]);
 });
 
 test('stroke window: Capstan max speed follows strokeMm, clamps to strokeRange, others unchanged', () => {
@@ -181,3 +149,48 @@ test('stroke window: Capstan max speed follows strokeMm, clamps to strokeRange, 
   assert.equal(D.activeProfile(settings({ 'review.profile': 'nucleus-capstan', 'review.strokeMm': { 'nucleus-capstan': 250 } })).maxSpeed, 480);
   assert.equal(D.activeProfile(settings({})).id, 'generic');
 });
+
+// paw-5fxv: no spans were ever sent to the scorer, so Compare's per-scene table could never show: it went, with its plumbing.
+// The full score is the window's overall numbers only, even from a scorer that sends scenes back.
+test('compare: the full score is the overall numbers only, no per-scene table', async () => {
+  const { createServer } = await import('vite');
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
+  after(() => server.close());
+  const M = await server.ssrLoadModule('/dev/mock-app.js'), { getCompare } = await server.ssrLoadModule('/src/features/review/compare.svelte.js');
+  let sent = null;
+  const backend = { ...M.mockBackend(), score: async (req) => { sent = req; return { result: { overall: { f1: 0.8, tp: 8, fp: 1, fn: 2 }, scenes: [{ start_ms: 0, end_ms: 1000, f1: 0.5 }] } }; } };
+  const app = M.createMockApp({ backend, keys: false }), cmp = getCompare(app);
+  await cmp.runScore();
+  assert.ok(sent && !('scenes' in sent));
+  assert.deepEqual(Object.keys(cmp.score), ['overall']);
+  assert.equal(cmp.scenes, undefined);
+  assert.equal(K.shapeScenes, undefined);
+  assert.doesNotMatch(cmp.asText(), /Scenes/);
+  assert.doesNotMatch(readFileSync(new URL('../src/features/review/ComparePanel.svelte', import.meta.url), 'utf8'), /label="Scenes"/);
+});
+
+// paw-x1gb: the score queues behind a Track for minutes; a ghost picked meanwhile must not show it as its own, and a finished
+// score goes when the compared ghost changes
+test('compare: a tracker score is never shown for another ghost', async () => {
+  const { createServer } = await import('vite');
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
+  after(() => server.close());
+  const M = await server.ssrLoadModule('/dev/mock-app.js'), { getCompare } = await server.ssrLoadModule('/src/features/review/compare.svelte.js');
+  const stroke = (lo, hi, step) => Array.from({ length: 20 }, (_, i) => ({ at: i * step, pos: i % 2 ? lo : hi }));
+  let release;
+  const backend = { ...M.mockBackend(), score: () => new Promise((r) => { release = () => r({ result: { overall: { f1: 0.91, tp: 9, fp: 0, fn: 1 } } }); }) };
+  const app = M.createMockApp({ backend, keys: false }), cmp = getCompare(app);
+  app.doc.ghosts = [{ id: 'A', name: 'Ghost A', color: 'red', visible: true, script: stroke(10, 90, 400) }, { id: 'B', name: 'Ghost B', color: 'green', visible: true, script: stroke(40, 60, 700) }];
+  cmp.ghostId = 'A';
+  let p = cmp.runScore();
+  cmp.ghostId = 'B';
+  release(); await p;
+  assert.equal(cmp.score, null, 'not A\'s score under B');
+  assert.match(cmp.scoreErr, /changed while scoring/, 'the dropped score says why');
+  p = cmp.runScore(); release(); await p;
+  assert.equal(cmp.scoreErr, '');
+  assert.equal(cmp.score?.overall?.f1, 0.91, 'B\'s own score shows');
+  cmp.ghostId = 'A'; cmp.run();   // the panel's recompute on a ghost change
+  assert.equal(cmp.score, null, 'B\'s score goes with B');
+});
+

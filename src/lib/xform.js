@@ -27,6 +27,7 @@ export function lockFrom(m, dx, dy, min = 8) {
 export function key(m, k) {
   if (k === 'Enter') return { m, done: 'confirm' };
   if (k === 'Escape') return { m, done: 'cancel' };
+  if (k === ',') k = '.';   // a decimal comma, as half of Europe types it: 0,5 was 05
   let n = m;
   if ((k === 'X' || k === 'Y') && m.axes.length > 1) { const c = k.toLowerCase(); n = { ...m, con: m.con === c ? null : c, auto: false }; }
   else if (/^[0-9]$/.test(k) || (k === '.' && !m.typed.includes('.'))) n = { ...m, typed: m.typed + k, auto: false };
@@ -85,7 +86,7 @@ export function run(o) {
     window.removeEventListener('keydown', kd, true); window.removeEventListener('pointermove', pm, true);
     window.removeEventListener('pointerdown', pd, true); window.removeEventListener('blur', bl);
     window.removeEventListener('pointerup', pu, true); window.removeEventListener('auxclick', swallow, true);
-    edge?.stop(!ok);   // cancelled: the view back to where the grab began
+    edge?.stop(!ok);   // canceled: the view back to where the grab began
     emit(null);
     if (ok) o.confirm(amounts(m)); else o.cancel();
   };

@@ -18,7 +18,7 @@ function fakeCtl() {
 }
 const fn = (g) => g;
 
-test('scrub away and back to the start value, release: the gesture closes (cancelled, nothing recorded)', () => {
+test('scrub away and back to the start value, release: the gesture closes (canceled, nothing recorded)', () => {
   const ctl = fakeCtl(), pg = createParamGesture(ctl);
   pg.change('n1:tol', 'set Tolerance', fn, 4.5, false, 1);
   pg.change('n1:tol', 'set Tolerance', fn, 1, false, 1);

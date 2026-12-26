@@ -7,7 +7,7 @@
   import Field from '../../ui/kit/Field.svelte';
   import TextField from '../../ui/kit/TextField.svelte';
   import Button from '../../ui/kit/Button.svelte';
-  let { title, fields, ok = 'OK', note = '', onsubmit, onclose } = $props();
+  let { title, fields, ok = 'OK', note = '', help = undefined, onsubmit, onclose } = $props();
   let open = $state(true);
   let vals = $state(untrack(() => Object.fromEntries(fields.map((f) => [f.key, String(f.value ?? '')]))));
   let err = $state({ key: '', msg: '' }), first = $state();
@@ -29,7 +29,7 @@
   }
 </script>
 
-<Dialog bind:open {title} size="sm" onclose={() => onclose()}>
+<Dialog bind:open {title} data-help={help} size="sm" onclose={() => onclose()}>
   <div class="form">
     {#each fields as f, i (f.key)}
       <Field inline label={f.label} error={err.key === f.key ? err.msg : ''} hint={i === fields.length - 1 ? note : ''}>

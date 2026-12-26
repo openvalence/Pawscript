@@ -24,14 +24,14 @@
 # (src-tauri/src/portable.rs), again only when a zip's stamp changes. An update for friends = Pawscript.exe + code.zip.
 #
 # Built from a clean `git archive HEAD` (the owner's uncommitted files, e.g. his own character body and toys, can
-# never get in): vite build, then `tauri build --no-bundle` with the portable identifier, cargo -j 8 --offline, at
+# never get in): vite build, then `tauri build --no-bundle` with the portable identifier, cargo -j 4 --offline, at
 # below-normal priority, its own target dir. dev/share/patches/*.patch (fixes not yet in HEAD) are applied to that copy
 # in name order; one already in HEAD is skipped.
 # Privacy gate (paw-jw3o; dev/share/privacy-gate.ps1, the one export-source.ps1 runs): the built dist before it is
 # embedded, then everything staged as text or code (code.zip's files before zipping, Guide\, README/TERMS/LICENSES,
 # LICENSE, NOTICE, Pawscript.exe's bytes) is scanned for the private markers; a hit stops the build with file:line and
 # the marker's category (never the matched text), writes <Out>\BUILD-FAILED.txt and makes no code.zip. The shipped
-# docs must name only files that ship or are in the public source (paw-7hac); rare capitalised words are printed as a
+# docs must name only files that ship or are in the public source (paw-7hac); rare capitalized words are printed as a
 # review list (paw-3l6g, not a failure).
 # -StageOnly: a quick re-check of staging + gate from an earlier build in <Work> (its target\release\pawscript.exe):
 # vite build and the gates run; tauri build, runtime, models and parts are skipped.
@@ -41,9 +41,13 @@
 #   and the models the user picks (src/features/models, from the models server; manifest: dev/share/build-models.ps1).
 #   <Out> must not hold an earlier full build's runtime / models (use a fresh -Out). Afterwards <Out>.zip is made: the
 #   one file to publish. Without -Online the folder is the full offline bundle, as before (nothing to download).
-# -Release <x.y.z>: the version the exe reports (tauri.conf.json "version" for this build) and the updater files in
-#   <Out>-release\: Pawscript-<x.y.z>-update.zip (Pawscript.exe + code.zip), its .sig (tauri signer sign, bound to
-#   <x.y.z>; the key is %USERPROFILE%\.tauri\pawscript-updater-auto.key, no password, unless TAURI_SIGNING_PRIVATE_KEY is
+# -Release <x.y.z>: a release (implies -Online). <x.y.z> must be the version in package.json, tauri.conf.json and Cargo.toml.
+#   The gate runs first, on the exact commit: the full suite on the rig (dev/rig.mjs --test), cargo test here. -SkipGate leaves
+#   it out for a local trial: <Out>-release\ then holds NOT-FOR-RELEASE.txt, which publish-release.ps1 refuses. So does a build
+#   without the signing settings (dev/share/sign.ps1), whose files are unsigned. Signed: Pawscript.exe, then the MSIX.
+#   <Out>-release\ gets the installed app, Pawscript-<x.y.z>-windows-x64.msix and Pawscript.appinstaller (tools/msix/pack.mjs,
+#   paw-mwqm2), and the portable build's updater files: Pawscript-<x.y.z>-update.zip (Pawscript.exe + code.zip), its .sig (tauri signer sign, bound to
+#   <x.y.z>; the key is $AutoKey below unless TAURI_SIGNING_PRIVATE_KEY is
 #   set) and latest.json (platform windows-x86_64-portable, URL
 #   https://github.com/openvalence/Pawscript/releases/download/v<x.y.z>/...). dev\share\publish-release.ps1
 #   publishes them (docs/BUILDING.md, "Updates"). -Notes <file>: the release notes in latest.json.
@@ -57,6 +61,7 @@ param(
   [switch]$StageOnly,
   [switch]$Online,
   [string]$Release = '',
+  [switch]$SkipGate,
   [string]$Notes = ''
 )
 if ($Release -and $Release -notmatch '^\d+\.\d+\.\d+$') { throw "-Release must be a version like 0.2.0 (semver, higher than the last release)" }
@@ -64,10 +69,16 @@ if ($Release -and $Release -notmatch '^\d+\.\d+\.\d+$') { throw "-Release must b
 $AutoKey = if ($env:TAURI_SIGNING_PRIVATE_KEY) { '' } else { Join-Path $env:USERPROFILE '.tauri\pawscript-updater-auto.key' }
 if ($Release -and $AutoKey -and -not (Test-Path -LiteralPath $AutoKey)) { throw "-Release needs the signing key $AutoKey (or TAURI_SIGNING_PRIVATE_KEY): docs/BUILDING.md, Updates" }
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'sign.ps1')
+if ($Release) { $Online = $true }
+$notForRelease = @()   # why this build may not be published (-Release)
+$sign = if ($Release) { Get-SigningSettings }
+if ($sign) { Test-SigningLogin }
+elseif ($Release) { $notForRelease += 'unsigned: no signing settings on this PC (dev/share/sign.ps1)'; Write-Warning $notForRelease[-1] }
 # The runtime this build ships, in dev\share\runtime (git-ignored; its record is the .txt of the same name). Pinned by
 # name, never "the newest": runtime-public-2026-11-18.zip (cu126) sorts after it. Select-Runtime checks it against the
 # torch build in trackers/uv.lock and stops the build when they differ.
-$RuntimeArchive = 'runtime-2026-11-18.zip'
+$RuntimeArchive = 'runtime-2026-12-22.zip'
 # paw-7yed: GitHub takes at most 2 GiB per file, so every file over this goes as parts beside the exe (Write-Parts);
 # the exe's first start joins them back (src-tauri/src/portable.rs). 2,000,000,000 bytes = 1.86 GiB: 147 MB headroom.
 $PartBytes = [long]2000000000
@@ -77,6 +88,7 @@ function Select-Runtime([string]$dir, [string]$lock) {
   if (-not $zip) { throw "no dev\share\runtime\$RuntimeArchive (`$RuntimeArchive in build-nas.ps1): see dev\share\runtime\*.txt for how it is made" }
   if ((Get-Content $lock -Raw) -notmatch 'name = "torch"\r?\nversion = "([^"]+\+[^"]+)"') { throw "$lock has no CUDA torch build (torch x.y.z+cuNNN)" }
   $torch = "torch$($Matches[1])"
+  & (Join-Path $PSScriptRoot 'runtime-check.ps1') $zip.FullName
   $record = [IO.Path]::ChangeExtension($zip.FullName, '.txt')
   $recStamp = if (Test-Path $record) { (Select-String -Path $record -Pattern 'runtime\.stamp\s+"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value }
   $zipStamp = (& "$env:SystemRoot\System32\tar.exe" -xOf $zip.FullName runtime.stamp | Out-String).Trim()
@@ -130,6 +142,10 @@ function Write-PartsList([string]$path, [string[]]$lines) {
 }
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'   # children (node, cargo, rustc) inherit it
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$modules = $repo   # node_modules as Node finds it: here, or in a folder above (a worktree has none of its own)
+while ($modules -and -not (Test-Path (Join-Path $modules 'node_modules\vite'))) { $modules = Split-Path $modules }
+if (-not $modules) { throw "no node_modules at or above $repo" }
+$modules = Join-Path $modules 'node_modules'
 $t0 = Get-Date
 function Step($what) { Write-Host ("[{0,5:N0} s] {1}" -f ((Get-Date) - $t0).TotalSeconds, $what) }
 function Native { & $args[0] @($args | Select-Object -Skip 1); if ($LASTEXITCODE) { throw "failed ($LASTEXITCODE): $args" } }
@@ -152,18 +168,40 @@ if (Test-Path $src) { Remove-Item $src -Recurse -Force }
 New-Item -ItemType Directory -Force $src | Out-Null
 $commit = (git -C $repo rev-parse HEAD).Trim()
 Step "git archive $commit"
-Native git -C $repo archive --format=tar -o (Join-Path $Work 'src.tar') $commit
-Native tar -xf (Join-Path $Work 'src.tar') -C $src
+# LF whatever git is set to here: with CRLF the guide's heading Downloads, as text in the app's code, ends in an escaped line end, which the privacy gate reads as a folder
+Native git -C $repo -c core.autocrlf=false archive --format=tar -o (Join-Path $Work 'src.tar') $commit
+Native "$env:SystemRoot\System32\tar.exe" -xf (Join-Path $Work 'src.tar') -C $src
 Remove-Item (Join-Path $Work 'src.tar')
 
-# Cargo path deps on ../../OpenValence: absolute in the scratch copy only (read-only use, the target dir is ours).
-# The public tree has git deps instead (export-source.ps1) and no fork beside it: nothing to rewrite there.
-$toml = Join-Path $src 'src-tauri\Cargo.toml'
-if (-not $StageOnly -and (Get-Content $toml -Raw) -match '"\.\./\.\./OpenValence/') {
-  $ov = (Resolve-Path (Join-Path $repo '..\OpenValence')).Path -replace '\\', '/'
-  (Get-Content $toml -Raw) -replace '"\.\./\.\./OpenValence/', "`"$ov/" | Set-Content $toml -NoNewline
+# ---- a release: one version everywhere, and the test gate on this commit before anything is built
+if ($Release) {
+  $versions = [ordered]@{
+    'package.json' = (Get-Content (Join-Path $src 'package.json') -Raw | ConvertFrom-Json).version
+    'src-tauri/tauri.conf.json' = (Get-Content (Join-Path $src 'src-tauri\tauri.conf.json') -Raw | ConvertFrom-Json).version
+    'src-tauri/Cargo.toml' = [regex]::Match((Get-Content (Join-Path $src 'src-tauri\Cargo.toml') -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
+  }
+  $wrong = $versions.Keys | Where-Object { $versions[$_] -ne $Release } | ForEach-Object { "$_ says $($versions[$_])" }
+  if ($wrong) { throw "-Release $Release`: $($wrong -join ', ') in $commit. Set the version there and commit it first." }
+  if ($SkipGate) { $notForRelease += 'the test gate was skipped (-SkipGate)'; Write-Warning $notForRelease[-1] }
+  else {
+    Step 'test gate: the node and tracker suites on the rig'
+    Push-Location $repo
+    try { Native node dev/rig.mjs --test } finally { Pop-Location }
+    if ((git -C $repo rev-parse HEAD).Trim() -ne $commit) { throw "HEAD moved while the gate ran: it may have tested another commit than $commit. Build again." }
+  }
 }
-New-Item -ItemType Junction -Path $nm -Target (Join-Path $repo 'node_modules') | Out-Null
+
+# Cargo path deps on the fork in ../OpenValence (src-tauri's ../../OpenValence/, the device crate's ../../../../OpenValence/,
+# paw-78til): absolute in the scratch copy only (read-only use, the target dir is ours).
+# The public tree has git deps instead (export-source.ps1) and no fork beside it: nothing to rewrite there.
+foreach ($rel in 'src-tauri\Cargo.toml', 'packages\device\buttplug\Cargo.toml') {
+  $toml = Join-Path $src $rel
+  if (-not $StageOnly -and (Test-Path $toml) -and (Get-Content $toml -Raw) -match '"(?:\.\./)+OpenValence/') {
+    $ov = (Resolve-Path (Join-Path $repo '..\OpenValence')).Path -replace '\\', '/'
+    (Get-Content $toml -Raw) -replace '"(?:\.\./)+OpenValence/', "`"$ov/" | Set-Content $toml -NoNewline
+  }
+}
+New-Item -ItemType Junction -Path $nm -Target $modules | Out-Null
 
 # ---- patches not yet in HEAD (applied to the scratch copy only)
 $applied = @()
@@ -201,20 +239,23 @@ $wrap = Join-Path $src 'vite.share.config.mjs'
 "import c from './vite.config.js';`nexport default { ...c, cacheDir: '$(($Work -replace '\\', '/'))/vite-cache' };" | Set-Content $wrap
 Push-Location $src
 try {
-  $env:VITE_PAWSCRIPT_COMMIT = $commit   # a .pawpack's manifest names the build that made it (paw-2k9s)
-  Native node (Join-Path $repo 'node_modules\vite\bin\vite.js') build --config $wrap --outDir dist --emptyOutDir --logLevel warn
+  $env:PAWSCRIPT_COMMIT = $commit        # the copy has no git: About, bug reports and packs name the build from this (vite.config.js)
+  Native node (Join-Path $modules 'vite\bin\vite.js') build --config $wrap --outDir dist --emptyOutDir --logLevel warn
   Stop-OnLeak 'frontend dist' (Find-PrivacyHits $markers (Join-Path $src 'dist') 'dist')   # before the exe embeds it
   # ---- shell: release, no installer, the portable identifier, offline, 8 jobs
   if (-not $StageOnly) {
     Step 'tauri build (release)'
     $cfg = Join-Path $Work 'tauri.share.json'
     $share = [ordered]@{ identifier = 'app.pawscript.portable'; build = @{ beforeBuildCommand = '' } }
-    if ($Release) { $share.version = $Release }   # what the updater compares latest.json against
     $share | ConvertTo-Json -Compress | Set-Content $cfg
     $env:CARGO_TARGET_DIR = Join-Path $Work 'target'
-    $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"   # keeps the home folder out of panic locations
+    # keeps the home folder and where the sources lie on this PC out of panic locations (rustc: the last prefix that fits wins)
+    $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$src=pawscript"
+    $fork = Resolve-Path (Join-Path $repo '..\OpenValence') -ErrorAction SilentlyContinue
+    if ($fork) { $env:RUSTFLAGS += " --remap-path-prefix=$($fork.Path)=OpenValence" }
     Push-Location 'src-tauri'
-    Native node (Join-Path $repo 'node_modules\@tauri-apps\cli\tauri.js') build --no-bundle --config $cfg '--' -j 8 --offline
+    if ($Release -and -not $SkipGate) { Step 'test gate: cargo test'; Native cargo test --lib -j 4 --offline }
+    Native node (Join-Path $modules '@tauri-apps\cli\tauri.js') build --no-bundle --config $cfg '--' -j 4 --offline
     Pop-Location
   }
 } finally { Pop-Location }
@@ -255,11 +296,11 @@ PRIVATE BUILD ONLY (-Private; never in the public folder)
 NO       Bad Dragon toy library inside Pawscript.exe (Machine panel: names, side pictures, dimensions, meshes, maps;
          src/features/machine/toys): "Bad Dragon's; bundled for private use only, not licensed for redistribution".
 unclear  taggerine (Pawscript-tagger piece): card says Apache-2.0, but it is a fine-tune of Meta's DINOv3 ("DINOv3
-         License", custom); no licence file came with the weights. LICENSES\models\taggerine-NOTE.txt.
+         License", custom); no license file came with the weights. LICENSES\models\taggerine-NOTE.txt.
 '@ | Add-Content (Join-Path $Out 'LICENSES-SUMMARY.txt')
 }
-# LICENSES: the app's table and attributions from this checkout; Python's, ffmpeg's and the models' licences and the
-# notes from dev/share/LICENSES (each Python package's own licence files are inside runtime.zip, python\Lib\site-packages)
+# LICENSES: the app's table and attributions from this checkout; Python's, ffmpeg's and the models' licenses and the
+# notes from dev/share/LICENSES (each Python package's own license files are inside runtime.zip, python\Lib\site-packages)
 $lic = Join-Path $Out 'LICENSES'
 if (Test-Path $lic) { Remove-Item $lic -Recurse -Force }
 New-Item -ItemType Directory -Force $lic | Out-Null
@@ -300,19 +341,23 @@ if ($broken) {
 Step 'shipped docs: every file they name is shipped or public'
 if ($markers) {   # the review list (paw-3l6g): not a failure, a human reads it (export-source.ps1 -Accept records it)
   $words = @(Find-RareWords $Out -Files (@($staged) + (Get-ChildItem $code -Recurse -File).FullName) -Reviewed (Join-Path $PSScriptRoot 'privacy-reviewed-words.txt'))
-  Write-Host "REVIEW (not a failure): $($words.Count) rare capitalised word(s) not reviewed yet in what ships" -ForegroundColor Yellow
+  Write-Host "REVIEW (not a failure): $($words.Count) rare capitalized word(s) not reviewed yet in what ships" -ForegroundColor Yellow
   $words | Select-Object -First 100 | ForEach-Object { Write-Host "  $_" }
 }
 
+# after the gates: a signature carries the certificate's subject. Every zip and the MSIX below take this signed exe.
+if ($sign -and -not $StageOnly) { Step 'sign Pawscript.exe'; Invoke-Signing $sign (Join-Path $Out 'Pawscript.exe') }
+
 $zip = Join-Path $Out 'code.zip'
 Push-Location $code
-try { Native tar --format zip -c -f "$zip.part" trackers code.stamp } finally { Pop-Location }
+try { Native "$env:SystemRoot\System32\tar.exe" --format zip -c -f "$zip.part" trackers code.stamp } finally { Pop-Location }
 Move-Item "$zip.part" $zip -Force
 
 # paw-cdot: the compiled manifest pins the runtime this build ships (the app compares it with the unpacked one)
-$keep = Select-Runtime (Join-Path $PSScriptRoot 'runtime') (Join-Path $src 'trackers\uv.lock')
+try { $keep = Select-Runtime (Join-Path $PSScriptRoot 'runtime') (Join-Path $src 'trackers\uv.lock') }
+catch { if ($Release -and $SkipGate) { $notForRelease += "runtime: $_"; Write-Warning $notForRelease[-1] } else { throw } }   # a trial holds no runtime
 $pinned = ((Get-Content (Join-Path $src 'src\features\models\manifest.json') -Raw | ConvertFrom-Json).models | Where-Object { $_.kind -eq 'runtime' }).version
-$rtWant = (& "$env:SystemRoot\System32\tar.exe" -xOf $keep.FullName runtime.stamp | Out-String).Trim()
+$rtWant = if ($keep) { (& "$env:SystemRoot\System32\tar.exe" -xOf $keep.FullName runtime.stamp | Out-String).Trim() } else { @($pinned)[0] }
 if (@($pinned) -notcontains $rtWant) { throw "src/features/models/manifest.json pins runtime '$pinned', this build ships '$rtWant': run dev/share/build-models.ps1 -Embed and commit it" }
 if ($Online) {
   $old = @('runtime.zip', 'runtime.zip.001', 'parts.txt', 'trackers\.cache', 'trackers\.models', 'tapnextpp_ckpt.pt.001') | Where-Object { Test-Path (Join-Path $Out $_) }
@@ -390,15 +435,34 @@ if ($Online -and -not $StageOnly) {
 if ($Release -and -not $StageOnly) {
   $rel = "$Out-release"
   New-Item -ItemType Directory -Force $rel | Out-Null
+  Remove-Item (Join-Path $rel 'NOT-FOR-RELEASE.txt') -Force -ErrorAction SilentlyContinue   # an earlier trial's
+  if ($notForRelease) { Set-Content (Join-Path $rel 'NOT-FOR-RELEASE.txt') (@("Pawscript $Release of $commit is a local trial, not for release:") + $notForRelease) }
   $upd = Join-Path $rel "Pawscript-$Release-update.zip"
   Native "$env:SystemRoot\System32\tar.exe" --format zip -c -f $upd -C $Out Pawscript.exe code.zip
   Remove-Item "$upd.sig" -Force -ErrorAction SilentlyContinue
   $keyArgs = if ($AutoKey) { @('-f', $AutoKey, '-p', '') } else { @() }   # else key and password from the environment
-  Native node (Join-Path $repo 'node_modules\@tauri-apps\cli\tauri.js') signer sign @keyArgs --app-version $Release $upd   # requireSignedVersion
+  Native node (Join-Path $modules '@tauri-apps\cli\tauri.js') signer sign @keyArgs --app-version $Release $upd   # requireSignedVersion
   $notesText = if ($Notes) { Get-Content $Notes -Raw } else { "Pawscript $Release" }
   [ordered]@{ version = $Release; notes = $notesText; pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     platforms = [ordered]@{ 'windows-x86_64-portable' = [ordered]@{ signature = (Get-Content "$upd.sig" -Raw).Trim()
       url = "https://github.com/openvalence/Pawscript/releases/download/v$Release/Pawscript-$Release-update.zip" } } } |
     ConvertTo-Json -Depth 5 | Set-Content (Join-Path $rel 'latest.json')
-  Step "release $Release`: $rel (publish: pwsh -File dev\share\publish-release.ps1 -Out $Out)"
+  # the installed app: the same signed exe and code.zip, the licenses; no folder texts (the guide and the sample are in the app)
+  $app = Join-Path $Work 'stage-msix'
+  if (Test-Path $app) { Remove-Item $app -Recurse -Force }
+  New-Item -ItemType Directory -Force $app | Out-Null
+  foreach ($n in 'Pawscript.exe', 'code.zip', 'LICENSE', 'NOTICE', 'TERMS.txt', 'LICENSES-SUMMARY.txt', 'LICENSES') { Copy-Item (Join-Path $Out $n) $app -Recurse }
+  $env:MSIX_PUBLISHER = if ($sign) { $sign.MSIX_PUBLISHER } else { '' }
+  $msix = @(Native node (Join-Path $src 'tools\msix\pack.mjs') --from $app --out $rel --version $Release)[-1]
+  if ($sign) { Step 'sign the MSIX'; Invoke-Signing $sign $msix }
+  Step ("release {0}: {1}: {2} ({3:N1} MB), Pawscript.appinstaller, latest.json, the update zip" -f $Release, $rel, (Split-Path $msix -Leaf), ((Get-Item $msix).Length / 1MB))
+  if ($notForRelease) { Write-Warning "NOT FOR RELEASE: $($notForRelease -join '; ')" }
+  else {
+    Write-Host @"
+Nothing was published. The owner's steps, in this order:
+  1. pwsh -File dev\share\publish-release.ps1 -Out $Out      (the GitHub release v$Release; -Check first: checks only)
+  2. $rel\Pawscript.appinstaller -> the root of the gh-pages branch of openvalence/Pawscript (https://pawscript.app/Pawscript.appinstaller)
+     after 1: installed copies follow it to the new MSIX on the release
+"@
+  }
 }

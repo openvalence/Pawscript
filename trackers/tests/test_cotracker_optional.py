@@ -31,7 +31,7 @@ def test_list_in_a_runtime_without_the_package():
                        encoding="utf-8")
     assert p.returncode == 0, p.stderr
     ids = {t["id"] for t in json.loads(p.stdout.splitlines()[-1])["trackers"]}
-    assert "cotracker_points" not in ids and {"tapnext_points", "lk_box", "template"} <= ids
+    assert "cotracker_points" not in ids and {"tapnext_points", "lk_box"} <= ids
     assert "LOADED False" in p.stderr
 
 
@@ -46,12 +46,12 @@ assert Path(pawtrack.__file__).parent == Path.cwd() / "pawtrack", pawtrack.__fil
 assert not (Path.cwd() / "pawtrack" / "trackers" / "cotracker_points.py").exists()
 import make_video as mv
 from test_points_cotracker import ON_BLOB, corr
-from pawtrack import cli, motion
+from pawtrack import cli
 from pawtrack.trackers import tapnext_points as T
 
 # list (the app's tracker list and the fallback's input): no CoTracker3, TAPNext++ there and marked GPU
 ts = {t["id"]: t for t in cli.cmd_list({}, lambda e: None)["trackers"]}
-assert "cotracker_points" not in ts and {"tapnext_points", "sam2_mask", "lk_box", "template"} <= ts.keys(), sorted(ts)
+assert "cotracker_points" not in ts and {"tapnext_points", "sam2_mask", "lk_box"} <= ts.keys(), sorted(ts)
 assert ts["tapnext_points"]["gpu"] and not ts["lk_box"]["gpu"]
 
 # a request naming it: the plain error, as before
@@ -76,13 +76,6 @@ res = cli.cmd_track({"video": sys.argv[1], "tracker": "tapnext_points", "start_m
 assert len([e for e in ev if e["type"] == "frame"]) == mv.N
 first = [p for p in res["samples"] if p[0] < mv.CUT_FRAME * 1000 / mv.FPS]
 assert corr(first, lambda t: -mv.blob_y(t / 1000)) > 0.95
-
-# an old CoTracker run: its stored series reads like any other (run data does not depend on the tracker)
-t = np.arange(0, 6000, 1000 / 30)
-s = {"id": "run3", "role": "subject", "tracker": "cotracker_points", "channel": "proj", "t": t.tolist(),
-     "v": np.sin(2 * np.pi * 1.25 * t / 1000).tolist()}
-r = motion.compare([s], 0, 6000)["series"][0]
-assert r["tracker"] == "cotracker_points" and abs(r["turns_per_s"] - 2.5) < 0.2
 
 loaded = [m for m in sys.modules if m.split(".")[0] == "cotracker" or m.endswith(".cotracker_points")]
 assert not loaded, loaded

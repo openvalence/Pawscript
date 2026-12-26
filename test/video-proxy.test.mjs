@@ -126,15 +126,15 @@ test('reopening plays the chosen proxy without re-encoding; gone from the cache 
   assert.deepEqual(p.proxies, {});
 });
 
-test('reopening: a proxy the cache would have to make again (progress) is cancelled, the original plays', async () => {
+test('reopening: a proxy the cache would have to make again (progress) is canceled, the original plays', async () => {
   const rec = { of: '1000:5', made: { 480: 'C:/cache/proxy-480/proxy.mp4' }, use: 480 };
-  let cancelled = 0;
+  let canceled = 0;
   const f = fakeApp({ store: new Map([[proxyKey(SRC), rec]]), files: { 'C:/cache/proxy-480/done': { exists: true } },
-    transcode: (_p, o) => { let rej; const promise = new Promise((_, r) => { rej = r; }); setTimeout(() => o.onProgress?.(0.01)); return { promise, cancel: () => { cancelled++; rej(Object.assign(new Error('cancelled'), { code: 'cancelled' })); } }; } });
+    transcode: (_p, o) => { let rej; const promise = new Promise((_, r) => { rej = r; }); setTimeout(() => o.onProgress?.(0.01)); return { promise, cancel: () => { canceled++; rej(Object.assign(new Error('canceled'), { code: 'canceled' })); } }; } });
   const p = new Player(f.app);
   p.load(f.app.doc.media);
   await settle(); await settle();
-  assert.equal(cancelled, 1);
+  assert.equal(canceled, 1);
   assert.equal(p.proxyH, 0);
   assert.equal(p.proxyLost, 480);
 });
@@ -147,9 +147,25 @@ test('a scrub cache the backend had to make smaller: its height is known (for th
   assert.equal(p.scrubCache.h, 720);
 });
 
+test('its document closed: the scrub cache being built stops, and none is started after', async () => {
+  const f = fakeApp(), p = new Player(f.app);
+  let canceled = 0, n = 0;
+  f.app.backend.scrubCache = () => { n++; let no; return { promise: new Promise((_, r) => { no = r; }), cancel() { canceled++; no(Object.assign(new Error('canceled'), { code: 'canceled' })); } }; };
+  p.load(f.app.doc.media);
+  await settle();
+  assert.equal(p.scrubCache.state, 'building');
+  p.detach();   // its tab hidden: the build goes on
+  assert.equal(canceled, 0);
+  p.end();
+  await settle();
+  assert.equal(canceled, 1);
+  p.buildScrubCache(true);
+  assert.equal(n, 1);
+});
+
 test('cancel mid-way: the original keeps playing, nothing remembered', async () => {
   let reject;
-  const f = fakeApp({ transcode: (_p, o) => { o.onProgress?.(0.3); return { promise: new Promise((_, r) => { reject = r; }), cancel: () => reject(Object.assign(new Error('cancelled'), { code: 'cancelled' })) }; } });
+  const f = fakeApp({ transcode: (_p, o) => { o.onProgress?.(0.3); return { promise: new Promise((_, r) => { reject = r; }), cancel: () => reject(Object.assign(new Error('canceled'), { code: 'canceled' })) }; } });
   const p = new Player(f.app);
   p.load(f.app.doc.media);
   await settle();
@@ -163,7 +179,7 @@ test('cancel mid-way: the original keeps playing, nothing remembered', async () 
   assert.equal(p.media.path, SRC);
   assert.equal(p.error, null, 'a playable original shows no card');
   assert.equal(f.store.get(proxyKey(SRC)), undefined);
-  assert.deepEqual(f.notes.filter((n) => n.kind === 'video:proxy').map((n) => n.act), ['cancelled']);
+  assert.deepEqual(f.notes.filter((n) => n.kind === 'video:proxy').map((n) => n.act), ['canceled']);
 });
 
 // paw-b88b: the files a frame reader may read instead of a source it cannot take (a WebM / VP8): the scrub cache once ready,
@@ -183,4 +199,26 @@ test('frameFiles: the ready scrub cache, then the proxies; framesUnreadable says
   p.framesUnreadable(); p.framesUnreadable();
   assert.equal(toasts.length, 1, 'once per video');
   assert.ok(toasts[0].kind === 'warn' && toasts[0].label === 'Make a proxy' && toasts[0].msg.length <= 60 && !/ffmpeg|\[/.test(toasts[0].msg), JSON.stringify(toasts[0]));
+});
+
+test('paw-hmbj: frameSource reads the file playing: the proxy (its url, its path, its frame files) while one plays, a new key on a switch', async () => {
+  const { framePlan } = await import('../src/features/video/scrub.js');
+  const f = fakeApp(), p = new Player(f.app), P480 = 'C:/cache/proxy-480/proxy.mp4';
+  f.app.backend.mediaUrl = (x) => 'asset:' + x;
+  p.load(f.app.doc.media);
+  await settle();
+  const orig = p.frameSource(SRC);
+  assert.equal(orig.path, SRC);
+  assert.equal(orig.url, p.url);
+  await p.makeProxy(480);
+  await settle();
+  const px = p.frameSource(SRC);
+  assert.equal(px.path, P480, 'the proxy decides the plan, never the original path with the proxy url');
+  assert.equal(px.url, p.url);
+  assert.notEqual(px.url, orig.url, 'readers keyed by url get a new decoder on the switch');
+  assert.deepEqual(px.alts, [P480 + '.intra.mp4', P480]);
+  assert.equal(framePlan({ path: px.path, alts: px.alts })[0], 'direct', 'the proxy is read as it is first');
+  assert.deepEqual(p.frameSource('C:/v/other.webm'), { url: 'asset:C:/v/other.webm', path: 'C:/v/other.webm', alts: [] }, 'another video: its own file');
+  await p.useProxy(0);
+  assert.deepEqual([p.frameSource(SRC).path, p.frameSource(SRC).url], [SRC, orig.url]);
 });

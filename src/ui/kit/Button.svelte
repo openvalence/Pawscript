@@ -9,7 +9,8 @@
 <script>
   import Icon from './Icon.svelte';
   import Spinner from './Spinner.svelte';
-  import { tooltip } from './tooltip.js';
+  import Dither from './Dither.svelte';
+  import { tooltip, cutText } from './tooltip.js';
 
   let {
     variant = 'default',
@@ -18,6 +19,7 @@
     iconRight = '',
     label = '',
     loading = false,
+    progress = null,
     disabled = false,
     type = 'button',
     tip = '',
@@ -25,6 +27,7 @@
     full = false,
     grow = false,
     pressed = undefined,
+    soft: softProp = false,
     onclick,
     children,
     class: cls = '',
@@ -34,12 +37,19 @@
   const isz = $derived(size === 'sm' ? 14 : 16);
   const text = $derived(!!children || !!label);
   // paw-z0ym: a disabled control bound to a command (app/cmd.js: data-command) stays hoverable, focusable and right-clickable
-  // (its tooltip says why it is off; its right click offers the Quick menu / a shortcut): aria-disabled, the press ignored
-  const soft = $derived(!!disabled && rest['data-command'] != null);
+  // (its tooltip says why it is off; its right click offers the Quick menu / a shortcut): aria-disabled, the press ignored.
+  // The same for any button with a tip: a native disabled button gets no hover, so its reason could never show. `soft` asks for it
+  // without either.
+  const soft = $derived(!!disabled && (softProp || !!tip || rest['data-command'] != null));
+
+  // The fill's value: `progress`, the share done of the job this button started (null: no share to show). Half the cells lit,
+  // closing to solid over the last few at the front.
+  const cov = (x, y, w, h, v) => { const d = v * w - x; return d <= 0 ? 0 : 0.5 + 0.55 * Math.max(0, 1 - d / 12); };
 
   function click(e) {
     // Busy buttons keep focus and their tooltip but do nothing (no double submit).
-    if (loading || soft) { e.preventDefault(); return; }
+    // Like a native disabled button, the click reaches no parent either.
+    if (loading || soft) { e.preventDefault(); if (soft) e.stopPropagation(); return; }
     onclick?.(e);
   }
 </script>
@@ -51,14 +61,16 @@
   class:kit-button-full={full}
   class:kit-button-grow={grow}
   class:kit-button-busy={loading && !icon}
+  class:kit-button-filling={progress != null}
   disabled={disabled && !soft}
   aria-disabled={soft || undefined}
   aria-busy={loading || undefined}
   aria-pressed={pressed === undefined ? undefined : !!pressed}
   onclick={click}
   {...rest}
-  {@attach tooltip(tip, shortcut)}
+  {@attach tooltip(tip || cutText('.k-button-label'), shortcut)}
 >
+  {#if progress != null}<Dither v={progress} {cov} ink="var(--cell-job)" class="kit-button-fill" />{/if}
   {#if icon}
     {#if loading}<Spinner size={isz} label="" />{:else}<Icon name={icon} size={isz} />{/if}
   {/if}
@@ -88,12 +100,16 @@
   .kit-button-s-sm { --h: var(--ctl-h-sm); --px: var(--pad-x); font-size: var(--fs-2); }
   .kit-button-s-lg { --h: var(--ctl-h-lg); --px: calc(var(--pad-x) + var(--space-2)); }
   .kit-button-square { width: var(--h); padding: 0; }
-  .kit-button-full { display: flex; width: 100%; flex: 1 1 100%; }
+  .kit-button-full { display: flex; width: 100%; min-height: var(--h); flex: 0 1 auto; }
   .kit-button-grow { flex: 1 1 0; min-width: 0; }
 
   .k-button-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: var(--lh-tight); }
   .kit-button-busy > :not(.kit-button-spin) { visibility: hidden; }
   .kit-button-spin { position: absolute; inset: 0; display: grid; place-items: center; }
+
+  /* the job's fill is the button's own ground: over its background, under its words, which go to the strongest ink */
+  :global(:root:not([data-dither='off'])) .k-button.kit-button-filling { isolation: isolate; color: var(--tx-hi); opacity: 1; }
+  .kit-button-filling > :global(.kit-button-fill) { z-index: -1; }
 
   /* default (Phosphor .og-btn) */
   .k-button:hover:not(:disabled):not([aria-disabled='true']) { border-color: var(--line-4); }

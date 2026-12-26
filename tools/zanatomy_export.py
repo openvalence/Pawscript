@@ -5,7 +5,7 @@
 #   blender -b --factory-startup --disable-autoexec -t 4 <copy of Startup.blend> --python tools/zanatomy_export.py -- <out dir>
 #   (or on <out dir>/human-posed.blend, the posed model it saves, after editing it in Blender: straight to the layers)
 #
-# What it does (the file is a standing male, Z up, metres, -Y = anterior, +X = his left):
+# What it does (the file is a standing male, Z up, meters, -Y = anterior, +X = his left):
 #  - layers: skin (the "Regions of human body" patches, hair left out, welded into one surface, subdivided once after
 #    posing), skeleton (every bone, the intervertebral discs, the sacrococcygeal and interpubic discs), and the organs
 #    by group (GROUPS, paw-mr7f): colon (the whole colon; Z-Anatomy's "Sigmoid colon" object is the rectum), small
@@ -17,7 +17,7 @@
 #    panel fades the last few cm to transparent from the plane in the json.
 #  - kidneys: the file's kidney model is CC-BY-NC: its geometry is never exported (nor the renal pelvis that comes
 #    with it); a generated bean of the same size, place and orientation (the original's principal axes) stands in.
-#  - the pose: the file is not rigged. Joint centres come from the bones (sphere fits of the femoral and humeral
+#  - the pose: the file is not rigged. Joint centers come from the bones (sphere fits of the femoral and humeral
 #    heads, the knee, ankle, elbow and wrist from the bone ends); every segment is rigid (bones and organs follow
 #    their segment; the torso, pelvis and every organ in it are one rigid piece, the spine kept as it stands); the
 #    skin is skinned with weights computed here from position and its patch names (dual quaternions, so the hips,
@@ -31,10 +31,10 @@
 #  - <out>/human-posed.blend: the posed, cut model, one collection per layer, to sculpt on; run this script on it
 #    (after editing) to rebuild the layers from it instead of re-posing the atlas. PW_DEBUG_JOINT=<joint> prints the
 #    skin vertices that moved most against their bones near that joint.
-#  - colours: a per-tissue palette (the file's materials are node groups); flat per object.
+#  - colors: a per-tissue palette (the file's materials are node groups); flat per object.
 #  - out: <layer>.pos.f32 / .nor.f32 / .col.u8 (rgb sRGB + a part flag: 1 skin, 3 the bone line (sacrum, lumbar and
-#    thoracic spine), 5 the coccyx, 4 the colon the toy's path runs in, 0 the rest) / .idx.u32, Y up, Z toward the head, metres; and
-#    manifest.json (landmarks, the cut plane, the colon's centre line, the measured height, counts).
+#    thoracic spine), 5 the coccyx, 4 the colon the toy's path runs in, 0 the rest) / .idx.u32, Y up, Z toward the head, meters; and
+#    manifest.json (landmarks, the cut plane, the colon's center line, the measured height, counts).
 import bpy, bmesh, sys, os, json, math
 import numpy as np
 from mathutils import Vector, Matrix, Quaternion
@@ -116,21 +116,21 @@ COCCYX = ('Coccyx', 'Sacrococcygeal symphysis')
 PATH_COLON = ('Sigmoid colon', 'Descending colon')
 NO_SKIN = ('Hairs', 'Eyelashes', 'Pubic hairs', 'Regions of human body')
 HEX = lambda h: tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
-COLOUR = {'skin': HEX('#c4b2a2'), 'nail': HEX('#d8c3b6'), 'bone': HEX('#e4dac7'), 'disc': HEX('#aebfc6'), 'tooth': HEX('#f0ead8'),
+COLOR = {'skin': HEX('#c4b2a2'), 'nail': HEX('#d8c3b6'), 'bone': HEX('#e4dac7'), 'disc': HEX('#aebfc6'), 'tooth': HEX('#f0ead8'),
           'Sigmoid colon': HEX('#c86f62'), 'Descending colon': HEX('#c47466'), 'colon': HEX('#c47a6a'), 'Stomach': HEX('#cf8a78'), 'small': HEX('#d8907c'), 'Oesophagus': HEX('#c97e70'),
           'Urinary bladder': HEX('#d8b25c'), 'Prostate': HEX('#c9744c'), 'gland': HEX('#cf8a5a'), 'testis': HEX('#d9a7a0'), 'penis': HEX('#c98a86'), 'duct': HEX('#e2d39a'), 'kidney': HEX('#8b3a31'),
           'Liver': HEX('#7d2f25'), 'Gallbladder': HEX('#4f7a3a'), 'Pancreas': HEX('#dca46a'), 'Spleen': HEX('#6e2b3b'), 'Suprarenal': HEX('#d6a24a'), 'lung': HEX('#d99a94'),
           'heart': HEX('#a63c3a'), 'Trachea': HEX('#cfc0b0')}
 
-def colour_of(layer, name):
-    if layer == 'skin': return COLOUR['nail'] if 'Nail' in name or 'Perionyx' in name else COLOUR['skin']
-    if layer == 'skeleton': return COLOUR['disc'] if any(name.startswith(k) for k in JOINT_KEEP) or 'cartilage' in name.lower() else COLOUR['bone']
+def color_of(layer, name):
+    if layer == 'skin': return COLOR['nail'] if 'Nail' in name or 'Perionyx' in name else COLOR['skin']
+    if layer == 'skeleton': return COLOR['disc'] if any(name.startswith(k) for k in JOINT_KEEP) or 'cartilage' in name.lower() else COLOR['bone']
     for k in (name, name.split('.')[0]):
-        if k in COLOUR: return COLOUR[k]
+        if k in COLOR: return COLOR[k]
     n = name.lower()
     for key, c in (('colon', 'colon'), ('appendix', 'colon'), ('duoden', 'small'), ('jejun', 'small'), ('seminal', 'gland'), ('testis', 'testis'), ('epididym', 'testis'), ('penis', 'penis'),
                    ('ureter', 'duct'), ('urethra', 'duct'), ('duct', 'duct'), ('suprarenal', 'Suprarenal'), ('lung', 'lung'), ('atrium', 'heart'), ('ventricle', 'heart'), ('trunk', 'heart')):
-        if key in n: return COLOUR[c]
+        if key in n: return COLOR[c]
     return (0.75, 0.6, 0.55)
 
 def layer_of(o):
@@ -158,7 +158,7 @@ if bpy.data.texts.get('pawscript_manifest'):
         if o.modifiers: dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o.modifiers.clear(); o.data = me
         o.data.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4)
     bvh = BVHTree.FromObject(skin, bpy.context.evaluated_depsgraph_get())
-    c0, a0 = BX(manifest['sphincter']['centre']), BX(manifest['sphincter']['axis'])
+    c0, a0 = BX(manifest['sphincter']['center']), BX(manifest['sphincter']['axis'])
     hit = bvh.ray_cast(c0, a0)[0]
     if hit: manifest['opening'] = [round(hit[0], 6), round(hit[2], 6), round(-hit[1], 6)]
     print('from the posed model:', len(objs), 'objects; opening', manifest['opening'])
@@ -197,7 +197,7 @@ def standing_height():
 HEIGHT, FLOOR0 = standing_height()
 print('standing height (skin, hair excluded) %.4f m' % HEIGHT)
 
-# ---------------------------------------------------------------- joint centres (standing)
+# ---------------------------------------------------------------- joint centers (standing)
 def sphere_fit(P):
     A = np.c_[2 * P, np.ones(len(P))]; b = (P ** 2).sum(1)
     x = np.linalg.lstsq(A, b, rcond=None)[0]
@@ -211,7 +211,7 @@ for s, sx in (('l', 1), ('r', -1)):
     F = V('Femur.' + s); fb = F[:, 2].min(); d = F[F[:, 2] < fb + 0.04]
     knee = Vector((d[:, 0].mean(), d[:, 1].mean(), fb + 0.025))
     # the ankle's axis runs through the malleoli's tips (the lowest points of the tibia and the fibula); the talus's box
-    # centre (paw-27u0) sat high and forward of it, so the instep swung wide and bulged (paw-641i)
+    # center (paw-27u0) sat high and forward of it, so the instep swung wide and bulged (paw-641i)
     Tb, Fb = V('Tibia.' + s), V('Fibula.' + s); ankle = (Vector(Tb[Tb[:, 2].argmin()]) + Vector(Fb[Fb[:, 2].argmin()])) / 2
     sh, sr = head_of('Humerus.' + s, 0.035)
     H = V('Humerus.' + s); hb = H[:, 2].min(); e = H[H[:, 2] < hb + 0.03]
@@ -242,7 +242,7 @@ for k in KIDNEYS:
     ext = [max(abs((P - c) @ np.array(a[:]))) for a in ax]
     kid[k] = (Vector(c), ax, ext)
 
-# ---------------------------------------------------------------- cut, kidneys, colour, flags
+# ---------------------------------------------------------------- cut, kidneys, color, flags
 def cut(o):
     bm = bmesh.new(); bm.from_mesh(o.data)
     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=CUT_P, plane_no=CUT_N, clear_outer=True)
@@ -276,7 +276,7 @@ def flag_of(L, name):
     return 0
 for name, (o, L) in objs.items():
     me = o.data
-    rgb = COLOUR['kidney'] if 'generated' in name else colour_of(L, name)
+    rgb = COLOR['kidney'] if 'generated' in name else color_of(L, name)
     a = me.color_attributes.new('pw', 'FLOAT_COLOR', 'POINT')
     f = flag_of(L, name) / 255.0
     a.data.foreach_set('color', [x for _ in range(len(me.vertices)) for x in (*rgb, f)])
@@ -338,7 +338,7 @@ bvh0 = BVHTree.FromBMesh(bm)
 bm.to_mesh(skin.data); bm.free()
 objs = {k: v for k, v in objs.items() if v[0] != skin}; objs['skin'] = (skin, 'skin')
 
-def centreline(o, start_pt=None):
+def centerline(o, start_pt=None):
     """Bins of geodesic distance (Dijkstra over the edges) from the open end nearest start_pt (or the lowest) -> centroids."""
     me = o.data; n = len(me.vertices); P = np.array([v.co[:] for v in me.vertices])
     adj = [[] for _ in range(n)]
@@ -375,9 +375,9 @@ def centreline(o, start_pt=None):
         m = ok & (D >= b * step) & (D < (b + 1) * step)
         if m.sum() >= 4: out.append(P[m].mean(0))
     return [Vector(x) for x in out], [len(x) for x in loops]
-sig, sig_loops = centreline(objs['Sigmoid colon'][0], sph_c)   # from its end at the anal sphincter (Z-Anatomy's 'Sigmoid colon' object is the rectum)
-desc, desc_loops = centreline(objs['Descending colon'][0], sig[-1])
-print('sigmoid boundary loops', sig_loops, 'centre points', len(sig), '; descending', desc_loops, len(desc))
+sig, sig_loops = centerline(objs['Sigmoid colon'][0], sph_c)   # from its end at the anal sphincter (Z-Anatomy's 'Sigmoid colon' object is the rectum)
+desc, desc_loops = centerline(objs['Descending colon'][0], sig[-1])
+print('sigmoid boundary loops', sig_loops, 'center points', len(sig), '; descending', desc_loops, len(desc))
 path = sig + desc[1:]
 
 open0 = bvh0.ray_cast(sph_c, sph_ax)[0] or bvh0.find_nearest(sph_c)[0]
@@ -547,16 +547,16 @@ bvh = BVHTree.FromObject(skin, bpy.context.evaluated_depsgraph_get())
 hit = bvh.ray_cast(sph_cp, sph_ap)[0]
 opening = hit if hit else bvh.find_nearest(sph_cp)[0]
 path = [P0 @ p for p in path]
-print('sphincter centre', [round(x, 4) for x in sph_cp], 'axis', [round(x, 3) for x in sph_ap], 'opening on the skin', [round(x, 4) for x in opening], 'from the ring %.1f mm' % ((opening - sph_cp).length * 1000))
+print('sphincter center', [round(x, 4) for x in sph_cp], 'axis', [round(x, 3) for x in sph_ap], 'opening on the skin', [round(x, 4) for x in opening], 'from the ring %.1f mm' % ((opening - sph_cp).length * 1000))
 
 # ---------------------------------------------------------------- the manifest; the posed, cut model as a .blend to sculpt on
 EX = lambda p: [round(p[0], 6), round(p[2], 6), round(-p[1], 6)]   # Blender (Z up, -Y toward the head after posing) -> Y up, Z toward the head
 EXN = lambda n: [round(n[0], 6), round(n[2], 6), round(-n[1], 6)]
 manifest = {'source': 'Z-Anatomy Startup.blend (BodyParts3D-derived)', 'units': 'm', 'up': [0, 1, 0], 'fwd': [0, 0, 1], 'height_m': HEIGHT, 'pitch_deg': PHI, 'hip_abduction_deg': HIP_ABDUCTION, 'layers': {}}
 manifest['skipped'] = skipped
-manifest['kidneys'] = {k: {'centre': EX(c), 'axes': [EXN(a) for a in ax], 'halfExtents': [round(e, 4) for e in ext]} for k, (c, ax, ext) in ((k, (P0 @ c, [P0.to_3x3() @ a for a in ax], ext)) for k, (c, ax, ext) in kid.items())}
+manifest['kidneys'] = {k: {'center': EX(c), 'axes': [EXN(a) for a in ax], 'halfExtents': [round(e, 4) for e in ext]} for k, (c, ax, ext) in ((k, (P0 @ c, [P0.to_3x3() @ a for a in ax], ext)) for k, (c, ax, ext) in kid.items())}
 manifest['cut'] = {'point': EX(cut_p), 'normal': EXN(cut_n), 'fade': FADE, 'neck': list(NECK_R)}
-manifest['opening'] = EX(opening); manifest['sphincter'] = {'centre': EX(sph_cp), 'axis': EXN(sph_ap)}
+manifest['opening'] = EX(opening); manifest['sphincter'] = {'center': EX(sph_cp), 'axis': EXN(sph_ap)}
 manifest['colonPath'] = [EX(p) for p in path]; manifest['rectosigmoid'] = EX(P0 @ RS)
 manifest['joints'] = {s: {k: EX(G['root'] @ v) if isinstance(v, Vector) else v for k, v in j.items()} for s, j in J.items()}
 seg_of_joint = {'hip': 'root', 'knee': 'thigh', 'ankle': 'shin', 'shoulder': 'root', 'elbow': 'uarm', 'wrist': 'radius'}

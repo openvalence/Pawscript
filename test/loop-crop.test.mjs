@@ -1,6 +1,6 @@
 // paw-0zwb: the loop-pair crop search (src/lib/crop-match.js): one pass of each loop matched under one shared transform over
 // every phase shift (matchCycles, cycleShift), spot checks of the later passes (spotPicks, spotCheck), the links' shape and
-// the merge with the neighbour-shot links, the project block read back (loopStore), and the fill consuming a far loop link
+// the merge with the neighbor-shot links, the project block read back (loopStore), and the fill consuming a far loop link
 // (link-fill.js: the shift's meaning, a weak link only offered).
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -10,7 +10,7 @@ import { autoLoops } from '../src/features/timeline/repeat-scenes.js';
 import { fillTargets, deriveFill } from '../src/lib/link-fill.js';
 import { frameTime } from '../src/lib/lane.js';
 
-// ---- generated pictures: a flat world (grey rectangles) with two blobs moving on a loop of N frames, drawn at 3x and
+// ---- generated pictures: a flat world (gray rectangles) with two blobs moving on a loop of N frames, drawn at 3x and
 // cut to a window, so a crop is the same picture re-framed ----
 const HW = 384, HH = 216, N = 12;
 function rand(seed) { let h = seed >>> 0; return () => ((h = (Math.imul(h ^ (h >>> 15), 2246822507) + 0x9e3779b9) >>> 0) / 4294967296); }
@@ -82,7 +82,7 @@ test('spot checks: seeded (stable), every later pass, capped, inside the loop; a
 const R = (o = {}) => ({ score: 0.9, margin: 0.5, frames: 0.95, shift: 7, n: 20, scale: 1.8, x: 0.2, y: 0.25, w: 1 / 1.8, tighter: 'b', mean: 0.97, checks: { n: 14, ok: 14 }, ...o });
 const sp = (a, b) => ({ start_ms: a, end_ms: b });
 
-test('loop links: one per pair of shots (the best pair\'s transform), via loops, weak when the margin is small; merged over the neighbour links', () => {
+test('loop links: one per pair of shots (the best pair\'s transform), via loops, weak when the margin is small; merged over the neighbor links', () => {
   const pairs = [
     { A: { key: '3:0', id: '3:0@30', shot: sp(0, 5000) }, B: { key: '9:0', id: '9:0@900', shot: sp(30000, 35000) }, r: R() },
     { A: { key: '4:0', id: '4:0@60', shot: sp(0, 5000) }, B: { key: '10:0', id: '10:0@930', shot: sp(30000, 35000) }, r: R({ score: 0.95, scale: 1.7, margin: 0.1 }) },
@@ -100,7 +100,7 @@ test('loop links: one per pair of shots (the best pair\'s transform), via loops,
   const M = mergeLinks(near, L);
   assert.equal(M.length, 3);
   assert.equal(M[0].via, 'loops'); assert.equal(M[0].scale, 1.7, 'the cycle wins');
-  assert.deepEqual(M[0].loops.map((p) => p.a), ['3:0', '4:0', '7:0'], 'the neighbour\'s other loop pair kept');
+  assert.deepEqual(M[0].loops.map((p) => p.a), ['3:0', '4:0', '7:0'], 'the neighbor\'s other loop pair kept');
   assert.equal(M[1], near[1]);
 });
 

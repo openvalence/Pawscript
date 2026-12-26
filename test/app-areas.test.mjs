@@ -2,7 +2,7 @@
 // the pixel layout reproduces the old frame; drop zones.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultTree, place, split, remove, moveTab, moveArea, swap, join, close, neighbour, normalise, leaves, find, hitZone, zoneRect, GAP, RAIL, dockTake, share, roomOf, fit } from '../src/app/areas.js';
+import { defaultTree, place, split, remove, moveTab, moveArea, swap, join, close, neighbor, normalize, leaves, find, hitZone, zoneRect, GAP, RAIL, dockTake, share, roomOf, fit } from '../src/app/areas.js';
 
 const cfg = { left: { size: 300 }, right: { size: 330, tab: 'insp' }, bottom: { size: 400, collapsed: true, sizes: {} }, timeline: { size: 420 } };
 const base = () => {
@@ -42,7 +42,7 @@ test('layout: the video keeps its minimum; a hidden leaf gives its room to its s
   assert.equal(place(open, { x: 0, y: 0, w: 1600, h: 1200 }, { activeOf: () => 'graph' }).rects.bottom.h, 400);
 });
 
-test('moveTab: centre = a tab there, an edge = a new area; an emptied plain area goes, a dock stays; never onto the video centre', () => {
+test('moveTab: center = a tab there, an edge = a new area; an emptied plain area goes, a dock stays; never onto the video center', () => {
   const t = base();
   const a = moveTab(t, 'fix', 'left', 'center');
   assert.deepEqual(find(a, 'left').leaf.tabs, ['track', 'fix']);
@@ -78,10 +78,10 @@ test('split / remove / swap / moveArea keep everything', () => {
   assert.equal(moveArea(t, 'right', 'right', 'left'), null);
 });
 
-test('join: the neighbour sharing the edge; tabs merged; video / timeline never removed; close relocates tabs', () => {
+test('join: the neighbor sharing the edge; tabs merged; video / timeline never removed; close relocates tabs', () => {
   let t = split(base(), 'right', 'bottom', { id: 'n', tabs: ['x'] }, 200);
-  assert.equal(neighbour(t, 'right', 'bottom').id, 'n');
-  assert.equal(neighbour(t, 'right', 'left'), null, 'the video is not its direct sibling now');
+  assert.equal(neighbor(t, 'right', 'bottom').id, 'n');
+  assert.equal(neighbor(t, 'right', 'left'), null, 'the video is not its direct sibling now');
   const j = join(t, 'right', 'n');
   assert.deepEqual(find(j, 'right').leaf.tabs, ['insp', 'fix', 'x']);
   assert.equal(join(t, 'n', 'video'), null);
@@ -93,20 +93,20 @@ test('join: the neighbour sharing the edge; tabs merged; video / timeline never 
   assert.equal(close(t, 'video'), null);
 });
 
-test('normalise: repairs or refuses', () => {
+test('normalize: repairs or refuses', () => {
   const t = base();
-  assert.deepEqual(normalise(t), t);
-  assert.equal(normalise(null), null);
-  assert.equal(normalise({ dir: 'row', pin: 0, size: 10, kids: [{ id: 'video', kind: 'video' }, { id: 'a', tabs: [] }] }), null, 'no timeline');
+  assert.deepEqual(normalize(t), t);
+  assert.equal(normalize(null), null);
+  assert.equal(normalize({ dir: 'row', pin: 0, size: 10, kids: [{ id: 'video', kind: 'video' }, { id: 'a', tabs: [] }] }), null, 'no timeline');
   const dup = JSON.parse(JSON.stringify(t));
   leaves(dup).find((l) => l.home === 'left').tabs = ['insp', 'track'];
   dup.size = 'x';
-  const n = normalise(dup);
+  const n = normalize(dup);
   assert.deepEqual(tabsOf(n), ['fix', 'graph', 'insp', 'keys', 'track'], 'a panel listed twice: first wins');
   assert.equal(n.size, 300);
 });
 
-test('drop zones: middle fifth = centre, else the nearest edge; preview = that half', () => {
+test('drop zones: middle fifth = center, else the nearest edge; preview = that half', () => {
   const r = { x: 0, y: 0, w: 400, h: 200 };
   assert.equal(hitZone(r, 200, 100), 'center');
   assert.equal(hitZone(r, 10, 100), 'left');
@@ -124,7 +124,7 @@ test('dockTake: growing the timeline past the video minimum takes the room from 
   assert.deepEqual(dockTake(500, 342, 100), { size: 342, take: 0 });      // a dock already at its minimum gives nothing
 });
 
-test('share: a splitter moves height between its neighbours, pushing on past minimums; the total never changes (paw-3lmy)', () => {
+test('share: a splitter moves height between its neighbors, pushing on past minimums; the total never changes (paw-3lmy)', () => {
   const sum = (a) => a.reduce((x, y) => x + y, 0), mins = [16, 16, 180, 16];
   const s = [40, 110, 300, 30];
   assert.deepEqual(share(s, mins, 1, 50), [40, 160, 250, 30]);        // down: the part below gives

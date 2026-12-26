@@ -44,7 +44,7 @@
   ]
  },
  "sphincter": {
-  "centre": [
+  "center": [
    0,
    0.21995,
    0.78173
@@ -586,6 +586,6 @@
    0.80136
   ],
   "r": 0.0162,
-  "note": "centre and mean radius of the Prostate object (the genitals layer), for the stimulation readout (paw-xdcy)"
+  "note": "center and mean radius of the Prostate object (the genitals layer), for the stimulation readout (paw-xdcy)"
  }
 }

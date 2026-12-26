@@ -27,26 +27,27 @@
   import { nextIndex, createTypeahead, nextId } from './focus.js';
   import { shortcutText } from './keys.js';
   import { tooltip } from './tooltip.js';
-  import { isRow, treeHas, autoAlign, reveal } from './menus.js';
+  import { isRow, menuColumns, trailHeads, searchItems, searchKey, autoAlign, reveal, drawLater } from './menus.js';
 
-  const GRACE_MS = 300;
+  const GRACE_MS = 300;   // a pointer resting this long on another row on its way to the submenu means that row
+  const TELL_MS = 120;    // the same, when it stops before it has gone far enough to show where it is heading
 
   let {
     items = [],
+    search = false,          // printable keys build a query that searches every submenu (else typeahead)
     anchor,                  // level 0: Element | {x, y, width?, height?}; submenus: the opener row
     container = null,        // submenus: the parent panel
     placement = 'bottom-start',
     offset = 2,
     level = 0,
     initial = 'auto',        // 'first' | 'last' | 'none' | 'auto' (first when opened from the keyboard)
-    icons = undefined,       // icon column; level 0 decides it for the whole tree so columns line up
     inside = [],             // level 0: elements a pointerdown on does not close it (the anchor, a menubar)
     label = undefined,
     onselect,                // (item, e) a leaf was chosen
     onclose,                 // (reason) 'select' | 'escape' | 'left' | 'tab' | 'outside'
     onnav,                   // (dir) ArrowRight on a leaf / ArrowLeft at level 0: MenuBar moves
     onenter,                 // submenus: the pointer reached this panel (the parent stops its grace timer)
-    onactive,                // level 0: (item | null) the row the pointer / keys are on (a preview of what it would pick)
+    onactive,                // (item | null) the row the pointer / keys are on (a preview of what it would pick), an open submenu's row first
     class: cls = '',
     ...rest
   } = $props();
@@ -57,13 +58,21 @@
   let subInitial = $state('none');
   let subGen = $state(0);
   let grace = 0, restore = null;
+  let query = $state('');
+  let subActive = $state.raw(null);   // the open submenu's row under the pointer / keys (its onactive)
   const typeahead = createTypeahead();
+  const found = $derived(query ? searchItems(items, query) : []);
+  const shown = $derived(query ? [{ section: `Search: ${query}` }, ...(found.length ? found : [{ section: 'No matches' }])] : items.filter((it) => it.search !== 'only'));
 
-  const hasIcons = $derived(icons ?? (treeHas(items, 'icon') || treeHas(items, 'color')));   // color: a swatch in the icon column
-  $effect(() => { const it = rows[active]?.it ?? null; if (onactive) untrack(() => onactive(it)); });
+  const cols = $derived(menuColumns(shown));
+  // a row inside the open submenu wins over its opener (the parts' measures: see and pick)
+  $effect(() => { const it = (sub >= 0 ? subActive : null) ?? rows[active]?.it ?? null; if (onactive) untrack(() => onactive(it)); });
+  // paw-u1xca, the owner: "pointer but see through": while the row under the pointer plays a preview (its `peek`), every panel of
+  // the menu lets the page show through; the row itself stays readable
+  const seeThrough = $derived.by(() => { const it = (sub >= 0 ? subActive : null) ?? rows[active]?.it; return level === 0 && !!it?.peek && !it.disabled; });
   const model = $derived.by(() => {
     let r = 0;
-    return items.map((it) => (isRow(it) ? { it, ri: r++, id: nextId('k-mi') } : { it }));
+    return shown.map((it) => (isRow(it) ? { it, ri: r++, id: nextId('k-mi') } : { it }));
   });
   const rows = $derived(model.filter((m) => m.ri !== undefined));
   const off = (i) => !!rows[i]?.it.disabled;
@@ -117,7 +126,15 @@
       return;
     }
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
-    if (plain && k.length === 1) {
+    const nq = search ? searchKey(query, k, plain) : null;
+    if (nq !== null) {
+      stop();
+      closeSub();
+      query = nq;
+      setActive(query && found.length ? 0 : -1, true);
+      return;
+    }
+    if (!search && plain && k.length === 1) {
       const t = typeahead(k, rows.map((r) => r.it.label), active, off);
       if (t != null) { stop(); if (sub !== t) closeSub(); setActive(t, true); return; }
     }
@@ -151,28 +168,40 @@
     e.stopPropagation();
   }
 
+  let trail = [];   // the pointer's places over this panel since it came onto the row whose submenu is open (trailHeads)
+  /** How long the pointer has to rest on another row to take it while a submenu is open: 0 = it is not on its way there. */
+  function patience() {
+    const box = el.querySelector('.k-menu')?.getBoundingClientRect();   // the open submenu
+    const to = box ? trailHeads(trail, box) : false;
+    return to ? GRACE_MS : to === null ? TELL_MS : 0;
+  }
   function hover(i, e) {
     if (e.pointerType === 'touch') return;
     onenter?.();
+    trail = [...trail.slice(-63), { x: e.clientX, y: e.clientY }];
     if (document.activeElement !== el) el.focus({ preventScroll: true });   // the keys follow the pointer
-    const want = off(i) ? -1 : i;
-    if (active === want) return;
-    active = want;
     clearTimeout(grace);
-    if (sub < 0) { if (hasSub(i)) openSub(i, 'none'); }
-    else if (sub !== i) {
-      // Wandering off the opener: the submenu waits, so a diagonal path into it keeps it open.
-      grace = setTimeout(() => {
-        closeSub();
-        if (active >= 0 && hasSub(active)) openSub(active, 'none');
-      }, GRACE_MS);
-    }
+    // On its way into the open submenu: the rows it crosses stay quiet. Resting on one takes it after all.
+    const wait = sub >= 0 && sub !== i ? patience() : 0;
+    if (wait) grace = setTimeout(() => land(i), wait);
+    else land(i);
+  }
+  /** The pointer is on row i: it lights up, its submenu opens, another row's closes. */
+  function land(i) {
+    const want = off(i) ? -1 : i;
+    if (active === want && (sub < 0 || sub === i)) return;
+    active = want;
+    trail = trail.slice(-1);
+    if (sub !== i) closeSub();
+    if (sub < 0 && hasSub(i)) openSub(i, 'none');
   }
   function unhover(i) {
+    clearTimeout(grace);   // left the row: whatever comes next decides (another row, the submenu, or nothing: it stays open)
     if (sub !== i && active === i) active = -1;
   }
   function subEntered() {
     clearTimeout(grace);
+    trail = [];
     if (sub >= 0) active = sub;
   }
   function click(i, e) {
@@ -181,6 +210,9 @@
     if (hasSub(i)) { if (sub !== i) openSub(i, e.detail === 0 ? 'first' : 'none'); return; }
     pick(it, e);
   }
+
+  let placed = null;
+  $effect(() => { if (query || shown) untrack(() => placed?.update()); });   // the list changed: placed before it is painted (float's own watch is a frame late)
 
   function setup(node) {
     return untrack(() => {
@@ -198,10 +230,13 @@
         };
       } else {
         node.showPopover();
-        const a = anchor instanceof Element ? anchor.getBoundingClientRect() : { x: anchor.x, width: anchor.width ?? 0 };
-        pl = autoAlign(placement, { x: a.x, width: a.width }, node.offsetWidth, document.documentElement.clientWidth);
+        const a = anchor instanceof Element ? anchor.getBoundingClientRect() : { x: anchor.x, y: anchor.y, width: anchor.width ?? 0, height: anchor.height ?? 0 };
+        const vh = document.documentElement.clientHeight, room = Math.max(a.y, vh - a.y - a.height) - offset - 8;
+        // At a point with room for the whole menu neither above nor below: beside it, over the window's full height.
+        if (!(anchor instanceof Element) && node.offsetHeight > room) pl = 'right-start';
+        else pl = autoAlign(placement, { x: a.x, width: a.width }, node.offsetWidth, document.documentElement.clientWidth);
       }
-      const f = float(node, at, { placement: pl, offset: gap });
+      const f = placed = float(node, at, { placement: pl, offset: gap, hold: search ? 160 : undefined });
       const undismiss = level === 0 ? dismiss(node, () => close('outside'), inside) : null;
 
       let how = initial === 'auto' ? (keyed ? 'first' : 'none') : initial;
@@ -221,6 +256,7 @@
       }
       return () => {
         clearTimeout(grace);
+        onactive?.(null);   // closed by its owner (a second click on its button): nothing is under the pointer any more
         node.removeEventListener('keydown', onkey);
         undismiss?.();
         f.destroy();
@@ -238,8 +274,11 @@
   popover="manual"
   aria-label={label}
   aria-activedescendant={rows[active]?.id}
-  data-icons={hasIcons || undefined}
+  data-gutters={cols.gutters}
+  data-subs={cols.subs || undefined}
   data-level={level}
+  data-searching={query ? '' : undefined}
+  data-peek={seeThrough || undefined}
   {...rest}
   {@attach setup}
 >
@@ -247,7 +286,7 @@
     {#if m.it.separator}
       <div class="k-menu-sep" role="separator"></div>
     {:else if m.ri === undefined}
-      <div class="k-menu-sec k-caps" role="presentation">{m.it.section}</div>
+      <div class="k-menu-sec k-caps" role="presentation" data-help={m.it.help}>{m.it.section}</div>
     {:else}
       {@const it = m.it}
       {@const ri = m.ri}
@@ -263,16 +302,23 @@
         aria-keyshortcuts={it.shortcut || undefined}
         data-active={active === ri || undefined}
         data-command={it.command}
+        data-help={it.help}
         onpointermove={(e) => hover(ri, e)}
         onpointerleave={() => unhover(ri)}
         onclick={(e) => click(ri, e)}
         {@attach tooltip({ text: it.tip, placement: 'right' })}
       >
-        <span class="k-item-check">{#if it.checked}<Icon name={it.type === 'radio' ? 'dot' : 'check'} />{/if}</span>
-        {#if hasIcons}<span class="k-item-icon">{#if it.icon}<Icon name={it.icon} />{:else if it.color}<span class="k-item-swatch" style:background={it.color}></span>{/if}</span>{/if}
+        {#if cols.gutters === 2 || (cols.gutters && !it.icon && !it.color)}<span class="k-item-check">{#if it.checked}<Icon name={it.type === 'radio' ? 'dot' : 'check'} />{/if}</span>{/if}
+        {#if cols.gutters === 2 || (cols.gutters && (it.icon || it.color))}<span class="k-item-icon">{#if it.icon}<Icon name={it.icon} />{:else if it.color}<span class="k-item-swatch" style:background={it.color}></span>{/if}</span>{/if}
         <span class="k-item-label">{it.label}</span>
-        <span class="k-item-keys">{it.shortcut ? shortcutText(it.shortcut) : ''}</span>
-        <span class="k-item-chev">{#if it.items}<Icon name="chevron-right" size={12} />{/if}</span>
+        <span class="k-item-keys">{#if it.draw}
+          {@const at = it.mark?.()}
+          <svg class="k-item-draw" viewBox="0 -5 100 110" preserveAspectRatio="none" aria-hidden="true">
+            {#if at != null}<line x1={at} x2={at} y1="-5" y2="105" />{/if}
+            <path {@attach (n) => drawLater(() => { const d = it.draw(), put = (x) => n.setAttribute('d', x); return d?.then ? d.then(put) : put(d); }, { level, first: !!it.checked })} />
+          </svg>
+        {:else if it.detail}<span class="k-item-detail">{it.detail}</span>{:else}{it.shortcut ? shortcutText(it.shortcut) : ''}{/if}</span>
+        {#if cols.subs}<span class="k-item-chev">{#if it.items}<Icon name="chevron-right" size={12} />{/if}</span>{/if}
       </div>
       {#if sub === ri}
         {#key subGen}
@@ -282,12 +328,12 @@
             container={el}
             level={level + 1}
             initial={subInitial}
-            icons={hasIcons}
             label={it.label}
             onselect={pick}
             onclose={childClosed}
             {onnav}
             onenter={subEntered}
+            onactive={onactive ? (it) => (subActive = it) : undefined}
           />
         {/key}
       {/if}
@@ -297,16 +343,36 @@
 
 <style>
   .k-menu { min-width: 12rem; }
-  .k-menu:not([data-icons]) .k-item { grid-template-columns: 16px minmax(0, 1fr) auto 12px; }
+  /* Only the columns this panel uses (a nested panel sets its own); section titles start on the label column. */
+  .k-menu { --m-gutters: ; --m-sub: ; --m-lead: var(--space-4); }
+  .k-menu[data-gutters='1'] { --m-gutters: 16px; --m-lead: calc(var(--space-3) * 2 + 16px); }
+  .k-menu[data-gutters='2'] { --m-gutters: 16px 16px; --m-lead: calc(var(--space-3) * 3 + 32px); }
+  .k-menu[data-subs] { --m-sub: 12px; }
+  .k-menu > .k-item { grid-template-columns: var(--m-gutters) minmax(0, 1fr) auto var(--m-sub); }
+  .k-menu[data-searching] > .k-item { grid-template-columns: var(--m-gutters) auto minmax(0, 1fr) var(--m-sub); }   /* short of room: where it lives is cut, never its name */
+  .k-menu[data-searching] > .k-item > .k-item-keys { min-width: 0; justify-self: end; max-width: 100%; }
+  .k-menu[data-gutters='0'] > .k-item { padding-left: var(--space-4); }
+  .k-menu > .k-menu-sec { padding-left: var(--m-lead); }
   .k-item-check, .k-item-icon, .k-item-chev { display: grid; place-items: center; }
   .k-item-check { color: var(--accent-ink); }
   .k-item-swatch { width: 10px; height: 10px; border-radius: 50%; }
-  .k-item-chev { color: var(--tx-mut); }
+  .k-item-chev, .k-item-detail { color: var(--tx-mut); }
+  .k-item-detail { display: block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .k-menu:has(.k-item-draw) { max-width: min(42rem, calc(100vw - 16px)); }   /* the labels keep the room they had */
+  .k-item-draw { display: block; width: 200px; height: var(--row-h); margin: var(--space-1) 0; background: var(--bg-sunken); fill: none; stroke: var(--tx); }
+  .k-item-draw > * { vector-effect: non-scaling-stroke; }
+  .k-item-draw > line { stroke: var(--tx-mut); }
+  .k-item-draw > path { stroke-width: 1.25; stroke-linejoin: round; }
+  .k-item[aria-checked='true'] .k-item-draw > path { stroke: var(--accent-ink); stroke-width: 1.75; }
   .k-item[aria-expanded='true'] { background: var(--bg-hover); color: var(--tx-hi); }
   .k-item[aria-disabled='true'] :is(.k-item-check, .k-item-chev) { color: var(--tx-ghost); }
   /* The keyboard's bar only in the panel that has focus; an ancestor's opener keeps just its fill. */
   .k-menu:not(:focus) > .k-item[data-active]::before { content: none; }
+  /* A preview plays behind it: the panels go to glass, no blur (the line behind has to be read), nothing moves. */
+  .k-menu { transition: background-color var(--t-quick), box-shadow var(--t-quick); }
+  .k-menu > * { transition: opacity var(--t-quick); }
+  .k-menu[data-peek], .k-menu[data-peek] :global(.k-menu) { background: color-mix(in srgb, var(--bg-overlay) 22%, transparent); box-shadow: none; }
+  .k-menu[data-peek] > :not([data-active], :global(.k-menu)), .k-menu[data-peek] :global(.k-menu > :not([data-active], .k-menu)) { opacity: 0.4; }
+  .k-menu[data-peek] > .k-item[data-active], .k-menu[data-peek] :global(.k-menu > .k-item[data-active]) { background: var(--bg-overlay); }
   .k-menu-sec { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: none; }
-  /* Section titles start on the label column (theme.css places them for menus without the icon column). */
-  .k-menu[data-icons] > .k-menu-sec { padding-left: calc(var(--space-3) * 3 + 32px); }
 </style>

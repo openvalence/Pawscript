@@ -2,8 +2,8 @@
 //
 //   node tools/export-body-obj.mjs [--char generic] [--weight 0.25] [--genitals male|neutral] [--cell 5] --out <file.obj>
 //
-// Y up, metres, the floor at Y = 0, the head end toward -Z (the panel's x / z-up / depth-y in mm -> X / Y / -Z), which
-// is what tools/build-body-asset.mjs reads back. The character's own height and tail are kept. (The Human is a modelled
+// Y up, meters, the floor at Y = 0, the head end toward -Z (the panel's x / z-up / depth-y in mm -> X / Y / -Z), which
+// is what tools/build-body-asset.mjs reads back. The character's own height and tail are kept. (The Human is a modeled
 // body now, tools/zanatomy_export.py; the generic body is the built-in human base.)
 import { writeFileSync } from 'node:fs';
 import { rearMesh } from '../src/features/machine/body.js';

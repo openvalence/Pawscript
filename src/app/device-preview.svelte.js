@@ -1,4 +1,4 @@
-// device-preview.svelte.js -- "Machine preview": what the device does with the active axis's final script (lib/finish.js)
+// device-preview.svelte.js -- "Device preview": what the device does with the active axis's final script (lib/finish.js)
 // (the script with its live runs / fills, lib/script-of.js; in the Track tab with a running track's trace, lib/follow.svelte.js)
 // under the active device profile's kinematics: the owner's Kinetic2 planner when loaded, else the analytic tracker
 // (lib/analyze planDevice). The WHOLE script is planned from its start, at the planner's 1 ms tick, because the planner
@@ -13,7 +13,7 @@
 // planned(script, strokeMm) is the same plan for any stroke length (the Machine panel's own window).
 
 import { untrack } from 'svelte';
-import { planDevice, planMisses, planClamps, planScript, toUnits, withStroke, getProfile, loadKinetic, kineticLoaded } from '../lib/analyze/index.js';
+import { planDevice, planMisses, planClamps, planScript, planSpan, toUnits, withStroke, getProfile, loadKinetic, kineticLoaded, limitsMode, deviceLimits, playScript, modelKey } from '../lib/analyze/index.js';
 import { followOf } from '../lib/follow.svelte.js';
 
 const ID = 'device-preview', SLICE_MS = 6, KEEP = 3;
@@ -56,15 +56,26 @@ export class DevicePreview {
   planned(script, strokeMm, profile = this.profile) {
     this.rev;
     if (!profile?.kinematics || !(script?.length >= 2) || !(strokeMm > 0)) return null;
-    const lim = toUnits(withStroke(profile, strokeMm)), engine = kineticLoaded() ? 'kinetic' : 'scurve', j = this.#jobs.get(strokeMm);
+    // paw-fdryc: a planner profile (the Capstan) plans its raw points as before; any other device follows its command script
+    // (its interpolation, device-model.js) with the tracker, without the planner's shape
+    const planner = limitsMode(profile) === 'planner', run = withStroke(profile, strokeMm);
+    const lim = planner ? toUnits(run) : deviceLimits(run), engine = planner && kineticLoaded() ? 'kinetic' : 'scurve', j = this.#jobs.get(strokeMm);
     const near = () => { let p = null; for (const o of this.#jobs.values()) if (o.script === script && o.plan?.pos) p = o.plan; return p; };
-    if (j && j.script === script && j.engine === engine && j.lim.v === lim.v && j.lim.a === lim.a && j.lim.j === lim.j) return j.plan?.pos ? j.plan : near();
+    if (j && j.script === script && j.engine === engine && j.lim.v === lim.v && j.lim.a === lim.a && j.lim.j === lim.j && j.key === modelKey(run)) return j.plan?.pos ? j.plan : near();
     j?.it?.return();
     this.#jobs.delete(strokeMm);
-    this.#jobs.set(strokeMm, { script, lim, engine, it: planDevice(script, lim, { engine }), plan: null });
+    this.#jobs.set(strokeMm, { script, lim, engine, key: modelKey(run), it: planner ? planDevice(script, lim, { engine }) : planDevice(playScript(script, run), lim, { engine, shape: false }), plan: null });
     for (const [k, o] of this.#jobs) { if (this.#jobs.size <= KEEP) break; o.it?.return(); this.#jobs.delete(k); }
     if (!this.#timer) this.#timer = setTimeout(() => this.#pump(), 0);
     return near();
+  }
+  /** paw-3fts: the script with its stretch over [a, b] planned at once (lib/analyze planSpan; the Machine's knot fit), the
+   *  script itself without kinematics. */
+  plannedSpan(script, strokeMm, a, b, profile = this.profile) {
+    if (!profile?.kinematics || !(script?.length >= 2) || !(strokeMm > 0)) return script;
+    const run = withStroke(profile, strokeMm);
+    if (limitsMode(profile) !== 'planner') return planSpan(playScript(script, run), deviceLimits(run), a, b, { engine: 'scurve', shape: false });
+    return planSpan(script, toUnits(run), a, b, { engine: kineticLoaded() ? 'kinetic' : 'scurve' });
   }
   /** Run the pending plans for up to SLICE_MS, then yield to the page. */
   #pump() {
@@ -86,7 +97,7 @@ export class DevicePreview {
   #show(plan, script, profile, axis) {
     if (this.ghost?.samples === plan) return;
     this.engine = plan.engine;
-    this.#publish({ id: ID, name: `Machine preview (${profile.name || profile.id}, ${plan.engine})`, color: '#FFC21F', visible: true, source: ID, axis,
+    this.#publish({ id: ID, name: `Device preview (${profile.name || profile.id}, ${plan.engine})`, color: '#FFC21F', visible: true, source: ID, axis,
       samples: plan, misses: plan.misses, clamps: plan.clamps, script: planScript(plan, 0.5, { ints: true, from: 0 }),
       range: { t0: plan.t0, t1: plan.t0 + (plan.pos.length - 1) * plan.dtMs } });
   }

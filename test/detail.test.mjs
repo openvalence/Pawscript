@@ -1,71 +1,49 @@
-// detail.js: the Detail scope (scene default, shot / area overrides), migration, merge / split, Simplify (paw-izk).
+// detail.js: the document's Detail (a default, shot / area overrides: T.detail), Simplify (paw-izk); signal-source.js's
+// document-level overrides (T.signal). Task 5.1: both read the document's span lists, no scenes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detailAt, detailSpans, setDetail, migrateDetail, sceneDetail, simplifyScript, spanShot } from '../src/lib/detail.js';
+import { detailAt, detailSpans, setDetailIn, simplifyScript } from '../src/lib/detail.js';
 import { shapeAt } from '../src/lib/stroke-shape.js';
-import { normScenes, mergeScenes, splitScene, toSaved, fromSaved } from '../src/features/timeline/shots.js';
 import { runDerives } from '../src/lib/rederive.js';
 import { turns } from '../src/lib/edit/strokes.js';
+import { T, shots } from './timeline-fixtures.mjs';
 
-const shots = () => normScenes([{ start_ms: 0, end_ms: 10000 }, { start_ms: 10000, end_ms: 20000, join: true }, { start_ms: 20000, end_ms: 30000 }]);
-
-test('scene default, shot override, area override: what governs each time', () => {
-  let L = shots();
-  assert.deepEqual(detailAt(L, 5000), { shape: 'render', sens: 50, level: 'scene', t0: 0, t1: 20000, lo: 0, hi: 1 }, 'defaults (paw-na9u: By render)');
-  L = setDetail(L, 1, { shape: 'mid', sens: 70 });                                       // scene 1 default
-  assert.equal(L[0].detail.shape, 'mid'); assert.deepEqual(L[0].detail, L[1].detail, 'on every shot of the scene');
-  assert.equal(L[2].detail, undefined, 'the other scene keeps its own');
-  L = setDetail(L, 1, { shape: 'turns' }, { t0: 10000, t1: 20000 });                    // shot 1.2 override
-  L = setDetail(L, 0, { shape: 'free', sens: 90 }, { t0: 4000, t1: 6000 });              // an area in shot 1.1
-  assert.equal(detailAt(L, 1000).level, 'scene'); assert.equal(detailAt(L, 1000).shape, 'mid');
-  assert.deepEqual([detailAt(L, 5000).level, detailAt(L, 5000).shape], ['area', 'free']);
-  assert.deepEqual([detailAt(L, 15000).level, detailAt(L, 15000).shape], ['shot', 'turns']);
-  assert.equal(spanShot(L, { t0: 10000, t1: 20000 }), 1);
-  assert.deepEqual(detailSpans(L, 0, 30000).map((s) => [s.t0, s.t1, s.shape]), [[0, 20000, 'mid'], [20000, 30000, 'render'], [4000, 6000, 'free'], [10000, 20000, 'turns']]);
-  // an override over a span replaces what was under it; clipped at the scene
-  const L2 = setDetail(L, 0, { shape: 'mid', sens: 10 }, { t0: 5000, t1: 25000 });
-  assert.deepEqual(sceneDetail(L2, 0).spans.map((s) => [s.t0, s.t1, s.shape]), [[4000, 5000, 'free'], [5000, 20000, 'mid']]);
-  assert.equal(detailAt(L2, 22000).level, 'scene', 'not into the next scene');
-  // clearing: an area back to the scene default; the scene default back to the defaults
-  const L3 = setDetail(L, 0, null, { t0: 0, t1: 10000 });
-  assert.equal(detailAt(L3, 5000).level, 'scene'); assert.equal(detailAt(L3, 15000).level, 'shot');
-  assert.equal(setDetail(L3, 0, null).every((s, k) => k === 2 || s.detail.shape === undefined), true);
-  assert.equal(setDetail(L, 0, { shape: 'mid', sens: 70 }), L, 'no change: the same list');
-});
-
-test('save / load keeps it on the scene; a split gives each half its part; a merge keeps both scenes\' detail', () => {
-  let L = setDetail(shots(), 0, { shape: 'turns' });
-  L = setDetail(L, 2, { shape: 'free', sens: 0 }, { t0: 22000, t1: 24000 });
-  const saved = toSaved(L);
-  assert.deepEqual(saved[0].detail, { shape: 'turns', sens: 50 }); assert.equal(saved[0].shots[0].detail, undefined, 'saved once on the scene');
-  assert.deepEqual(fromSaved(saved), L);
-  const sp = splitScene(L, 15000);
-  assert.equal(detailAt(sp, 16000).shape, 'turns', 'the split-off scene keeps the default');
-  const m = mergeScenes(L, 0);   // scene 2 into scene 1: its default (hold) becomes a span over its shot, its area kept
-  assert.ok(m, 'merged');
-  assert.equal(detailAt(m, 5000).shape, 'turns');
-  assert.deepEqual([detailAt(m, 21000).shape, detailAt(m, 23000).shape], ['hold', 'free']);
-});
-
-test('migration: an old shot Detail tolerance becomes its shot override; shots without follow the scene', () => {
-  const L = migrateDetail(normScenes([{ start_ms: 0, end_ms: 1000, derive: { strokes: { detail: 8, minMs: 200 } } }, { start_ms: 1000, end_ms: 2000, join: true, derive: { strokes: { minMs: 100 } } }, { start_ms: 2000, end_ms: 3000, join: true, derive: { strokes: { detail: 0 } } }]));
-  assert.deepEqual([detailAt(L, 500).level, detailAt(L, 500).shape, detailAt(L, 500).sens], ['shot', 'free', 76]);
-  assert.equal(detailAt(L, 1500).level, 'scene');
-  assert.deepEqual([detailAt(L, 2500).level, detailAt(L, 2500).shape], ['shot', 'turns']);
-  assert.deepEqual(L[0].derive, { strokes: { minMs: 200 } }, 'the tolerance moved off the shot, the rest stays (strokes still on)');
-  assert.deepEqual(L[2].derive, { strokes: {} });
-  assert.equal(migrateDetail(L), L, 'idempotent');
+test('detail reads the document-level list', () => {
+  // one override over two shots (the cut at 4000 inside it): per shot, the values sceneDetail / detailSpans gave on the view
+  const t = T({ shots: shots([4000, 4000]), detail: { shape: 'mid', sens: 70, spans: [{ t0: 2000, t1: 6000, shape: 'turns', sens: 50 }] } });
+  assert.deepEqual(detailSpans(t.detail, 0, 4000), [{ t0: 0, t1: 4000, shape: 'mid', sens: 70 }, { t0: 2000, t1: 4000, shape: 'turns', sens: 50 }], 'shot 1');
+  assert.deepEqual(detailSpans(t.detail, 4000, 8000), [{ t0: 4000, t1: 8000, shape: 'mid', sens: 70 }, { t0: 4000, t1: 6000, shape: 'turns', sens: 50 }], 'shot 2');
+  assert.deepEqual([1000, 3000, 5000, 7000].map((ms) => detailAt(t.detail, ms).shape), ['mid', 'turns', 'turns', 'mid']);
+  assert.deepEqual(detailAt(t.detail, 5000), { t0: 2000, t1: 6000, shape: 'turns', sens: 50 }, 'an override: the span itself');
+  assert.deepEqual(detailAt(t.detail, 7000), { shape: 'mid', sens: 70 }, 'the default: no times');
+  // nothing set: the built-in default (paw-na9u: By render) everywhere
+  assert.deepEqual(detailSpans({ spans: [] }, 0, 4000), [{ t0: 0, t1: 4000, shape: 'render', sens: 50 }]);
+  assert.deepEqual(detailSpans(undefined, 0, 4000), [{ t0: 0, t1: 4000, shape: 'render', sens: 50 }]);
+  assert.deepEqual(detailSpans(t.detail, 5000, 5000), [], 'an empty window');
+  assert.deepEqual(detailSpans(t.detail)[0], { t0: -Infinity, t1: Infinity, shape: 'mid', sens: 70 }, 'no window: the default over all time');
+  // setDetailIn writes the same lists: a default, a shot override, an area that replaces what was under it, a clear
+  let d = setDetailIn({ spans: [] }, null, { shape: 'mid', sens: 70 });
+  d = setDetailIn(d, { t0: 4000, t1: 8000 }, { shape: 'turns', sens: 50 });
+  d = setDetailIn(d, { t0: 6000, t1: 10000 }, { shape: 'free', sens: 90 });
+  assert.deepEqual(d, { shape: 'mid', sens: 70, spans: [{ t0: 4000, t1: 6000, shape: 'turns', sens: 50 }, { t0: 6000, t1: 10000, shape: 'free', sens: 90 }] });
+  assert.equal(setDetailIn(d, { t0: 4000, t1: 6000 }, { shape: 'turns', sens: 50 }), d, 'no change: the same object');
+  assert.deepEqual(setDetailIn(d, { t0: 0, t1: 7000 }, null).spans, [{ t0: 7000, t1: 10000, shape: 'free', sens: 90 }]);
+  // an inner area splits the one override under it in two; the input is left as it was
+  const one = { spans: [{ t0: 0, t1: 10000, shape: 'turns', sens: 50 }] }, was = structuredClone(one);
+  assert.deepEqual(setDetailIn(one, { t0: 4000, t1: 6000 }, { shape: 'free', sens: 90 }).spans,
+    [{ t0: 0, t1: 4000, shape: 'turns', sens: 50 }, { t0: 4000, t1: 6000, shape: 'free', sens: 90 }, { t0: 6000, t1: 10000, shape: 'turns', sens: 50 }]);
+  assert.deepEqual(one, was, 'the input unchanged');
 });
 
 test('runDerives hands every run scene the Detail over its time (strokes step or not: paw-otoh)', () => {
-  let L = shots().map((s) => ({ ...s, derive: { strokes: {} } }));
-  L = setDetail(L, 0, { shape: 'mid', sens: 50 }, { t0: 2000, t1: 3000 });
+  const detail = { spans: [{ t0: 2000, t1: 3000, shape: 'mid', sens: 50 }] };   // the document's Detail (T.detail)
+  const L = shots([10000, 10000, 10000]).map((s) => ({ ...s, derive: { strokes: {} } }));
   const run = { scenes: [{ start_ms: 0, end_ms: 20000 }, { start_ms: 20000, end_ms: 30000 }] };
-  const d = runDerives(run, L);
+  const d = runDerives(run, T({ shots: L, detail }));
   assert.deepEqual(d[0].detail.map((s) => s.shape), ['render', 'mid']);
   assert.deepEqual(d[1].detail, [{ t0: 20000, t1: 30000, shape: 'render', sens: 50 }]);
-  assert.deepEqual(runDerives(run, shots()).map((d) => d.detail.map((s) => s.shape)), [['render'], ['render']], 'the classic path too (the default)');
-  assert.deepEqual(runDerives(run, []), [], 'no shots: nothing');
+  assert.deepEqual(runDerives(run, T({ shots: shots([10000, 10000, 10000]) })).map((d) => d.detail.map((s) => s.shape)), [['render'], ['render']], 'the classic path too (the default)');
+  assert.deepEqual(runDerives(run, T()), [], 'no shots: nothing');
 });
 
 test('Simplify to this detail: a dense, wobbly script back to turns + at most one midpoint per half + holds', () => {
@@ -101,7 +79,8 @@ test('what plays: the finishing pass (Autorange on, a spurt) keeps the count and
   const base = [];   // per 1.6 s stroke: bottom, a midpoint (slow then fast), top, a hold at the top, then down
   for (let t = 0; t + 1600 <= 60000; t += 1600) base.push({ at: t, pos: 15 }, { at: t + 450, pos: 30 }, { at: t + 600, pos: 85 }, { at: t + 1200, pos: 85 });
   const sc = (a, b, tags) => ({ start_ms: a, end_ms: b, tags });
-  const doc = { axes: { stroke: base }, scenes: [sc(0, 20000, ['anal', 'penetration']), sc(20000, 40000, ['anal', 'penetration']), sc(40000, 60000, ['anal', 'penetration'])], fx: [{ id: 'o', kind: 'orgasm', t0: 40000, t1: 60000, muted: true }], finish: { autorange: true } };   // a muted Orgasm modifier: Autorange's band, nothing played
+  const { fromScenes } = await import('./timeline-fixtures.mjs'), scenes = [sc(0, 20000, ['anal', 'penetration']), sc(20000, 40000, ['anal', 'penetration']), sc(40000, 60000, ['anal', 'penetration'])];
+  const doc = { axes: { stroke: base }, scenes, timeline: fromScenes(scenes), fx: [{ id: 'o', kind: 'orgasm', t0: 40000, t1: 60000, muted: true }], finish: { autorange: true, joins: { off: true } } };   // the Joins: their own tests   // a muted Orgasm modifier: Autorange's band, nothing played
   const out = finalScript(doc);
   assert.equal(out.length, base.length, 'no point added or dropped');
   assert.deepEqual(out.map((p) => p.at), base.map((p) => p.at), 'times kept');

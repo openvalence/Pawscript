@@ -7,7 +7,7 @@
 //  1. the ©TIM clip: Detect, the crop link 1-3 arrives (frames decoded), shot A and the insert painted;
 //  2. on shot 3, C: tile 1 is shot A's painted frame "linked ×2.0", the insert's painted frame follows ("similar picture"),
 //     the search compared many frames of the shot and says nothing is wrong;
-//  3. click: both parts copied by ONE move (centres on the characters, the corner part left out), names and characters kept;
+//  3. click: both parts copied by ONE move (centers on the characters, the corner part left out), names and characters kept;
 //  4. the fragmented clip, the player's stills, cached copies and transcode stubbed dead too: C says "Frames of this video
 //     cannot be read yet: make a proxy" (paw-b88b) and lists the painted frame as "not compared"; stills back, C again: frames read the slow way.
 //   node dev/groups-copy-trxk-check.mjs --make <base.mp4>
@@ -55,7 +55,7 @@ try {
   await page.waitForFunction(() => app.doc.media && app.player.ready && app.player.vw > 0, null, { timeout: 60000 });
   await page.waitForFunction(() => window.__pawDev?.groupsFor, null, { timeout: 30000 });
   await ev(() => { app.setMode('scenes'); app.player.pause(); });
-  const det = await ev(async () => { const r = await __tr.detectScenes(); return { error: r?.error ?? null, cuts: app.doc.scenes.map((s) => s.start_ms) }; });
+  const det = await ev(async () => { const r = await __tr.detectScenes(); return { error: r?.error ?? null, cuts: app.doc.shots.map((s) => s.start_ms) }; });
   ok(det.cuts.join() === '0,5000,10000', `Detect: three shots ${JSON.stringify(det)}`);
   await page.waitForFunction(() => __tr.shotLinks.links.length > 0, null, { timeout: 120000, polling: 500 }).catch(() => {});   // before paw-trxk the ©TIM file gave no frames: no link ever came
   const L = await ev(() => __tr.shotLinks.links.map((l) => ({ a: l.a.start_ms, b: l.b.start_ms, scale: +l.scale.toFixed(2), tighter: l.tighter, box: l.box })));
@@ -137,6 +137,9 @@ try {
   // ---- 4. the fragmented clip, every frame source dead, then back ----
   await ev(async (p) => { await app.project.openVideo(p, { force: true }); window.__tr = window.__pawDev.trackingFor(app); }, base + '.frag.mp4');
   await page.waitForFunction(() => app.doc.media?.path?.endsWith('.frag.mp4') && app.player.ready && app.player.vw > 0, null, { timeout: 60000 });
+  // the player's stills dead too; paw-b88b: and no cached copy or transcode to read instead (else the reader takes those);
+  // stubbed before Detect: its shot links' reader would start the H.264 frame copy that C's reader then joins (scrub.js remuxed: one job per video)
+  await ev(() => { app.player.still = async () => null; app.player.frameFiles = () => []; app.backend.remuxMp4 = () => ({ promise: Promise.reject(new Error('stub')), cancel() {} }); });
   await ev(() => { app.setMode('scenes'); app.player.pause(); });
   await ev(async () => { await __tr.detectScenes(); });
   await ev(() => { app.setMode('track'); app.player.pause(); app.player.seek(2500, { exact: true }); }); await wait(1500);
@@ -144,8 +147,6 @@ try {
   await scribble(0.42, 0.55, 0.025, 0.06);
   await ev(() => { const G = __pawDev.groupsFor(app); G.assign(0, { who: 'c1', part: 'hips' }); }); await wait(300);
   await ev(() => app.player.seek(12500, { exact: true })); await wait(1200);
-  // the player's stills dead too; paw-b88b: and no cached copy or transcode to read instead (else the reader takes those)
-  await ev(() => { app.player.still = async () => null; app.player.frameFiles = () => []; app.backend.remuxMp4 = () => ({ promise: Promise.reject(new Error('stub')), cancel() {} }); });
   await openC();
   const st2 = await ev(() => __pawDev.groupsFor(app).copyStats), warn = await ev(() => document.querySelector('[data-testid="groups-copy-warn"]')?.textContent || ''), t2 = await tiles();
   console.log('     search:', JSON.stringify(st2), JSON.stringify(t2.map((t) => `${t.kind} ${t.why}`)));

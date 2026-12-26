@@ -11,21 +11,32 @@
   import { resetProperty } from '../../ui/kit/contextmenu.js';
   import { fmtKeys } from '../../app/keymap.js';
   import { schemaEntries } from '../../app/settings.svelte.js';
+  import { valueText } from '../palette/logic.js';
   import { visibleEntries, grouped, withGroup, controlOf, dynamicOptions, isChanged, summary, applySetting } from './logic.js';
   import { exportSettings, importSettings, resetAll } from './files.js';
   import { sheet } from './sheet.svelte.js';
   import { tick } from 'svelte';
   import ModelsList from '../models/ModelsList.svelte';
   import UpdatesGroup from '../updates/UpdatesGroup.svelte';
+  import StashGroup from '../stash/StashGroup.svelte';
 
   let { app } = $props();
   const S = $derived(app.settings);
-  let query = $state(''), advanced = $state(false), menuOpen = $state(false), menuBtn = $state();
+  let query = $state(''), advanced = $state(false), onlyChanged = $state(false), menuOpen = $state(false), menuBtn = $state();
   const all = schemaEntries();
-  const rows = $derived(visibleEntries({ query, advanced, entries: all }));
+  const rows = $derived((S.values, visibleEntries({ query, advanced, entries: all, changed: onlyChanged ? (k) => isChanged(S, k) : null })));
   // paw-cdot: the Models group is a list of its own (features/models), shown with or without schema rows
-  const groups = $derived(withGroup(grouped(rows), 'Models', !query.trim() || /model|download|licen|runtime|folder/i.test(query)));
+  const groups = $derived(withGroup(grouped(rows), 'Models', !onlyChanged && (!query.trim() || /model|download|licen|runtime|folder/i.test(query))));
   const hiddenHits = $derived(!advanced && query.trim() ? visibleEntries({ query, advanced: true, entries: all }).length - rows.length : 0);
+  // the groups' folds are remembered (settings.folds: {group: open}); only General starts open. A search or the Changed filter opens every group it shows.
+  const filtering = $derived(!!query.trim() || onlyChanged);
+  const folds = $derived((S.values, S.get('settings.folds')));
+  const isOpen = (group) => filtering || (folds[group] ?? group === 'General');
+  const setFold = (group, open) => { if (!filtering) S.set('settings.folds', { ...folds, [group]: open }); };
+  const resetTip = (e, opts) => {
+    const d = e.default;
+    return d == null ? 'Reset to default' : e.type === 'boolean' ? `Reset to ${d ? 'on' : 'off'}` : `Reset to ${valueText({ ...e, options: opts }, d)}`;
+  };
   const panic = $derived((app.commands.keysFor('playback.panic') || []).map(fmtKeys).join(' / '));
   // paw-m3b6: the palette's "Setting: …" row opens this panel searched to that setting (its own search, as typed)
   let listEl = $state();
@@ -35,6 +46,8 @@
     sheet.find = null;
     if (f.group) {
       query = '';
+      onlyChanged = false;
+      S.set('settings.folds', { ...S.get('settings.folds'), [f.group]: true });
       tick().then(() => listEl?.querySelector(`[data-group="${f.group}"]`)?.scrollIntoView({ block: 'start' }));
       return;
     }
@@ -47,8 +60,8 @@
 
   const value = (key) => (S.values, S.get(key));
   const changed = (key) => (S.values, isChanged(S, key));
-  function set(key, v) { if (S.accepts(key, v)) { S.set(key, v); applySetting(app, key); } }
-  function reset(key) { S.reset(key); applySetting(app, key); }
+  function set(key, v) { if (S.accepts(key, v)) { const was = S.get(key); S.set(key, v); applySetting(app, key, was); } }
+  function reset(key) { const was = S.get(key); S.reset(key); applySetting(app, key, was); }
   // the row's reset button and its control's right-click Reset to default are one reset (the Prop's); a row without a Prop
   // (folders, read-only summaries) resets here
   const resetRow = (ev, key) => resetProperty(ev.currentTarget.closest('[data-testid="setting"]')?.querySelector('[data-prop]')) || reset(key);
@@ -68,28 +81,27 @@
 <div class="sp" data-testid="settings-panel">
   <div class="bar">
     <TextField size="sm" bind:value={query} icon="search" clearable placeholder="Search settings" full data-testid="settings-search" />
-    <Switch size="sm" checked={advanced} onchange={(v) => (advanced = v)} label="Show advanced" data-testid="settings-advanced" />
-    <IconButton icon="more" size="sm" label="Export, import, reset all" aria-haspopup="menu" onclick={(e) => { menuBtn = e.currentTarget; menuOpen = !menuOpen; }} data-testid="settings-menu" />
+    <span class="sw" {@attach tooltip('Show only the settings that differ from their defaults')}><Switch size="sm" checked={onlyChanged} onchange={(v) => (onlyChanged = v)} label="Changed" data-testid="settings-changed" /></span>
+    <span class="sw" {@attach tooltip('List remembered state: layouts, key bindings, recents')}><Switch size="sm" checked={advanced} onchange={(v) => (advanced = v)} label="Show advanced" data-testid="settings-advanced" /></span>
+    <IconButton icon="more" size="sm" label="Settings file" tip="Export, import or reset the settings file" aria-haspopup="menu" onclick={(e) => { menuBtn = e.currentTarget; menuOpen = !menuOpen; }} data-testid="settings-menu" />
     <Menu bind:open={menuOpen} anchor={menuBtn} items={menuItems} placement="bottom-end" />
   </div>
   <div class="list" bind:this={listEl}>
     {#each groups as g (g.group)}
-      <Section title={g.group} count={g.items.filter((e) => changed(e.key)).length || undefined} data-testid="settings-group" data-group={g.group}>
+      {@const n = g.items.filter((e) => changed(e.key)).length}
+      <Section title={g.group} count={n ? `${n} changed` : undefined} open={isOpen(g.group)} onchange={(o) => setFold(g.group, o)} data-testid="settings-group" data-group={g.group}>
         {#each g.items as e (e.key)}
           {@const opts = e.options || dynamicOptions(app, e.key)}
           {@const ctl = controlOf(e, opts)}
           {@const ch = changed(e.key)}
           <div class="row" class:changed={ch} class:wide={ctl === 'select' || ctl === 'text' || ctl === 'folder' || ctl === 'folders' || (ctl === 'segmented' && opts.reduce((n, o) => n + String(o.label).length, 0) > 14)} data-testid="setting" data-key={e.key} data-control={ctl}>
             <div class="what">
-              <span class="lbl" {@attach tooltip(e.key)}>{e.label}</span>
+              <span class="lbl" {@attach tooltip(`Key in settings.json: ${e.key}`)}>{e.label}</span>
               <span class="doc k-hint">{e.doc}</span>
             </div>
             <div class="ctl">
-              {#if ctl === 'switch' || ctl === 'segmented' || ctl === 'select' || ctl === 'number' || ctl === 'text'}
-                <Prop {app} key={e.key} options={opts} full={ctl === 'select' || ctl === 'text'} />
-              {:else if ctl === 'folder'}
-                <TextField size="sm" full value={value(e.key) || ''} label={e.label} onchange={(v) => set(e.key, v)} />
-                {#if ctl === 'folder'}<IconButton icon="folder-open" size="sm" label="Choose a folder" onclick={() => browse(e)} />{/if}
+              {#if ctl === 'switch' || ctl === 'segmented' || ctl === 'select' || ctl === 'number' || ctl === 'text' || ctl === 'folder'}
+                <Prop {app} key={e.key} options={opts} bare full={ctl === 'select' || ctl === 'text' || ctl === 'folder'} />
               {:else if ctl === 'folders'}
                 <div class="paths">
                   {#each value(e.key) || [] as p (p)}
@@ -101,15 +113,22 @@
                 <span class="ro k-num">{e.private ? (value(e.key) == null ? 'Not set' : 'Set') : summary(value(e.key))}</span>
               {/if}
             </div>
-            <span class="rs">{#if ch}<IconButton icon="refresh" size="sm" label="Reset to default" onclick={(ev) => resetRow(ev, e.key)} data-testid="setting-reset" />{/if}</span>
+            <span class="rs">{#if ch}<IconButton icon="refresh" size="sm" label={resetTip(e, opts)} onclick={(ev) => resetRow(ev, e.key)} data-testid="setting-reset" />{/if}</span>
           </div>
         {/each}
         {#if g.group === 'Models'}<ModelsList {app} />{/if}
-        {#if g.group === 'Updates'}<UpdatesGroup {app} />{/if}
-        {#if g.group === 'Playback & device' && !query.trim()}
-          <div class="row" data-testid="setting" data-key="panic">
-            <div class="what"><span class="lbl">Panic stop</span><span class="doc k-hint">Stops the device at once, from anywhere</span></div>
-            <div class="ctl"><span class="ro k-num">{panic || 'Not bound'}</span></div><span class="rs"></span>
+        {#if g.group === 'Updates' && !onlyChanged}<UpdatesGroup {app} />{/if}
+        {#if g.group === 'Projects & tabs' && !onlyChanged}<StashGroup {app} />{/if}
+        {#if g.group === 'Keyboard' && !filtering}
+          <div class="row" data-testid="setting" data-key="keys.edit">
+            <div class="what"><span class="lbl">Keyboard shortcuts</span><span class="doc k-hint">Rebind any command</span></div>
+            <div class="ctl"><Button size="sm" onclick={() => app.commands.run('palette.keys')} data-testid="settings-shortcuts">Edit shortcuts…</Button></div><span class="rs"></span>
+          </div>
+        {/if}
+        {#if g.group === 'Playback & device' && !filtering}
+          <div class="row wide" data-testid="setting" data-key="panic">
+            <div class="what"><span class="lbl">Panic stop</span><span class="doc k-hint">Stops the device at once from anywhere; rebind in Shortcuts</span></div>
+            <div class="ctl"><span class="ro k-num">{panic || 'Not bound'}</span><Button size="sm" onclick={() => app.commands.run('palette.keys')}>Edit shortcuts…</Button></div><span class="rs"></span>
           </div>
         {/if}
       </Section>
@@ -123,7 +142,9 @@
 <style>
   .sp { display: flex; flex-direction: column; min-height: 0; height: 100%; container-type: inline-size; }
   .bar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line-1); }
-  .bar :global(.k-switch) { flex: none; }
+  .bar :global(.k-switch), .sw { flex: none; }
+  /* a narrow dock: the search has its own line */
+  @container (max-width: 460px) { .bar { flex-wrap: wrap; } .bar > :global(.k-text-field) { flex: 1 0 calc(100% - 32px); } .bar > :global([data-testid='settings-menu']) { order: -1; } .bar > :global(.k-text-field) { order: -2; } }
   .list { overflow: auto; flex: 1; min-height: 0; padding-bottom: var(--space-4); }
   /* label + description on the left, the control on the right, the reset in its own fixed column so controls line up */
   .row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto 24px; align-items: center; gap: var(--space-2) var(--space-3);

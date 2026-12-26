@@ -1,4 +1,4 @@
-# Pawscript front end — architecture and ownership
+# Pawscript front end: architecture
 
 Pawscript is a funscript editor and semi-automatic scripter (Tauri 2 + Svelte 5 + Vite, plain CSS, no UI
 framework, no state library). Product intent: `pawscript-design-outline.md` (the stack section there is
@@ -6,7 +6,7 @@ obsolete; the flows, UI layout, shortcuts, loops and safety-net sections stand).
 `trackers/PROTOCOL.md`. Sibling app whose design language we borrow: `OpenValence/Phosphor` (a sibling checkout)
 (read-only).
 
-Many agents build this at once. The rules below exist so their work drops together without conflicts.
+The rules below keep the parts independent, so changes to several of them fit together without conflicts.
 
 ## Shared contracts (frozen — add, never change)
 
@@ -21,39 +21,36 @@ Many agents build this at once. The rules below exist so their work drops togeth
   (`video.funscript`, `video.roll.funscript`, …).
 - **Sidecar protocol**: `src/lib/protocol.js`, `src/lib/sidecar.js`, `test/fake-pawtrack.mjs`.
 
-## Layout of `src/` and who owns what
+## Layout of `src/`
 
-| Path | Contents | Owner |
-|---|---|---|
-| `lib/core/` | script contract | frozen |
-| `lib/edit/` | pure edit operations and transforms on Scripts | edit-lib agent |
-| `lib/gen/` | pure pattern generators, recipes, loop tiling | gen-lib agent |
-| `lib/analyze/` | pure analysis: heatmap, statistics, problems | analyze-lib agent |
-| `lib/io/` | pure (de)serialisation: funscript multi-axis, `.pawproj` project schema, migrations | analyze-lib agent |
-| `lib/valence/` | Valence hub client: `link.js` (session -> segments STREAM, safety, telemetry by role), `vendor/` = the Valence JS reference client, verbatim (MIT; refresh by re-copying, never edit) | playback agent |
-| `ui/kit/` | design tokens (`theme.css`) and reusable components | kit agent |
-| `app/` | shell: layout, document store, history, command registry, keymap, registries, settings | shell agent |
-| `features/lanes/` | the lane editor (canvas, point editing, selection) | lanes agent |
-| `features/video/` | video pane: player controller, overlays, simulator, hover preview | video agent |
-| `features/timeline/` | overview/minimap, heatmap strip, plan (segment) lane, ruler (chapters and bookmarks: data only, no UI) | timeline agent |
-| `features/<other>/` | later drop-in features (inspector, problems, project, palette, tracking, …) | assigned per feature |
-| `../src-tauri/` | Rust commands (file IO, autosave, recent files, ffmpeg helpers); API in `src-tauri/API.md` | rust agent |
-| `../dev/` | standalone harness pages, one per feature (`dev/<feature>.html` + `dev/<feature>.js`) | each feature |
-| `../test/` | plain node tests, `test/<area>-*.test.mjs` (run by `npm run check`, which globs) | each area |
-| `lib/graph/`, `features/graph/` | node graph: pure engine + node catalogue + doc adapters (`lib/graph/README.md` = contract), editor and integration (`features/graph/DESIGN.md`) | graph agents (engine, nodes, editor, integration; split in DESIGN.md §11) |
+| Path | Contents |
+|---|---|
+| `lib/core/` | script contract |
+| `lib/edit/` | pure edit operations and transforms on Scripts |
+| `lib/gen/` | pure pattern generators, recipes, loop tiling |
+| `lib/analyze/` | pure analysis: heatmap, statistics, problems |
+| `lib/io/` | pure (de)serialization: funscript multi-axis, `.pawproj` project schema, migrations |
+| `lib/valence/` | Valence hub client: `link.js` (session -> segments STREAM, safety, telemetry by role), `vendor/` = the Valence JS reference client, verbatim (MIT; refresh by re-copying, never edit) |
+| `ui/kit/` | design tokens (`theme.css`) and reusable components |
+| `app/` | shell: layout, document store, history, command registry, keymap, registries, settings |
+| `features/lanes/` | the lane editor (canvas, point editing, selection) |
+| `features/video/` | video pane: player controller, overlays, simulator, hover preview |
+| `features/timeline/` | the timeline rows (overview, ruler, Actions, Shots, Effects ...), the timeline model T and its readers (read.js) |
+| `features/<other>/` | later drop-in features (inspector, problems, project, palette, tracking, …) |
+| `../src-tauri/` | Rust commands (file IO, autosave, recent files, ffmpeg helpers); API in `src-tauri/API.md` |
+| `../dev/` | standalone harness pages, one per feature (`dev/<feature>.html` + `dev/<feature>.js`) |
+| `../test/` | plain node tests, `test/<area>-*.test.mjs` (run by `npm run check`, which globs) |
+| `lib/graph/`, `features/graph/` | node graph engine (`lib/graph/README.md` = contract), the mask-chain nodes (`nodes/map.js`), the signal nodes six-axis runs, and the editor Labeling's mask panel opens (the script graph was removed 2026-12-13) |
 
-Only the shell agent edits `package.json`, `vite.config.js`, `index.html`, `src/main.js`, `src/App.svelte`,
-`src/style.css` and the existing top-level components (`Panel.svelte`, `Lane.svelte`, `Scenes.svelte`,
-`VideoPane.svelte`, `lib/bench.svelte.js`, `lib/runs.js`). Everyone else creates files only inside their
-own directories. Need something from another area? Import it if it exists; otherwise code against the
-interface written here or in that area's `README.md`, and say so in your report. Do not add npm
+A feature keeps its files inside its own directory. Need something from another area? Import it if it exists;
+otherwise code against the interface written here or in that area's `README.md`. Do not add npm
 dependencies (Playwright is already a devDependency for screenshots: `chromium.launch({channel:'msedge'})`).
 
 ## How features plug into the shell (no shared registry file to fight over)
 
 The shell discovers modules with `import.meta.glob`, so adding a feature never edits a shared file:
 
-- `src/features/*/panel.js` → default export `{ id, title, icon?, dock: 'left'|'right'|'bottom', order, modes?: ['scenes','track','refine','review'], component }`
+- `src/features/*/panel.js` → default export `{ id, title, icon?, dock: 'left'|'right'|'bottom', order, modes?: ['scenes','track','refine','review'], visible?: (app) => bool (no tab while false), component }`
 - `src/features/*/lane.js` → default export `{ id, title, order, height, component }` for rows in the timeline stack
 - `src/features/*/commands.js` → default export `Command[]`
 
@@ -63,18 +60,17 @@ A `panel.js` or `lane.js` default export may also be an ARRAY of such objects (o
 Every user action is a command — the keymap, the command palette, menus, buttons and the help overlay all
 read the same registry. Never bind keys directly in a component.
 
-## The `app` object features receive (shell agent implements; this is the interface)
+## The `app` object features receive
 
 ```
 app.doc            document store ($state):
   .axes            { [axisId]: Script }            .activeAxis   axis id being edited
   .selection       { axis, ats: Set<int> }         selected action timestamps on that axis
   .range           { t0, t1 } | null               time-range selection (I/O)
-  .chapters        [{ id, t0, t1, name, color }]   .bookmarks  [{ id, at, note }]
-  .loops           [{ id, t0, t1, tiledTo? }]      .plan       [{ id, t0, t1, kind, recipe, params }]  (kinds: lib/gen KINDS; the
-                   finale is climax = fast run-in → orgasm → afterglow; .pawproj v2, v1 'climax' pulses migrate to 'orgasm')
+  .bookmarks       [{ id, at, note }]
+  .loops           [{ id, t0, t1, tiledTo? }]
   .fx              [{ id, kind, t0, t1, params?, muted?, label? }]  effects layer over the tracked motion, may overlap (lib/fx.js applyFx;
-                   timeline Effects row; tracker ghosts are drawn and accepted through it; .pawproj block `fx`)
+                   timeline Actions row, each effect owned by its mark, hand edits on the Hand edits row; tracker ghosts are drawn and accepted through it; .pawproj block `fx`)
   .ghosts          [{ id, name, color, script, visible, source }]   read-only overlays (tracker runs, reference)
   .media           { path, name, durationMs, fps, isVfr, width, height } | null
   .dirty           bool
@@ -99,9 +95,7 @@ module-level, unless it is the shown tab's UI only (then it may follow `lib/show
 code that runs for a document in the background uses `tlFor(app)`). A store must not keep a component's closures or elements
 after the component unmounts (a tab switch unmounts the whole editor): give them back in the component's teardown.
 
-Until the shell exists, features run in their harness page against a small mock of this object
-(`dev/mock-app.js`, owned by the shell agent; if it is not there yet, make a local mock in your harness
-and keep to this interface).
+A feature can run alone in its harness page, against a small mock of this object (`dev/mock-app.js`).
 
 ## Standards
 
@@ -116,20 +110,18 @@ and keep to this interface).
 - Safety nets (outline §11): never overwrite a user's `.funscript` without a backup; autosave; unknown
   keys in someone else's file survive a save.
 - Verify by running it: node tests, `npx vite build`, and screenshots of your harness page that you
-  actually look at (use only synthetic or public SFW clips — `trackers/tests/make_video.py` makes some;
-  never open anything under `Reference/`).
-- Kill only processes you started, by PID. No git commits. Use a dev-server port from the table below.
+  actually look at (use only generated clips; `trackers/tests/make_video.py` makes some).
+- Use a dev-server port from the table below.
 - Driving a real app instance from a script (CDP / Playwright): start your own with `node dev/test-app.mjs start
   --dir <scratch> --target <your CARGO_TARGET_DIR>` (free high debugging and preview ports drawn from its id, kept by
-  `restart --dir <scratch>` so localStorage survives a restart; its own identifier, the fake sidecar, and the whole app on a separate never-displayed Win32 desktop, so it can never take focus or
-  pull the owner out of a fullscreen game) and attach only through `dev/cdp-connect.mjs`, which refuses
+  `restart --dir <scratch>` so localStorage survives a restart; its own identifier, the fake sidecar, and the whole app on a separate never-displayed Win32 desktop, so it can never take focus) and attach only through `dev/cdp-connect.mjs`, which refuses
   unless port, page URL and the build's `window.__pawscriptTestId` all match yours. Never use port 9333, never a
   default port, never attach to a window you did not start; scripts never answer a destructive dialog choice (the
   app ignores scripted Discard / Replace) and close documents with `app.project.close({force: true})`.
   That is the only way to open a real app window: never a plain `tauri dev` / built exe for testing, and every
   Playwright `chromium.launch` is `headless: true`.
 
-| Agent | Vite port |
+| Part | Vite port |
 |---|---|
 | shell | 5173 (the app; `tauri dev` uses it — use a separate `CARGO_TARGET_DIR` and identifier for test runs) |
 | kit | 5181 |
@@ -138,10 +130,10 @@ and keep to this interface).
 | timeline | 5184 |
 | inspector | 5185 |
 | review | 5186 |
-| later features | 5187–5199, assigned in the brief |
+| later features | 5188–5199 |
 | graph | 5187 |
 
-## Additions (shell agent) — implemented in `src/app/`, also available in `dev/mock-app.js`
+## Additions, implemented in `src/app/`, also available in `dev/mock-app.js`
 
 Everything above stands; these are extra members and rules. The mock IS the real store
 (`createMockApp({ commands, video, doc })` builds `src/app/app.svelte.js` with an in-memory backend and loads
@@ -153,11 +145,11 @@ Export arrays from `panel.js` / `lane.js` freely; the shell flattens and sorts b
 (absolute, full size; compute the picture rect with `fitRect` from `src/lib/video.js` and
 `app.doc.media.width/height`). The tracking feature uses it for ROI drawing.
 
-**Document values are immutable and stored raw.** Replace, never mutate: `app.doc.chapters = [...]`.
-Undoable: `axes.<id>`, `chapters`, `bookmarks`, `loops`, `plan`, `scenes`, `fx`, `runRanges` (paw-1ysd: which run plays where; null = derived from the links) — change them inside `app.transact` (plain
+**Document values are immutable and stored raw.** Replace, never mutate: `app.doc.marks = [...]`.
+Undoable: `axes.<id>`, `shots`, `marks`, `detail`, `signal`, `fx`, `bookmarks`, `loops`, `runRanges` (paw-1ysd: which run plays where; null = derived from the links) — change them inside `app.transact` (plain
 assignment there is recorded) or via `app.edit`. `selection`, `range`, `activeAxis`, `ghosts`, `media` are not
-undoable (selection + activeAxis are restored with each undo step). `ghosts[i].pinned` = reference (never
-auto-removed).
+undoable (selection + activeAxis are restored with each undo step). A reference ghost is
+`source.kind: 'reference'` (paw-hci9m: a row the owner removes; `source.compare` = a file on disk shown to compare).
 
 ```
 app.edit(label, axis, next, {coalesce?})   coalesce: rapid repeats of the same label (nudges) within
@@ -183,7 +175,7 @@ Command extras     menu?: 'File'|'Edit'|'Play'|'View'|'Track'|'Review'|'Help' (t
                    its chord fire from a text field; default: every command outside the Edit menu)
                    Top-bar menus (src/app/menus.js): the shell's commands and the everyday sections of lanes/video sit
                    at the top level; every other feature gets ONE submenu named after it (Track / Review list their own
-                   feature at the top). Titles carry no area prefix ("Split segment", not "Plan: split segment").
+                   feature at the top). Titles carry no area prefix ("Detect cumshots in the range or scene", not "Cum: detect cumshots").
 app.setMode(m)     app.mode is read-only state; app.setView(v) clamps
 app.choose({title, message, detail, choices:[{id,label,kind?:'primary'|'danger'}]}) -> Promise<id|null>
 app.toast(msg, kind = 'info'|'ok'|'warn'|'error'|'quiet', {timeout, action:{label, run}})
@@ -191,7 +183,7 @@ app.task(label, {cancel?}) -> {update(done,total), label(text), end()}   progres
 app.backend        exists(p), readText(p), writeText(p, s), readBytes(p) -> Uint8Array, writeBytes(p, bytes) (atomic),
                    copy(a, b), remove(p), openDialog(opts),
                    saveDialog(opts), mediaUrl(path), sidecar(request, {onEvent, onFrames}) -> {result,error,
-                   cancelled}, cancelSidecar(), isTauri
+                   canceled}, cancelSidecar(), isTauri
 ```
 
 **Keys.** Bindings are canonical chords `Ctrl+Alt+Shift+Meta+Key`; sequences are space-separated (`G G`).
@@ -210,7 +202,7 @@ the shell's core commands), so give a feature command a narrow `when` if it reus
 | , / . | edit.prevPoint / nextPoint |
 | 0–9, Shift+0 | edit.point0..9 (pos × 10 at playhead, snapped to frame), edit.point100 |
 | Q | edit.repeatStroke |
-| Del, Backspace | edit.delete (selected) |
+| Del, Backspace, X | lanes.delete (what is selected) |
 | ↑ / ↓, Shift+↑ / ↓ | nudge selected pos ±5 / ±1 (coalesced) |
 | Ctrl+← / → | nudge selected ±1 frame |
 | Ctrl+Z / Ctrl+Y, Ctrl+Shift+Z | undo / redo |
@@ -226,8 +218,7 @@ the shell's core commands), so give a feature command a narrow `when` if it reus
 | Ctrl+O, Ctrl+S, Ctrl+Alt+S, Ctrl+Shift+S, Ctrl+E, Ctrl+Shift+O | open, commit, publish, save as, export, import funscript |
 | Ctrl+K, Ctrl+Shift+P / ? / Ctrl+Alt+K | command palette / shortcut help / keybinding editor |
 | Ctrl+B / Ctrl+Alt+B / Ctrl+J | toggle left / right / bottom dock (only in a tab that has panels in that dock) |
-| T / Ctrl+T / F (Track) | track range (point grid) / Track ROI / flip scene at playhead (span labels derive from the scene tags at Track time) |
-| Alt+Shift+X / T / G / F / D / E | fix section (features/fix, on the I/O range else the selected points' span): panel / re-track / regenerate / flip / scale depth / retime; each one undo entry |
+| T / Ctrl+T / F (Track) | track range (point grid) / Track ROI / Flip scene at playhead (span labels come from the marks at Track time, read.js tagSpansOf) |
 
 **More plug-in points.** `src/features/*/modal.js` → `{ id, component }` (or an array): mounted once at the top
 of the app (above docks), receiving `{app}`; it decides itself when to show (its own `$state`, toggled by its
@@ -263,14 +254,14 @@ reloaded when it matches the file's sha256) and automatic checkpoints (`index.js
 before a run is discarded, on close, the file as first opened kept for good; newest 20 + one per day).
 `app.project.checkpoint(label)` before a big change (a feature's 'Before clean'), `checkpoints` (newest first),
 `restoreCheckpoint(id)` (the state left becomes one first; the project page's card menu lists them). Where the owner was
-(playhead, view, tab, axis, selection, range, loop, speed, video zoom, the timeline's selected shot / region / modifier, the
+(playhead, view, tab, axis, selection, range, loop, speed, video zoom, the timeline's selected shots and effect, the
 selected run) is kept per document in localStorage `pawscript.resume` and put back on open; `reopenLast()` at start. The
 app-data autosaves only catch a project that cannot be written (`writeError`, the status bar), and open with it without a question.
 
 **Commit, history, Publish (paw-up1r stage 2).** Ctrl+S (`file.save`, now "Commit…") opens the commit dialog
 (`features/history/CommitDialog.svelte` over `app.project.commitDraft`): what changed since the last commit, by section
-(`src/app/history-diff.js diffDocs`: points per axis, runs, modifiers, regions, loops, plan, bookmarks, run links per shot; cuts,
-chapters, graphs, settings, blocks = project), an optional note. All changes in one shot / one scene: the commit is FOR that
+(`src/app/history-diff.js diffDocs`: points per axis, runs, effects, marks, Detail and source overrides, loops, bookmarks, run links per shot; cuts,
+graphs, settings, blocks = project), an optional note. All changes in one shot / one scene: the commit is FOR that
 section (`scope` on the entry), and its "go back in this section only" (`restoreCheckpoint(id, {section: true})`,
 `restoreSection`) touches nothing outside the span. Entries in `index.json` carry `kind` (auto | commit | publish; commits and
 publishes are never pruned), `note`, `version`, `scope`, `changes` (since the entry before; a commit: since the last commit),
@@ -278,7 +269,8 @@ publishes are never pruned), `note`, `version`, `scope`, `changes` (since the en
 (`features/history/EntriesPanel.svelte`, right dock, File > Project history, the status chip, the project page card) lists
 them: go back, go back in the section, compare (`compareCheckpoint`: a `checkpoint` ghost, never saved), note, delete.
 File > Publish (Ctrl+Alt+S, `app.project.publish()`) is the ONLY write of the funscripts beside the video: each stamped with
-`metadata.pawscript.publish {version, commit, date, build}`, the project's `published` block, a `publish` entry for that
+`metadata.pawscript.publish {version, commit, date, build, axis}` (`axis`: the axis the file was published for; absent in files
+published before it), the project's `published` block, a `publish` entry for that
 state. Save As moves the project and writes no funscript; Export still writes anywhere. A project from before Publish whose
 funscript is what Pawscript last wrote (`scriptFiles`) adopts it as v1. The app's own playback and the device use the live
 document; anything reading the folder (players) sees only what was published.
@@ -286,13 +278,13 @@ document; anything reading the folder (players) sees only what was published.
 **app.project** (shell, `src/app/project.svelte.js`): `name`, `path` (.pawproj or null), `recent` (reactive),
 `openPaths(paths)`, `openVideo(path)`, `openProject(path)`, `openDialog()`, `importDialog()` (funscript → an
 axis or a reference ghost), `save()`, `saveAs()`, `exportDialog()`, `close()` → Promise<bool>.
-Opening a video looks for sibling funscripts for every axis and asks: edit them, use them as reference
-(pinned ghost `{id:'ref', pinned:true, source:{kind:'reference', path}}`), or ignore. Saves never overwrite a
-foreign `.funscript` without a first backup; autosave every `autosave.seconds` while dirty into the app data dir
+The first open of a video with funscripts beside it asks per file: Edit, Reference (a ghost
+`{source:{kind:'reference', path, axis}}`, never pinned) or Ignore (paw-hci9m; all of them Pawscript's: no question). Saves never overwrite a
+foreign `.funscript` without a first backup; autosave (setting `autosave`) about a second after a change into the app data dir
 (`%LOCALAPPDATA%pp.pawscriptutosave\<id>\<ms>.pawproj` + `meta.json`, the 10 newest snapshots kept; see
 src-tauri/API.md `autosave_*`), offered for recovery on the next open and at launch. A `clip.pawscript.funscript`
 (what a save writes when the plain file is someone else's) is preferred over `clip.funscript` when both exist.
-Loops, plan, scenes, effects, tracker runs and project blocks only fit in a `.pawproj`: saving a session that has them and
+Loops, shots, marks, effects, tracker runs and project blocks only fit in a `.pawproj`: saving a session that has them and
 no project asks for one (Save As). Every tracker run, overlay frames included, is written beside the project as
 `<stem>.pawruns` after each save (tracking block `runs`, `src/lib/runs-file.js`) and read back on open; autosave writes
 `runs.pawruns` into its folder whenever the runs changed (block hook `autosaved(app, dir)`), and restoring that autosave
@@ -309,10 +301,10 @@ file came from (Points panel, open / import messages, the cards).
 ### Keys: precedence and shared keys (shell decision)
 
 - **One rule:** for a key bound to several commands, the first command *in registration order* whose `when`
-  is true runs. Registration order (src/app/boot.js `FIRST`): `palette`, `assist`, `tracking`, `timeline`, `review`,
-  `inspector`, `graph`, `video`, `lanes`, any other feature (alphabetical), then the shell's `project` (File)
+  is true runs. Registration order (src/app/boot.js `FIRST`): `palette`, `tracking`, `timeline`, `review`,
+  `inspector`, `video`, `lanes`, any other feature (alphabetical), then the shell's `project` (File)
   commands, then the shell core.
-  So contextual commands (overlay open, job running, a plan segment / loop / chapter selected) beat the broad
+  So contextual commands (overlay open, job running, a loop selected) beat the broad
   editors, and every feature beats the core. With `features/lanes` present the core's point-editing commands
   (`edit.point*`, nudges, cut/copy/paste/delete, prev/next point, repeat stroke, `axis.next/prev`) are not
   registered at all; lanes owns them.
@@ -323,27 +315,28 @@ file came from (Points panel, open / import messages, the cards).
 - **Space** (`player.toggle`, `keyUp: true`) fires on release, and not if a pointer went down while it was held
   (Space-drag pans a lane). Any command may set `keyUp: true`.
 - **Shared pairs under review by their owners** (both guarded, can both apply at once; the earlier one in the
-  order above wins today): Alt+L `quick.limit` / `video.shuttleFwd`; Alt+←/→ `loops.outMinus/outPlus` /
-  `video.back10f/fwd10f`; Shift+M `timeline.plan.merge` / `video.mute`; Ctrl+D `timeline.plan.duplicate` /
-  `lanes.duplicate`; digits and Shift+digits `timeline.plan.kind.*` (segment selected) / `lanes.point*`;
-  ←/→ `lanes.nudgeLeft/Right` (points selected) /
-  `player.stepBack/Fwd`; Ctrl+Alt+G `timeline.plan.generateAll` / `graph.show`; F8 and Shift+F8 review next / previous
-  problem / graph; Ctrl+G `nav.goto` / `graph.group`; Shift+A `graph.add` (Track tab; `tracking.accept` went with paw-x7w7).
+  order above wins today): Alt+L `quick.limit` / `video.shuttleFwd`; ←/→ `lanes.nudgeLeft/Right` (points selected) /
+  `player.stepBack/Fwd`; `tracking.accept` went with paw-x7w7.
 - **Conflict reporting:** a user conflict is a key the user *added* that collides (keeping a default key is not one);
   a key shared only with hidden, guarded helpers (an overlay swallowing keys while open) is not listed as shared.
-- **Timeline keys** shared with the point editor (digits for plan kinds, Del, Enter, ...) only fire while a
-  timeline lane has DOM focus (it shows a focus ring and a "PLAN · KEYS" tag), so number-key scripting wins
-  everywhere else. Navigation: scene cuts Shift+PgUp/PgDn; bare PgUp/PgDn = video ±10 frames.
+- **Timeline navigation:** cuts Shift+PgUp/PgDn; bare PgUp/PgDn = video ±10 frames.
 
-**Scenes and rows (shell).** `app.doc.scenes` = `[{start_ms, end_ms, sign?, loop?, describe?, tags?, continues?}]` (sidecar shape; `tags` = the user's diff over the describe's tags, `['knotting', '-anal', {id: 'penetration', t0, t1}]` (an object = a tag over part of the scene, ms), vocabulary + helpers in timeline/acts.js TAG_CATEGORIES / ALIASES: view `internal` | `offscreen` (one at most), where × what, modifiers; old `kind` / `sub` / `view` overrides are migrated on load; `continues` true / false = the user's call that the scene continues the action before its run of `offscreen` cutaways, lib/scenes-continue.js — proposals from frame fingerprints, internal-view runs and off-screen tags live in the tracking store, never in the document; an internal view is a tracked member of the action, never a cutaway) is
-an undoable document field, saved in the `.pawproj` (top-level `scenes` block): the tracking feature fills it
-from Detect scenes (one undo entry) and stores per-scene `describe` / `loop` results in it; the timeline edits
-the cuts — wrap those edits in `app.transact(label, fn)` so they are undo steps. `app.doc.media.hasAudio` is
-true / false from ffprobe, null when unknown. A lane registration may add `visible: (app) => bool` to hide its
+**The timeline and rows (shell).** The document keeps the timeline as independent lists: `app.doc.shots` (the camera
+spans, tiling the video), `app.doc.marks` (the action line), `app.doc.detail`, `app.doc.signal` and
+`app.doc.fx` (the effects). `app.doc.timeline` returns them together as T = `{shots, marks, detail, signal, fx,
+dur}`; the rows draw `timelineOf(app)` (timeline/state.svelte.js: the same with a drag's drafts in). There is no stored
+scene: every question a reader used to ask of a scene (which shots belong together, the acts on screen, cutaway, blank,
+the ending, why Track skips a shot) is a timeline/read.js reader over T (`actionRuns`, `runOf`, `shotActs`, `shotView`,
+`shotSkip`, `endingAuto`, `tagSpansOf` ...). An action run = the shots under one base mark; a take is one shot (no camera
+splits). A write to `app.doc.shots` goes through `shotlist.js normShots`, which keeps only shot facts. The tracking
+feature fills the shots from Detect (one undo entry) and stores per-shot `describe` / `loop` results on them; the timeline
+edits the cuts: wrap those edits in `app.transact(label, fn)` so they are undo steps. An older project's scenes load as
+shots (`shotlist.js shotsFromSaved`). Field reference: [docs/timeline-model.md](../docs/timeline-model.md).
+`app.doc.media.hasAudio` is true / false from ffprobe, null when unknown. A lane registration may add `visible: (app) => bool` to hide its
 row entirely (e.g. audio when `hasAudio === false`); a hidden row is not mounted.
 
-**Scene → run channel links (tracking).** Project block `links` = `{v: 1, scenes: [{t0, t1, run, channel, fit?, baseline?,
-envelope?}]}`: which run and channel a scene's points come from (lib/runs.js `linkFor`, lib/runs-channel.js `channelPatch`).
-`baseline` = `{mode: 'off' | 'auto' | 'knots', knots?: [[ms, raw channel value]]}` (a carrier curve subtracted before the fit;
-knots kept while off / auto), `envelope` = `{mode: 'auto'}` (strokes stretched between top / bottom curves). Parametric,
-never baked; not undo steps (like channel picks). Readers that do not know the carrier fields ignore them.
+**Scene → run channel links (tracking).** Project block `links` = `{v: 1, scenes: [{t0, t1, run, channel, fit?}]}`: which run
+and channel a scene's points come from (lib/runs.js `linkFor`, lib/runs-channel.js `channelPatch`). Never baked; not undo
+steps (like channel picks). Every channel a scene plays goes through the strokes step (lib/strokes.js); where its strokes sit
+and how big they are is the shot's `derive.strokes` (Where: `level` off / auto / knots, `knots` [[ms, pos]], `dc`, `attackMs`;
+Size: `range` ott / compress / follow, `ott`, `minRev`, the compressor's and agc's handles; undo steps).

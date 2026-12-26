@@ -1,27 +1,20 @@
 // The video pane in the whole app (dev/shell.html, mock backend) in a real browser (Playwright + Edge): media that
-// fails to load. Starts its own Vite dev server (5490+). Skipped unless VIDEO_E2E=1:
-//   VIDEO_E2E=1 node --test test/video-e2e.test.mjs
+// fails to load. Skipped unless E2E=1:
+//   E2E=1 node --test test/video-e2e.test.mjs
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { SKIP, serve } from './e2e.mjs';
 
-const ON = process.env.VIDEO_E2E === '1';
-const root = fileURLToPath(new URL('..', import.meta.url));
-
-describe('video e2e', { skip: !ON && 'set VIDEO_E2E=1 to run the browser checks' }, () => {
-  let server, browser, page;
+describe('video e2e', { skip: SKIP }, () => {
+  let web, page;
   before(async () => {
-    const { createServer } = await import('vite');
-    server = await createServer({ root, logLevel: 'error', server: { port: 5490, strictPort: false, hmr: false, ws: false, watch: null } });
-    await server.listen();
-    const { chromium } = await import('playwright');
-    browser = await chromium.launch({ channel: 'msedge', headless: true });
-    page = await browser.newPage();
+    web = await serve('dev/shell.html');
+    page = await web.browser.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    await page.goto(`${server.resolvedUrls.local[0]}dev/shell.html`);
+    await page.goto(`${web.base}dev/shell.html`);
     await page.waitForFunction(() => window.app?.player?.error);   // the sample doc's video is not on disk
   });
-  after(async () => { await browser?.close(); await server?.close(); });
+  after(() => web?.close());
 
   test('seek on media that failed to load settles and moves the playhead', async () => {
     const r = await page.evaluate(async () => {

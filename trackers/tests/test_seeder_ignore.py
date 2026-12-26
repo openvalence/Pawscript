@@ -105,7 +105,7 @@ def test_features_are_taken_from_the_blanked_picture(tmp_path, monkeypatch):
     sd = str(tmp_path / "seed")
     assert seeder.ensure_features(sd, [f]) == 1
     got = seen[0]
-    assert got.shape == img.shape and (got[:, 205:] == (30, 90, 200)).all(), "the inset is the colour of the rest of the picture: nothing of it reaches the backbone"
+    assert got.shape == img.shape and (got[:, 205:] == (30, 90, 200)).all(), "the inset is the color of the rest of the picture: nothing of it reaches the backbone"
     assert (got[:, :195] == img[:, :195]).all()
     assert os.path.exists(seeder.feat_file(sd, "kk", 0, seeder.HYDRA, f["ign"])) and not os.path.exists(seeder.feat_file(sd, "kk", 0))
     assert seeder.ensure_features(sd, [f]) == 0, "cached by the mask"
@@ -127,12 +127,12 @@ def test_mean_fill_makes_a_weaker_edge_than_black():
     black = img.copy()
     black[m] = 0
     mean_fill = seeder.blank(img, m)
-    assert edge(mean_fill) < 0.4 * edge(black), "the mean colour sits in the picture's own range: a fraction of black's edge"
+    assert edge(mean_fill) < 0.4 * edge(black), "the mean color sits in the picture's own range: a fraction of black's edge"
     assert (mean_fill[m] == mean_fill[m][0]).all() and abs(float(mean_fill[m][0].mean()) - float(img[~m].mean())) < 1.5
     assert seeder.blank(img, None) is img and seeder.blank(img, np.zeros_like(m)) is img
 
 
-def test_a_blob_centred_in_an_ignored_area_is_not_an_extra():
+def test_a_blob_centered_in_an_ignored_area_is_not_an_extra():
     u = box_mask(.6, 0, 1, 1)
     painted = {"id": "a", "src": "a", "W": 320, "H": 180, "groups": [{"part": "knot", "mask": box_mask(.1, .1, .3, .3)}]}
     blob = lambda part, x, y: {"part": part, "mask": box_mask(x - .05, y - .05, x + .05, y + .05), "c": (x, y)}
@@ -140,7 +140,7 @@ def test_a_blob_centred_in_an_ignored_area_is_not_an_extra():
     _, fr = seedscore.evaluate(preds, [painted])
     assert fr[0]["extra"] == 2 and fr[0]["blobs"] == 3, "without a region the two blobs on the inset are extras"
     _, fr = seedscore.evaluate(preds, [{**painted, "ign_mask": u}])
-    assert fr[0]["extra"] == 0 and fr[0]["blobs"] == 1, "centred in the ignored area: nobody's"
+    assert fr[0]["extra"] == 0 and fr[0]["blobs"] == 1, "centered in the ignored area: nobody's"
     _, fr = seedscore.evaluate({"a": [blob("hips", .5, .5)]}, [{**painted, "ign_mask": u}])
     assert fr[0]["extra"] == 1, "a blob outside it still counts"
 
@@ -153,7 +153,7 @@ def test_suggest_helpers_blank_and_drop_inside_the_region():
     assert seeder.request_ignore([{"rle": "x"}, {}, None]) is None and seeder.request_ignore(None) is None
     sq = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
     groups = [{"name": "a", "poly": sq(.1, .1, .3, .3)}, {"name": "b", "poly": sq(.6, .1, .9, .4)}, {"name": "c", "poly": sq(.4, .1, .7, .4)}]
-    assert [g["name"] for g in seeder.drop_ignored(groups, r)] == ["a"], "b's centre (.75) and c's (.55) are inside"
+    assert [g["name"] for g in seeder.drop_ignored(groups, r)] == ["a"], "b's center (.75) and c's (.55) are inside"
     assert [g["name"] for g in seeder.drop_ignored(groups, None)] == ["a", "b", "c"]
     assert seeder.inside(u, (.9, .5)) and not seeder.inside(u, (.1, .5)) and not seeder.inside(None, (.9, .5))
 

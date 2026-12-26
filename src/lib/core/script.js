@@ -8,12 +8,15 @@
 
 export const clampPos = (p) => Math.max(0, Math.min(100, Math.round(p)));
 
+/** The latest point a script can have, a week: one at 1e15 ms made a timeline no lane could draw, and the window froze. */
+export const MAX_AT = 7 * 24 * 3600 * 1000;
+
 /** Any list of {at,pos} -> valid Script: ints, clamped, sorted, later entry wins on equal `at`. */
 export function normalize(actions) {
   const byAt = new Map();
   for (const a of actions) {
     const at = Math.round(a.at);
-    if (Number.isFinite(at) && at >= 0 && Number.isFinite(a.pos)) byAt.set(at, clampPos(a.pos));
+    if (at >= 0 && at <= MAX_AT && Number.isFinite(a.pos)) byAt.set(at, clampPos(a.pos));
   }
   return [...byAt.keys()].sort((x, y) => x - y).map((at) => ({ at, pos: byAt.get(at) }));
 }
@@ -89,19 +92,19 @@ export const MICRO = Object.freeze({ gapMs: 60, posTol: 6, blendMs: 300 });
 
 /**
  * Remove micro features: the tiny wiggles joins leave (a stitch at a cut, an accept's edge, an effect key next to a base
- * point). A micro leg = two neighbours under gapMs apart whose positions differ by under posTol.
- *  (a) blip: a reversal whose two legs are both under posTol and whose neighbours are under gapMs apart -> it goes;
+ * point). A micro leg = two neighbors under gapMs apart whose positions differ by under posTol.
+ *  (a) blip: a reversal whose two legs are both under posTol and whose neighbors are under gapMs apart -> it goes;
  *  (b) a micro leg against the motion around it (a back-step or a stall on a slope) -> of its two points the one
- *      further off the line through their outer neighbours goes; at a turn the less extreme one goes (the turn keeps
+ *      further off the line through their outer neighbors goes; at a turn the less extreme one goes (the turn keeps
  *      its extreme). A micro leg WITH the motion (dense samples on a slope) is left alone;
  *  (c) legs shorter than minGapMs (0 = off) count as micro legs whatever their size, except a back-step >= posTol (a real turn).
  * Never removes the first / last point, a point inside a `keep` range, or one outside `spans` ([[t0, t1]], null = anywhere;
- * the neighbours used as context may lie outside). Dropping a point never raises the speed between its neighbours
+ * the neighbors used as context may lie outside). Dropping a point never raises the speed between its neighbors
  * (|a + b| / (t1 + t2) <= the faster of the two legs; checked anyway). Repeats to a fixed point: idempotent.
- * -> the points left (the same array when nothing goes; an unsorted / invalid input is normalised first).
+ * -> the points left (the same array when nothing goes; an unsorted / invalid input is normalized first).
  */
 export function cleanMicro(script, { gapMs = MICRO.gapMs, posTol = MICRO.posTol, minGapMs = 0, spans = null, keep = null } = {}) {
-  // a sorted list of finite points (a tracker's float points too) is cleaned as it is; anything else is normalised first
+  // a sorted list of finite points (a tracker's float points too) is cleaned as it is; anything else is normalized first
   const sorted = Array.isArray(script) && script.every((a, i) => Number.isFinite(a.at) && Number.isFinite(a.pos) && (!i || a.at > script[i - 1].at));
   const s = sorted ? script.slice() : normalize(script || []);
   const inR = (rs, t) => rs.some(([a, b]) => t >= a && t <= b);
@@ -114,7 +117,7 @@ export function cleanMicro(script, { gapMs = MICRO.gapMs, posTol = MICRO.posTol,
   };
   for (let changed = true; changed;) {
     changed = false;
-    // (a) blips first: a blip's legs would otherwise read as a turn's micro leg and take its neighbour
+    // (a) blips first: a blip's legs would otherwise read as a turn's micro leg and take its neighbor
     for (let k = 1; k + 1 < s.length; k++) {
       const p = s[k - 1], a = s[k], n = s[k + 1], dIn = a.pos - p.pos, dOut = n.pos - a.pos;
       if (Math.sign(dIn) * Math.sign(dOut) < 0 && Math.abs(dIn) < posTol && Math.abs(dOut) < posTol && n.at - p.at < gapMs && drop(k)) { changed = true; k--; }

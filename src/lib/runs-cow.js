@@ -25,7 +25,8 @@ const stageId = () => `cow${Date.now().toString(36)}${(++seq).toString(36)}`;
 /**
  * runs -> path, copy-on-write. state: what is known of the file there (runsFileState of its decode, or what the last write
  * returned) | null (unknown: written whole). keep: record hashes history entries refer to; the file keeps them and their
- * sections while it holds them. compact: written whole now (Clean project). onProgress(done, total): bytes.
+ * sections while it holds them (null: the history is not known, every record the file holds stays). compact: written
+ * whole now (Clean project). onProgress(done, total): bytes.
  * -> the new state ({v: 2, size, tail, blocks, runs, written, whole}) | null (nothing changed). Throws when the file could
  * not be written: it then holds its last complete version, and the state given stays right to try again with.
  */
@@ -40,7 +41,7 @@ export async function writeRunsCow(be, path, runs, state, { keep = [], compact =
     for (const s of p.secs) if (!need.has(s.hash)) need.set(s.hash, { len: s.bytes.length, bytes: s.bytes, src: at(s.hash, s) });
     if (!need.has(p.rec.hash)) need.set(p.rec.hash, { len: p.rec.bytes.length, bytes: p.rec.bytes, deps: p.secs.map((s) => s.hash), src: at(p.rec.hash) });
   }
-  for (const h of keep) {
+  for (const h of keep ?? [...old].filter(([, b]) => Array.isArray(b[2])).map(([h]) => h)) {   // records carry their sections' names
     const b = old.get(h), deps = Array.isArray(b?.[2]) ? b[2] : [];
     if (!b || need.has(h) || !deps.every((d) => old.has(d))) continue;
     need.set(h, { len: b[1], deps, src: b[0] });

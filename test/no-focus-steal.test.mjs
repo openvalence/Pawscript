@@ -15,6 +15,14 @@ test('every chromium.launch is headless: true', () => {
   }
 });
 
+test('a browser test is named *-e2e.test.mjs and opens its browser through test/e2e.mjs: one switch, and the rig suite runs it (paw-9p7vu)', () => {
+  for (const f of scripts.filter((x) => /^test[\\/].*\.test\.mjs$/.test(x) && !x.endsWith('no-focus-steal.test.mjs'))) {
+    const s = readFileSync(f, 'utf8');
+    assert.doesNotMatch(s, /chromium\.launch|process\.env\.\w+_E2E/, f);
+    assert.equal(/from '\.\/e2e\.mjs'/.test(s), /-e2e\.test\.mjs$/.test(f), f);
+  }
+});
+
 test('only dev/test-app.mjs starts the app, and only through the hidden-desktop launcher', () => {
   const tauriDev = /['"]tauri['"],\s*['"]dev['"]|tauri(\.js|\))["'`}\s]{0,4}dev|tauri dev --/;
   const starters = scripts.filter((f) => !f.endsWith('no-focus-steal.test.mjs') && tauriDev.test(readFileSync(f, 'utf8')));

@@ -9,39 +9,74 @@
 //   Its runs: tracker runs over just its range, both ways from seeds[0] (tracking.svelte.js runTrack with these
 //     groups; run.mod = the modifier's id, run.tag 'mod', run.seeds = the frames prompted). They never replace the shot's
 //     run (their ghost is of kind 'modrun': no shot, plan, link or lane takes them), several may coexist.
-// The part to paint per kind: ARM (the first is armed; knotting, its push / pull too, also wants the opening it enters:
+// The part to paint per kind: ARM (the first is armed; knotting, a Push in / Pull out too, also wants the opening it enters:
 // the inside fraction needs both).
-import { isBlank, isOffscreen } from './acts.js';
+import { runOf, shotView, shotRoles, actionParts } from './read.js';
+import { splitName } from '../tracking/groups.js';
+import { knotMode, isPushFx } from '../../lib/fx.js';
 
 /** [who, part] to paint, per kind: the first is armed when the tool opens, the rest are named in its hint. */
 export const ARM = {
   orgasm: [['c2', 'balls'], ['c2', 'penis']],
   throbbing: [['c2', 'penis'], ['c2', 'balls']],
   knotting: [['c2', 'penis'], ['c1', 'anus']],   // paw-njnf: the knot is a section of the penis (K), never a part to arm
+  insertion: [['c2', 'penis'], ['c1', 'anus']], pullout: [['c2', 'penis'], ['c1', 'anus']],   // as the knotting push / pull they were
 };
+/** paw-85px: ARM for modifier m on timeline T, the Top's parts the giver's and the Bottom's the receiver's: c1 and c2 swap where
+ *  the action under the modifier's middle has the Bottom giving (read.js shotRoles). */
+export function armOf(m, T) {
+  T = actionParts(T);
+  const a = ARM[m?.kind], sh = T?.shots || [], mid = (m?.t0 + m?.t1) / 2;
+  const k = a ? sh.findIndex((s) => s.start_ms <= mid && mid < s.end_ms) : -1, r = k >= 0 ? shotRoles(T, k) : null;
+  return r ? a.map(([w, p]) => [w === 'c1' ? r.B : w === 'c2' ? r.T : w, p]) : a;
+}
 /** Kinds whose depth is how much of the shaft is inside (a SAM mask of the shaft + the opening measures it). */
-export const INSIDE = new Set(['knotting']);
+export const INSIDE = new Set(['knotting', 'insertion', 'pullout']);
 export const SAM = 'sam2_mask';
 const WORD = { sam2_mask: 'SAM', tapnext_points: 'TAPNext', cotracker_points: 'CoTracker' };
 /** A tracker's short word ('SAM', 'TAPNext', its name up to a bracket). */
 export const trackerWord = (t) => WORD[t?.id ?? t] ?? String(t?.name ?? t ?? '').split(/\s*[(:]/)[0];
 
-/** The trackers that make sense for a modifier: SAM mask first (area / inside), then the ones that take a painted seed
- *  (the points trackers: sem_groups); a box-only tracker cannot (no box here). -> [{id, label, tip}]. */
-export function trackChoices(trackers = []) {
-  const out = [], sam = trackers.find((t) => t.id === SAM);
-  if (sam) out.push({ id: SAM, label: 'SAM mask', tip: 'The painted part as a mask, correctable per frame' });
-  for (const t of trackers) if (t.id !== SAM && t.params?.some((p) => p.key === 'sem_groups')) out.push({ id: t.id, label: `${trackerWord(t)} points`, tip: `${t.name}: points on the painted parts` });
-  return out;
+/** paw-ck1m: the frame to paint the seed on when nothing is painted or tracked there yet, and why (the toast says it):
+ *  the playhead's frame when it is inside the modifier on a shot that shows the act (not blank / off-screen); else the
+ *  middle of the modifier in the shot under the playhead, else in its first shot that shows the act. now: the playhead;
+ *  snap(t) -> a frame time. T: the timeline (read.js; here = a shot index in T.shots). -> {t, why} | null (no shot inside it shows
+ *  the act). */
+export function paintFrameFor(m, T, here = -1, now = NaN, snap = (t) => t) {
+  const scenes = T?.shots || [], v = (k) => shotView(T, k);
+  const ok = (k) => { const s = scenes[k]; return !!s && s.end_ms > m.t0 && s.start_ms < m.t1 && v(k) !== 'blank' && v(k) !== 'offscreen'; };
+  const mid = (a, b) => Math.round(snap((a + b) / 2));
+  if (!scenes.length) return { t: mid(m.t0, m.t1), why: 'its middle' };
+  if (ok(here) && now >= Math.max(m.t0, scenes[here].start_ms) && now < Math.min(m.t1, scenes[here].end_ms)) return { t: Math.round(snap(now)), why: 'the playhead is inside it' };
+  const k = ok(here) ? here : scenes.findIndex((_, j) => ok(j)), s = scenes[k];
+  if (!s) return null;
+  return { t: mid(Math.max(s.start_ms, m.t0), Math.min(s.end_ms, m.t1)), why: k === here ? 'its middle in the shot under the playhead' : 'its middle in its first shot that shows the act' };
 }
 
-/** The frame to paint the seed on: inside the modifier, in the shot under the playhead when it meets it and shows the act
- *  (not blank / off-screen), else its first such shot; the middle of their overlap. snap(t) -> a frame time. -> ms | null. */
-export function seedFrameFor(m, scenes = [], here = -1, snap = (t) => t) {
-  const ok = (s) => s && s.end_ms > m.t0 && s.start_ms < m.t1 && !isBlank(s) && !isOffscreen(s);
-  const s = ok(scenes[here]) ? scenes[here] : scenes.find(ok);
-  if (!s) return scenes.length ? null : Math.round(snap((m.t0 + m.t1) / 2));
-  return Math.round(snap((Math.max(s.start_ms, m.t0) + Math.min(s.end_ms, m.t1)) / 2));
+/** paw-ck1m: the scene's own painted groups of the modifier's parts (ARM) as its seed: the frame the owner painted the
+ *  reacting part on (ARM's first) in the action runs (read.js runOf on timeline T) the modifier overlaps, inside the modifier
+ *  first, else the nearest to it; ties: more of its parts. A group may be on any shot of its run. -> {t_ms, groups} | null. */
+export function sceneSeed(m, T, tol = 20) {
+  const arm = armOf(m, T), scenes = T?.shots || [];
+  if (!arm) return null;
+  const frames = [], seen = new Set();
+  scenes.forEach((s, k) => {
+    if (!(s.end_ms > m.t0 && s.start_ms < m.t1)) return;
+    const [lo, hi] = runOf(T, k), a = scenes[lo].start_ms, b = scenes[hi].end_ms;
+    if (seen.has(lo)) return;
+    seen.add(lo);
+    for (let i = lo; i <= hi; i++) for (const g0 of scenes[i].groups || []) {
+      const { who, part } = g0.who ? { who: g0.who, part: g0.part || splitName(g0.name).part } : splitName(g0.name), g = { ...g0, who, part };
+      if (!named(g) || !(g.t_ms >= a && g.t_ms < b) || !arm.some(([w, p]) => w === who && p === part)) continue;
+      const f = frames.find((x) => Math.abs(x.t_ms - g.t_ms) <= tol);
+      if (!f) frames.push({ t_ms: g.t_ms, groups: [g] });
+      else if (!f.groups.some((q) => q.name === g.name)) f.groups.push(g);
+    }
+  });
+  const dist = (t) => (t >= m.t0 && t < m.t1 ? 0 : Math.min(Math.abs(t - m.t0), Math.abs(t - m.t1)));
+  const [w0, p0] = arm[0], best = frames.filter((f) => f.groups.some((g) => g.who === w0 && g.part === p0))
+    .sort((x, y) => dist(x.t_ms) - dist(y.t_ms) || y.groups.length - x.groups.length)[0];
+  return best ? { t_ms: Math.round(best.t_ms), groups: best.groups } : null;
 }
 
 const named = (g) => g && !g.off && g.poly?.length >= 3 && !!g.who && !!g.part;
@@ -80,16 +115,19 @@ export function modGroups(m, { points = false } = {}) {
 /** The run a modifier's Track makes: {tracker, range {start, end}, roi (the whole frame, its frame the seed), groups, seed}
  *  | {why} (nothing to track yet). */
 export function modTrackPlan(m, trackerId) {
-  if (!ARM[m?.kind]) return { why: 'This modifier is generated only' };
+  if (!ARM[m?.kind]) return { why: 'No tracked part times this modifier' };
   const seed = seedsOf(m)[0];
-  if (!hasSeed(m)) return { why: 'Paint its part first' };
+  if (!hasSeed(m)) return { why: `Paint the ${ARM[m.kind][0][1]} first` };
   const groups = modGroups(m, { points: trackerId !== SAM });
-  const t = Math.min(m.t1 - 1, Math.max(m.t0, Math.round(seed.t_ms)));
-  return { tracker: trackerId, range: { start: Math.round(m.t0), end: Math.round(m.t1) }, roi: { kind: 'box', x: 0, y: 0, w: 1, h: 1, t_ms: t }, groups, seed: t, seeds: seedsOf(m).map((s) => Math.round(s.t_ms)) };
+  const t = Math.round(seed.t_ms);   // paw-ck1m: a seed outside it (the scene's own seed frame, nearest it): the run reaches it
+  return { tracker: trackerId, range: { start: Math.round(Math.min(m.t0, t)), end: Math.round(Math.max(m.t1, t + 1)) }, roi: { kind: 'box', x: 0, y: 0, w: 1, h: 1, t_ms: t }, groups, seed: t, seeds: seedsOf(m).map((s) => Math.round(s.t_ms)) };
 }
 
 /** The modifier's own runs (newest last). */
 export const ownRuns = (runs = [], m) => runs.filter((r) => r?.mod && r.mod === m?.id);
+/** paw-ck1m: the runs a modifier reads besides the shot's: its own and the one its src names (an existing run it was
+ *  given, mods-tracked.js runSource; not always the shot's run). */
+export const srcRuns = (runs = [], m) => runs.filter((r) => r && ((r.mod && r.mod === m?.id) || (m?.src?.run && r.id === m.src.run)));
 
 /** The run's tracked mask polygons of object `name` on its frame nearest t (within 1.5 frames): the correction's start.
  *  run.frames.ov[i] = {masks, mask_of}; the run's groups give the object order. -> [[x, y], ...] (the largest) | null. */
@@ -137,12 +175,13 @@ export function modMeasure(run) {
 // No assignment (or a default one), muted / baked, under MEASURE_SHARE confident: nothing changes.
 export const MEASURE_SHARE = 0.3;
 const CONF_LO = 0.3, CONF_HI = 0.6;   // the measure's weight ramps from 0 to 1 over this confidence (CONF_MIN 0.5 inside)
-/** The owner set the curve by hand (any param but the knotting mode; a push / pull's `to` is how it was made). */
-export const ownCurve = (m) => Object.keys(m?.params || {}).some((k) => k !== 'mode' && !(k === 'to' && m.params.mode === 'none'));
+/** The owner set the curve by hand (any param but how it was made: the knotting mode, a Push in / Pull out's `to`, a Tie / Untie's
+ *  pop on its moment, popAt 0.5: owned-fx.js; its pop handle moves the moment, never popAt). */
+export const ownCurve = (m) => Object.keys(m?.params || {}).some((k) => k !== 'mode' && !(k === 'to' && isPushFx(m)) && !(k === 'popAt' && m.kind === 'knotting' && m.params[k] === 0.5));
 /** Modifier m's measured depth from run (its src.ch, else its first shaft): {t, v (depth: 1 - inside, larger = out),
  *  w (0..1 weight from the confidence)} over [m.t0, m.t1], or null (not a measure, or confident under MEASURE_SHARE). */
 export function measureOf(m, run) {
-  if (!INSIDE.has(m?.kind) || !run?.channels || m.muted || m.baked || ownCurve(m) || m.params?.mode === 'cycles') return null;
+  if (!INSIDE.has(m?.kind) || !run?.channels || m.muted || m.baked || ownCurve(m) || (m.kind === 'knotting' && knotMode(m.params) === 'cycles')) return null;   // paw-x11iy: Knotting = cycles, only a Tie / Untie / Push in / Pull out measures
   const name = m.src?.ch && /^sem_.+_in$/.test(m.src.ch) ? m.src.ch : Object.keys(run.channels).find((k) => /^sem_.+_in$/.test(k) && run.channels[k + '_conf']);
   const c = name && run.channels[name], cf = name && run.channels[name + '_conf'];
   if (!c?.t?.length || !cf) return null;

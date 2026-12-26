@@ -3,6 +3,7 @@
 // live in the script itself (lib/script-of.js); what is left here is the running track's trace (follow.svelte.js).
 import { acceptGhost } from '../features/tracking/accept.js';
 import { lowerBound } from './core/script.js';
+import { rawScriptOf, scriptOf } from './script-of.js';
 
 
 /** A live track's frames {t, v (0..1, 1 = out)} as points (finite values only). */
@@ -31,6 +32,14 @@ export function followBase(base, spans, { tol = 0, clean = null } = {}) {
     out = r; used.push(s);
   }
   return { script: out, spans: used };
+}
+
+/** paw-7p1h: `axis` as scriptOf gives it with `spans` in (a running track's trace), as Accept + play will give it: the spans go
+ *  into the points under the hand modifiers, which then play over the result once (spliced into scriptOf's result, a Nudge
+ *  played twice outside the trace and not at all inside it). -> {script, spans} as followBase. */
+export function followIn(app, axis, spans) {
+  const r = followBase(rawScriptOf(app, axis), spans);
+  return { script: scriptOf(app, axis, r.script), spans: r.spans };
 }
 
 /** The span the machine follows at t (the last applied one covering t), else null (the script itself). */

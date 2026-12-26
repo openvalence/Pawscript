@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isValid } from '../src/lib/core/script.js';
-import { tile, extractCycle, retile } from '../src/lib/gen/loops.js';
+import { tile, extractCycle } from '../src/lib/gen/loops.js';
 import { budget } from './perf.mjs';
 
 const C0 = 12000;
@@ -142,7 +142,7 @@ test('variation: seeded, reproducible, starts exact, in range, independent of ra
   const t5 = (r) => r.script.filter((x) => x.at >= r.tiles.find((t) => t.k === 5).start && x.at < r.tiles.find((t) => t.k === 5).end);
   const other = tile(c, C0, P, C0 + 3 * P, C0 + 8 * P, { vary });
   assert.deepEqual(t5(other), t5(a));
-  // heavy jitter still never crosses neighbours
+  // heavy jitter still never crosses neighbors
   assert.ok(isValid(tile(c, C0, P, C0, C0 + 200 * P, { vary: { seed: 9, amp: 1, timeMs: 10000 } }).script));
 });
 
@@ -151,30 +151,6 @@ test('extractCycle includeStart', () => {
   assert.deepEqual(extractCycle(s, 12000, 1000), [{ at: 12000, pos: 60 }, { at: 12100, pos: 70 }, { at: 12900, pos: 0 }]);
   assert.deepEqual(extractCycle(s, 12000, 1000, { includeStart: false }), [{ at: 12100, pos: 70 }, { at: 12900, pos: 0 }]);
   assert.deepEqual(extractCycle(s, 12100, 800), [{ at: 12100, pos: 70 }]);
-});
-
-test('retile reproduces the source, follows edits, never mutates inputs', () => {
-  const src = [{ at: 0, pos: 50 }, { at: 11000, pos: 70 }, ...cyc(), { at: 13500, pos: 33 }, { at: 20000, pos: 40 }];
-  const snap = JSON.stringify(src);
-  const loop = { t0: C0, t1: C0 + 1000, tiledTo: C0 + 5000 };
-  const { script, report } = retile(src, loop);
-  assert.equal(JSON.stringify(src), snap);
-  assert.ok(isValid(script));
-  assert.deepEqual(script.filter((a) => a.at >= C0 && a.at < C0 + 1000), cyc()); // tile 0 = source
-  assert.deepEqual(script.filter((a) => a.at < C0 || a.at > C0 + 5000), [src[0], src[1], src.at(-1)]);
-  assert.equal(posMap(script).get(C0 + 3450), 0);
-  assert.equal(report.tiles.length, 6); // 0..4 full, 5 = the edge point at tiledTo
-  assert.equal(report.seam.speed, 900);
-
-  const edited = script.map((a) => (a.at === C0 + 450 ? { at: a.at, pos: 20 } : a));
-  const again = retile(edited, loop).script;
-  for (let k = 0; k < 5; k++) assert.equal(posMap(again).get(C0 + k * 1000 + 450), 20);
-
-  const ranged = retile(src, { t0: C0, t1: C0 + 1000, periodMs: 1000, tiledTo: { t0: C0 - 2000, t1: C0 + 2000 } }).script;
-  assert.deepEqual(ranged.filter((a) => a.at >= C0 - 2000 && a.at < C0 - 1000), cyc(SHAPE, C0 - 2000));
-  // an unusable loop leaves the script alone
-  assert.deepEqual(retile(src, { t0: C0, t1: C0, tiledTo: 40000 }).script, src);
-  assert.deepEqual(retile([], loop).script, []);
 });
 
 test('performance: 2000 cycles of a 10-point cycle', () => {

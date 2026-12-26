@@ -28,3 +28,15 @@ test('playback: lost is set when the linked device leaves and cleared by a recon
   await new Promise((r) => setTimeout(r, 40));
   assert.equal(P.lost, '', 'the device is back');
 });
+
+test('playback: the user\'s own Disconnect is not a lost device (paw-5vp4)', async (ctx) => {
+  const v = {}, app = { settings: { values: v, get: (k, d) => (k in v ? v[k] : d), set: (k, x) => { v[k] = x; } }, toast() {}, player: {}, doc: { axes: {} }, backend: { isTauri: false } };
+  const P = playbackFor(app, { bridge: fakeBridge({ scanDelayMs: 5 }) });
+  ctx.after(() => P.destroy());
+  await P.connect();
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(P.device?.name, 'Fake stroker');
+  await P.disconnect();
+  assert.equal(P.status, 'off');
+  assert.equal(P.lost, '', 'the health slot would say "Device not responding"');
+});

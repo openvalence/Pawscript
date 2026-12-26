@@ -25,5 +25,5 @@ test('runtime-rocm: built from the pinned requirements, the CUDA runtime untouch
   const rocm = shipped.models.find((x) => x.id === 'runtime-rocm');
   const torch = read('trackers/requirements-rocm.txt').match(/^torch==(\S+)/m)[1];
   assert.ok(rocm.version.split(' ').includes(`torch${torch}`), `${rocm.version} vs torch==${torch}`);
-  assert.match(shipped.models.find((x) => x.id === 'runtime').version, /torch2\.12\.1\+cu130/);
+  assert.match(shipped.models.find((x) => x.id === 'runtime').version, /torch2\.15\.0\+cu132/);
 });

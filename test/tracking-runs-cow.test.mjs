@@ -11,12 +11,17 @@ import { decodeRuns, runsFileState } from '../src/lib/runs-file.js';
 const root = fileURLToPath(new URL('..', import.meta.url));
 let server, M, T, P, W;
 before(async () => {
+  // a stuck vite setup never reaches the per-test timeout: say so at 90 s (paw-hid8: a slow, busy machine gets there too, so only a
+  // note), give up at 10 minutes
+  const note = setTimeout(() => console.error('tracking-runs-cow: vite SSR setup still loading after 90 s (shared node_modules/.vite contention?)'), 90000);
+  const guard = setTimeout(() => { console.error('tracking-runs-cow: vite SSR setup stuck for 10 minutes'); process.exit(1); }, 600000);
   const { createServer } = await import('vite');
   server = await createServer({ root, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
   M = await server.ssrLoadModule('/dev/mock-app.js');
   T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
   P = await server.ssrLoadModule('/src/app/project.svelte.js');
   W = await server.ssrLoadModule('/src/app/writing.svelte.js');
+  clearTimeout(guard); clearTimeout(note);
 });
 after(() => server?.close());
 
@@ -88,6 +93,135 @@ test('copy-on-write runs through the stores: written as version 2, a flip append
   assert.equal(b.tr.run('run7')?.frames?.ov?.length, 30);
 });
 
+// paw-zxn71: Move to library failed and the runs could not be moved back (alone, or with the project): the store still took the file
+// for written, as nothing in the runs had changed since
+test('a .pawruns that could not be moved back from the library is written beside the project again, with its frames', async () => {
+  for (const stuck of [/\.pawruns$/, /\.(pawruns|pawproj)$/]) {
+    const be = M.mockBackend({ cow: true });
+    be.files.set(VIDEO, Uint8Array.from({ length: 4000 }, (_, i) => i & 0xff)); be.files.set(PROJ, projectText());
+    be.fileFingerprint = async (f) => ({ size: be.files.get(f).length, fingerprint: 'q1-4000-c0ffee00' });
+    be.appPaths = async () => ({ data_dir: 'D:/data', cache_dir: 'D:/cache', library: 'D:/lib' });
+    const { app, tr, project } = start(be);
+    app.confirm = async () => true;
+    assert.equal(await project.openProject(PROJ), true);
+    await tr.runsLoad;
+    const run = gridRun(7);
+    tr.runs = [...tr.runs, run];
+    app.doc.ghosts = [...app.doc.ghosts, tr.ghostOf(run)];
+    app.history.markDirty();
+    assert.equal(await project.flush(), true);
+    const mv = be.movePath.bind(be);
+    be.movePath = async (from, to) => {
+      if (/pawhistory$/.test(from) || (from.startsWith('D:/lib') && stuck.test(from))) throw Object.assign(new Error('the share is gone'), { code: 'io' });
+      return mv(from, to);
+    };
+    assert.equal(await project.moveToLibrary(), false);
+    be.movePath = mv;
+    assert.ok(!be.files.has(RUNS));
+    assert.equal(await project.flush(), true);
+    assert.ok(be.files.has(PROJ));
+    assert.equal(decodeRuns(be.files.get(RUNS))[0].frames.ov.length, 30, String(stuck));
+  }
+});
+
+test('Go back to an entry from before a Remove: the run is there once, whole; Ctrl+Z removes it again, once more brings it back, once', async () => {
+  const be = M.mockBackend({ cow: true });
+  be.files.set(VIDEO, 'v'); be.files.set(PROJ, projectText());
+  const { app, tr, project } = start(be);
+  assert.equal(await project.openProject(PROJ), true);
+  await tr.runsLoad;
+  const run = gridRun(7);
+  tr.runs = [...tr.runs, run];
+  app.doc.ghosts = [...app.doc.ghosts, tr.ghostOf(run)];
+  tr.useRun('run7', 0, 1000, 'Use #7 here');
+  app.history.markDirty();
+  await project.flush();
+  assert.ok(tr.removeRun('run7'));
+  await project.flush();
+  const before = project.checkpoints.find((c) => c.runRefs?.run7), n = () => [tr.runs.filter((r) => r.id === 'run7').length, app.doc.ghosts.filter((g) => g.id === 'run7').length, tr.runRanges.filter((r) => r.run === 'run7').length];
+  assert.deepEqual(n(), [0, 0, 0]);
+  assert.equal(await project.restoreCheckpoint(before.id), true); tr.syncShelf();
+  assert.deepEqual(n(), [1, 1, 1], 'back');
+  assert.equal(tr.run('run7').frames?.ov?.length, 30);
+  app.undo(); tr.syncShelf();
+  assert.deepEqual(n(), [0, 0, 0], 'Ctrl+Z takes the restore back: removed again');
+  app.undo(); tr.syncShelf();
+  assert.deepEqual(n(), [1, 1, 1], 'Ctrl+Z on the Remove');
+  app.redo(); app.redo(); tr.syncShelf();
+  assert.deepEqual(n(), [1, 1, 1], 'and the restore again');
+  await project.flush();
+  assert.deepEqual(decodeRuns(be.files.get(RUNS)).map((r) => r.id), ['run7']);
+});
+
+test('Go back to an entry from before a flip: the run is as it was then; Ctrl+Z gives the flip back', async () => {
+  const be = M.mockBackend({ cow: true });
+  be.files.set(VIDEO, 'v'); be.files.set(PROJ, projectText());
+  const { app, tr, project } = start(be);
+  assert.equal(await project.openProject(PROJ), true);
+  await tr.runsLoad;
+  const run = { ...gridRun(7), scenes: [{ start_ms: 0, end_ms: 1000 }] }, pts = () => JSON.stringify(tr.run('run7').points);
+  tr.runs = [...tr.runs, run];
+  app.doc.ghosts = [...app.doc.ghosts, tr.ghostOf(run)];
+  tr.useRun('run7', 0, 1000, 'Use #7 here');
+  app.history.markDirty();
+  await project.flush();
+  const c = await project.commit({ note: 'Good' }), was = pts();
+  assert.equal((await project.pendingChanges()).empty, true);
+  tr.flipScene(0, tr.run('run7'));
+  await project.flush();
+  const flipped = pts(), ch = await project.pendingChanges();
+  assert.deepEqual([ch.empty, ch.groups.flatMap((g) => g.lines)], [false, ['#7 TAPNext++ changed']], 'a flip alone is a change to commit');
+  assert.deepEqual(tr.run('run7').flips, [0]);
+  assert.notEqual(flipped, was);
+  assert.equal(await project.restoreCheckpoint(c.id), true); tr.syncShelf();
+  assert.deepEqual(tr.run('run7').flips, [], 'not flipped then');
+  assert.equal(pts(), was, 'and it plays as then');
+  app.undo(); tr.syncShelf();
+  assert.deepEqual([tr.run('run7').flips, pts()], [[0], flipped], 'Ctrl+Z takes the restore back');
+  app.redo(); tr.syncShelf();
+  assert.deepEqual([tr.run('run7').flips, pts()], [[], was], 'and again');
+});
+
+test("Go back in one shot only: that shot's flips, directions and signal are as committed, the other shots keep theirs; one undo step, an exact redo", async () => {
+  const be = M.mockBackend({ cow: true });
+  const shots = [{ start_ms: 0, end_ms: 350 }, { start_ms: 350, end_ms: 660 }, { start_ms: 660, end_ms: 60000 }];
+  be.files.set(VIDEO, 'v'); be.files.set(PROJ, JSON.stringify({ ...JSON.parse(projectText()), version: 5, shots, marks: { v: 1, list: [] } }));
+  const { app, tr, project } = start(be);
+  assert.equal(await project.openProject(PROJ), true);
+  await tr.runsLoad;
+  // the run's scenes start on its frames, a few ms after the cuts
+  const run = { ...gridRun(7), scenes: [{ start_ms: 0, end_ms: 363 }, { start_ms: 363, end_ms: 660 }, { start_ms: 660, end_ms: 1000 }] };
+  tr.runs = [...tr.runs, run];
+  app.doc.ghosts = [...app.doc.ghosts, tr.ghostOf(run)];
+  tr.useRun('run7', 0, 1000, 'Use #7 here');
+  app.history.markDirty();
+  await project.flush();
+  await project.commit({ note: 'tracked' });
+  tr.flipScene(1, tr.run('run7'));
+  await project.flush();
+  const c = await project.commit({ note: 'second shot', diff: { ...(await project.pendingChanges()), scope: { kind: 'shot', i: 1, t0: 350, t1: 660, label: 'Shot 2' } } });
+  assert.equal(c.scope?.label, 'Shot 2');
+  const state = () => { const r = tr.run('run7'); return JSON.stringify([[...r.flips].sort(), [...(r.dirs || [])].sort(), r.flipAt, r.dirAt, tr.links, r.points]); };
+  // since then: the second shot turned back and on another signal, the first and third turned over
+  tr.flipScene(1, tr.run('run7')); tr.flipScene(0, tr.run('run7')); tr.flipScene(2, tr.run('run7'));
+  assert.equal(tr.linkScene(1, 'run7', 'g2_proj'), true);
+  await project.flush();
+  const later = state();
+  assert.deepEqual([...tr.run('run7').flips].sort(), [0, 2]);
+  assert.equal(tr.channelFor(tr.run('run7'), 1), 'g2_proj');
+  const steps = app.history.index;
+  assert.equal(await project.restoreCheckpoint(c.id, { section: true }), true); tr.syncShelf();
+  const back = state();
+  assert.deepEqual([...tr.run('run7').flips].sort(), [0, 1, 2], 'the shot is flipped as it was; its neighbors stay as they are now');
+  assert.deepEqual([...tr.run('run7').dirs].sort(), [0, 1, 2]);
+  assert.equal(tr.channelFor(tr.run('run7'), 1), 'primary');
+  assert.equal(app.history.index, steps + 1, 'one undo step');
+  app.undo(); tr.syncShelf();
+  assert.equal(state(), later, 'Ctrl+Z');
+  app.redo(); tr.syncShelf();
+  assert.equal(state(), back, 'Ctrl+Y');
+});
+
 test('closing: every tab written, then the window closes; Cancel keeps the app (the write goes on); the shell hears the app is alive', async () => {
   let release, closed = 0, beats = 0, cancels = 0;
   const app = {
@@ -103,7 +237,7 @@ test('closing: every tab written, then the window closes; Cancel keeps the app (
   assert.equal(cancels, 1);
   release();
   await p;
-  assert.equal(closed, 0, 'cancelled: the window stays');
+  assert.equal(closed, 0, 'canceled: the window stays');
   // closed again: it closes when the writes end
   const q = W.closeApp(app);
   release();

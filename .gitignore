@@ -20,6 +20,10 @@ trackers/eval/out/
 *.npz
 # the synthetic golden output of a tracker test (tracked; a fresh repo's add must keep it)
 !trackers/tests/data/*.npz
+# the nets behind the quick pass (shipped)
+!trackers/pawtrack/flow_strokes.npz
+!trackers/pawtrack/picture_strokes.npz
+!trackers/pawtrack/way_up.npz
 *.pkl
 *.pt
 *.pth
@@ -37,10 +41,12 @@ trackers/eval/out/
 # imported character bodies for the Machine panel: local only, never committed (only the stock human body is tracked)
 /src/features/machine/bodies/*
 !/src/features/machine/bodies/human.*
-!/src/features/machine/bodies/stroker-penis.glb
 
-# the owner's own toys (paw-p4r4: profiles from their product pictures, owner.js): local only, never committed
+# toys of your own for the Machine panel (owner.js): local only, never committed
 /src/features/machine/toys/owner/
 
-# the friends' share build's runtime archive (python + ffmpeg, ~3 GB, paw-i7s): local only, made once, see the .txt beside it
+# the portable build's runtime archive (python + ffmpeg, ~3 GB, paw-i7s): local only, made once, see the .txt beside it
 /dev/share/runtime/*.zip*
+
+.superpowers/
+/dev/sample/clips/

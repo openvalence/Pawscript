@@ -18,6 +18,8 @@
   import { snippetFromSelection, snippetFromRange, serializeSnippets, parseSnippets, fmtTime } from './logic.js';
   import { pasteSnippet } from './actions.js';
   import { scriptOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
+  import { fillKeys } from '../../app/commands.js';
+  import { pointRange, clickRangeWhy } from '../../lib/point-range.js';
   let { app } = $props();
   (() => insp.init(app))(); // the app object never changes for a mounted panel
 
@@ -27,10 +29,11 @@
   const doc = $derived(app.doc);
   const selCount = $derived(doc.selection?.axis === doc.activeAxis ? doc.selection.ats.size : 0);
   const canSave = $derived(selCount > 0 || !!doc.range);
-  const source = $derived(selCount ? `From ${selCount} selected point${selCount === 1 ? '' : 's'}.` : doc.range ? 'From the points in the range.' : 'Select points or set a range (I / O) first.');
+  const source = $derived(selCount ? `From ${selCount} selected point${selCount === 1 ? '' : 's'}.` : doc.range ? 'From the points in the range.' : fillKeys(app, 'Select points or set a range ({range.in} / {range.out}) first.'));
   // the dock runs 200-680 px: below 300 px the option labels stack over their controls
   let pw = $state(330);
   const narrow = $derived(pw < 300);
+  const fitRange = $derived(pointRange(app));   // paw-suvv9: a paste fits a range he set, never one a click set
 
   function save() {
     if (!canSave) return;
@@ -41,7 +44,7 @@
     insp.setSnippets([s, ...insp.snippets]); name = '';
     app.toast?.(`Saved "${s.name}" (${s.actions.length} points)`, 'ok');
   }
-  const paste = (s) => pasteSnippet(app, s, { timeScale: timeScale / 100, posScale: posScale / 100, fit: fit && !!doc.range, mode });
+  const paste = (s) => pasteSnippet(app, s, { timeScale: timeScale / 100, posScale: posScale / 100, fit: fit && !!fitRange, mode });
   async function del(s) { if (await app.confirm({ title: `Delete "${s.name}"?`, ok: 'Delete', danger: true })) insp.setSnippets(insp.snippets.filter((x) => x.id !== s.id)); }
   const rename = (s, v) => { renaming = ''; if (v.trim()) insp.setSnippets(insp.snippets.map((x) => (x.id === s.id ? { ...x, name: v.trim() } : x))); };
   async function exportAll() {
@@ -66,8 +69,8 @@
 </script>
 
 {#snippet libActions()}
-  <IconButton icon="export" size="sm" label="Copy all snippets as JSON" disabled={!insp.snippets.length} onclick={exportAll} />
-  <IconButton icon="import" size="sm" label="Import snippets" onclick={() => (importOpen = true)} />
+  <IconButton icon="export" size="sm" label="Copy all snippets as JSON" tip="Copy every snippet to the clipboard as JSON" disabled={!insp.snippets.length} onclick={exportAll} />
+  <IconButton icon="import" size="sm" label="Import snippets" tip="Add snippets from copied JSON" onclick={() => (importOpen = true)} />
 {/snippet}
 
 <div class="pi" bind:clientWidth={pw}>
@@ -83,7 +86,7 @@
       <div class="opts">
         <Field inline={!narrow} label="Time">
           {#snippet children(f)}
-            <Slider id={f.id} full aria-labelledby={f.labelledby} min={10} max={400} bind:value={timeScale} disabled={fit && !!doc.range} showValue format={(v) => `${v} %`} default={100} />
+            <Slider id={f.id} full aria-labelledby={f.labelledby} min={10} max={400} bind:value={timeScale} disabled={fit && !!fitRange} showValue format={(v) => `${v} %`} default={100} />
           {/snippet}
         </Field>
         <Field inline={!narrow} label="Position">
@@ -91,8 +94,8 @@
             <Slider id={f.id} full aria-labelledby={f.labelledby} min={0} max={200} bind:value={posScale} showValue format={(v) => `${v} %`} default={100} />
           {/snippet}
         </Field>
-        <Field inline label="Fit to range" hint={doc.range ? `Stretch to ${fmtTime(doc.range.t1 - doc.range.t0)}` : 'Set a range (I / O) first'}>
-          {#snippet children(f)}<Switch id={f.id} aria-describedby={f.describedby} bind:checked={fit} disabled={!doc.range} />{/snippet}
+        <Field inline label="Fit to range" hint={fitRange ? `Stretch to ${fmtTime(fitRange.t1 - fitRange.t0)}` : clickRangeWhy(app) || fillKeys(app, 'Set a range ({range.in} / {range.out}) first')}>
+          {#snippet children(f)}<Switch id={f.id} aria-describedby={f.describedby} bind:checked={fit} disabled={!fitRange} />{/snippet}
         </Field>
         <Field inline={!narrow} label="Mode">
           {#snippet children(f)}
@@ -102,7 +105,7 @@
         </Field>
       </div>
     </Section>
-    <Section title="Library" count={insp.snippets.length} actions={libActions}>
+    <Section title="Saved snippets" count={insp.snippets.length} actions={libActions}>
       {#each insp.snippets as s (s.id)}
         <div class="snip" role="group" aria-label={s.name} {@attach contextMenu(() => itemsFor(s))} data-testid="snip">
           <Thumb actions={s.actions} duration={s.duration} h={38} />

@@ -1,6 +1,6 @@
 # Menus family
 
-`Select`, `ComboBox`, `Menu`, `ContextMenu` / `contextMenu()` / `showContextMenu()`, `MenuBar`.
+`Select`, `ComboBox`, `Menu`, `contextMenu()` / `showContextMenu()`, `MenuBar`.
 Demo: `/dev/kit.html?demo=menus` (add `&theme=light|contrast`, `&density=compact|comfortable`).
 
 Shared rules:
@@ -11,12 +11,15 @@ Shared rules:
   window blur). Escape closes the innermost box and is stopped there (an enclosing Dialog stays open).
   Focus returns to the anchor (or to what had focus, for a point-anchored context menu).
 - Rows are `.k-item`: check (radio items: dot) · icon · label · shortcut (`shortcutText()`, or an
-  option's `hint`) · submenu chevron. The icon column appears only when an item in the tree has an icon,
-  and a whole menu tree shares that choice, so columns line up across submenus.
+  option's `hint`) · submenu chevron. A panel has only the gutters its own rows use (`menuColumns()`):
+  none for plain words, one shared by checks and icons, two when one row can have both; the chevron column only with a submenu.
 - Types (README §3): `Option = { value, label, icon?, hint?, disabled? }`;
-  `MenuItem = { id?, label, icon?, shortcut?, tip?, disabled?, checked?, type?: 'checkbox'|'radio', items?, run?, command? }
+  `MenuItem = { id?, label, detail?, icon?, shortcut?, tip?, disabled?, checked?, type?: 'checkbox'|'radio', items?, run?, command?, keywords?, draw?, mark? }
   | { separator: true } | { section: 'Title' }`. `tip`: the kit tooltip on the row (keep the label to a few words,
   the explanation goes here). `command`: the app command the row runs, rendered as `data-command` (see `contextExtras`).
+  `draw() -> SVG path d` (x and y 0..100, y down): a small curve in place of the shortcut, asked for after the menu is up, one row
+  per painted frame (the open submenu first, there the checked row, then top to bottom), never once the menu is closed;
+  `mark() -> x | null`: an upright line in it, followed live.
 
 ## Select
 
@@ -27,12 +30,11 @@ Shared rules:
 | `placeholder` | `'Select…'` | shown in `--tx-mut` when no option matches `value` |
 | `size` | `'md'` | `'sm' \| 'md' \| 'lg'`: `--ctl-h-sm/--ctl-h/--ctl-h-lg`, same box as TextField and Button |
 | `label` | — | `aria-label` of the button and listbox (wrap in `Field` for a visible label; `id` etc. go to the button) |
-| `disabled`, `invalid`, `full` | `false` | `full` = width 100% (default: as wide as the widest option, like a native select) |
+| `disabled`, `invalid`, `full` | `false` | disabled with a `tip`: the tooltip still shows; `full` = width 100% (default: as wide as the widest option, like a native select) |
 | `onchange(value, e)` | | only on a real change |
 
 Keyboard (button focused): Enter / Space / ArrowDown / ArrowUp open with the selected option active and
-scrolled into view (centred). Typing while **closed** changes the value like a native select (typeahead,
-repeat a letter to cycle). Open: arrows, Home/End, PageUp/PageDown, typeahead move; Enter/Space choose;
+scrolled into view (centered). A letter while **closed** is left to the app: it never changes the value. Open: arrows, Home/End, PageUp/PageDown, typeahead move; Enter/Space choose;
 Escape closes; Tab takes the active option and moves on (APG). Listbox is at least the button's width and
 at most 12 rows tall (it scrolls), and flips above near the bottom edge.
 
@@ -53,7 +55,7 @@ at most 12 rows tall (it scrolls), and flips above near the bottom edge.
 | `size`, `label`, `disabled`, `invalid`, `full` | | as Select |
 | `onchange(value, e)` | | |
 
-Typing filters and makes the first match active (matched text emphasised). ArrowDown/ArrowUp open the
+Typing filters and makes the first match active (matched text emphasized). ArrowDown/ArrowUp open the
 full list (Alt+ArrowDown opens without moving); arrows and PageUp/PageDown move; Home/End stay with the
 caret. Enter chooses the active option (or commits custom text). Escape: open → closes and puts the
 selected label back; closed → clears the text and the value (`null`, or `''` with `allowCustom`). Tab and
@@ -74,6 +76,7 @@ blur close. The chevron button opens the full list without taking focus.
 | `placement` | `'bottom-start'` | place() placements; flips to the other side when short, and start/end flip at the viewport edge so the menu keeps an edge on its anchor |
 | `offset` | `2` | px from the anchor |
 | `initial` | `'auto'` | first active row: `'first' \| 'last' \| 'none'`; auto = first when opened from the keyboard, none from the pointer |
+| `search` | `false` | typing searches every submenu at once instead of typeahead (see below) |
 | `label` | — | `aria-label` of the panel |
 | `onselect(item, e)` | | a leaf was chosen (after the menu closed and `item.run()` ran) |
 | `onclose(reason)` | | `'select' \| 'escape' \| 'tab' \| 'outside'` |
@@ -90,8 +93,9 @@ and focus moves on from the anchor. Every other key stops at the open panel (an 
 keyboard), so digits or Ctrl chords never reach app shortcuts on `window` behind it.
 
 Pointer: hovering a submenu row opens it level with that row (first rows aligned, frames sharing a
-hairline), flipping to the left at the right edge. Moving to another row while a submenu is open waits
-300 ms before switching, so a diagonal path into the submenu keeps it open.
+hairline), flipping to the left at the right edge. While the pointer heads for an open submenu
+(`trailHeads()`, read over its last 10 px) the rows it crosses stay quiet, however slow it is; resting 300 ms on one, or moving any other way, takes that row.
+A menu opened at a point with room for all of it neither above nor below opens beside the point and uses the window's height.
 
 ```svelte
 <Button aria-haspopup="menu" aria-expanded={open} onclick={(e) => { anchor = e.currentTarget; open = !open; }}>Point</Button>
@@ -103,6 +107,14 @@ hairline), flipping to the left at the right edge. Moving to another row while a
   { label: 'Generate', icon: 'wave', items: [{ label: 'Sine', run: sine }] },
 ]} />
 ```
+
+### Search
+
+With `search` (also `showContextMenu(at, items, { search: true })`), printable keys build a query instead of
+typeahead. While it is not empty the list shows `Search: <q>` and every leaf of every submenu whose label,
+path or `keywords` (other words for it, never shown) matches (best first, at most 20), each with its parents' labels (`detail`, `Action › Anal`) muted in the
+shortcut column. Arrows move and Enter runs the highlighted result as in any list; Backspace edits; Escape
+clears the query, a second Escape closes. The menu keeps the side and the edges it opened on while the list changes: a long one scrolls in the room there is. Without `search` nothing changes. The search runs from the top panel; submenus keep typeahead. No match shows `No matches`.
 
 ### Custom glyphs (added)
 
@@ -130,8 +142,6 @@ tooltips never show on an expanded trigger, so no hand-written tooltip suppressi
   input's native menu is prevented unless that input is being typed into). `propertyOf(el)`, `resetProperty(el)` (a
   reset button that is the same reset), `propertyEntries(handle)` (pure, tested). NumberField / Slider with a `default`,
   every ParamForm row and the app's `Prop` use it (docs/fields.md).
-- `<ContextMenu items onselect onclose>…</ContextMenu>`: a `div.k-context-menu` with the attachment
-  (rest props spread onto it, e.g. `tabindex="0"` so Shift+F10 can reach it).
 
 ```svelte
 <canvas {@attach contextMenu((e) => laneItemsAt(e.clientX), { onselect: (it) => log(it.id) })}></canvas>
@@ -147,7 +157,7 @@ tooltips never show on an expanded trigger, so no hand-written tooltip suppressi
 
 One tab stop (roving tabindex). Left/Right/Home/End move between top items; Down / Enter / Space open on
 the first row, Up on the last. While a menu is open, ArrowLeft (top level) and ArrowRight (on a row
-without a submenu) open the neighbouring menu; hovering another top item switches menus. Escape closes and
+without a submenu) open the neighboring menu; hovering another top item switches menus. Escape closes and
 focuses the top item. Menus hang directly under the bar (`offset 0`).
 
 ```svelte
@@ -157,6 +167,6 @@ focuses the top item. Menus hang directly under the bar (`offset 0`).
 
 ## Helpers (`menus.js`, node-tested in `test/kit-menus.test.mjs`)
 
-`flatOptions(options)`, `filterOptions(options, query, filter?)`, `splitMatch(label, query)`,
+`flatOptions(options)`, `filterOptions(options, query, filter?)`, `searchItems(items, q, { max = 20 })` (leaves at any depth, with `detail`), `splitMatch(label, query)`,
 `treeHas(items, key)`, `isRow(item)`, `autoAlign(placement, anchorRect, width, viewportWidth, padding?)`;
 DOM bits `on(type, fn)` (a native-listener attachment) and `reveal(list, row, center?)`.

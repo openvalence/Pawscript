@@ -1,6 +1,6 @@
 /**
- * color.js -- the colour maths the kit's tests and canvas users need: WCAG contrast, OKLab distance and a
- * colour-vision-deficiency simulation (Machado 2009, full severity). Pure, no DOM at import.
+ * color.js -- the color math the kit's tests and canvas users need: WCAG contrast, OKLab distance and a
+ * color-vision-deficiency simulation (Machado 2009, full severity). Pure, no DOM at import.
  * `cssVar()` is the one DOM helper: read a token for a canvas (re-read it when `data-theme` changes).
  */
 
@@ -38,7 +38,7 @@ function linearRgb(hex, cvd) {
   return M[cvd].map((row) => Math.min(1, Math.max(0, row[0] * v[0] + row[1] * v[1] + row[2] * v[2])));
 }
 
-/** OKLab [L, a, b] of a hex colour, optionally CVD-simulated. */
+/** OKLab [L, a, b] of a hex color, optionally CVD-simulated. */
 export function oklab(hex, cvd) {
   const [r, g, b] = linearRgb(hex, cvd);
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);

@@ -27,8 +27,8 @@ after(() => server?.close());
 
 const VA = 'C:/clips/a.mp4', PA = 'C:/clips/a.pawproj', VB = 'C:/clips/b.mp4', PB = 'C:/clips/b.pawproj';
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
-const projectText = (video, pts) => JSON.stringify({ format: 'pawproj', version: 3, media: { path: video, name: video.split('/').pop(), durationMs: 60000, fps: 30 }, axes: { stroke: pts },
-  scenes: [{ start_ms: 0, end_ms: 20000 }, { start_ms: 20000, end_ms: 60000 }] }, null, 2);
+const projectText = (video, pts) => JSON.stringify({ format: 'pawproj', version: 5, media: { path: video, name: video.split('/').pop(), durationMs: 60000, fps: 30 }, axes: { stroke: pts },
+  shots: [{ start_ms: 0, end_ms: 20000 }, { start_ms: 20000, end_ms: 60000 }] }, null, 2);
 const disk = (be, p) => JSON.parse(be.files.get(p));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const FADE = { kind: 'fade-in', ts: 20000, tm: 20100, f0: 600, f1: 606 };
@@ -105,19 +105,19 @@ test("an edit in A never reaches B's undo or files; a hidden tab's write keeps i
   assert.deepEqual(a.doc.axes.stroke.map((x) => x.at), [1000, 1500, 3000], "B's undo never undoes A's edit");
 });
 
-test('closing a tab: no question, it is written and its neighbour shows; the last one closed shows home', async () => {
+test('closing a tab: no question, it is written and its neighbor shows; the last one closed shows home', async () => {
   const be = files(), { tabs, first } = windowOn(be, memStorage());
   await tabs.open([PA]); const a = tabs.current;
   await tabs.open([PB]); const b = tabs.current;
   b.edit('Add point', 'stroke', [...b.doc.axes.stroke, { at: 9000, pos: 10 }]);
   b.commands.run('file.close');
-  await wait(20);
+  for (let i = 0; i < 100 && tabs.apps.includes(b); i++) await wait(20);   // it goes once it is written (a busy PC takes longer than 20 ms)
   assert.deepEqual(disk(be, PB).axes.stroke.map((x) => x[0]), [5000, 5500, 9000], 'written on close');
   assert.deepEqual(tabs.list.map((t) => t.app), [a]);
-  assert.equal(tabs.current, a, 'the neighbour shows');
+  assert.equal(tabs.current, a, 'the neighbor shows');
   assert.ok(!tabs.apps.includes(b), 'its app is gone');
   a.commands.run('file.close');
-  await wait(20);
+  for (let i = 0; i < 100 && !tabs.home; i++) await wait(20);
   assert.equal(tabs.home, true);
   assert.equal(tabs.apps.length, 1, 'one app stays (the spare)');
   assert.ok(first);
@@ -142,6 +142,7 @@ test('the open tabs and the shown one come back after a restart, each where it w
   assert.equal(w2.tabs.current.project.path, PA, 'the shown one shows, where it was');
   assert.equal(Math.round(l[0].player.timeMs), 2500);
   assert.ok(w2.tabs.list[1].parked && !l[1].doc.media, 'the other comes back parked: it opens when first shown');
+  assert.deepEqual(w2.tabs.list.map((t) => w2.tabs.nameOf(t.app)), ['a', 'b'], 'the parked one is named by its stem too: no flip when it opens');
   assert.ok(w2.tabs.show(l[1].tabId));
   for (let i = 0; i < 50 && !l[1].doc.media; i++) await wait(10);
   await wait(10);
@@ -197,7 +198,7 @@ function fakeSidecar(log) {
         if (e.type === 'error') error = e.message;
       }
     });
-    p.on('close', () => resolve({ result: result && (({ type, ...r }) => r)(result), error, cancelled: false }));   // eslint-disable-line no-unused-vars
+    p.on('close', () => resolve({ result: result && (({ type, ...r }) => r)(result), error, canceled: false }));   // eslint-disable-line no-unused-vars
     p.stdin.end(JSON.stringify(request) + '\n');
   });
 }
@@ -205,7 +206,7 @@ function fakeSidecar(log) {
 test("a track started in A lands in A while B is shown; B's tracker list never cancels it, B's own Track is refused naming A", async () => {
   const log = [], cancels = [], be = { ...M.mockBackend(), sidecar: fakeSidecar(log), cancelSidecar: async (o) => { cancels.push(o ?? null); } };
   const { tabs, toasts } = windowOn(be, memStorage());
-  const docOf = (path) => ({ ...M.sampleDoc(), scenes: [{ start_ms: 0, end_ms: 6000, groups: [G('c1', 'torso', 500, [0.3, 0.2, 0.5, 0.4])] }], ghosts: [], media: { ...M.sampleDoc().media, path, name: path.split('/').pop(), fps: 30, width: 640, height: 360 } });
+  const docOf = (path) => ({ ...M.sampleDoc(), shots: [{ start_ms: 0, end_ms: 6000, groups: [G('c1', 'torso', 500, [0.3, 0.2, 0.5, 0.4])] }], ghosts: [], media: { ...M.sampleDoc().media, path, name: path.split('/').pop(), fps: 30, width: 640, height: 360 } });
   const openDoc = (path) => tabs.into((x) => { x.load(docOf(path)); return true; });
   await openDoc(VA); const a = tabs.current;
   await openDoc(VB); const b = tabs.current;
@@ -225,7 +226,7 @@ test("a track started in A lands in A while B is shown; B's tracker list never c
   tb.selectTracker('fake.groups');
   const r = await tb.track();
   assert.ok(!tb.runs.length, "B's Track did not run");
-  assert.ok(toasts.some((t) => t.app === b && /running in a\.mp4/.test(t.msg)), 'a plain toast naming the busy tab: ' + toasts.map((t) => t.msg).join(' | '));
+  assert.ok(toasts.some((t) => t.app === b && /running in a: /.test(t.msg)), 'a plain toast naming the busy tab: ' + toasts.map((t) => t.msg).join(' | '));
   void r;
   await going;
   assert.equal(ta.runs.length, 1, 'the run landed in A: ' + ta.error);
@@ -255,7 +256,7 @@ test('memory: past the budget the hidden tab shown longest ago is parked (writte
   assert.ok(tabs.parked[pA] && tabs.parked[pA].key === PA, 'A (hidden, 150 MB > 100) parked');
   assert.ok(destroyed && !tabs.apps.includes(a), "A's app is gone (destroyed: its memory with it)");
   assert.deepEqual(disk(be, PA).axes.stroke.map((x) => x[0]), [1000, 1500, 3000], 'written first');
-  assert.deepEqual(tabs.list.map((t) => t.parked ? 'parked:' + t.parked.name : t.app), ['parked:a.pawproj', b], 'its tab stays, in place');
+  assert.deepEqual(tabs.list.map((t) => t.parked ? 'parked:' + t.parked.name : t.app), ['parked:a', b], 'its tab stays, in place');
   assert.equal(tabs.current, b, 'B (shown) is never parked');
   assert.ok(tabs.isOpen(PA), 'its project counts as open (its card switches to it)');
   tabs.show(pA);
@@ -281,4 +282,34 @@ test('memory: past the budget the hidden tab shown longest ago is parked (writte
   tabs.close(tabs.appOf(pB));
   await wait(10);
   assert.deepEqual(tabs.list.map((t) => t.app), [a2]);
+});
+
+test('a tab is named after its stem: a video opened on its own is "c", before and after its first write makes c.pawproj', async () => {
+  const be = M.mockBackend(), VC = 'C:/clips/c.mp4', PC_ = 'C:/clips/c.pawproj';
+  be.files.set(VC, 'v');
+  const { tabs } = windowOn(be, memStorage());
+  assert.ok(await tabs.open([VC]));
+  const c = tabs.current;
+  assert.equal(c.project.path, null, 'no project file yet');
+  assert.equal(tabs.nameOf(c), 'c');
+  c.edit('Add point', 'stroke', [{ at: 1000, pos: 10 }, { at: 1500, pos: 90 }]);
+  assert.equal(await c.project.save(), true);
+  assert.equal(c.project.path, PC_, 'the first write made the project');
+  assert.equal(tabs.nameOf(c), 'c');
+});
+
+test('a loading tab reads its stem; two tabs of one stem in one folder are told apart by the extension', async () => {
+  const be = M.mockBackend(), VC = 'C:/clips/c.mp4', VK = 'C:/clips/c.mkv';
+  be.files.set(VC, 'v'); be.files.set(VK, 'v');
+  const { tabs } = windowOn(be, memStorage());
+  let release; const gate = new Promise((r) => { release = r; });
+  for (const k of ['readText', 'readFile', 'exists']) { const f = be[k]?.bind(be); if (f) be[k] = async (...x) => { await gate; return f(...x); }; }
+  const opening = tabs.open([VC]);
+  await wait(5);
+  assert.deepEqual(tabs.list.map((t) => t.parked?.loading && tabs.nameOf(t.app)), ['c'], 'loading: c, not c.mp4');
+  release();
+  assert.ok(await opening);
+  assert.equal(tabs.nameOf(tabs.current), 'c', 'open: still c');
+  assert.ok(await tabs.open([VK]));
+  assert.deepEqual(tabs.list.map((t) => tabs.nameOf(t.app)), ['c.mp4 · clips', 'c.mkv · clips']);
 });

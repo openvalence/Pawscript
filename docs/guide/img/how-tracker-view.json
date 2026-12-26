@@ -1,0 +1,8 @@
+{"size":[1600,1194],"regions":[
+{"n":1,"label":"Dashed outline","box":[0.4483,0.0149,0.1822,0.0588]},
+{"n":2,"label":"Small dots","box":[0.459,0.2488,0.0821,0.1485]},
+{"n":3,"label":"Label and cross","box":[0.5041,0.1405,0.1313,0.0681]},
+{"n":4,"label":"Dashed line","box":[0.459,0.4035,0.0493,0.2227]},
+{"n":5,"label":"Column at the left","box":[0.056,0.0575,0.1642,0.2784]},
+{"n":6,"label":"Line on the lane","box":[0.1306,0.7538,0.8358,0.225]}
+]}

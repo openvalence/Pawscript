@@ -8,24 +8,24 @@
 // `inverted: true` matches runs.js funscriptDoc and funscript.js parseFunscript: on read pos becomes 100 - pos
 // (so the editor always shows 100 = out), on write it is flipped back and the flag is kept.
 // `range` (device scale hint, e.g. 90) is NOT applied to positions (same as funscript.js, which notes
-// 'range ignored'); it is kept in meta.range and in raw.
+// 'range ignored'); it is kept in meta.range and in raw. A save / publish / export writes it as 100 (project-logic.js fileRaw):
+// the positions written are on the editor's 0-100 scale.
 // paw-2pcf: embedded axes (funlib 1.1 `axes: [{id, actions}]`, 2.0 `channels: {name: {actions}}`, ids by name or T-code)
 // are parsed into `embedded` {axisName: Script} (each with its own `inverted`); the open turns them into document axes
 // (project-logic buildOpenDoc), which save as sibling files like any axis. So the stroke file does not keep a stale
 // copy, serializeFunscript drops the embedded entries it took (meta.embedded) and keeps every other key.
-import { normalize } from '../core/script.js';
+import { normalize, MAX_AT } from '../core/script.js';
 import { axisName } from './axes.js';
 
 const MAX_ACTIONS = 2_000_000;
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 
-// ---------- metadata marks: chapters and bookmarks ----------
+// ---------- metadata marks: bookmarks ----------
 // UNVERIFIED, FROM MEMORY of OpenFunscripter's metadata block (other players read the same shape):
 //   "metadata": { "title", "creator", "description", "duration" (seconds), "tags": [], "performers": [],
 //                 "chapters":  [ { "name": "...", "startTime": "HH:MM:SS.mmm", "endTime": "HH:MM:SS.mmm" } ],
 //                 "bookmarks": [ { "name": "...", "time": "HH:MM:SS.mmm" } ] }
-// funscript.js `marksOf` reads the same keys (startTime / time), which is some evidence they are right.
-// The optional chapter `color` is OUR extension (no known standard); players ignore unknown keys.
+// A file's chapters are never read and never written (Pawscript has none since 2026-12-14): a file from another tool keeps them as they are (provenance.js stamp drops them from a file Pawscript wrote before).
 
 const pad = (v, n = 2) => String(v).padStart(n, '0');
 /** ms -> 'HH:MM:SS.mmm' */
@@ -40,27 +40,16 @@ export function parseClock(v) {
   return m ? Math.round(((+m[1] || 0) * 3600 + +m[2] * 60 + +m[3]) * 1000) : NaN;
 }
 
-/** Read chapters/bookmarks from a metadata object into app shapes. endMs completes a last chapter with no endTime. */
-export function readMarks(metadata, endMs = null) {
+/** Read the bookmarks from a metadata object into app shapes. */
+export function readMarks(metadata) {
   const md = isObj(metadata) ? metadata : {};
-  const chapters = [];
-  for (const c of Array.isArray(md.chapters) ? md.chapters : []) {
-    const t0 = parseClock(c && c.startTime);
-    if (!isObj(c) || !Number.isFinite(t0)) continue;
-    chapters.push({ id: '', t0, t1: parseClock(c.endTime), name: typeof c.name === 'string' ? c.name : '', color: typeof c.color === 'string' ? c.color : null });
-  }
-  chapters.sort((a, b) => a.t0 - b.t0);
-  chapters.forEach((c, i) => {
-    c.id = 'ch' + (i + 1);
-    if (!Number.isFinite(c.t1) || c.t1 < c.t0) c.t1 = chapters[i + 1] ? chapters[i + 1].t0 : Math.max(c.t0, endMs ?? c.t0);
-  });
   const bookmarks = [];
   for (const b of Array.isArray(md.bookmarks) ? md.bookmarks : []) {
     const at = parseClock(b && b.time);
     if (isObj(b) && Number.isFinite(at)) bookmarks.push({ id: '', at, note: typeof b.name === 'string' ? b.name : '' });
   }
   bookmarks.sort((a, b) => a.at - b.at).forEach((b, i) => { b.id = 'bm' + (i + 1); });
-  return { chapters, bookmarks };
+  return { bookmarks };
 }
 
 function writeBookmarks(orig, bookmarks) {
@@ -95,7 +84,7 @@ function embeddedAxes(doc) {
  * parseFunscript(text | object) -> { script, meta, raw, notes, embedded }
  *   script  valid core Script (integers, clamped, sorted, strictly increasing), inversion already applied
  *   meta    { version, inverted, range, source: 'actions'|'channels.stroke', title, creator, description,
- *             durationMs, chapters: [{id,t0,t1,name,color}], bookmarks: [{id,at,note}] }
+ *             durationMs, bookmarks: [{id,at,note}] }
  *   raw     deep copy of the parsed JSON object, untouched: hand it back to serializeFunscript
  *   notes   human-readable list of every repair made
  * Throws Error with a plain message when the input is not a funscript at all.
@@ -113,12 +102,13 @@ export function parseFunscript(input) {
 
   const notes = [];
   const inverted = doc.inverted === true;
-  let invalid = 0, negative = 0, fractional = 0, clamped = 0, unsorted = false, prev = -Infinity;
+  let invalid = 0, negative = 0, late = 0, fractional = 0, clamped = 0, unsorted = false, prev = -Infinity;
   const kept = [];
   for (const a of list) {
     const at = isObj(a) ? num(a.at) : NaN, pos = isObj(a) ? num(a.pos) : NaN;
     if (!Number.isFinite(at) || !Number.isFinite(pos)) { invalid++; continue; }
     if (at < 0) { negative++; continue; }
+    if (at > MAX_AT) { late++; continue; }
     if (!Number.isInteger(at) || !Number.isInteger(pos)) fractional++;
     if (pos < 0 || pos > 100) clamped++;
     if (at < prev) unsorted = true;
@@ -129,36 +119,35 @@ export function parseFunscript(input) {
   const dups = kept.length - script.length;
   if (invalid) notes.push(`${invalid} action${invalid === 1 ? '' : 's'} without a numeric at/pos dropped`);
   if (negative) notes.push(`${negative} action${negative === 1 ? '' : 's'} before time 0 dropped`);
+  if (late) notes.push(`${late} action${late === 1 ? '' : 's'} later than 7 days dropped`);
   if (unsorted) notes.push('actions sorted');
   if (dups > 0) notes.push(`${dups} duplicate timestamp${dups === 1 ? '' : 's'} merged (later one wins)`);
   if (fractional) notes.push(`${fractional} action${fractional === 1 ? '' : 's'} had fractional values (rounded)`);
   if (clamped) notes.push(`${clamped} position${clamped === 1 ? '' : 's'} clamped to 0..100`);
-  if (typeof doc.range === 'number' && doc.range !== 100) notes.push(`range ${doc.range} kept in the file but not applied`);
+  if (typeof doc.range === 'number' && doc.range !== 100) notes.push(`range ${doc.range} ignored (positions are 0-100)`);
   if (inverted) notes.push('file is inverted: positions flipped on load, flipped back on save');
 
   const emb = embeddedAxes(doc);
   notes.push(...emb.notes);
   const md = isObj(doc.metadata) ? doc.metadata : {};
-  const marks = readMarks(md, script.length ? script[script.length - 1].at : 0);
+  const marks = readMarks(md);
   const str = (v) => (typeof v === 'string' ? v : null);
   const meta = {
     version: str(doc.version), inverted, range: Number.isFinite(doc.range) ? doc.range : 100, source,
     title: str(md.title), creator: str(md.creator), description: str(md.description),
     durationMs: Number.isFinite(md.duration) ? Math.round(md.duration * 1000) : null,   // OFS stores seconds (from memory)
-    chapters: marks.chapters, bookmarks: marks.bookmarks, ...(emb.taken.length ? { embedded: emb.taken } : {}),
+    bookmarks: marks.bookmarks, ...(emb.taken.length ? { embedded: emb.taken } : {}),
   };
   return { script, meta, raw: doc, notes, embedded: emb.embedded };
 }
 
-// ---------- serialise ----------
+// ---------- serialize ----------
 /**
- * serializeFunscript({script, meta?, raw?}, {chapters?, bookmarks?}) -> plain object ready for JSON.stringify.
+ * serializeFunscript({script, meta?, raw?}, {bookmarks?}) -> plain object ready for JSON.stringify.
  *   raw        the `raw` from parseFunscript (or the previously saved JSON); null makes a fresh
  *              { version:'1.0', inverted:false, range:100, actions } file (same defaults as runs.js funscriptDoc)
  *   meta.inverted  if boolean it decides the flag and the flip (default: raw's flag)
  *   bookmarks  app-shaped list to write into metadata (OFS shape); omit to leave metadata untouched
- *   chapters   ignored: the app no longer authors chapters (paw-1w0x), so metadata.chapters passes through exactly as the
- *              file had it (another tool's data is never rewritten)
  */
 export function serializeFunscript({ script, meta = {}, raw = null }, opts = {}) {
   const base = isObj(raw) ? raw : null;
@@ -189,6 +178,3 @@ export function serializeFunscript({ script, meta = {}, raw = null }, opts = {})
   }
   return doc;
 }
-
-/** serializeFunscript + JSON.stringify. opts.indent (default none, the usual compact funscript). */
-export const stringifyFunscript = (file, opts = {}) => JSON.stringify(serializeFunscript(file, opts), null, opts.indent);

@@ -33,18 +33,33 @@ pub fn set_limit(bytes: u64) -> u64 {
 
 /// Entry folders being written right now (claimed by `begin`).
 static BUILDING: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Default::default);
-/// paw-mh1a: the source (path key) of every entry key made this session, the files open in the app (path keys), and the
-/// evictions not yet handed to the front end.
+/// paw-mh1a: the source (path key) of every entry key made this session, the files open in the app (as sent, with the
+/// path key the first eviction made), and the evictions not yet handed to the front end.
 static KEY_SRC: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
-static OPEN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+static OPEN: LazyLock<Mutex<Vec<(PathBuf, Option<String>)>>> = LazyLock::new(Default::default);
 static EVICTED: LazyLock<Mutex<Vec<Evicted>>> = LazyLock::new(Default::default);
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
   m.lock().unwrap_or_else(|e| e.into_inner())
 }
-/// The files the app has open now (replaces the previous set): their entries are never evicted.
+/// The files the app has open now (replaces the previous set): their entries are never evicted. media_cache_open calls
+/// it on the main thread, so it touches no file (a video on a sleeping network share froze the window): `evict` keys them.
 pub fn set_open(paths: &[PathBuf]) {
-  *lock(&OPEN) = paths.iter().map(|p| path_key(p)).collect();
+  *lock(&OPEN) = paths.iter().map(|p| (p.clone(), None)).collect();
+}
+/// The open files' path keys, each made once per `set_open` (by the first eviction, off the main thread, outside the
+/// lock). A share that drops later then costs no eviction an SMB wait (about 21 s each time Windows stops remembering
+/// the host is gone), and the open video keeps the key its entries were made under.
+fn open_keys() -> HashSet<String> {
+  let open = lock(&OPEN).clone(); // its own statement: the guard goes before any path is keyed
+  let keyed: Vec<(PathBuf, String)> = open.into_iter().map(|(p, k)| {
+    let k = k.unwrap_or_else(|| path_key(&p));
+    (p, k)
+  }).collect();
+  for (p, k) in lock(&OPEN).iter_mut().filter(|(_, k)| k.is_none()) {
+    *k = keyed.iter().find(|(q, _)| q == p).map(|(_, k)| k.clone());
+  }
+  keyed.into_iter().map(|(_, k)| k).collect()
 }
 /// The evictions since the last call (oldest first).
 pub fn take_evicted() -> Vec<Evicted> {
@@ -84,7 +99,7 @@ fn known_keys(src: &Path) -> Vec<String> {
   let mut want: Vec<(&str, String)> = vec![("probe", "v2".into()), ("remux", "v1".into()), ("remux", "v1 h264".into()), ("scrub", "v1".into())];
   want.extend(crate::media::scrub_heights(u32::MAX).into_iter().map(|h| ("scrub", format!("v1 h={h}"))));
   want.extend((144..=2160).step_by(2).map(|h| ("proxy", format!("v2 h={h}"))));
-  want.extend((0..8).map(|s| ("frametimes", format!("v1 s={s}"))));
+  want.extend((0..8).map(|s| ("frametimes", format!("v2 s={s}"))));
   want.into_iter().map(|(k, p)| key_of(&id, k, &p)).collect()
 }
 
@@ -194,7 +209,7 @@ impl Cache {
   /// until the total fits the limit. `keep`, and the entries of the files open in
   /// the app (`set_open`), are never evicted.
   pub fn evict(&self, keep: Option<&Path>) -> Result<()> {
-    let (open, srcs) = (lock(&OPEN).clone(), lock(&KEY_SRC).clone());
+    let (open, srcs) = (open_keys(), lock(&KEY_SRC).clone());
     let in_use = |dir: &Path| dir.file_name().and_then(|n| srcs.get(&*n.to_string_lossy())).is_some_and(|s| open.contains(s));
     let mut done = Vec::new();
     for (dir, used, size) in self.entries() {
@@ -342,10 +357,15 @@ mod tests {
     assert!(c.get(&k("b")).is_none());
   }
 
+  /// The tests that set the open files (one global set), and the one that evicts for its whole length: it never sees
+  /// another test's open files (an unreachable share would cost it an SMB wait).
+  static OPEN_TEST: Mutex<()> = Mutex::new(());
+
   /// paw-mh1a: least recently USED first; the open video's entries (keys made from it) stay even when they are the
   /// oldest; each eviction is noted with its kind, size and age.
   #[test]
   fn eviction_spares_open_files_and_notes_what_goes() {
+    let _g = lock(&OPEN_TEST);
     let t = tempfile::tempdir().unwrap();
     let (v, w) = (t.path().join("open.mp4"), t.path().join("other.mp4"));
     fs::write(&v, b"v").unwrap();
@@ -368,6 +388,44 @@ mod tests {
     c.evict(Some(&n)).unwrap(); // closed: now the oldest goes, until the rest fits
     assert!(!o.exists() && p.exists() && n.exists());
     assert_eq!(mine(take_evicted()).iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(), ["scrub"]);
+  }
+
+  /// media_cache_open runs on the main thread: set_open never touches the disk, so a video on a sleeping or unreachable
+  /// network share (W:) no longer freezes the window while SMB answers; the paths are keyed when evicting, off that thread.
+  #[test]
+  fn set_open_never_touches_the_disk() {
+    let _g = lock(&OPEN_TEST);
+    let t0 = std::time::Instant::now();
+    set_open(&[PathBuf::from(r"\\192.0.2.1\share\video\clip.mp4")]); // TEST-NET-1: no host answers
+    set_open(&[]);
+    let s = t0.elapsed().as_secs_f64();
+    assert!(s < 1.0, "set_open waited {s:.1} s on an unreachable share");
+  }
+
+  /// The open files are keyed once per set_open, by the first eviction. Before, every eviction keyed them again: once
+  /// the share dropped, each build's eviction waited on SMB, and the open video's path fell back to another key (the
+  /// mapped W:\ path for the \\server\share one its entries were made under), so its entries could go. An 8.3 short
+  /// name stands in for the mapped drive: it resolves to the long name while the folder is there, and to itself after.
+  #[test]
+  fn open_files_are_keyed_once() {
+    let _g = lock(&OPEN_TEST);
+    let t = tempfile::tempdir().unwrap();
+    fs::create_dir_all(t.path().join("longfoldername")).unwrap();
+    let short = t.path().join("LONGFO~1");
+    if !short.is_dir() {
+      eprintln!("open_files_are_keyed_once: no 8.3 names on this volume, skipped");
+      return;
+    }
+    let v = short.join("open.mp4");
+    fs::write(&v, b"v").unwrap();
+    let c = Cache { root: t.path().join("c"), limit: 1500 };
+    let ko = Cache::key(&v, "scrub", "v1").unwrap();
+    set_open(&[v.clone()]);
+    let o = entry(&c, &ko, 1000, 900); // its eviction keys the open file
+    fs::rename(t.path().join("longfoldername"), t.path().join("gone")).unwrap(); // the share drops
+    let n = entry(&c, &k("n"), 1000, 0); // over the limit: o is the oldest, and its video is still open
+    set_open(&[]);
+    assert!(o.exists() && n.exists());
   }
 
   /// paw-zkvc: Clean project lists and removes the entries of its video (made this session, or a usual key of an older
@@ -443,6 +501,7 @@ mod tests {
   #[test]
   fn eviction_never_deletes_an_entry_being_built() {
     use std::sync::atomic::AtomicBool;
+    let _g = lock(&OPEN_TEST);
     let t = tempfile::tempdir().unwrap();
     let c = Cache { root: t.path().to_path_buf(), limit: 512 << 30 };
     for i in 0..300 {

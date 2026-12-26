@@ -2,7 +2,7 @@
   // Gallery.svelte -- the kit's full gallery (dev/kit.html with no ?demo). Top bar: theme, density, reduced
   // motion, side by side (the section in all three themes, data-theme on each column). Left nav: every
   // family demo found by dev/kit.js plus the gallery's own pages. Deep links: #<section>, #<section>/full
-  // (no gallery chrome; screenshots of the editor mock), #<section>/sbs (side by side).
+  // (no gallery chrome), #<section>/sbs (side by side).
   import { setTheme, setDensity, THEMES, DENSITIES } from '../tokens.js';
   import { kit, failed as failedKit } from './kit.svelte.js';
 
@@ -17,7 +17,6 @@
     .sort((a, b) => a.id.localeCompare(b.id));
   const own = [
     { id: 'consistency', label: 'Consistency', load: () => import('./Consistency.svelte') },
-    { id: 'mock', label: 'Editor mock', load: () => import('./EditorMock.svelte'), fill: true },
     { id: 'e2e', label: 'E2E fixtures', load: () => import('./E2E.svelte') },
   ];
   const all = [...families, ...own];
@@ -29,7 +28,7 @@
 
   function parseHash() {
     const [id = '', ...flags] = decodeURIComponent(location.hash.slice(1)).split('/');
-    return { id: all.some((s) => s.id === id) ? id : 'mock', full: flags.includes('full'), sbs: flags.includes('sbs') };
+    return { id: all.some((s) => s.id === id) ? id : 'consistency', full: flags.includes('full'), sbs: flags.includes('sbs') };
   }
   let route = $state(parseHash());
   const section = $derived(all.find((s) => s.id === route.id));
@@ -101,7 +100,7 @@
       {#each THEMES as t}
         <div class="col" data-theme={t.id}>
           <p class="k-caps col-head">{t.label}</p>
-          <div class="col-body" class:fill={section.fill}>{@render body()}</div>
+          <div class="col-body">{@render body()}</div>
         </div>
       {/each}
     </div>
@@ -111,7 +110,7 @@
 {/snippet}
 
 {#if route.full}
-  <main class="full" class:fill={section.fill && !route.sbs} data-testid="gallery-full">{@render view()}</main>
+  <main class="full" data-testid="gallery-full">{@render view()}</main>
 {:else}
   <div class="gallery" data-testid="gallery">
     <header class="top">
@@ -138,7 +137,7 @@
         {#if broken.length}<br /><span class="bad">failed: {broken.join(', ')}</span>{/if}
       </p>
     </nav>
-    <main class="content k-scroll" class:fill={section.fill && !route.sbs}>
+    <main class="content k-scroll">
       {@render view()}
     </main>
   </div>
@@ -150,7 +149,6 @@
     background: var(--bg); color: var(--tx);
   }
   .full { min-height: 100vh; display: flex; flex-direction: column; }
-  .full.fill { height: 100vh; min-height: 0; }
   .top {
     grid-column: 1 / -1; display: flex; align-items: center; gap: var(--gap); flex-wrap: wrap;
     min-height: calc(var(--ctl-h) + 2 * var(--space-3)); padding: var(--space-2) var(--space-5);
@@ -174,14 +172,12 @@
   .foot { margin-top: auto; padding: var(--space-5); }
   .bad { color: var(--bad-ink); }
   .content { min-width: 0; min-height: 0; }
-  .content.fill { overflow: hidden; display: flex; flex-direction: column; }
   .pad { padding: var(--space-6); }
   .err { color: var(--bad-ink); font: var(--fs-2) / var(--lh) var(--mono); white-space: pre-wrap; }
   .sbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-height: 100%; }
   .col { min-width: 0; background: var(--bg); color: var(--tx); border-right: var(--bw) solid var(--line-1); display: flex; flex-direction: column; }
   .col-head { padding: var(--space-3) var(--space-5); background: var(--bg-raised); border-bottom: var(--bw) solid var(--line-1); }
   .col-body { min-width: 0; overflow: auto; }
-  .col-body.fill { height: 720px; display: flex; flex-direction: column; overflow: hidden; }
 
   /* plain-element fallbacks until the buttons family lands */
   .fb-seg { display: inline-flex; border: var(--bw) solid var(--line-2); border-radius: var(--radius); }

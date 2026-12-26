@@ -44,7 +44,7 @@ async function at(ms) {
 }
 /** [r, g, b, a] at css (x, y) of the last read frame. */
 const px = (x, y) => ev(([x, y]) => { const { img, d } = window.__img, i = (Math.floor(y * d) * img.width + Math.floor(x * d)) * 4; return [...img.data.slice(i, i + 4)]; }, [x, y]);
-/** The light core's centre row (css px) in the column at css x: rows where every channel is > 200. */
+/** The light core's center row (css px) in the column at css x: rows where every channel is > 200. */
 const coreY = (g, x) => ev(([x, y0, y1]) => {
   const { img, d } = window.__img, cx = Math.floor(x * d); let s = 0, n = 0;
   for (let y = Math.floor(y0 * d); y < Math.ceil(y1 * d); y++) { const i = (y * img.width + cx) * 4; if (Math.min(img.data[i], img.data[i + 1], img.data[i + 2]) > 200) { s += y + 0.5; n++; } }

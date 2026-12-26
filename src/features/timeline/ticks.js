@@ -67,5 +67,5 @@ export function frameCells(view, w, grid, minPx = CELL_MIN_PX, dur = Infinity) {
   const room = 6 * String(Math.max(1, n1)).length + 8;   // ~6 px a digit at 9 px, plus a gap
   return { cells, stride: FRAME_STEPS.find((s) => s * fw >= room) ?? FRAME_STEPS[FRAME_STEPS.length - 1] };
 }
-/** The view "Zoom to frames" sets: frames px wide, the time t where it is (centred). */
+/** The view "Zoom to frames" sets: frames px wide, the time t where it is (centered). */
 export const framesView = (w, frameMs, t, px = 12) => { const span = (w * frameLen(frameMs)) / px; return { start: t - span / 2, span }; };

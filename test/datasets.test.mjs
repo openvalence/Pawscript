@@ -20,9 +20,9 @@ registerHooks({
     return next(url, ctx);
   },
 });
-const D = await import('../src/features/labelling/datasets.js');
-const L = await import('../src/features/labelling/labels.js');
-const { LabelWorkspace } = await import('../src/features/labelling/workspace.svelte.js');
+const D = await import('../src/features/labeling/datasets.js');
+const L = await import('../src/features/labeling/labels.js');
+const { LabelWorkspace } = await import('../src/features/labeling/workspace.svelte.js');
 const { seedTrainRequest, seedCompareRequest, suggestGroupsRequest } = await import('../src/lib/protocol.js');
 const { overviewLine, crossLine } = await import('../src/features/tracking/seed-score.js');
 const { encodeMask, maskSize, rasterPoly } = await import('../src/features/tracking/groups.js');
@@ -37,7 +37,7 @@ const fsBackend = () => ({
 
 test('registry: parse, fresh, create (images only, active), rename, archive, switch, projects flag; ids and names', () => {
   const fresh = D.freshRegistry(1);
-  assert.deepEqual(fresh.datasets.map((d) => [d.id, d.projects]), [['v2', false]]); assert.equal(fresh.active, 'v2');
+  assert.deepEqual(fresh.datasets.map((d) => [d.id, d.projects, d.taxonomy]), [['v3', false, 3]]); assert.equal(fresh.active, 'v3');
   const old = { version: 1, active: 'v2', datasets: [{ id: 'v1', name: 'v1', projects: true }, { id: 'v2', name: 'v2', projects: false }, { id: 'BAD id', name: 'x' }, { id: 'v1', name: 'dup' }] };
   const reg = D.parseRegistry(JSON.stringify(old));
   assert.deepEqual(reg.datasets.map((d) => d.id), ['v1', 'v2'], 'bad and duplicate ids dropped');
@@ -59,9 +59,9 @@ test('registry: parse, fresh, create (images only, active), rename, archive, swi
 
 test('the include-projects scope and the requests: images only for a new dataset, projects for v1; the dataset travels with Train, Suggest and the comparison', () => {
   const lib = ['C:\\lib'], v1 = { id: 'v1', projects: true, dir: 'S\\datasets\\v1', labels: 'S\\datasets\\v1\\labels' }, v2 = { id: 'v2', projects: false, dir: 'S\\datasets\\v2', labels: 'S\\datasets\\v2\\labels' };
-  assert.deepEqual(D.trainScope(v1, { folders: lib, projectPath: 'C:\\p.pawproj', seed: 'S' }), { folders: lib, projects: ['C:\\p.pawproj'], labels: v1.labels, dataset: v1.dir }, 'v1 keeps including projects');
-  assert.deepEqual(D.trainScope(v2, { folders: lib, projectPath: 'C:\\p.pawproj', seed: 'S' }), { folders: [], projects: [], labels: v2.labels, dataset: v2.dir }, 'a new dataset: images only');
-  assert.deepEqual(D.trainScope(null, { folders: lib, seed: 'S' }), { folders: lib, projects: [], labels: 'S/labels', dataset: '' }, 'no registry: as before');
+  assert.deepEqual(D.trainScope(v1, { folders: lib, projects: ['C:\\p.pawproj'], seed: 'S' }), { folders: lib, projects: ['C:\\p.pawproj'], labels: v1.labels, dataset: v1.dir, taxonomy: 0 }, 'v1 keeps including projects');
+  assert.deepEqual(D.trainScope(v2, { folders: lib, projects: ['C:\\p.pawproj'], seed: 'S' }), { folders: [], projects: [], labels: v2.labels, dataset: v2.dir, taxonomy: 0 }, 'a new dataset: images only');
+  assert.deepEqual(D.trainScope(null, { folders: lib, seed: 'S' }), { folders: lib, projects: [], labels: 'S/labels', dataset: '', taxonomy: 0 }, 'no registry: as before');
   const req = seedTrainRequest({ dir: 'S', ...D.trainScope(v2, { folders: lib, seed: 'S' }) });
   assert.equal(req.dataset, v2.dir); assert.deepEqual(req.folders, []); assert.equal(req.labels, v2.labels);
   assert.ok(!('dataset' in seedTrainRequest({ dir: 'S', folders: lib })), 'old shape unchanged');
@@ -81,66 +81,66 @@ test('comparison lines: each dataset\'s own score, and every head on the active 
 });
 
 const img = (n) => ({ name: n });
-test('workspace: v2 is created and active on a fresh start; labels are per dataset; switching follows; start from the v1 label; nothing is deleted', async () => {
+test('workspace: v3 is created and active on a fresh start; labels are per dataset; switching follows; start from the v1 label; nothing is deleted', async () => {
   globalThis.createImageBitmap = async () => ({ width: 640, height: 480, close() {} });
   const root = mkdtempSync(join(tmpdir(), 'ds-ws-')), imgs = join(root, 'images'), data = join(root, 'data'), seed = join(data, 'seeder');
   mkdirSync(imgs); mkdirSync(seed, { recursive: true });
   for (const n of ['a.png', 'b.png', 'c.png']) writeFileSync(join(imgs, n), 'stub');
-  // what the app's start-up leaves after the one-time move: v1 holds the old labels, v2 is new and active
+  // what the app's start-up leaves after the one-time move: v1 holds the old labels, v3 is new and active
   const be = { ...fsBackend(), async readBytes(p) { return new Uint8Array(readFileSync(p)); }, async appPaths() { return { data_dir: data }; }, mediaUrl: (p) => p };
-  const vals = { 'labelling.shuffle': false }, toasts = [];
-  const mkReal = () => ({ settings: { get: (k, d) => (k in vals ? vals[k] : d), set: (k, v) => { vals[k] = v; } }, backend: be, doc: { media: null, scenes: [] }, labelling: null, commands: { keysFor: () => [], setGate() {} }, toast: (m) => toasts.push(m), player: { pause() {}, timeMs: 0 } });   // a new app each time: the datasets store is per app
-  // 1. a fresh start: no registry at all: v2 is made, active, empty
+  const vals = { 'labeling.shuffle': false }, toasts = [];
+  const mkReal = () => ({ settings: { get: (k, d) => (k in vals ? vals[k] : d), set: (k, v) => { vals[k] = v; } }, backend: be, doc: { media: null, scenes: [] }, labeling: null, commands: { keysFor: () => [], setGate() {} }, toast: (m) => toasts.push(m), player: { pause() {}, timeMs: 0 } });   // a new app each time: the datasets store is per app
+  // 1. a fresh start: no registry at all: v3 is made, active, empty
   const w0 = new LabelWorkspace(mkReal());
   await w0.enter(imgs);
-  assert.equal(w0.ds.active.id, 'v2'); assert.deepEqual(w0.ds.reg.datasets.map((d) => d.id), ['v2']);
+  assert.equal(w0.ds.active.id, 'v3'); assert.deepEqual(w0.ds.reg.datasets.map((d) => d.id), ['v3']);
   assert.ok(existsSync(join(seed, 'datasets.json')), 'the registry is stored');
   assert.equal(w0.counter, '0 labeled · 3 left');
   await w0.leave(); rmSync(join(seed, 'datasets.json'));
-  // 2. the migrated layout: v1 (projects on) with two labelled images, v2 empty and active
+  // 2. the migrated layout: v1 (projects on) with two labeled images, v3 empty and active
   const v1l = join(seed, 'datasets', 'v1', 'labels'); mkdirSync(v1l, { recursive: true });
   const keys = L.listImages(['a.png', 'b.png', 'c.png'].map((n) => ({ name: n, path: join(imgs, n), is_dir: false, size: 4, mtime_ms: Math.round(statSync(join(imgs, n)).mtimeMs) })));
   const size = maskSize(4 / 3), poly = [[0.1, 0.1], [0.4, 0.1], [0.4, 0.5], [0.1, 0.5]];
   const g = (name) => ({ name, who: 'c1', part: name.split('_')[1], poly, pinned: true, t_ms: 0, source: 'user', mask: encodeMask(rasterPoly(poly, size)) });
   for (const [i, nm] of [[0, 'c1_hips'], [1, 'c1_head']]) writeFileSync(join(v1l, keys[i].key + '.json'), JSON.stringify(L.makeLabel({ image: keys[i].path, key: keys[i].key, w: 640, h: 480, groups: [g(nm)], now: 1 })));
-  writeFileSync(join(seed, 'datasets.json'), JSON.stringify({ version: 1, active: 'v2', datasets: [{ id: 'v1', name: 'v1', projects: true }, { id: 'v2', name: 'v2', projects: false }] }));
+  writeFileSync(join(seed, 'datasets.json'), JSON.stringify({ version: 1, active: 'v3', datasets: [{ id: 'v1', name: 'v1', projects: true }, { id: 'v3', name: 'v3', projects: false, taxonomy: 3 }] }));
   const ws = new LabelWorkspace(mkReal());
   await ws.enter(imgs);
-  assert.equal(D.pickerText(ws.ds.active, ws.counts.labelled), 'v2 · 0 labeled'); assert.equal(ws.counter, '0 labeled · 3 left');
-  assert.deepEqual(ws.otherNames(ws.images[0]), ['v1'], 'labelled in v1, not here: the faint mark');
+  assert.equal(D.pickerText(ws.ds.active, ws.counts.labeled), 'v3 · 0 labeled'); assert.equal(ws.counter, '0 labeled · 3 left');
+  assert.deepEqual(ws.otherNames(ws.images[0]), ['v1'], 'labeled in v1, not here: the faint mark');
   assert.deepEqual(ws.otherNames(ws.images[2]), []);
   // 3. start from the v1 label: in the tool, never on disk until it is edited or accepted; never automatic
-  assert.equal(ws.groups.length, 0, 'never automatic'); assert.equal(await ws.startFrom('v2'), false, 'only from a dataset that has the label');
+  assert.equal(ws.groups.length, 0, 'never automatic'); assert.equal(await ws.startFrom('v3'), false, 'only from a dataset that has the label');
   assert.ok(await ws.startFrom('v1'));
   assert.deepEqual(ws.groups.map((g2) => g2.name), ['c1_hips']); assert.ok(ws.pendingCopy && ws.copied === 'v1');
   await ws.flush();
-  assert.equal(existsSync(join(seed, 'datasets', 'v2', 'labels')), false, 'a started-from label is not a v2 label yet');
+  assert.equal(existsSync(join(seed, 'datasets', 'v3', 'labels')), false, 'a started-from label is not a v3 label yet');
   await ws.done();                     // Done keeps it as it is
-  const v2l = join(seed, 'datasets', 'v2', 'labels');
+  const v2l = join(seed, 'datasets', 'v3', 'labels');
   assert.equal(readdirSync(v2l).length, 1); const saved = JSON.parse(readFileSync(join(v2l, readdirSync(v2l)[0]), 'utf8'));
   assert.equal(saved.copied, 'v1', 'provenance is kept'); assert.deepEqual(saved.groups.map((x) => x.name), ['c1_hips']);
   assert.equal(readdirSync(v1l).length, 2, 'v1 is untouched');
-  // 4. paint something new in v2 on image 3; v1 does not see it
+  // 4. paint something new in v3 on image 3; v1 does not see it
   await ws.show(2);
-  ws.G.pickPart('hips'); ws.G.begin(0.3, 0.3, false); ws.G.move(0.35, 0.3); ws.G.end();
+  ws.G.pickPart('torso'); ws.G.begin(0.3, 0.3, false); ws.G.move(0.35, 0.3); ws.G.end();
   await ws.flush();
   assert.equal(readdirSync(v2l).length, 2); assert.equal(readdirSync(v1l).length, 2);
   // 5. switch to v1: its labels, counter and marks follow; the other dataset is the faint one now
   assert.ok(await ws.switchDataset('v1'));
-  assert.equal(ws.ds.active.id, 'v1'); assert.equal(ws.counter, '2 labeled · 1 left'); assert.equal(D.pickerText(ws.ds.active, ws.counts.labelled), 'v1 · 2 labeled');
-  assert.equal(ws.index, 2, 'the picture on screen stays'); assert.deepEqual(ws.groups, [], 'and shows v1\'s (no) label of it');
-  assert.deepEqual(ws.otherNames(ws.images[2]), ['v2'], 'labelled in v2, not in v1');
+  assert.equal(ws.ds.active.id, 'v1'); assert.equal(ws.counter, '2 labeled · 1 left'); assert.equal(D.pickerText(ws.ds.active, ws.counts.labeled), 'v1 · 2 labeled');
+  assert.equal(ws.index, 2, 'the picture on screen stays'); assert.ok(ws.readOnly, 'an older taxonomy: view-only'); assert.deepEqual(ws.groups, [], 'and shows v1\'s (no) label of it');
+  assert.deepEqual(ws.otherNames(ws.images[2]), ['v3'], 'labeled in v3, not in v1');
   assert.equal(JSON.parse(readFileSync(join(seed, 'datasets.json'), 'utf8')).active, 'v1', 'the choice is stored');
   await ws.show(0); assert.deepEqual(ws.groups.map((x) => x.name), ['c1_hips']);
   // 6. a new dataset, named inline: empty, active, images only
   const id = await ws.createDataset('Duos test');
   assert.equal(id, 'duos-test'); assert.equal(ws.counter, '0 labeled · 3 left'); assert.equal(ws.ds.active.projects, false);
-  assert.deepEqual(ws.otherNames(ws.images[0]).sort(), ['v1', 'v2'], 'the others are offered as starting points');
+  assert.deepEqual(ws.otherNames(ws.images[0]).sort(), ['v1', 'v3'], 'the others are offered as starting points');
   assert.equal(readdirSync(join(seed, 'datasets')).includes('duos-test'), false, 'its folder appears with its first label');
-  // 7. back to v2 and rename; nothing was removed anywhere
-  assert.ok(await ws.switchDataset('v2')); assert.equal(ws.counter, '2 labeled · 1 left');
-  await ws.ds.rename('v2', 'new technique'); assert.equal(D.pickerText(ws.ds.active, ws.counts.labelled), 'new technique · 2 labeled');
-  await ws.ds.archive('duos-test', true); assert.deepEqual(D.listed(ws.ds.reg).map((d) => d.id), ['v1', 'v2']);
+  // 7. back to v3 and rename; nothing was removed anywhere
+  assert.ok(await ws.switchDataset('v3')); assert.equal(ws.counter, '2 labeled · 1 left');
+  await ws.ds.rename('v3', 'new technique'); assert.equal(D.pickerText(ws.ds.active, ws.counts.labeled), 'new technique · 2 labeled');
+  await ws.ds.archive('duos-test', true); assert.deepEqual(D.listed(ws.ds.reg).map((d) => d.id), ['v1', 'v3']);
   assert.equal(readdirSync(v1l).length, 2); assert.equal(readdirSync(v2l).length, 2);
   await ws.leave();
 });
@@ -157,7 +157,7 @@ test('a failed move: the registry is absent, a note beside the old files: the ol
 
 test('v4.38: the namer learns from every dataset: namerScope and the seed_train request', () => {
   const list = [{ id: 'v1', labels: 'S\datasets\v1\labels', projects: true }, { id: 'v2', labels: 'S\datasets\v2\labels', projects: false }];
-  assert.deepEqual(D.namerScope(list, { folders: ['W:\p'], projectPath: 'W:\p\a.pawproj' }), { labels: { v1: 'S\datasets\v1\labels', v2: 'S\datasets\v2\labels' }, folders: ['W:\p'], projects: ['W:\p\a.pawproj'] });
+  assert.deepEqual(D.namerScope(list, { folders: ['W:\p'], projects: ['W:\p\a.pawproj'] }), { labels: { v1: 'S\datasets\v1\labels', v2: 'S\datasets\v2\labels' }, folders: ['W:\p'], projects: ['W:\p\a.pawproj'] });
   assert.deepEqual(D.namerScope([list[1]], { folders: ['W:\p'] }), { labels: { v2: 'S\datasets\v2\labels' } }, 'no dataset learns from projects: none sent');
   const req = seedTrainRequest({ dir: 'S', namer: D.namerScope(list) });
   assert.deepEqual(Object.keys(req.namer.labels), ['v1', 'v2']);

@@ -38,7 +38,7 @@ async function run() {
   check('openVideo resolves true', await app.project.openVideo('C:/v/clip.mp4'));
   check('asked about the found scripts', app.asked[0]?.startsWith('Found clip.funscript (+ roll)'), app.asked[0]);
   check('stroke + roll loaded', app.doc.axes.stroke?.length === 3 && app.doc.axes.roll?.length === 2);
-  check('chapters from metadata', app.doc.chapters.length === 1 && app.doc.chapters[0].name === 'Intro');
+  check('a foreign file\'s metadata.chapters are not read (the document has none)', !('chapters' in app.doc));
   check('hidden pinned reference ghost', app.doc.ghosts[0]?.pinned && !app.doc.ghosts[0].visible);
   check('name / base', app.project.name === 'clip.mp4' && app.project.base === 'C:/v/clip.mp4', app.project.name);
   check('recent has the video', app.project.recent[0]?.path === 'C:/v/clip.mp4' && app.project.recent[0].kind === 'video');
@@ -53,7 +53,7 @@ async function run() {
   check('save resolves true', await app.project.save());
   check('stroke original kept as clip.funscript.bak, none of roll', be.files.get('C:/v/clip.funscript.bak') === JSON.stringify(foreign) && baks('C:/v/clip.roll.funscript').length === 0);
   const saved = JSON.parse(be.files.get('C:/v/clip.funscript'));
-  check('saved file keeps unknown keys + chapters', saved.custom?.keep === 1 && saved.metadata.creator === 'x' && saved.metadata.chapters.length === 1 && saved.actions.length === 4);
+  check('saved file keeps unknown keys + the foreign chapters', saved.custom?.keep === 1 && saved.metadata.creator === 'x' && saved.metadata.chapters.length === 1 && saved.actions.length === 4);
   check('clean after save, autosave cleared', !app.doc.dirty && (await cands()).length === 0);
 
   app.edit('Add point', 'stroke', [...app.doc.axes.stroke, { at: 2000, pos: 30 }]);
@@ -101,7 +101,7 @@ async function run() {
   be.files.set('C:/v/clip.twist.funscript', JSON.stringify({ actions: [{ at: 0, pos: 1 }] }));
   app.edit('Add point', 'twist', [{ at: 0, pos: 99 }]);
   app.answers = ['cancel'];
-  check('save with a conflict -> cancelled', (await app.project.save()) === false && app.asked.at(-1) === 'Replace files on disk?');
+  check('save with a conflict -> canceled', (await app.project.save()) === false && app.asked.at(-1) === 'Replace files on disk?');
   check('appeared file intact', JSON.parse(be.files.get('C:/v/clip.twist.funscript')).actions[0].pos === 1);
 
   // import into an axis that has points: replace / ghost

@@ -1,6 +1,6 @@
 # Buttons family
 
-`Button` `IconButton` `ToggleButton` `SegmentedControl` `Badge` `Chip` `Kbd` `Spinner` `ProgressBar` `Skeleton`.
+`Button` `IconButton` `ToggleButton` `SegmentedControl` `Badge` `Chip` `Kbd` `Spinner` `ProgressBar`.
 Demo: `/dev/kit.html?demo=buttons` (`&theme=light|contrast`, `&density=compact|comfortable`, `&motion=reduce`).
 
 All of them follow README §2. `class` is appended to the root. Any other prop (`id`, `aria-*`, `data-*`, `style`,
@@ -26,8 +26,9 @@ the reality frame on framed variants. Disabled: `opacity .45`. Focus: a `--focus
 | `size` | `'md'` | `sm` uses `--fs-2` and 14px icons |
 | `icon`, `iconRight` | `''` | icon names from `ICON_NAMES` |
 | `label` | `''` | text to show when there are no children |
-| `loading` | `false` | Spinner in place of `icon` (or centred over the hidden label when there is no icon). Sets `aria-busy`. The width does not change. Clicks are ignored; the button stays focusable |
-| `disabled` | `false` | native `disabled` |
+| `progress` | `null` | 0..1: the share done of the job this button started; the button fills with dither cells from the left. `null`: no fill |
+| `loading` | `false` | Spinner in place of `icon` (or centered over the hidden label when there is no icon). Sets `aria-busy`. The width does not change. Clicks are ignored; the button stays focusable |
+| `disabled` | `false` | native `disabled`; with a `tip` it is `aria-disabled` instead, so the tooltip can say why (the click does nothing and reaches no parent) |
 | `type` | `'button'` | |
 | `tip`, `shortcut` | `''` | tooltip via `tooltip(tip, shortcut)`; also sets `aria-keyshortcuts` |
 | `full` | `false` | width 100%; a long label ellipsizes |
@@ -81,7 +82,7 @@ Keyboard: Enter or Space toggles.
 
 | Prop | Default | |
 |---|---|---|
-| `options` | `[]` | `{ value, label, icon?, tip?, disabled? }` |
+| `options` | `[]` | `{ value, label, icon?, tip?, disabled? }`; a disabled option still shows its `tip` |
 | `value` | (bindable) | the selected option's `value`; when nothing matches, no segment is selected |
 | `size` | `'md'` | |
 | `label` | `''` | `aria-label` of the radiogroup (or pass `aria-labelledby`) |
@@ -133,7 +134,7 @@ selectable nor clickable is a static tag (a `<span>`).
 
 Keyboard: a clickable chip is one tab stop. Enter or Space toggles or clicks it, and Delete or Backspace removes it.
 The × is not a tab stop on a clickable chip; on a static removable tag the × is the tab stop. Removing a chip
-destroys its focus target, so move focus to a neighbour in `onremove` if the list stays open.
+destroys its focus target, so move focus to a neighbor in `onremove` if the list stays open.
 
 ## Kbd
 
@@ -149,31 +150,29 @@ are separated by a thin space. Each cap is 16px, `--fs-1` mono on `--bg-raised`,
 ## Spinner
 
 ```svelte
-<Spinner />   <Spinner size={12} label="" />
+<Spinner />   <Spinner size={12} label="" />   <Spinner size={48} color="var(--ok)" />
 ```
 
-`size=16` (px), `label='Loading'` (`role="img"` + `aria-label`; `''` makes it decorative). It is a 1.5px arc in
-`currentColor` over a 20% track, and one turn takes `--t-slow` × 2.5. Under reduced motion the arc is static.
+`size=16` (px), `label='Loading'` (`role="img"` + `aria-label`; `''` makes it decorative), `treatment=''`,
+`color='var(--reality)'`. Under 20 px (`ARC_BELOW` in `dither-fx.js`: busy buttons, inline hints) it is a 1.5px arc in
+`currentColor` over a 20% track, and one turn takes `--t-slow` × 2.5; under reduced motion the arc is static. From 20 px
+it is the dither identity's busy mark (`dither-fx.js` `pairCells`): two masses sharing one dithered body that fills the
+box, cells 4 css px, on or off in full-strength ink, the outer edge fading to no cells before the box edge.
+`treatment='hues'` draws mass A in `color` and B in `--highlight`; `'mesh'` draws both in `color`, B at half density.
+Empty, the size picks: `hues` under 48 px, `mesh` from 48 px (`BUSY` in `dither-fx.js`; mesh does not separate at small
+sizes). The masses animate only while on screen, all instances in step at about 30 fps; under reduced motion (the OS
+setting or `data-motion="reduce"`) they show one still frame.
 
 ## ProgressBar
 
 ```svelte
 <ProgressBar value={done / total} label="Exporting funscript" showValue />
-<ProgressBar value={null} label="Analysing video" />
+<ProgressBar value={null} label="Analyzing video" />
 ```
 
 `value` takes 0..1 (clamped), or `null` for indeterminate. `tone='accent'` also accepts any Tone. `label` is shown
 above the track and is also the `aria-label`. `showValue` adds a `.k-num` percentage at the right. The track is 3px
 of `--line-2`, and the bar is 100% wide. It renders `role="progressbar"` with `aria-valuenow` from 0 to 100, which is
 omitted when indeterminate. The indeterminate bar is a third-width sweep; under reduced motion it holds still in the
-centre.
+center.
 
-## Skeleton
-
-```svelte
-<Skeleton width={160} height={90} />   <Skeleton lines={3} width="60%" />
-```
-
-`width='100%'` and `height` take px numbers or CSS lengths. The default height is `--ctl-h`, or 12px per line.
-`lines` draws N text bars with the last one at 60%. The shimmer stops under reduced motion. Skeletons are
-`aria-hidden`, so put `aria-busy="true"` on the region that is loading.

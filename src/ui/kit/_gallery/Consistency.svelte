@@ -67,7 +67,7 @@
     <span class="cell" {...c('Select')} {@attach measure}><Kit is="Select" {size} {...extra} label="Snap" options={snapOpts} value={snap} onchange={(v) => (snap = v)} /><span class="h"></span></span>
     <span class="cell" {...c('ComboBox')} {@attach measure}><Kit is="ComboBox" {size} {...extra} label="Axis" options={[{ value: 'stroke', label: 'stroke' }, { value: 'roll', label: 'roll' }, { value: 'twist', label: 'twist' }]} value={combo} onchange={(v) => (combo = v)} /><span class="h"></span></span>
     <span class="cell" {...c('SegmentedControl')} {@attach measure}><Kit is="SegmentedControl" {size} {...extra} label="Mode" options={modeOpts} value={mode} onchange={(v) => (mode = v)} /><span class="h"></span></span>
-    <span class="cell" {...c('ColorSwatch')} {@attach measure}><Kit is="ColorSwatch" {size} {...extra} label="Colour" value={color} onchange={(v) => (color = v)} /><span class="h"></span></span>
+    <span class="cell" {...c('ColorSwatch')} {@attach measure}><Kit is="ColorSwatch" {size} {...extra} label="Color" value={color} onchange={(v) => (color = v)} /><span class="h"></span></span>
     <span class="cell" {...c('Checkbox')} {@attach measure}><Kit is="Checkbox" {size} {...extra} label="Snap" checked={check} onchange={(v) => (check = v)} /><span class="h"></span></span>
     <span class="cell" {...c('Switch')} {@attach measure}><Kit is="Switch" {size} {...extra} label="Device" checked={sw} onchange={(v) => (sw = v)} /><span class="h"></span></span>
   </div>
@@ -119,7 +119,7 @@
   </section>
 
   <section>
-    <h2 class="k-caps">Labelled fields (Field inline, stacked)</h2>
+    <h2 class="k-caps">Labeled fields (Field inline, stacked)</h2>
     <div class="fields">
       <Kit is="Field" label="Chapter name" hint="Shown on the overview strip">
         {#snippet children(f)}<Kit is="TextField" id={f?.id} aria-describedby={f?.describedby} value={text} oninput={(v) => (text = v)} />{/snippet}

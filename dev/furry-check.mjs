@@ -1,7 +1,7 @@
 // dev/furry-check.mjs -- paw-43vn in YOUR test instance (node dev/test-app.mjs start ..., then the CDP_* env it prints) on a GENERATED
-// clip: the Groups tool on, one painted group, its picker open (A). Furry items on: the figure offers the tail and "paws". View ›
+// clip: the Groups tool on, one painted group, its picker open (A). Furry items on: the figure offers the tail and the sheath. View ›
 // "Furry items: show / hide" (the command, live, no restart): the OPEN picker re-renders with no tail / sheath / paw anywhere in its
-// labels, "feet" and "vulva" instead, and the head's tooltip on hover says "(face, mouth)"; the stored group and the setting key are
+// labels, "vulva" for the slit, the feet still "foot" (taxonomy v3, b5eddc36: no paws part), the head's tooltip never "muzzle"; the stored group and the setting key are
 // as expected; the command again brings the tail back.
 //   node dev/furry-check.mjs <out dir>
 import { connectTestApp } from './cdp-connect.mjs';
@@ -45,7 +45,7 @@ try {
   for (let k = 0; k < 8; k++) { await wait(500); await answer(); }
   await p.catch(() => {});
   await page.waitForFunction(() => app.doc.media && app.player.ready, null, { timeout: 60000 });
-  await ev(() => { app.setMode('track'); app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 4900 }]; }); app.player.pause(); app.player.seek(1000, { exact: true }); });
+  await ev(() => { app.setMode('track'); app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 4900 }]); }); app.player.pause(); app.player.seek(1000, { exact: true }); });
   await wait(800);
   await ev(() => { app.settings.set('tracking.groups.grow', false); app.settings.set('tracking.groups.snap', false); __pawDev.groupsFor(app).setWho('c1'); __pawDev.groupsFor(app).toggle(true); });
   await page.waitForFunction(() => __pawDev.groupsFor(app).on && __pawDev.groupsFor(app).onFrame, null, { timeout: 10000 });
@@ -59,7 +59,7 @@ try {
   await page.mouse.move(x0 + 10, y0); await wait(150); await page.keyboard.press('a');
   await page.waitForSelector('[data-testid="groups-picker"]', { timeout: 5000 }); await wait(300);
   const a = await picker();
-  ok(a.parts.includes('tail') && a.parts.includes('sheath') && /\bpaws\b/.test(a.labels), `on: the picker offers tail, sheath and paws (${a.parts.length} targets)`);
+  ok(a.parts.includes('tail') && a.parts.includes('sheath') && a.parts.includes('foot'), `on: the picker offers tail, sheath and feet (${a.parts.length} targets)`);
   await page.screenshot({ path: join(out, 'f1-picker-on.png') });
 
   // the View command, live (the picker stays open)
@@ -68,27 +68,27 @@ try {
   const b = await picker();
   ok(!!b, 'the picker is still open');
   ok(!/tail|paw|sheath|muzzle/i.test(b.labels), 'off: no tail / paw / sheath / muzzle in the picker: ' + b.labels.replace(/\s+/g, ' ').slice(0, 300));
-  ok(/\bfeet\b/.test(b.labels) && /\bvulva\b/.test(b.labels) && /\bhand\b/.test(b.labels), 'off: feet, vulva and hands are there');
-  ok(!b.parts.includes('tail') && !b.parts.includes('sheath') && b.parts.includes('paws') && b.parts.includes('slit'), 'the targets: no tail / sheath; paws and slit keep their ids');
+  ok(/\bfoot\b/.test(b.labels) && /\bvulva\b/.test(b.labels) && /\bhand\b/.test(b.labels), 'off: feet, vulva and hands are there');
+  ok(!b.parts.includes('tail') && !b.parts.includes('sheath') && b.parts.includes('foot') && b.parts.includes('slit'), 'the targets: no tail / sheath; foot and slit keep their ids');
   const tip = await tipOver('[data-testid="groups-picker"] g[data-drop-part="head"]');
-  ok(/face, mouth/.test(tip) && !/muzzle/.test(tip), 'the head\'s tooltip: "(face, mouth)": ' + tip);
-  const ftip = await tipOver('[data-testid="groups-picker"] g[data-drop-part="paws"][data-drop-side="l"]');
-  ok(/L feet/.test(ftip) && !/paw/i.test(ftip), 'the feet tooltip says feet: ' + ftip);
+  ok(/face and mouth/.test(tip) && !/muzzle/.test(tip), 'the head\'s tooltip: face and mouth, no muzzle: ' + tip);
+  const ftip = await tipOver('[data-testid="groups-picker"] g[data-drop-part="foot"][data-drop-side="l"]');
+  ok(/left foot/.test(ftip) && !/paw/i.test(ftip), 'the feet tooltip says foot: ' + ftip);
   await page.screenshot({ path: join(out, 'f2-picker-off.png') });
-  // assign the feet: stored as paws (the id never changes)
-  await page.click('[data-testid="groups-picker"] g[data-drop-part="paws"][data-drop-side="l"] .hit'); await wait(400);
-  ok(await ev(() => __pawDev.groupsFor(app).groups[0].name) === 'c1_paws_l', 'assigned "L feet": stored as c1_paws_l');
+  // assign the foot (b5eddc36, taxonomy v3: the leg ends in `foot`, no paws part)
+  await page.click('[data-testid="groups-picker"] g[data-drop-part="foot"][data-drop-side="l"] .sh >> nth=0'); await wait(400);   // an exact zone: its shape is the target (272930b2)
+  ok(await ev(() => __pawDev.groupsFor(app).groups[0].name) === 'c1_foot_l', 'assigned "L foot": stored as c1_foot_l');
   // paw-i5qx: the bar's groups list names it the same way
   await page.click('[data-testid="groups-list-open"]'); await wait(300);
   const row = await ev(() => document.querySelector('[data-testid="groups-list"] .grp .nm')?.textContent || '');
-  ok(/L feet/.test(row) && !/paw/i.test(row), 'the groups list says feet too: ' + row);
+  ok(/L foot/.test(row) && !/paw/i.test(row), 'the groups list says foot too: ' + row);
   await page.keyboard.press('Escape'); await wait(200);
 
   await ev(() => app.commands.run('view.furry')); await wait(300);
   await page.mouse.move(x0 + 10, y0); await wait(150); await page.keyboard.press('a');
   await page.waitForSelector('[data-testid="groups-picker"]', { timeout: 5000 }); await wait(300);
   const c = await picker();
-  ok(await ev(() => app.settings.get('content.furry')) === true && c.parts.includes('tail') && /Bottom L paws/.test(c.labels), 'the command again: the tail is back, the group reads "Bottom L paws"');
+  ok(await ev(() => app.settings.get('content.furry')) === true && c.parts.includes('tail') && /Bottom L foot/.test(c.labels), 'the command again: the tail is back, the group reads "Bottom L foot"');
 } catch (e) {
   fails++; console.log('FAIL [threw]', String(e?.stack || e).slice(0, 600));
 } finally {

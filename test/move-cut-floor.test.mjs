@@ -1,12 +1,13 @@
 // paw-jfwv: dragging the cut at 20 s left past the 15 s cut left a 1-frame shot ([15000, 15033]). The drag stops MIN_SHOT_MS
-// short of the neighbouring cut; a shot already shorter than that is never shrunk further, nor made to jump.
+// short of the neighboring cut; a shot already shorter than that is never shrunk further, nor made to jump.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { moveCut, MIN_SHOT_MS } from '../src/features/timeline/scenes.js';
+import { MIN_SHOT_MS } from '../src/features/timeline/scenes.js';
+import { dragCut as moveCut } from '../src/features/timeline/shotlist.js';   // Task 2.4: the cut drag on the stored shots
 
 const L = [{ start_ms: 0, end_ms: 15000 }, { start_ms: 15000, end_ms: 20000 }, { start_ms: 20000, end_ms: 25000 }];
 
-test('a cut dragged past its neighbour stops a sane distance short of it', () => {
+test('a cut dragged past its neighbor stops a sane distance short of it', () => {
   const r = moveCut(L, 2, 14000, 33);
   assert.equal(r[1].start_ms, 15000);
   assert.equal(r[1].end_ms, 15000 + MIN_SHOT_MS);

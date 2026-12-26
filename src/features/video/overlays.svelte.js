@@ -1,10 +1,11 @@
 // overlays.svelte.js -- the overlay layer other features draw on (app.player.overlays). Everything is in
-// normalised 0..1 video coordinates; env.map turns them into stage pixels through the same matrix as the video,
+// normalized 0..1 video coordinates; env.map turns them into stage pixels through the same matrix as the video,
 // so drawings stay glued under zoom, pan, rotation and flips.
 //
 //   const off = app.player.overlays.add({ id: 'tracking.runs', order: 10, draw(ctx, env) { ... } });
 //   app.player.overlays.addTool({ id: 'tracking.roi', cursor: 'crosshair', hint, down(p, e), move(p, e), up(p, e), context(p, e) });
 //   app.player.overlays.tool = 'tracking.roi';      // the active pointer tool (null = drag pans the view)
+//   a tool with `help(p, e)` says what F1 is about at a point: { hit, name } (features/help/at.js)
 //   a tool with `frame` (a CSS color) gets a border around the stage while it is the active tool (a mode easy to miss)
 //
 // draw(ctx, env) runs inside a Svelte effect: $state it reads is tracked, so a drawer repaints by itself when
@@ -20,7 +21,8 @@ export class Overlays {
 
   add(d) {
     this.drawers = [...this.drawers.filter((x) => x.id !== d.id), d].sort((a, b) => (a.order || 0) - (b.order || 0));
-    return () => this.remove(d.id);
+    // removed by the object it added, never by id: a remounted owner adds its successor under the same id before the old cleanup runs
+    return () => { if (this.drawers.includes(d)) this.drawers = this.drawers.filter((x) => x !== d); };
   }
   remove(id) { this.drawers = this.drawers.filter((x) => x.id !== id); }
   addTool(t) {
@@ -33,12 +35,12 @@ export class Overlays {
 
 // ---- drawing helpers (shared by every client) ----
 
-/** Path of a normalised rectangle (4 mapped corners: right under any rotation/flip). */
+/** Path of a normalized rectangle (4 mapped corners: right under any rotation/flip). */
 export function pathRect(ctx, env, x, y, w, h) {
   const p = [env.map(x, y), env.map(x + w, y), env.map(x + w, y + h), env.map(x, y + h)];
   ctx.moveTo(p[0][0], p[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(p[i][0], p[i][1]); ctx.closePath();
 }
-/** Path of a normalised polygon [[x, y], ...]. */
+/** Path of a normalized polygon [[x, y], ...]. */
 export function pathPoly(ctx, env, poly) {
   poly.forEach(([x, y], i) => { const [X, Y] = env.map(x, y); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
   ctx.closePath();

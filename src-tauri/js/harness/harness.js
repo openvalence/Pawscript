@@ -80,7 +80,7 @@ async function run(cfg) {
     assert(r.sha256 === w.sha256, 'sha differs');
     return { size: r.size, sha256: r.sha256 };
   });
-  await check('write_with_backup x3 + conflict + list_backups', async () => {
+  await check('write_with_backup x3 + conflict', async () => {
     const f = W('doc.funscript');
     await invoke('write_text_atomic', { path: f, text: 'foreign' });
     const a = await invoke('write_with_backup', { path: f, text: 'v1' });
@@ -93,9 +93,7 @@ async function run(cfg) {
     assert((await invoke('read_text', { path: f })).text === 'v3', 'conflict wrote anyway');
     const same = await invoke('write_with_backup', { path: f, text: 'v3' });
     assert(same.unchanged === true, 'expected unchanged');
-    const backups = await invoke('list_backups', { path: f });
-    assert(backups.some((x) => x.kind === 'first') && backups.some((x) => x.kind === 'rolling'), 'backup kinds');
-    return { first: a.first_backup, rolling: [b.rolling_backup, c.rolling_backup], conflict, backups: backups.length };
+    return { first: a.first_backup, rolling: [b.rolling_backup, c.rolling_backup], conflict };
   });
   await check('list_dir stem/ext + file_stat', async () => {
     for (const n of ['clip.funscript', 'clip.roll.funscript', 'clip2.funscript', 'clip.txt'])
@@ -117,18 +115,13 @@ async function run(cfg) {
     const list = await invoke('autosave_list');
     const c = list.find((x) => x.session === session);
     assert(c, 'candidate missing');
-    assert(c.snapshots.length === 2, 'keep=2 not honoured: ' + c.snapshots.length);
+    assert(c.snapshots.length === 2, 'keep=2 not honored: ' + c.snapshots.length);
     assert((await invoke('read_text', { path: c.snapshots[0].path })).text === '{"n":2}', 'newest snapshot content');
     await invoke('autosave_clear', { id: c.id });
     assert(!(await invoke('autosave_list')).some((x) => x.id === c.id), 'not cleared');
     return { id: c.id, unsaved_work: c.unsaved_work, saved: last.saved_ms };
   });
 
-  await check('media_tools', async () => {
-    const t = await invoke('media_tools');
-    assert(t.ffmpeg && t.ffprobe, 'ffmpeg/ffprobe missing');
-    return t;
-  });
   await check('media_probe', async () => {
     const p = await invoke('media_probe', { path: video });
     assert(p.video && p.duration_ms > 0, 'no video/duration');
@@ -224,10 +217,10 @@ async function run(cfg) {
     j.promise.then(() => (settled = true), () => (settled = true));
     await new Promise((r) => setTimeout(r, 300));
     const was = settled;
-    const cancelled = await invoke('job_cancel', { job: j.id });
+    const canceled = await invoke('job_cancel', { job: j.id });
     assert(!was, 'job finished before the 300 ms cancel; cannot test');
-    assert(cancelled === true, 'job_cancel returned ' + cancelled);
-    return await expectCode('cancelled', j.promise);
+    assert(canceled === true, 'job_cancel returned ' + canceled);
+    return await expectCode('canceled', j.promise);
   });
   if (videoNoAudio) await check('waveform_peaks on videoNoAudio -> no_audio', async () =>
     expectCode('no_audio', job('waveform_peaks', { path: videoNoAudio }).promise));

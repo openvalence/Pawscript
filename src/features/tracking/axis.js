@@ -1,5 +1,5 @@
 // axis.js -- the stroke axis: one arrow drawn on the video, from the OUT end (x0, y0) to the IN end (x1, y1), in
-// normalised 0..1 frame coords (trackers/README.md: moving toward (x1, y1) = lower pos, pos 0 = deepest).
+// normalized 0..1 frame coords (trackers/README.md: moving toward (x1, y1) = lower pos, pos 0 = deepest).
 // Pure parts (node-tested, test/tracking-axis.test.mjs): axisOk, axisInfo, axisParams, axisTool. drawAxis paints.
 
 export const AXIS_MODES = ['auto', 'vertical', 'horizontal', 'custom'];
@@ -91,7 +91,7 @@ export function axisTool({ id = 'tracking.axis', get, set, editable = () => true
   };
 }
 
-/** The arrow: line out -> in, a head at the in end, ringed ends labelled "out" / "in"; pend = a lone out end. */
+/** The arrow: line out -> in, a head at the in end, ringed ends labeled "out" / "in"; pend = a lone out end. */
 export function drawAxis(ctx, env, axis, { color, pend = null, dim = false } = {}) {
   if (!axisOk(axis) && !pend) return;
   ctx.save();

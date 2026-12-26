@@ -45,7 +45,7 @@ test('Ctrl+S on a video without a project writes <video stem>.pawproj beside the
 test('a .pawproj already beside the video is not taken over silently: Save As opens on that path', async () => {
   const { be, project, dialogs } = setup();
   be.files.set(PROJ, '{"other":"project"}');
-  be.saveDialog = async (o) => { dialogs.push(o); return null; };   // cancelled
+  be.saveDialog = async (o) => { dialogs.push(o); return null; };   // canceled
   assert.equal(await project.save(), false);
   assert.equal(dialogs.length, 1);
   assert.equal(dialogs[0].defaultPath, PROJ);

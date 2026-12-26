@@ -5,14 +5,18 @@
 // fake.mask mimics sam2_mask: box_or_points, channels, confidence, mask polygons, frames in bursts of 30.
 // Cuts: every 5 s the first frame has value null (like a scene cut).
 // fake.groups (paw-o74b) mimics the points trackers with painted groups (sem_groups; paw-2pcf: c1_hips sways and turns): a 4-point grid + 3 pinned points per
-// group, each group's centre / camera channels, scenes[].groups ids; v4.45 groups_only: the groups' points only, "lost"
+// group, each group's center / camera channels, scenes[].groups ids; v4.45 groups_only: the groups' points only, "lost"
 // 1.5 s either side of the seed (frames beyond not sent). FAKE_REQ_LOG=<file>: every track request's gist appended as a line.
 // FAKE_NAME_MS: name_groups answers after this long (paw-wzxu: a slow naming call in front of a SAM prompt).
 // FAKE_LIST_MS: the tracker list answers after this long (paw-ws19: the real sidecar's list takes seconds after start).
+// FAKE_SUGGEST_HAND=1 (paw-s1mb9): Suggest proposes a hand too; FAKE_GRID_SEM=1: fake.grid returns each group sent as healthy.
+// FAKE_GRID=<points> (paw-j5fa) lists fake.grid, a buffered points tracker like tapnext_points with box_points: `points` per frame
+// as points.py overlay() sends them ({points, boxes, pts}, a quarter in parts, 168 pinned to 7 groups), every frame in one burst
+// after the inference, ~200 channels in the result. FAKE_GRID_GAP_MS: a pause between the burst and the result.
 
 import { spawnSync } from 'node:child_process';
 import * as nfs from 'node:fs';
-import { basename } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,8 +30,6 @@ const own = [
 ];
 const shared = [
   P('pipe_invert', 'Invert direction', 'bool', false),
-  P('pipe_gate', 'Activity gate', 'choice', 'motion', null, null, ['off', 'motion']),
-  P('pipe_gate_motion', 'Gate motion threshold', 'float', 4.0, 0, 50),
   P('pipe_norm_window_ms', 'Norm window (ms)', 'int', 3000, 0, 20000),
   P('pipe_min_gap_ms', 'Min point gap (ms)', 'int', 120, 20, 1000),
   P('pipe_smooth_ms', 'Smoothing window (ms)', 'int', 100, 0, 2000),
@@ -47,6 +49,10 @@ const trackers = [
   { id: 'fake.groups', name: 'Fake points (painted groups)', roi: 'box', channels: [], params: [P('sem_groups', 'Pin painted groups', 'bool', true), P('group_points', 'Points per group (0 = auto: 16+, more for bigger parts)', 'int', 0, 0, 256), ...shared] },
   { id: 'sam2_mask', name: 'SAM 2.1 mask (fake: painted parts)', roi: 'box_or_points', channels: [], params: [P('model', 'Model size', 'choice', 'small', null, null, ['tiny', 'small', 'base_plus', 'large']), ...shared] },
 ];
+// paw-oqwb3 FAKE_FLOW=1: a Flow field stand-in (no ML, roi none): the default path's samples, no channels
+// paw-h7tw7 FAKE_FLOW=real: the real one (no ML: it needs no GPU), pawtrack.cli run by the python FAKE_PY names (else the one on PATH); on the rig C:/PawscriptDev/rig/venv/Scripts/python.exe
+if (process.env.FAKE_FLOW) trackers.push({ id: 'flow_field', name: 'Flow field (fake)', roi: 'none', channels: [], params: [...own, ...shared] });
+if (+process.env.FAKE_GRID > 0) trackers.push({ id: 'fake.grid', name: 'Fake grid points (buffered)', roi: 'box', channels: [], params: [P('box_points', 'Box points', 'int', 512, 0, 4096), ...(process.env.FAKE_GRID_SEM ? [P('sem_groups', 'Pin painted groups', 'bool', true)] : []), ...shared] });
 const sceneParams = [P('scene_len_s', 'Mean scene length (s)', 'float', 5, 1, 60)];
 const loopParams = [shared.find((p) => p.key === 'loop_min_confidence')];
 const describeParams = [P('min_score', 'Min tag score', 'float', 0.3, 0, 1), P('top_k', 'Tags kept', 'int', 12, 1, 50)];
@@ -103,7 +109,7 @@ async function trackGrouped(req) {
     while (seen.has(name)) name = base + j++;
     seen.add(name);
     const c = [g.poly.reduce((a, q) => a + q[0], 0) / g.poly.length, g.poly.reduce((a, q) => a + q[1], 0) / g.poly.length];
-    // paw-9qim: the 3 points half way from the centre to 3 of its vertices (inside the painting, as a real seeding inset leaves them)
+    // paw-9qim: the 3 points half way from the center to 3 of its vertices (inside the painting, as a real seeding inset leaves them)
     return { name, id: 4 + k, t_ms: g.t_ms, c, shaft: g.shaft === true, depth: g.depth === true && g.shaft !== true, off: [0, 1, 2].map((j) => g.poly[Math.floor((j * g.poly.length) / 3)]).map(([x, y]) => [0.5 * (x - c[0]), 0.5 * (y - c[1])]) };
   });
   const only = !!req.groups_only, seed = req.roi?.t_ms ?? req.start_ms;
@@ -112,11 +118,11 @@ async function trackGrouped(req) {
   // at 1 s), down to 20 % visible at 3 s (knot in at ~2.77 s: knot at 35 % +- 5 % of the length), hidden (no reading, the
   // body tracked) 3-4.5 s, back up (knot out at ~4.88 s), fully out at 6 s and pulled back (pulled out at 6 s), off frame
   // 7-7.5 s. The receiving part stays where the fake puts it; the base moves (bx = entry - 0.3 x visible).
-  const sh = !only && named.find((g) => g.shaft), whoOf = (g) => /^(c[12]|x)_/.exec(g.name)?.[1];
+  const sh = named.find((g) => g.shaft), whoOf = (g) => /^(c[12]|x)_/.exec(g.name)?.[1];   // paw-xlse7: groups_only too (cli.py want_pts)
   const recv = sh && named.find((g) => g !== sh && whoOf(g) !== whoOf(sh) && /^(c[12]|x)_(anus|slit|hips|torso)/.test(g.name));
   // paw-4c48.19 (v4.52): a group with `depth` (a part the owner turned on) gets the same pass's channels, its own story (strokes,
   // 1.2 s, 25..85 % visible), along its own axis (-140 deg: from the other side of the same receiver), record role 'part'
-  const dps = only ? [] : named.filter((g) => g.depth), drecv = (g) => named.find((o) => o !== g && whoOf(o) !== whoOf(g) && /^(c[12]|x)_(anus|slit|hips|torso)/.test(o.name));
+  const dps = named.filter((g) => g.depth), drecv = (g) => named.find((o) => o !== g && whoOf(o) !== whoOf(g) && /^(c[12]|x)_(anus|slit|hips|torso)/.test(o.name));
   const PART_RAD = (-140 * Math.PI) / 180, partStory = (s) => 0.55 + 0.3 * Math.cos((2 * Math.PI * s) / 1.2);
   const SHAFT_RAD = (-40 * Math.PI) / 180;   // paw-4c48.7: the shaft's axis (square units), not along the frame's x
   const story = process.env.FAKE_SHAFT_STORY === 'strokes'   // paw-4c48.10 (dev/shaft-source-check.mjs): strokes, 0.9 s, 20..90 % visible, held 3-3.6 s
@@ -192,11 +198,48 @@ async function trackGrouped(req) {
   const pointsOut = [];
   for (let i = 1; i < samples.length - 1; i++) if ((samples[i][1] - samples[i - 1][1]) * (samples[i + 1][1] - samples[i][1]) < 0) pointsOut.push({ at: samples[i][0], pos: Math.round(samples[i][1] * 100) });
   out({ type: 'result', samples, points: pointsOut, events: [], media, channels, confidence,
-    scenes: first == null ? [] : [{ start_ms: first, end_ms: only ? last + Math.round(frameMs) : req.end_ms, sign: 1, groups, ...shaftRec }],
+    // one scene per stretch between the request's hard cuts (as the sidecar splits a run at the document's cuts)
+    scenes: first == null ? [] : (() => {
+      const end = only ? last + Math.round(frameMs) : req.end_ms, at = (req.cuts || []).filter((c) => c.kind === 'hard' && c.t_ms > first && c.t_ms < end).map((c) => c.t_ms);
+      return [first, ...at].map((t, i, a) => ({ start_ms: t, end_ms: a[i + 1] ?? end, sign: 1, groups, ...shaftRec }));
+    })(),
     notes: [{ code: 'fake_groups', message: JSON.stringify({ groups_only: only, seed, groups: named.map((g) => g.name) }) }] });
 }
 
+/** paw-j5fa: fake.grid (FAKE_GRID above): a whole range as one buffered scene, frames in one burst, the result after. */
+async function trackGrid(req) {
+  const frameMs = 1000 / media.fps, total = Math.max(1, Math.floor((req.end_ms - req.start_ms) / frameMs)), n = +process.env.FAKE_GRID;
+  const roi = req.roi?.kind === 'box' ? req.roi : { x: 0.2, y: 0.2, w: 0.6, h: 0.6 }, side = Math.ceil(Math.sqrt(n)), r4 = (x) => Math.round(x * 1e4) / 1e4, D = 0.006;
+  for (let k = 0; k <= 20; k++) { out({ type: 'progress', done: Math.round((k / 20) * total), total, stage: 'inference' }); await sleep(50); }
+  const samples = [], channels = {}, names = Array.from({ length: 200 }, (_, k) => `ch${k}`);
+  for (const c of names) channels[c] = [];
+  for (let i = 0; i <= total; i++) {
+    const tm = Math.round(req.start_ms + i * frameMs), v = 0.5 + 0.5 * Math.sin((2 * Math.PI * tm) / 1000), pts = [];
+    for (let j = 0; j < n; j++) {
+      const x = r4(Math.min(1, Math.max(0, roi.x + (roi.w * ((j % side) + 0.5)) / side + 0.01 * Math.sin(tm / 300 + j)))), y = r4(Math.min(1, Math.max(0, roi.y + (roi.h * (Math.floor(j / side) + 0.5)) / side + 0.02 * v)));
+      const vis = (i * 7 + j * 13) % 10 ? 1 : 0, g = (j % 6) - 1, s = j < 168 ? 1 + (j % 7) : 0, part = !s && j % 4 === 0 ? 1 + (j % 5) : 0;
+      pts.push(s ? [x, y, vis, g, 0, s] : part ? [x, y, vis, g, part] : [x, y, vis, g]);
+    }
+    out({ type: 'frame', t_ms: tm, value: +v.toFixed(4), overlay: { points: pts.filter((q) => q[2]).map((q) => [q[0], q[1]]), boxes: pts.filter((q) => !q[2]).map((q) => [r4(q[0] - D), r4(q[1] - D), 2 * D, 2 * D]), pts } });
+    samples.push([tm, +v.toFixed(4)]);
+    names.forEach((c, k) => channels[c].push([tm, +(Math.sin(tm / (200 + k)) * 0.3).toFixed(4)]));
+  }
+  out({ type: 'progress', done: total, total, stage: 'frames' });
+  if (+process.env.FAKE_GRID_GAP_MS > 0) await sleep(+process.env.FAKE_GRID_GAP_MS);
+  const points = samples.filter((_, i) => i % 15 === 0).map(([at, y]) => ({ at, pos: Math.round(y * 100) }));
+  // paw-s1mb9 FAKE_GRID_SEM=1: each group sent comes back healthy (sem_<name>_n / _x / _y), as Track keeps a painted part
+  // (every other group strokes against the first at 1.25 Hz, so a fused stroke has turns)
+  if (process.env.FAKE_GRID_SEM) (req.groups || []).filter((g) => g?.name).forEach((g, j) => { for (const [k, f] of [['n', () => 0.1], ['x', (t) => 0.5 + (j ? 0.08 * Math.sin((2 * Math.PI * t) / 800) : 0)], ['y', (t) => 0.5 + (j ? 0.05 * Math.sin((2 * Math.PI * t) / 800) : 0)]]) channels[`sem_${g.name}_${k}`] = samples.map(([t]) => [t, +f(t).toFixed(4)]); });
+  await new Promise((res) => process.stdout.write(JSON.stringify({ type: 'result', samples, points, events: [], media, channels, confidence: samples.map(([t]) => [t, 0.9]),
+    scenes: [{ start_ms: req.start_ms, end_ms: req.end_ms, sign: 1 }] }) + '\n', res));
+}
+
 async function track(req) {
+  if (req.tracker === 'flow_field' && process.env.FAKE_FLOW === 'real') {
+    const params = Object.fromEntries(Object.entries(req.params || {}).filter(([k]) => k.startsWith('flow_')));
+    return process.exit(spawnSync(process.env.FAKE_PY || 'python', ['-m', 'pawtrack.cli'], { cwd: 'trackers', input: JSON.stringify({ ...req, params }), stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true }).status ?? 1);
+  }
+  if (req.tracker === 'fake.grid') return trackGrid(req);
   if (req.tracker === 'sam2_mask' && req.groups?.length) return trackPainted(req);
   if (req.tracker === 'fake.groups') return trackGrouped(req);
   const t = trackers.find((x) => x.id === req.tracker);
@@ -240,7 +283,7 @@ async function track(req) {
     if (burst ? i % 30 === 29 : delay) await sleep(burst ? 150 : delay);
   }
   // paw-rxr3 (v4.44): FAKE_SHAFT_MS=<ms per frame> plays a shaft pass after the frames: stage "shaft" with each frame's
-  // t_ms and an outline (a disc swinging round the roi's centre), then the points stage as the real sidecar
+  // t_ms and an outline (a disc swinging round the roi's center), then the points stage as the real sidecar
   if (+process.env.FAKE_SHAFT_MS > 0) {
     out({ type: 'progress', done: total, total, stage: 'points' });
     const cx = roi?.kind === 'box' ? roi.x + roi.w / 2 : 0.5, cy = roi?.kind === 'box' ? roi.y + roi.h / 2 : 0.5;
@@ -256,9 +299,7 @@ async function track(req) {
   for (let c = Math.ceil((req.start_ms + 1) / 5000) * 5000; c < req.end_ms; c += 5000) cuts.push(c);
   const lastEnd = samples.length ? samples[samples.length - 1][0] + Math.round(frameMs) : req.end_ms;
   const scenes = cuts.map((c, i) => ({ start_ms: c, end_ms: i + 1 < cuts.length ? cuts[i + 1] : lastEnd, sign: p.pipe_invert ? -1 : 1 }));
-  // events: the first 600 ms is idle; user spans are echoed (active ones produce nothing); a long still run in scene 1
-  events.push({ t_ms: req.start_ms, end_ms: Math.min(req.end_ms, req.start_ms + 600), kind: 'idle', label: 'idle 0.6 s' });
-  if (req.end_ms - req.start_ms > 3000) events.push({ t_ms: req.start_ms + 1500, end_ms: req.start_ms + 2500, kind: 'still', label: 'still 1.0 s' });
+  // events: user spans are echoed (active ones produce nothing)
   for (const sp of req.spans || []) if (sp.state !== 'active') events.push({ t_ms: sp.start_ms, end_ms: sp.end_ms, kind: sp.state, label: `${sp.state} ${((sp.end_ms - sp.start_ms) / 1000).toFixed(1)} s` });
   events.sort((a, b) => a.t_ms - b.t_ms);
   if (p.loop_fold !== 'off') for (let k = 0, s = req.start_ms; s <= req.end_ms; k++, s += 1000) events.push({ t_ms: s, kind: 'cycle', label: 'cycle ' + (k + 1) });
@@ -274,26 +315,6 @@ async function track(req) {
   out({ type: 'result', samples, points: pts, events, media, scenes, ...(burst ? { channels } : {}), confidence });
 }
 
-// v4.49 grid describe (paw-2lp7.3): every `step` frames (+ each shot's first / last frame), or the frames at / before `times`;
-// a made-up timeline: anal penetration over 10..70 % of the video, a handjob over 30..60 %, cum over 60..70 %
-function fakeGrid(grid, m) {
-  const fl = 1000 / (m.fps || 25), n = Math.max(1, Math.floor(m.duration_ms / fl)), D = m.duration_ms, T = (k) => Math.round(k * fl);
-  let ks;
-  if (grid.times) ks = [...new Set(grid.times.map((t) => Math.max(0, Math.min(n - 1, Math.floor((t + 0.5) / fl)))))].sort((a, b) => a - b);
-  else {
-    const s = new Set(), step = Math.max(1, grid.step || 12), lo = Math.ceil((grid.start_ms || 0) / fl), hi = grid.end_ms != null ? Math.ceil(grid.end_ms / fl) : n;
-    const cuts = [...new Set([lo, hi, ...(grid.shots || []).flat().map((t) => Math.ceil(t / fl)).filter((k) => k > lo && k < hi)])].sort((a, b) => a - b);
-    for (let i = 0; i + 1 < cuts.length; i++) { for (let k = cuts[i]; k < cuts[i + 1]; k += step) s.add(k); s.add(cuts[i + 1] - 1); }
-    ks = [...s].sort((a, b) => a - b);
-  }
-  return ks.map((k) => {
-    const t = T(k), f = t / D, tags = {};
-    if (f >= 0.1 && f < 0.7) { tags.anal_penetration = 0.95; tags.sex = 0.9; }
-    if (f >= 0.3 && f < 0.6) tags.handjob = 0.93;
-    if (f >= 0.6 && f < 0.7) tags.cumshot = 0.92;
-    return { t_ms: t, frame: k, tags };
-  });
-}
 
 const TAGS = [['solo', 0.97, null], ['canine', 0.93, [0.12, 0.2, 0.3, 0.45]], ['penis', 0.88, [0.42, 0.35, 0.16, 0.3]], ['outside', 0.71, null], ['knot', 0.4, [0.46, 0.5, 0.08, 0.1]], ['3d', 0.35, null]];
 
@@ -320,10 +341,17 @@ function scoreRange(cand, ref, a, b, fps) {
     dt_median_ms: med, dt_p90_ms: dts.length ? dts[Math.floor(dts.length * 0.9)] : null, dt_median_frames: med == null ? null : med / (1000 / (fps || 30)), amp_ratio: 0.95, t0: a, t1: b, duration_ms: b - a, fps: fps || 30 };
 }
 
-let buf = '';
+// the request is one line; stdin may stay open after it: a further line stops the run (paw-xlaxt), as cli.py's one-shot runs do
+let buf = '', asked = false;
 process.stdin.setEncoding('utf8');
-process.stdin.on('data', (d) => (buf += d));
-process.stdin.on('end', async () => {
+process.stdin.on('data', (d) => {
+  if (asked) { if (d.trim()) { out({ type: 'error', message: 'canceled', canceled: true }); process.exit(1); } return; }
+  buf += d; if (buf.includes('\n')) run();
+});
+process.stdin.on('end', () => { if (!asked) run(); });
+const run = () => answer().finally(() => process.stdin.destroy());   // open, it would keep this process
+async function answer() {
+  asked = true;
   let req;
   try { req = JSON.parse(buf); } catch { out({ type: 'error', message: 'bad request json' }); process.exit(1); }
   process.stderr.write('fake-pawtrack ' + req.cmd + '\n');
@@ -347,30 +375,33 @@ process.stdin.on('end', async () => {
     const exact = req.start_ms < 5000;   // the fake: scenes starting at 5 s or later are only periodic
     out({ type: 'result', period_ms: exact ? period_ms : null, period_frames: exact ? Math.round((period_ms / 1000) * media.fps) : null, confidence: exact ? 0.93 : 0.22, cycles: exact ? cycles : 0,
       kind: exact ? 'exact' : 'periodic', prominence: exact ? 1.4 : 0.35, motion_period_frames: Math.round((period_ms / 1000) * media.fps), motion_period_ms: period_ms, held: { step: 2, ratio: 0.5 }, media });
-  } else if (req.cmd === 'describe' && req.grid) {
-    probe(req.video);
-    const all = fakeGrid(req.grid, media);
-    out({ type: 'progress', done: 0, total: all.length, stage: 'grid' });
-    for (let i = 0; i < all.length; i += 16) { await sleep(20); out({ type: 'samples', samples: all.slice(i, i + 16) }); out({ type: 'progress', done: Math.min(all.length, i + 16), total: all.length, stage: 'grid' }); }
-    out({ type: 'result', samples: all, step: req.grid.step || 12, frames: media.frame_count, model: 'fake-tagger', thresholds: { anal_penetration: 0.4, sex: 0.5, handjob: 0.45, cumshot: 0.4 }, media });
   } else if (req.cmd === 'describe') {
     probe(req.video);
-    const one = () => ({
+    // the fake: a range starting at 20 s or later is an explicit picture with no act named (Describe's "?", auto-acts.js)
+    const one = (t0 = req.start_ms) => ({
       model: 'fake-tagger',
-      tags: TAGS.map(([tag, score, box]) => ({ tag, score, box })),
-      summary: { count: 'solo', species: ['canine'], acts: ['masturbation'], visible_parts: ['penis'], knot: true, rating: 'explicit', positions: ['standing'], views: ['side'] },
+      tags: TAGS.filter(([tag]) => t0 < 20000 || tag !== 'penis').map(([tag, score, box]) => ({ tag, score, box })),
+      summary: { count: 'solo', species: ['canine'], acts: t0 >= 20000 ? [] : ['masturbation'], visible_parts: ['penis'], knot: true, rating: 'explicit', positions: ['standing'], views: ['side'] },
       per_frame: [],
     });
     await sleep(600);
     if (req.ranges) {   // v4.2: one request, one result per range
       const n = req.ranges.length, results = [];
       out({ type: 'progress', done: 0, total: n, stage: 'model load' });
-      for (let i = 0; i < n; i++) { await sleep(150); out({ type: 'progress', done: i + 1, total: n, stage: 'describe', range: i, ranges: n }); results.push(one()); out({ type: 'described', range: i, ...results[i] }); }
+      for (let i = 0; i < n; i++) { await sleep(150); out({ type: 'progress', done: i + 1, total: n, stage: 'describe', range: i, ranges: n }); results.push(one(req.ranges[i][0])); out({ type: 'described', range: i, ...results[i] }); }
       out({ type: 'result', results, media });
     } else {
       out({ type: 'progress', done: 1, total: 1 });
       out({ type: 'result', ...one(), media });
     }
+  } else if (req.cmd === 'hydra_view') {   // a 42 x 24 patch grid: a penis blob that seeds its part, an act tag, a faint background tag
+    const W = 42, H = 24, bump = (cx, cy, r) => Array.from({ length: W * H }, (_, i) => Math.round(255 * Math.exp(-(((i % W) - cx) ** 2 + (Math.floor(i / W) - cy) ** 2) / (r * r))));
+    const pen = bump(18, 13, 3), on = pen.map((v) => (v >= 128 ? 255 : 0));
+    out({ type: 'result', t_ms: Math.round(req.t_ms), frame_wh: [768, 432], device: 'cpu', grid: [W, H], ms: 1400, parts: { penis: { w: W, h: H, map: on, score: 0.93, peak: [0.44, 0.56], cells: on.filter(Boolean).length } },
+      tags: [{ tag: 'penis', p: 0.93, thr: 0.6, strong: true, part: 'penis', box: [0.36, 0.42, 0.17, 0.29], heat: { w: W, h: H, map: pen } },
+        { tag: 'masturbation', p: 0.81, thr: 0.5, strong: true, part: null, box: [0.3, 0.3, 0.3, 0.4], heat: { w: W, h: H, map: bump(16, 11, 6) } },
+        { tag: 'solo', p: 0.8, thr: 0.7, strong: true, part: null, box: null },
+        { tag: 'wallpaper', p: 0.55, thr: 0.5, strong: true, part: null, box: [0.7, 0.05, 0.25, 0.3], heat: { w: W, h: H, map: bump(34, 4, 4) } }] });
   } else if (req.cmd === 'suggest_groups' && /many/.test(req.image || '')) {   // paw-r6t0: what a young head used to return: 6 good proposals, then ragged duplicates and weak guesses (every candidate carries its score)
     const blobp = (x, y, r, k = 0, rag = 0) => Array.from({ length: 24 }, (_, i) => { const th = (i / 24) * 2 * Math.PI; const rr = r * (1 + rag * (((i * 7 + k) % 5) - 2) / 5); return [+(x + rr * Math.cos(th) * 0.56).toFixed(4), +(y + rr * Math.sin(th)).toFixed(4)]; });
     const g = (name, who, part, side, x, y, r, score, rag = 0, k = 0) => ({ name, who, part, side, poly: blobp(x, y, r, k, rag), score, source: 'seeder', outline: 'head', pinned: true, ...(score < 0.7 ? { tentative: true } : {}) });
@@ -381,6 +412,8 @@ process.stdin.on('end', async () => {
       g('c1_balls', 'c1', 'balls', null, 0.4, 0.68, 0.035, 0.92), g('c1_balls', 'c1', 'balls', null, 0.5, 0.72, 0.03, 0.55, 0.6, 7), g('c2_head', 'c2', 'head', null, 0.9, 0.12, 0.04, 0.75, 0.6, 8),
       g('c1_tail', 'c1', 'tail', null, 0.06, 0.8, 0.04, 0.62, 0.7, 9), g('c1_torso', 'c1', 'torso', null, 0.28, 0.46, 0.08, 0.99), g('c1_torso', 'c1', 'torso', null, 0.5, 0.35, 0.04, 0.74, 0.6, 10)];
     out({ type: 'result', t_ms: 0, frame: 'image', frame_wh: [640, 360], ms: 300, media: { width: 640, height: 360 }, seeder: { frames: 9, videos: 9, trained_at: 1, parts: ['head', 'hips', 'penis', 'tail', 'balls', 'hand', 'paws', 'torso'] }, groups });
+  } else if (req.cmd === 'suggest_groups' && req.trace && req.video && nfs.existsSync(join(dirname(req.video), 'suggest-trace.json'))) {   // a real answer saved beside the video: "What Suggest sees" as the model fills it
+    out({ ...JSON.parse(nfs.readFileSync(join(dirname(req.video), 'suggest-trace.json'), 'utf8')), type: 'result', t_ms: req.t_ms });
   } else if (req.cmd === 'suggest_groups') {   // v4.18: a learned head (one confident, one tentative), a tag part; the 3rd candidate wins
     const samState = (cx, cy, r) => {   // v4.37: what a SAM-drawn proposal carries: the prompts sent and SAM's chosen mask (a disc here), run-length coded at 320 wide
       const mw = 320, mh = 180, rle = []; let v = -1, c = 0;
@@ -393,11 +426,17 @@ process.stdin.on('end', async () => {
     const seeded = !!req.seed?.dir;
     // v4.13 prior (paw-lgtx check): every prior identity re-found 0.01 to the right, except a tail (missing)
     const refound = (req.prior || []).filter((p) => !/tail/.test(p.name)).map((p) => ({ name: p.name, who: p.who, part: p.part, side: p.side ?? null, poly: (p.poly || []).map(([x, y]) => [+(x + 0.01).toFixed(4), y]), score: 0.8, source: 'tagger', pinned: true, prior: p.name, unconfirmed: true }));
-    out({ type: 'result', t_ms: t, frame: req.image ? 'image' : cands ? 'best' : 'given', frame_wh: [640, 360], ms: 300, media: media0, ...(cands ? { candidates: cands } : {}), ...(req.prior?.length ? { missing: req.prior.filter((p) => /tail/.test(p.name)).map((p) => p.name) } : {}), ...(seeded ? { seeder: { frames: 29, videos: 3, trained_at: 1, parts: ['head', 'hips', 'penis'] }, who: { bodies: 2, by: 'left', conf: 0.5, sam: 'used', ms: 30 } } : {}), groups: [...refound,
+    // vNEXT `trace` ("What Suggest sees"): heat for the groups below, a hand the torso beats, a knot on no penis, a faint tail
+    const HW = 42, HH = 24, heatOf = (cx, cy, r, p) => ({ w: HW, h: HH, score: p, source: 'seeder', map: Array.from({ length: HW * HH }, (_, i) => Math.round(255 * p * Math.exp(-(((i % HW) + 0.5 - cx * HW) ** 2 + (Math.floor(i / HW) + 0.5 - cy * HH) ** 2) / (r * r)))) });
+    const trace = req.trace ? { bar: 0.5, heat: { head: heatOf(0.7, 0.25, 3, 0.91), tail: heatOf(0.2, 0.7, 3, 0.55), penis: { ...heatOf(0.45, 0.55, 3, 0.81), source: 'tagger' }, torso: heatOf(0.6, 0.55, 4, 0.78), hand: heatOf(0.62, 0.5, 2, 0.6), knot: heatOf(0.3, 0.2, 2, 0.58), neck: heatOf(0.66, 0.36, 2, 0.31) },
+      dropped: [{ part: 'torso', who: 'c1', side: null, score: 0.78, why: 'overlap', by: 'head', poly: sq(0.6, 0.55, 0.1) }, { part: 'hand', who: null, side: null, score: 0.6, why: 'hotter', by: 'torso', poly: sq(0.62, 0.5, 0.04) }, { part: 'knot', who: 'c1', side: null, score: 0.58, why: 'owner', by: 'penis', poly: sq(0.3, 0.2, 0.04) }] } : null;
+    out({ type: 'result', ...(trace ? { trace } : {}), t_ms: t, frame: req.image ? 'image' : cands ? 'best' : 'given', frame_wh: [640, 360], ms: 300, media: media0, ...(cands ? { candidates: cands } : {}), ...(req.prior?.length ? { missing: req.prior.filter((p) => /tail/.test(p.name)).map((p) => p.name) } : {}), ...(seeded ? { seeder: { frames: 29, videos: 3, trained_at: 1, parts: ['head', 'hips', 'penis'] }, who: { bodies: 2, by: 'left', conf: 0.5, sam: 'used', ms: 30 } } : {}), groups: [...refound,
       ...(seeded ? [{ name: 'c1_head', who: 'c1', part: 'head', side: null, poly: sq(0.7, 0.25, 0.06), score: 0.91, source: 'seeder', outline: 'sam', mask_from: 'sam', sam: samState(0.7, 0.25, 19), pinned: true, named: 'left', who_by: 'left', who_conf: 0.5 },
         { name: 'c2_tail', who: 'c2', part: 'tail', side: null, poly: sq(0.2, 0.7, 0.05), score: 0.55, source: 'seeder', outline: 'head', pinned: true, tentative: true, named: 'left', who_by: 'left', who_conf: 0.5 }] : []),
-      { name: 'c1_penis', who: 'c1', part: 'penis', side: null, poly: sq(0.45, 0.55, 0.05), score: 0.81, source: 'tagger', outline: 'grabcut', pinned: true }] });
-  } else if (req.cmd === 'name_groups') {   // v4.34: every third unnamed blob is doubtful ("hips" 45 %), the others are confident "thighs"; named blobs answer unknown
+      { name: 'c1_penis', who: 'c1', part: 'penis', side: null, poly: sq(0.45, 0.55, 0.05), score: 0.81, source: 'tagger', outline: 'grabcut', pinned: true },
+      // paw-s1mb9 FAKE_SUGGEST_HAND=1: a hand too, on the Bottom (an act chip gives it to the act's character)
+      ...(process.env.FAKE_SUGGEST_HAND ? [{ name: 'c1_hand_r', who: 'c1', part: 'hand', side: 'r', poly: sq(0.3, 0.4, 0.06), score: 0.74, source: 'tagger', outline: 'grabcut', pinned: true }] : [])] });
+  } else if (req.cmd === 'name_groups') {   // v4.34: every third unnamed blob is doubtful ("torso" 45 %), the others are confident "thigh"; named blobs answer unknown
     if (+process.env.FAKE_NAME_MS > 0) await sleep(+process.env.FAKE_NAME_MS);
     let u = 0;
     const limb = req.masks.find((m) => ['shoulder', 'forearm', 'shin'].includes(m.part))?.part;   // paw-5r1: a named limb segment: the unnamed blobs are proposed as that part (no who: the owner's)
@@ -405,13 +444,13 @@ process.stdin.on('end', async () => {
       if (m.part) return { part: [], conf: 0, auto: false, who: null, who_by: null, named: true };
       if (limb) return { part: [{ part: limb, p: 0.97 }, { part: 'hand', p: 0.02 }], conf: 0.97, auto: true, who: null, who_by: null, named: false };
       const doubt = u++ % 3 === 2;   // v4.36: the first confident one also carries a sure who (c2), the others a doubtful one (the left-head fallback)
-      return doubt ? { part: [{ part: 'hips', p: 0.45 }, { part: 'thighs', p: 0.3 }, { part: 'torso', p: 0.1 }], conf: 0.45, auto: false, who: null, who_by: null, named: false }
-        : { part: [{ part: 'thighs', p: 0.97 }, { part: 'hips', p: 0.02 }, { part: 'torso', p: 0.01 }], conf: 0.97, auto: true, who: u === 1 ? 'c2' : null, who_by: u === 1 ? 'bodies' : null, who_conf: u === 1 ? 0.97 : undefined, named: false };
+      return doubt ? { part: [{ part: 'torso', p: 0.45 }, { part: 'thigh', p: 0.3 }, { part: 'breast', p: 0.1 }], conf: 0.45, auto: false, who: null, who_by: null, named: false }
+        : { part: [{ part: 'thigh', p: 0.97 }, { part: 'torso', p: 0.02 }, { part: 'breast', p: 0.01 }], conf: 0.97, auto: true, who: u === 1 ? 'c2' : null, who_by: u === 1 ? 'bodies' : null, who_conf: u === 1 ? 0.97 : undefined, named: false };
     }) });
   } else if (req.cmd === 'segment') {   // v4.25: a deliberately RAGGED mask round the first positive point: a wavy fringe, a hole, a speck and a far island (the app must clean it)
     if (+process.env.FAKE_SEGMENT_MS > 0) await sleep(+process.env.FAKE_SEGMENT_MS);   // paw-evlj: a slow card (or a loaded PC): answers later than the wheel turns
     const mw = req.mask_w || 320, mh = Math.round(mw * 9 / 16), [px, py] = req.pos?.[0] || [0.5, 0.5], cx = px * mw, cy = py * mh, R = 0.09 * mh;
-    if (req.mask) {   // v4.35: a mask prompt (a loosen / tighten notch, a refinement dab): four answers, discs round the prompt's centre, 0.8 / 1 / 1.25 / 1.7 x its radius
+    if (req.mask) {   // v4.35: a mask prompt (a loosen / tighten notch, a refinement dab): four answers, discs round the prompt's center, 0.8 / 1 / 1.25 / 1.7 x its radius
       let n = 0, sx = 0, sy = 0, i = 0;
       for (let k = 0; k < req.mask.rle.length; k += 2) { const v = req.mask.rle[k], run = req.mask.rle[k + 1]; if (v >= 8) for (let j = 0; j < run; j++) { n++; sx += (i + j) % req.mask.w; sy += Math.floor((i + j) / req.mask.w); } i += run; }
       const X = sx / Math.max(1, n), Y = sy / Math.max(1, n), rp = Math.sqrt(n / Math.PI), encm = (m) => { const rle = []; let v = -1, c = 0; for (const f of m) { const q = Math.round(f * 15); if (q === v) c++; else { if (c) rle.push(v, c); v = q; c = 1; } } if (c) rle.push(v, c); return { w: mw, h: mh, rle }; };
@@ -439,6 +478,14 @@ process.stdin.on('end', async () => {
     };
     const masks = [{ mask: enc(a), score: 0.9, area: 0.01, m: a }, { mask: enc(big), score: 0.7, area: 0.09, m: big }].slice(req.single ? 1 : 0).map(({ m, ...r }) => (req.logits ? { ...r, logits: lg(m) } : r));
     out({ type: 'result', frame_wh: [1920, 1080], mask_wh: [mw, mh], cached: false, ms: { embed: 1, decode: 1 }, masks });
+  } else if (req.cmd === 'throb') {   // vNEXT (wt-throb): twitches at FAKE_THROB_MS (comma list of ms), else 700 ms in and then every 450 / 900 ms in turn
+    out({ type: 'progress', done: 0, total: 4, stage: 'throb' });
+    const a = req.start_ms, b = req.end_ms, at = process.env.FAKE_THROB_MS ? process.env.FAKE_THROB_MS.split(',').map(Number) : Array.from({ length: Math.ceil((b - a) / 675) }, (_, k) => a + 700 + 675 * k + (k % 2 ? -225 : 0));
+    out({ type: 'result', throb: { seed: req.seed ? 'painted' : 'tagger', twitches: at.filter((t) => t >= a && t <= b).map((t, k) => ({ at: t, size: 4 + (k % 3) })), frames: Math.round((b - a) / 40), lost: 0, t: [], trace: [] } });
+  } else if (req.cmd === 'wink') {   // vNEXT (wt-wink): clenches at FAKE_WINK_MS (comma list of ms; empty: none), else 600 ms in and then every 900 ms
+    out({ type: 'progress', done: 0, total: 4, stage: 'wink' });
+    const a = req.start_ms, b = req.end_ms, at = process.env.FAKE_WINK_MS != null ? process.env.FAKE_WINK_MS.split(',').filter(Boolean).map(Number) : Array.from({ length: Math.ceil((b - a) / 900) }, (_, k) => a + 600 + 900 * k);
+    out({ type: 'result', wink: { seed: req.seed ? 'painted' : 'tagger', ...(req.seed ? {} : { part: 'anus' }), clenches: at.filter((t) => t >= a && t <= b).map((t, k) => ({ at: t, size: 5 + (k % 2) })), frames: Math.round((b - a) / 40), lost: 0, t: [], trace: [] } });
   } else if (req.cmd === 'seed_train') {   // v4.18
     out({ type: 'progress', done: 1, total: 1, stage: 'training' });
     // v4.32: with a `dataset` the record and a score go to that dataset's folder (head.json / score.json), numbers from its label count
@@ -462,4 +509,4 @@ process.stdin.on('end', async () => {
     const act = req.datasets.find((d) => d.id === req.active); if (act) nfs.writeFileSync(act.dir + '/cross.json', JSON.stringify(res));
     out({ type: 'result', ...res });
   } else { out({ type: 'error', message: 'unknown cmd ' + req.cmd }); process.exit(1); }
-});
+}

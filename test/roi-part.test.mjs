@@ -2,8 +2,10 @@
 // the tracker. Old box runs keep their seed frame from run.roi.t_ms (seed-marks.js), untouched.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paintedParts, partBox, partRange, pickOrder, roiTracker } from '../src/features/tracking/roi-part.js';
+import { paintedParts, partBox, partRange, pickOrder, rivalsOf, roiTracker } from '../src/features/tracking/roi-part.js';
 import { seedTimes } from '../src/features/tracking/seed-marks.js';
+import { ignoreRegions } from '../src/features/tracking/groups.js';
+import { fromScenes } from './timeline-fixtures.mjs';
 
 const sq = (cx, cy, r) => [[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r]];
 const G = (name, t_ms, poly = sq(0.5, 0.5, 0.1), x = {}) => ({ name, t_ms, poly, who: name.split('_')[0], part: name.split('_')[1], ...x });
@@ -13,11 +15,22 @@ const scenes = [
 ];
 
 test('paintedParts: one per name, its earliest painting the seed, in seed order; ignore regions and parts turned off are not parts', () => {
-  const p = paintedParts(scenes, 0, 9000);
+  const p = paintedParts(fromScenes(scenes), 0, 9000);
   assert.deepEqual(p.map((x) => [x.name, x.group.t_ms]), [['c2_penis', 1000], ['c1_anus', 1000], ['c2_balls', 6000]]);
-  assert.deepEqual(paintedParts(scenes, 4000, 9000).map((x) => x.name), ['c2_balls'], 'only the range');
-  assert.deepEqual(paintedParts(scenes, 2000, 4000).map((x) => [x.name, x.group.t_ms]), [['c2_penis', 2500]], 'inside the range: its painting there');
-  assert.deepEqual(paintedParts([], 0, 1000), []);
+  assert.deepEqual(paintedParts(fromScenes(scenes), 4000, 9000).map((x) => x.name), ['c2_balls'], 'only the range');
+  assert.deepEqual(paintedParts(fromScenes(scenes), 2000, 4000).map((x) => [x.name, x.group.t_ms]), [['c2_penis', 2500]], 'inside the range: its painting there');
+  assert.deepEqual(paintedParts(fromScenes([]), 0, 1000), []);
+});
+
+test('rivalsOf: the other painted parts go along with a part, each once, its painting nearest the seed, flagged; never the part itself', () => {
+  const all = [G('c2_penis', 1000), G('c2_balls', 3000), G('c2_balls', 1000), G('c1_head', 2000, undefined, { shaft: true, pinned: true }), { name: 'blob1', t_ms: 1000, poly: sq(0.1, 0.1, 0.1), pinned: false }];
+  const r = rivalsOf(all, [all[0]], 1000);
+  assert.deepEqual(r.map((g) => [g.name, g.t_ms, g.rival, g.shaft]), [['c2_balls', 1000, true, undefined], ['c1_head', 2000, true, undefined]]);
+  assert.deepEqual(rivalsOf(all.slice(0, 1), [all[0]], 1000), []);
+  const one = G('ignore', 1000), far = { ...G('ignore2', 8000) }, on = [{ start_ms: 0, end_ms: 4000, groups: [G('c2_penis', 1000), one, { ...one, name: 'ignore3', off: true }] }, { start_ms: 4000, end_ms: 9000, groups: [far] }];
+  const ig = ignoreRegions(fromScenes(on), 0, 4000);
+  assert.deepEqual(ig, [{ name: 'ignore', poly: one.poly, t_ms: 1000 }], 'the ignore regions of the range that are on');
+  assert.deepEqual(rivalsOf([], [all[0]], 1000, ig), [{ name: 'ignore', poly: one.poly, pinned: true, t_ms: 1000, rival: true }], 'they go along too');
 });
 
 test('partBox: the bounds plus 10 % each side, inside the frame; a degenerate painting has none', () => {
@@ -34,6 +47,9 @@ test('partRange: the shot of the seed, inside the span', () => {
   assert.deepEqual(partRange(scenes, 1000, { t0: 0, t1: 9000 }), { start: 0, end: 4000 });
   assert.deepEqual(partRange(scenes, 6000, { t0: 5000, t1: 9000 }), { start: 5000, end: 9000 });
   assert.deepEqual(partRange([], 6000, { t0: 5000, t1: 7000 }), { start: 5000, end: 7000 }, 'no shots: the span');
+  assert.deepEqual(partRange(scenes, 1000, { t0: 500, t1: 9000 }, true), { start: 500, end: 9000 }, 'a selected range: as selected, across cuts');
+  const joined = [{ start_ms: 0, end_ms: 2000 }, { start_ms: 2000, end_ms: 5000, join: true }, { start_ms: 5000, end_ms: 8000 }];
+  assert.deepEqual(partRange(joined, 3000, { t0: 0, t1: 8000 }), { start: 2000, end: 5000 }, 'no range: the seed shot only (a hard cut loses the mask)');
 });
 
 test('pickOrder: the part under the pointer first, then the last pick, then the rest as painted', () => {

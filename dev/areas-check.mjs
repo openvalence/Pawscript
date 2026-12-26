@@ -1,6 +1,6 @@
 // dev/areas-check.mjs -- the Blender-style areas (paw-1ad) in YOUR test instance (node dev/test-app.mjs start ...,
 // then the CDP_* env it prints): the default frame, dock a tab by dragging it onto an edge, Esc cancels, split from a
-// corner, the panel picker, join from a corner, the border menu's Swap, maximise, persistence across a reload,
+// corner, the panel picker, join from a corner, the border menu's Swap, maximize, persistence across a reload,
 // Reset. Asserts on painted boxes; the <video> element and an open panel must stay the same nodes throughout.
 //   node dev/areas-check.mjs <video path> [out.png]
 import { connectTestApp } from './cdp-connect.mjs';
@@ -38,7 +38,9 @@ try {
   // 014f5cd (paw-idb5): the folded bottom tray draws no rail (the status bar is the bottom edge): the timeline reaches the foot
   ok(T.w === A.w && T.y === V.y + V.h + 1 && !B && T.y + T.h === A.y + A.h, `timeline under, reaching the foot; the folded tray undrawn (${JSON.stringify([T, B])})`);
   await ev(() => app.setMode('refine')); await wait(200);
-  ok(!(await slots()).includes('left') && (await rect('[data-area=video]')).x === A.x, 'Refine: no left panels, so no left area (as before)');
+  // aea914a8 / 34d142b0 (paw-1292): Refine's left dock holds the Modifiers panel, folded by default to its 24 px rail
+  { const L = await rect('[data-area=left]'), V2 = await rect('[data-area=video]');
+    ok((await slots()).includes('left') && L?.x === A.x && L.w === 24 && V2.x === L.x + L.w, `Refine: the left area (Effects) folded to its rail, the video after it (${JSON.stringify([L, V2])})`); }
   await ev(() => app.setMode('track')); await wait(200);
   ok(await sameNodes(), 'mode switches: same <video>, no reload');
   await ev(() => { window.__insp = document.querySelector('[data-panel="timeline.inspector"]')?.firstElementChild; });
@@ -55,7 +57,7 @@ try {
 
   // Esc cancels mid-drag
   const before = await ev(() => JSON.stringify(app.layout.tree));
-  const hi = await tabRect('History');
+  const hi = await tabRect('Undo history');
   await drag(hi, { x: V1.x + V1.w / 2, y: V1.y + 20 }, { mid: async () => { await p.keyboard.press('Escape'); } });
   ok(await ev((b) => JSON.stringify(app.layout.tree) === b, before) && !(await rect('.preview')), 'Esc cancels a drag: nothing moved, no preview left');
 
@@ -68,14 +70,14 @@ try {
   ok(await ev(() => document.querySelector('[data-panel="timeline.inspector"]')?.firstElementChild === window.__insp), 'splitting its own area did not remount the Inspector');
   // the picker: show History there
   await p.locator(`[data-area="${fresh}"] button[aria-label="Panel shown in this area"]`).click(); await wait(150);
-  await p.getByRole('menuitemradio', { name: 'History' }).click(); await wait(250);
-  ok((await areaOf('History')) === fresh, 'the panel picker moved History into the new area');
+  await p.getByRole('menuitemradio', { name: 'Undo history' }).click(); await wait(250);
+  ok((await areaOf('Undo history')) === fresh, 'the panel picker moved History into the new area');
 
   // join: from the new area's top-left corner drag up past its top edge onto the right area: they merge
   const F2 = await rect(`[data-area="${fresh}"]`);
   await drag({ x: F2.x + 3, y: F2.y + 3 }, { x: F2.x + 20, y: F2.y - 60 });
   const F3 = await rect(`[data-area="${fresh}"]`);
-  ok(!(await slots()).includes('right') && F3 && Math.abs(F3.y - R2.y) <= 1 && (await areaOf('Inspector')) === fresh && (await areaOf('History')) === fresh, `corner join: the new area took over the right one, tabs merged (${JSON.stringify(F3)})`);
+  ok(!(await slots()).includes('right') && F3 && Math.abs(F3.y - R2.y) <= 1 && (await areaOf('Inspector')) === fresh && (await areaOf('Undo history')) === fresh, `corner join: the new area took over the right one, tabs merged (${JSON.stringify(F3)})`);
 
   // border menu: right-click the border between the Points area and the video -> Swap areas
   const C2 = await rect(`[data-area="${chA}"]`);
@@ -91,15 +93,15 @@ try {
   const W1 = (await rect(`[data-area="${chA}"]`)).w;
   ok(Math.abs(W1 - W0 - 80) <= 2, `border drag resizes (${W0} -> ${W1})`);
 
-  // maximise: pointer over the timeline, Ctrl+Alt+Space; again restores
+  // maximize: pointer over the timeline, Ctrl+Alt+Space; again restores
   const T2 = await rect('[data-area=timeline]');
   await p.mouse.move(T2.x + T2.w / 2, T2.y + T2.h / 2);
   await p.keyboard.press('Control+Alt+Space'); await wait(250);
   const TM = await rect('[data-area=timeline]');
-  ok(TM && TM.w === A.w && TM.h === A.h && !(await rect('[data-area=video]')), `maximised: the timeline fills the body, the video is undrawn (${JSON.stringify(TM)})`);
+  ok(TM && TM.w === A.w && TM.h === A.h && !(await rect('[data-area=video]')), `maximized: the timeline fills the body, the video is undrawn (${JSON.stringify(TM)})`);
   await p.keyboard.press('Control+Alt+Space'); await wait(250);
   ok(JSON.stringify(await rect('[data-area=timeline]')) === JSON.stringify(T2), 'again: restored');
-  ok(await sameNodes(), 'maximise / restore: same <video>, no reload');
+  ok(await sameNodes(), 'maximize / restore: same <video>, no reload');
 
   // persistence: reload the page, the arrangement comes back
   const keep = await ev((id) => { const q = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }; return { ch: q(`[data-area="${id}"]`), v: q('[data-area=video]') }; }, chA);

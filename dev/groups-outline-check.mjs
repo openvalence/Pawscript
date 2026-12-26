@@ -63,9 +63,9 @@ try {
   ar = await ev(() => app.player.vw / app.player.vh || 16 / 9);
   await ev(([D, A, groups]) => {
     app.setMode('track'); app.player.pause();
-    app.doc.scenes = [{ start_ms: 0, end_ms: D, groups: groups.map((g) => ({ ...g, pinned: true, t_ms: A, source: 'user' })) }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: D, groups: groups.map((g) => ({ ...g, pinned: true, t_ms: A, source: 'user' })) }]);
     app.settings.set('tracking.scenes', 'document'); app.settings.set('tracking.trails', 'blobs');
-    for (const [k, v] of Object.entries({ heat: false, points: false, bodies: false, camera: false, primary: false, axis: false, labels: 'off', fusion: false, hud: false, trails: false, hulls: false, seeded: true, seededOpacity: 100, opacity: 100, follow: 'playhead' })) app.settings.set('tracking.blobs.' + k, v);
+    for (const [k, v] of Object.entries({ heat: false, points: false, bodiesOpacity: 0, camera: false, axis: false, labels: 'off', fusion: false, hud: false, trails: false, seeded: true, seededOpacity: 100, opacity: 100, follow: 'playhead' })) app.settings.set('tracking.blobs.' + k, v);
     const tr = window.__pawDev.trackingFor(app);
     tr.runs = []; tr.selectTracker('fake.groups'); app.doc.range = { t0: 0, t1: D };
   }, [D, A, groups]);

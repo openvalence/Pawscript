@@ -1,12 +1,13 @@
 """paw-rxr3, v4.44: while the SAM shaft pass runs, stage "shaft" counts its frames (out of 1000) and carries the frame's
-t_ms and the outline SAM just made, in order, so the app can show that frame with it. CPU stand-in for SAM (the
-rendered clip of test_shaft.py); the pass's own results do not change."""
+t_ms and the outline SAM just made, in order, so the app can show that frame with it. CPU stand-in for sam2_mask's
+painted path (the rendered clip of test_shaft.py); the pass's own results do not change."""
 import time
 
 import numpy as np
 
 import shaft_clip as sc
 from pawtrack import cli, progress, registry, shaft
+from pawtrack.trackers import sam2_mask
 
 
 def _video(tmp_path):
@@ -19,9 +20,7 @@ def _video(tmp_path):
     return str(path)
 
 
-def _tolerant(frames, roi, size, p):  # the oracle through MJPG: the shaft colour within a margin
-    for k, img in frames:
-        yield k, np.all(np.abs(img.astype(int) - sc.SHAFT_C) <= 40, axis=2), 1.0
+_tolerant = sc.sam({"penis": sc.SHAFT_C, "anus": sc.BODY_C, "hips": sc.BODY_C}, tol=40)   # the oracle through MJPG
 
 
 def _track(path, monkeypatch, ev):
@@ -30,12 +29,12 @@ def _track(path, monkeypatch, ev):
             v = sc.truth(i)["in"]
             yield t, {"value": v, "channels": {"raw_px": v}}, {"points": [], "boxes": [], "pts": sc.pts(i)}
     monkeypatch.setitem(registry.TRACKERS, "fake_points", registry.Tracker("fake_points", "fake", "none", [], fake, ["raw_px"]))
-    monkeypatch.setattr(shaft, "sam_chunk", _tolerant)
+    monkeypatch.setattr(sam2_mask, "track", _tolerant)
     sq = [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]]
     groups = [{"who": g["who"], "part": g["part"], "poly": sq, "t_ms": 0, **({"shaft": True} if g["part"] == "penis" else {})}
               for g in sc.GROUPS]
     return cli.cmd_track({"cmd": "track", "video": path, "tracker": "fake_points", "start_ms": 0, "end_ms": 10000,
-                          "roi": None, "cuts": [], "groups": groups, "tags": [], "params": {}}, ev.append)
+                          "roi": None, "cuts": [], "groups": groups, "tags": [], "params": {"input_levels": "off"}}, ev.append)
 
 
 def test_shaft_stage_streams_frames_outlines_and_fractions_in_order(tmp_path, monkeypatch):
@@ -50,7 +49,7 @@ def test_shaft_stage_streams_frames_outlines_and_fractions_in_order(tmp_path, mo
     d = [e["done"] for e in sh]
     assert all(e["total"] == progress.STEPS for e in sh) and d == sorted(d) and d[-1] == progress.STEPS
     ts = np.array([r[0] for r in res["samples"]])
-    for e in live[::10]:  # the outline is on the shaft at that frame (SAM's crop of it): inside the shaft colour's box
+    for e in live[::10]:  # the outline is on the shaft at that frame: inside the shaft color's box
         k = int(np.argmin(np.abs(ts - e["t_ms"])))
         ys, xs = np.nonzero(np.all(np.abs(sc.frame(k).astype(int) - sc.SHAFT_C) <= 2, axis=2))
         o = np.array(e["outline"])
@@ -90,29 +89,32 @@ def test_show_costs_under_two_percent_on_the_cpu_stand_in(monkeypatch):
     the share is an upper bound). paw-ky07: the time spent in show itself, against the pass without it. Two whole-pass
     wall clocks differ by +-4 % run to run on a loaded desktop (and the second of a pair ran slower even with a no-op
     show), far above the 0.3 ms an outline costs; that difference failed at random."""
-    monkeypatch.setattr(shaft, "sam_chunk", sc.oracle)
+    monkeypatch.setattr(sam2_mask, "track", sc.ORACLE)
     ts, pts, groups = sc.clip()
-    g = next(x for x in groups if x["name"] == "c1_penis")
-    P = {"shaft_sam": True, "shaft_model": "small", "shaft_reprompt": 48, "shaft_stride": 1}
-    last, spent = [float("-inf")], [0.0]
+    groups = [{**g, "pinned": True, "poly": [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]], **({"shaft": True} if g["part"] == "penis" else {})} for g in groups]
+    g = groups[0]
+    last = [float("-inf")]
 
-    def show(k, m, off):
-        now = time.perf_counter()
-        if now - last[0] >= 1 / cli.SHOW_HZ:
+    calls = {True: [], False: []}   # outline drawn or not -> each call's time
+
+    def show(k, t, m):   # cost = per kind the median call x its calls, so one preemption inside a call (the rig's 16
+        now = time.perf_counter()   # pytest workers) no longer counts as the outline's cost and fails at random
+        drawn = now - last[0] >= 1 / cli.SHOW_HZ
+        if drawn:
             last[0] = now
-            shaft.outline(m, off, (sc.W, sc.H))
-        spent[0] += time.perf_counter() - now
+            shaft.outline(m, (0, 0), (sc.W, sc.H))
+        calls[drawn].append(time.perf_counter() - now)
 
     def once(**kw):
         t = time.perf_counter()
-        shaft.run_scene(ts, pts, groups, g, (sc.W, sc.H), P, frame_at=sc.frame, **kw)
+        cli.shaft_mask_scene(ts, pts, groups, g, ((float(x), sc.frame(i)) for i, x in enumerate(ts)), None, {}, **kw)
         return time.perf_counter() - t
     base = min(once() for _ in range(3))
     costs = []
     for _ in range(3):
-        spent[0], last[0] = 0.0, float("-inf")
-        once(show=show)
-        costs.append(spent[0])
+        calls[True].clear(); calls[False].clear(); last[0] = float("-inf")
+        once(tick=show)
+        costs.append(sum(float(np.median(c)) * len(c) for c in calls.values() if c))
     cost = min(costs)
     print(f"\nshaft pass (CPU stand-in): {base:.3f} s, outlines {1000 * cost:.1f} ms ({100 * cost / base:.2f} %)")
     assert cost < 0.02 * base

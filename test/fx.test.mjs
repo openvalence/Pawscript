@@ -2,8 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isValid, posAt } from '../src/lib/core/script.js';
-import { applyFx, fxGhost, baseTurns, liveFx, fxSchema, FX_KIND_IDS, fitProfile, moveCurve, fxParams } from '../src/lib/fx.js';
-import { createCatalogue } from '../src/lib/graph/nodes/index.js';
+import { applyFx, baseTurns, liveFx, fxSchema, FX_KIND_IDS, FX_KINDS, fitProfile, moveCurve, fxParams, orgasmLo, bandHi } from '../src/lib/fx.js';
 
 // tracked-looking strokes: 0..20 s slow (half-stroke 500 ms), 20..40 s fast (180 ms); bottoms ~5, tops ~90, uneven
 function tracked() {
@@ -16,7 +15,8 @@ function tracked() {
   }
   return out;
 }
-const BASE = Object.freeze(tracked().map(Object.freeze));
+const BASE = Object.freeze(tracked().map(Object.freeze)), BASE0 = BASE;
+const MIDS = Object.freeze(BASE.flatMap((a, i) => (i && a.at - BASE[i - 1].at > 40 ? [Object.freeze({ at: Math.round((a.at + BASE[i - 1].at) / 2), pos: Math.round((a.pos + BASE[i - 1].pos) / 2) }), a] : [a])));
 const turnTimes = (s, a, b) => baseTurns(s, a, b).map((x) => x.at);
 
 function outsideIdentical(out, base, t0, t1) {
@@ -28,10 +28,12 @@ function outsideIdentical(out, base, t0, t1) {
 
 for (const kind of FX_KIND_IDS) {
   test(`${kind}: outside the span the base is byte-identical, inside it changes, output valid and deterministic`, () => {
-    const pt = kind === 'spurt', e = { id: 'e1', kind, t0: 15000, t1: pt ? 15000 : 30000, ...(kind === 'shape' ? { params: { dwellTop: 0.2 } } : {}) };
+    const pt = !!FX_KINDS[kind].point, P = { shape: { dwellTop: 0.2 }, nudge: { at: 20000, dpos: -8 } }[kind];   // nudge: the turn it moves
+    const e = { id: 'e1', kind, t0: 15000, t1: pt ? 15000 : 30000, ...(P ? { params: P } : {}) };
+    const BASE = kind === 'turnsOnly' ? MIDS : BASE0;   // turnsOnly keeps the turns: it needs points between them to drop
     const out = applyFx(BASE, [e]);
     assert.ok(isValid(out));
-    outsideIdentical(out, BASE, pt ? 14700 : 15000, pt ? 15300 : 30000);   // a spurt's window widens for the cap
+    outsideIdentical(out, BASE, pt ? 14500 : 15000, pt ? 15800 : 30000);   // a spurt's way in and out widens for the cap
     assert.notDeepEqual(out, BASE, 'the effect does something');
     assert.deepEqual(applyFx(BASE, [e]), out);
     assert.equal(applyFx(BASE, [{ ...e, muted: true }]), BASE, 'muted = gone');
@@ -56,42 +58,141 @@ test('knotting: one knot cycle on every tracked stroke, landing on the tracked t
   assert.ok(inside.includes(17) && inside.includes(64));
 });
 
-test('orgasm (paw-d1g7): keeps every tracked turn time, pulls depth into its band, lays the reference tremor on it (slow or fast strokes alike)', () => {
+// ---- paw-nhxuq: the orgasm as the dataset's scripters do it ----
+const free = { maxSpeed: 0, minGapMs: 1 };
+const jitter = (t0, t1, c, a) => { const o = []; for (let t = t0, k = 0; t <= t1; t += 40, k++) o.push({ at: t, pos: c + [0, a, -a, a / 2, -a / 2][k % 5] }); return o; };
+
+test('orgasm (paw-nhxuq): every tracked turn time kept, a trace bigger than the band squeezed into it (bottom on lo), slow or fast strokes alike', () => {
   const t0 = 10000, t1 = 30000, out = applyFx(BASE, [{ id: 'o', kind: 'orgasm', t0, t1 }]);
   const times = new Set(out.map((a) => a.at));
   for (const t of BASE.filter((a) => a.at >= t0 && a.at <= t1).map((a) => a.at)) assert.ok(times.has(t), `base point ${t} kept`);
-  const mid = out.filter((a) => a.at > t0 + 1000 && a.at < t1 - 1000);
-  assert.ok(mid.every((a) => a.pos <= 40), 'inside the deep band (0..40) once eased in: the tremor never passes the ceiling');
-  const baseIn = (a, b) => BASE.filter((x) => x.at > a && x.at < b).length, outIn = (a, b) => out.filter((x) => x.at > a && x.at < b).length;
-  assert.ok(outIn(12000, 19000) > baseIn(12000, 19000) && outIn(21000, 28000) > baseIn(21000, 28000), 'the tremor on slow and fast strokes');
-  const own = new Set(BASE.map((a) => a.at));
-  assert.ok(applyFx(BASE, [{ id: 'o', kind: 'orgasm', t0, t1, params: { tremor: 0 } }]).filter((a) => a.at > t0 + 1000 && a.at < t1 - 1000).every((a) => own.has(a.at)), 'tremor 0: the strokes only');
+  const mid = out.filter((a) => a.at > t0 + 1000 && a.at < t1 - 1000).map((a) => a.pos);
+  assert.deepEqual([Math.min(...mid), Math.max(...mid)], [0, 40], 'the 4..90 strokes into the default band 0..40');
+  const band = applyFx(BASE, [{ id: 'o', kind: 'orgasm', t0, t1, params: { lo: 20, hi: 50 } }]).filter((a) => a.at > t0 + 1000 && a.at < t1 - 1000).map((a) => a.pos);
+  assert.ok(Math.min(...band) === 20 && Math.max(...band) <= 50 && Math.max(...band) >= 49, `${Math.min(...band)}..${Math.max(...band)}`);
+  // nothing added between the turns: no tremor, no flutter
+  assert.ok(out.filter((a) => a.at > t0 + 1000 && a.at < t1 - 1000).every((a) => BASE.some((b) => b.at === a.at)), 'only the trace\'s own points');
 });
 
-test('paw-d1g7 orgasm over a held-deep base: the reference tremor, a 5..20 flutter every 333 ms (it did nothing there before); on a Handy its peaks stay', async () => {
-  const { TREMOR_FIT } = await import('../src/lib/gen/generators.js');
-  const hold = [{ at: 0, pos: 0 }, { at: 20000, pos: 0 }];
-  for (const ctx of [{}, { maxSpeed: 360, minGapMs: 60 }, { maxSpeed: 200, minGapMs: 100 }]) {
-    const out = applyFx(hold, [{ id: 'o', kind: 'orgasm', t0: 5000, t1: 15000 }], ctx), mid = out.filter((a) => a.at > 7000 && a.at < 13000);
-    assert.ok(isValid(out));
-    assert.ok(Math.max(...mid.map((a) => a.pos)) >= 15 && Math.max(...mid.map((a) => a.pos)) <= 20, JSON.stringify(ctx));
-    assert.equal(Math.min(...mid.map((a) => a.pos)), 0, 'anchored deep');
-    const top = Math.max(...mid.map((a) => a.pos)), peaks = mid.filter((a) => a.pos === top).map((a) => a.at), gaps = peaks.slice(1).map((t, i) => t - peaks[i]);
-    assert.ok(gaps.length > 10 && gaps.every((g) => Math.abs(g - TREMOR_FIT.periodMs) <= 20), `${JSON.stringify(ctx)} period ${gaps}`);
-  }
-  assert.deepEqual(applyFx(hold, [{ id: 'o', kind: 'orgasm', t0: 5000, t1: 15000, params: { tremor: 10 } }]).filter((a) => a.at > 7000 && a.at < 13000).reduce((m, a) => Math.max(m, a.pos), 0), 10, 'tremor depth scales it');
+test('orgasm (paw-nhxuq): a still trace with +-3 tracking jitter stays that small at the deep end (compress only, never stretched); hi = lo holds it deep', () => {
+  const still = jitter(0, 20000, 50, 3), out = applyFx(still, [{ id: 'o', kind: 'orgasm', t0: 5000, t1: 15000 }], free);
+  const mid = out.filter((a) => a.at > 7000 && a.at < 13000).map((a) => a.pos);
+  assert.deepEqual([Math.min(...mid), Math.max(...mid)], [0, 6], 'its 47..53 onto 0..6, not stretched to the band');
+  const lo10 = applyFx(still, [{ id: 'o', kind: 'orgasm', t0: 5000, t1: 15000, params: { lo: 10 } }], free).filter((a) => a.at > 7000 && a.at < 13000).map((a) => a.pos);
+  assert.ok(lo10.every((v) => v >= 10 && v <= 16), 'within +-3 of its center, its bottom on lo 10');
+  const hold = applyFx(still, [{ id: 'o', kind: 'orgasm', t0: 5000, t1: 15000, params: { hi: 0 } }], free).filter((a) => a.at > 7000 && a.at < 13000);
+  assert.ok(hold.every((a) => a.pos === 0), 'Deep hold (hi = lo): flat at the deep end');
+  // an older orgasm's tremor / mix and a spurt's rise / fall / hold are dropped, its half-swing count too (no crash)
+  const old = fxParams({ kind: 'orgasm', params: { tremor: 12, mix: 50, rise: 47, count: 12, amount: 24 } });
+  assert.ok(!('tremor' in old) && !('mix' in old) && !('rise' in old) && old.count === 4 && old.amount === 24, JSON.stringify(old));
+  assert.ok(isValid(applyFx(BASE, [{ id: 'o', kind: 'orgasm', t0: 2000, t1: 9000, params: { tremor: 12, mix: 0, hold: 300 } }, { id: 's', kind: 'spurt', t0: 5000, t1: 5000, params: { rise: 80, depth: 0, hold: 200 } }])));
 });
 
-test('paw-d1g7 markers: a spurt inside an orgasm takes the orgasm\'s spurt shape at its own velocity; its own shape is not read; outside an orgasm a spurt is its own', () => {
+test('spurt markers (paw-mxn5j): count kicks on the trace from the marker\'s frame, each decay x the one before, swing ms each way, the trace between and after; the orgasm\'s shape at the marker\'s velocity', () => {
   const strokes = [];
-  for (let t = 0; t <= 20000; t += 500) strokes.push({ at: t, pos: (t / 500) % 2 ? 60 : 50 });
-  const free = { maxSpeed: 0, minGapMs: 1 }, org = (params = {}) => ({ id: 'o', kind: 'orgasm', t0: 2000, t1: 18000, params: { tremor: 0, mix: 100, lo: 40, hi: 60, ...params } });
-  const sp = (params = {}) => ({ id: 's', kind: 'spurt', t0: 10000, t1: 10000, params });
-  const dip = (fx) => { const o = applyFx(strokes, fx, free), base = applyFx(strokes, fx.filter((e) => e.kind !== 'spurt'), free); return Math.round(posAt(base, 10000) - posAt(o, 10000)); };
-  assert.equal(dip([org(), sp()]), 25, 'the orgasm\'s amount (default 25)');
-  assert.equal(dip([org({ amount: 10 }), sp({ amount: 60 })]), 10, 'the orgasm\'s amount, not the spurt\'s own');
-  assert.equal(dip([org({ amount: 10 }), sp({ vel: 2 })]), 20, 'its velocity scales it');
-  assert.equal(dip([sp({ amount: 30 })]), 30, 'a free spurt: its own amount');
+  for (let t = 0; t <= 20000; t += 400) strokes.push({ at: t, pos: (t / 400) % 2 ? 90 : 20 });
+  const org = (params = {}) => ({ id: 'o', kind: 'orgasm', t0: 2000, t1: 18000, params: { lo: 10, hi: 40, ...params } });
+  const marks = [7000, 9130, 11500], sp = (t, params = {}) => ({ id: `s${t}`, kind: 'spurt', t0: t, t1: t, params });
+  const bed = applyFx(strokes, [org()], free), out = applyFx(strokes, [org(), ...marks.map((t) => sp(t))], free), at = (t) => posAt(out, t);
+  for (const m of marks) {
+    const dir = posAt(bed, m) > 50 ? -1 : 1, on = (t, o) => Math.round(posAt(bed, t) + dir * o);
+    assert.equal(at(m), on(m, 0), `on the orgasm's trace on the frame ${m}`);
+    [25, 20, 16, 12.8].forEach((a, k) => { assert.equal(at(m + (2 * k + 1) * 60), on(m + (2 * k + 1) * 60, a), `kick ${k} at ${m}`); assert.equal(at(m + (2 * k + 2) * 60), on(m + (2 * k + 2) * 60, 0), `back on the trace after kick ${k}`); });
+  }
+  // its own shape: count 2, decay 0.5, swing 100, amount 30 from the orgasm; vel 0.5 from the marker
+  const O = org({ count: 2, decay: 0.5, swing: 100, amount: 30 }), bed2 = applyFx(strokes, [O], free), own = applyFx(strokes, [O, sp(9000, { vel: 0.5, amount: 80, count: 9 })], free);
+  const dir = posAt(bed2, 9000) > 50 ? -1 : 1;
+  assert.deepEqual([0, 100, 200, 300, 400].map((d) => posAt(own, 9000 + d)), [0, 15, 0, 7.5, 0].map((o, k) => Math.round(posAt(bed2, 9000 + 100 * k) + dir * o)), 'the orgasm\'s kicks at the marker\'s velocity (its own amount and count are not read)');
+  assert.deepEqual(own.filter((a) => a.at > 9400), bed2.filter((a) => a.at > 9400), 'the trace after the last kick');
+  // its deep end does not move it: the kicks ride on whatever band the orgasm squeezes the trace into
+  const low = applyFx(strokes, [org({ lo: 0, hi: 30 }), sp(9130)], free), bedLow = applyFx(strokes, [org({ lo: 0, hi: 30 })], free);
+  assert.equal(posAt(low, 9190) - posAt(bedLow, 9190), posAt(out, 9190) - posAt(bed, 9190), 'the same kick over either band');
+  // under a cap nothing passes the cap
+  const ctx = { maxSpeed: 300, minGapMs: 20 }, capped = applyFx(strokes, [org({ hi: 90 }), sp(9130)], ctx);
+  for (let i = 1; i < capped.length; i++) assert.ok(Math.abs(capped[i].pos - capped[i - 1].pos) * 1000 / (capped[i].at - capped[i - 1].at) <= 300 + 1e-9, `under the cap at ${capped[i].at}`);
+});
+
+test('a lone spurt (paw-mxn5j): kicks on the trace away from its nearer end, the trace itself outside the kicks; outside the trace it does nothing', () => {
+  const strokes = [];
+  for (let t = 0; t <= 20000; t += 500) strokes.push({ at: t, pos: (t / 500) % 2 ? 80 : 30 });
+  const out = applyFx(strokes, [{ id: 's', kind: 'spurt', t0: 10250, t1: 10250 }], free);
+  assert.ok(isValid(out));
+  // mid-stroke at 55 (over 50): the kicks go down from the trace
+  assert.deepEqual([0, 60, 120, 180].map((d) => posAt(out, 10250 + d)), [0, -25, 0, -20].map((o, k) => Math.round(posAt(strokes, 10250 + 60 * k) + o)));
+  outsideIdentical(out, strokes, 10250, 10250 + 8 * 60);
+  for (const t of [-100, 19800]) assert.equal(applyFx(strokes, [{ id: 'x', kind: 'spurt', t0: t, t1: t }]), strokes, `at ${t}`);
+});
+
+test('paw-mxn5j: a spurt on a held top kicks down from it and never drags the line to the bottom; one on the bottom kicks up from there', () => {
+  const held = (v) => [{ at: 0, pos: 50 }, { at: 2000, pos: v }, { at: 8000, pos: v }, { at: 10000, pos: 50 }], m = 5000, w = 60;
+  for (const ctx of [free, {}]) {
+    const top = applyFx(held(95), [{ id: 's', kind: 'spurt', t0: m, t1: m }], ctx), inner = top.filter((a) => a.at >= 2000 && a.at <= 8000);
+    assert.ok(Math.min(...inner.map((a) => a.pos)) > 95 - 25 - 1, `stays up: min ${Math.min(...inner.map((a) => a.pos))}`);
+    assert.ok(inner.every((a) => a.pos <= 95), 'only down from the top');
+    assert.equal(posAt(top, m + w), 70, 'its first kick down from 95');
+    const bottom = applyFx(held(5), [{ id: 's', kind: 'spurt', t0: m, t1: m }], ctx);
+    assert.equal(posAt(bottom, m + w), 30, 'its first kick up from 5');
+    assert.ok(bottom.filter((a) => a.at >= 2000 && a.at <= 8000).every((a) => a.pos >= 5), 'only up from the bottom');
+  }
+  // the kicks' times as before: on the frame, a peak every other swing, back on the trace between them; the trace outside
+  const out = applyFx(held(95), [{ id: 's', kind: 'spurt', t0: m, t1: m }], free), at = new Map(out.map((a) => [a.at, a.pos]));
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].map((h) => at.get(m + h * w)), [95, 70, 95, 75, 95, 79, 95, 82, 95]);
+  assert.deepEqual(out.filter((a) => a.at < m || a.at > m + 8 * w), held(95));
+});
+
+const spurtStrokes = () => { const s = []; for (let t = 0; t <= 20000; t += 400) s.push({ at: t, pos: (t / 400) % 2 ? 90 : 20 }); return s; };
+const orgAt = (params = {}, o = {}) => ({ id: 'o', kind: 'orgasm', t0: 2000, t1: 18000, params: { lo: 10, hi: 40, ...params }, ...o });
+const spAt = (t, params = {}) => ({ id: `s${t}`, kind: 'spurt', t0: t, t1: t, params });
+
+test('paw-nhxuq review: on a device\'s min gap every kick survives (a swing is at least the gap), scaled together to the cap: the decay as set', () => {
+  const strokes = spurtStrokes(), m = 9130;
+  // a deep hold (hi = lo = 10): a flat trace under the kicks, so they go up from 10
+  for (const [name, ctx, first] of [['Generic', { maxSpeed: 250, minGapMs: 80 }, 20], ['Keon', { maxSpeed: 300, minGapMs: 80 }, 24], ['min gap 100', { maxSpeed: 450, minGapMs: 100 }, 25]]) {
+    const out = applyFx(strokes, [orgAt({ hi: 10 }), spAt(m)], ctx), w = Math.max(60, ctx.minGapMs);
+    assert.equal(posAt(out, m), 10, `${name}: on the trace on the frame`);
+    for (let k = 0; k < 4; k++) {
+      assert.equal(posAt(out, m + (2 * k + 1) * w), Math.round(10 + first * 0.8 ** k), `${name}: kick ${k}`);
+      assert.equal(posAt(out, m + (2 * k + 2) * w), 10, `${name}: back on the trace after kick ${k}`);
+    }
+    for (let i = 1; i < out.length; i++) {
+      const a = out[i - 1], b = out[i];
+      if (b.at < m - 1000 || a.at > m + 1500) continue;
+      assert.ok(Math.abs(b.pos - a.pos) * 1000 / (b.at - a.at) <= ctx.maxSpeed + 1e-9, `${name}: under the cap at ${b.at}`);
+      assert.ok(b.at - a.at >= ctx.minGapMs || strokes.some((q) => q.at === a.at) && strokes.some((q) => q.at === b.at), `${name}: no gap under ${ctx.minGapMs} ms at ${b.at}`);
+    }
+  }
+  // the room left at the frame: amount 80 at vel 2 on a trace at 10 is 90, the rest decay from there
+  const big = applyFx(strokes, [orgAt({ amount: 80, hi: 10 }), spAt(m, { vel: 2 })], free);
+  assert.deepEqual([1, 3, 5, 7].map((h) => posAt(big, m + h * 60)), [100, 82, 68, 56]);
+});
+
+test('paw-mxn5j review: a tied orgasm\'s markers kick on its held band', () => {
+  const strokes = spurtStrokes();   // 20..90: tied, the band is the trace's own, its bottom 20
+  const bed = applyFx(strokes, [orgAt({ lo: 0 }, { held: true })], free), held = applyFx(strokes, [orgAt({ lo: 0 }, { held: true }), spAt(9130)], free);
+  assert.equal(posAt(held, 9130), Math.round(posAt(bed, 9130)), 'on the held band on the frame');
+  assert.equal(posAt(held, 9190), Math.round(posAt(bed, 9190) + 25), 'its first kick up from there');
+  assert.ok(held.every((a) => a.pos >= 20), 'never below the held band');
+});
+
+test('paw-nhxuq review: a marker listed before its orgasm on its t0 still plays after it', () => {
+  const strokes = spurtStrokes();
+  const first = applyFx(strokes, [spAt(2000), orgAt()], free), after = applyFx(strokes, [orgAt(), spAt(2000)], free), bed = applyFx(strokes, [orgAt()], free);
+  assert.deepEqual(first, after, 'the same either way');
+  assert.equal(posAt(bed, 2000), 90);
+  assert.equal(posAt(first, 2060), Math.round(posAt(bed, 2060) - 25), 'its kick whole, down from the orgasm\'s trace at 90');
+});
+
+test('paw-nhxuq review: a deep-end drag in a deep hold takes the ceiling with it, else stays under the ceiling; Band opens above the deep end', async () => {
+  assert.deepEqual(orgasmLo({ lo: 0, hi: 0 }, 30), { lo: 30, hi: 30 });
+  assert.deepEqual(orgasmLo({ lo: 0, hi: 40 }, 60), { lo: 40 });
+  assert.deepEqual(orgasmLo({ lo: 0, hi: 40 }, 20), { lo: 20 });
+  assert.deepEqual([0, 10, 50, 80].map(bandHi), [40, 40, 80, 100]);
+  const { handlesOf } = await import('../src/lib/fx-handles.js');
+  const o = { id: 'o', kind: 'orgasm', t0: 0, t1: 10000, params: { lo: 0, hi: 0 } }, lo = handlesOf(o, fxParams(o), {}).find((h) => h.id === 'lo');
+  assert.deepEqual(lo.set({ t: 2000, pos: 25 }, { t: 2000, pos: 0, p: fxParams(o) }), { lo: 25, hi: 25 }, 'the lane pill in a deep hold');
+  const b = { id: 'o', kind: 'orgasm', t0: 0, t1: 10000, params: { lo: 30, hi: 60 } }, hi = handlesOf(b, fxParams(b), {}).find((h) => h.id === 'hi');
+  assert.deepEqual(hi.set({ t: 1000, pos: 10 }, { t: 1000, pos: 60, p: fxParams(b) }), { hi: 30 }, 'the ceiling pill stops at the deep end');
+  assert.deepEqual(hi.set({ t: 1000, pos: 75 }, { t: 1000, pos: 60, p: fxParams(b) }), { hi: 75 });
 });
 
 test('paw-d1g7 the Modifiers row: an orgasm\'s markers sit on its block (its row), not in a sub-row under it', async () => {
@@ -151,42 +252,18 @@ test('fit from motion: a square-ish track reads as dwells, a linear one as none;
   assert.equal(fitProfile({ t: [], v: [] }, BASE, 0, 5000), null);
 });
 
-test('fxGhost: tracker ghosts through the layer (identity kept while nothing changes), other ghosts untouched', () => {
-  const fx = [{ id: 'o', kind: 'orgasm', t0: 21000, t1: 30000 }];
-  const g = { id: 'run1', source: { kind: 'tracker' }, script: BASE }, ref = { id: 'ref', source: { kind: 'reference' }, script: BASE };
-  const a = fxGhost(g, fx), b = fxGhost(g, fx);
-  assert.notEqual(a, g); assert.equal(a, b); assert.deepEqual(a.script, applyFx(BASE, fx));
-  assert.equal(fxGhost(ref, fx), ref);
-  assert.equal(fxGhost(g, []), g);
-});
-
 test('every kind has a parameter form', () => {
   for (const k of FX_KIND_IDS) assert.ok(fxSchema(k).length > 0 || k === 'idle', k);   // idle is a hold: no params
   assert.ok(!fxSchema('knotting').some((p) => p.key === 'timing'), 'knot timing is always the tracked turns');
   assert.ok(Math.abs(moveCurve(0.5) - 0.5) < 1e-12 && moveCurve(0.9, 0, 0, 0.2) === 1);
 });
 
-test('graph: src.fx -> fx.apply gives applyFx; byKind overrides win', () => {
-  const reg = createCatalogue(), node = reg.get('fx.apply'), src = reg.get('src.fx');
-  assert.ok(node.perSpan && src);
-  const fx = [{ id: 'o', kind: 'orgasm', t0: 21000, t1: 30000, params: { hi: 30 } }, { id: 'm', kind: 'shape', t0: 0, t1: 5000, muted: true }];
-  const spans = src.eval({}, {}, { read: () => fx }).spans;
-  assert.equal(spans.length, 1);
-  const ctx = (over) => ({ where: spans, paramsFor: () => ({ maxSpeed: 450, ...over }), info() {} });
-  assert.deepEqual(node.eval({ script: BASE }, { maxSpeed: 450 }, ctx({})).script, applyFx(BASE, fx, { maxSpeed: 450 }));
-  assert.deepEqual(node.eval({ script: BASE }, { maxSpeed: 450 }, ctx({ hi: 20 })).script, applyFx(BASE, [{ ...fx[0], params: { hi: 20 } }], { maxSpeed: 450 }));
-  assert.equal(node.eval({ script: BASE }, { maxSpeed: 450 }, { where: null, info() {} }).script, BASE);
-});
-
 test('Modifiers row edits and the popover curves: every handle reads back its own value; labels stay in the box', async () => {
-  const { addFx, dropSpan, toggleMute, setFxKind, curveModel, curveTwins, fxRows, dragFx, duplicateFx } = await import('../src/features/timeline/fx-edit.js');
+  const { makeFx, dropSpan, toggleMute, curveModel, curveTwins, fxRows, dragFx, duplicateFx } = await import('../src/features/timeline/fx-edit.js');
   const { fxParams } = await import('../src/lib/fx.js');
   const { placeLabels, snapTo } = await import('../src/ui/kit/curve.js');
-  let L = addFx([], { id: 'a', kind: 'orgasm', t0: 1000, t1: 5000, dur: 60000 });
-  L = addFx(L, { id: 'b', kind: 'shape', t0: 2000, t1: 3000, dur: 60000 });
-  const g = dropSpan(8000, { cuts: [6000, 12000], dur: 60000 });
-  L = addFx(L, { id: 'k', kind: 'knotting', ...g, dur: 60000 });
-  L = addFx(L, { id: 'k2', kind: 'shape', ...dropSpan(7000, { cuts: [6000, 12000], dur: 60000 }), dur: 60000 });
+  const g = dropSpan(8000, { cuts: [6000, 12000], dur: 60000 }), g2 = dropSpan(7000, { cuts: [6000, 12000], dur: 60000 });
+  let L = [makeFx('a', 'orgasm', 1000, 5000), makeFx('b', 'shape', 2000, 3000), makeFx('k', 'knotting', g.t0, g.t1), makeFx('k2', 'shape', g2.t0, g2.t1)];
   assert.deepEqual(L.map((e) => [e.id, e.t0, e.t1]), [['a', 1000, 5000], ['b', 2000, 3000], ['k', 6000, 12000], ['k2', 6000, 12000]], 'effects stack (layers)');
   const { row, rows } = fxRows(L);
   assert.equal(rows, 2); assert.deepEqual([row.get('a'), row.get('b'), row.get('k'), row.get('k2')], [0, 1, 0, 1]);
@@ -196,8 +273,7 @@ test('Modifiers row edits and the popover curves: every handle reads back its ow
   assert.equal(dragFx(L, 'a', 't1', { t: 500, minLen: 100 })[0].t1, 1100, 'an edge keeps minLen');
   assert.equal(duplicateFx(L, 'a', { newId: () => 'a2', dur: 60000 }).list.find((e) => e.id === 'a2').t0, 5000);
   assert.equal(toggleMute(toggleMute(L, 'a'), 'a')[0].muted, undefined);
-  assert.deepEqual(setFxKind(L, 'a', 'climax')[0].params, {});
-  const vals = { shape: { inFrac: 0.4, accelIn: 0.3, accelOut: -0.2, dwellTop: 0.2, dwellBottom: 0.1, lo: 10, hi: 80 }, orgasm: { pulse: 1.2, rampIn: 0.25, rampOut: 0.4 }, knotting: {}, spurt: { amount: 30, rise: 60, fall: 80, hold: 0 } };
+  const vals = { shape: { inFrac: 0.4, accelIn: 0.3, accelOut: -0.2, dwellTop: 0.2, dwellBottom: 0.1, lo: 10, hi: 80 }, orgasm: { pulse: 1.2, rampIn: 0.25, rampOut: 0.4 }, knotting: {}, spurt: { amount: 30, swing: 80, count: 3, decay: 0.7 } };
   for (const [kind, params] of Object.entries(vals)) {
     const p = fxParams({ kind, params }), m = curveModel(kind, p);
     assert.ok(m.lines.length && m.handles.length, kind);
@@ -208,64 +284,55 @@ test('Modifiers row edits and the popover curves: every handle reads back its ow
   const r = placeLabels(items, [[[0, 60], [200, 60]]], 200, 100);
   for (const [i, q] of r.entries()) assert.ok(q.x >= 0 && q.y >= 0 && q.x + items[i].w <= 200 && q.y + items[i].h <= 100);
   assert.ok(!(r[0].x < r[1].x + 40 && r[1].x < r[0].x + 40 && r[0].y < r[1].y + 14 && r[1].y < r[0].y + 14), 'labels do not overlap');
+  // paw-k7fv3, a drag: a label goes with its handle, stops at the edge, and one with no room anywhere (wider than the box) moves nobody
+  const held = [{ dx: 8, dy: 8, w: 40 }, null], wide = { x: 150, y: 20, w: 500, h: 14 }, drag = (y) => placeLabels([{ x: 50, y, w: 40, h: 14 }, wide], [], 200, 100, 8, true, { held, last: 0 });
+  assert.deepEqual([40, 76, 98].map((y) => [drag(y)[0].x, drag(y)[0].y]), [[58, 48], [58, 84], [58, 86]]); assert.ok(drag(76)[1].hit);
+  // the card's pictures (seek): no label on a handle, on another label or out of the box, and one that fits beside its handle stands there
+  const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (const kind of ['wriggle', 'throbbing', 'shape', 'bumping', 'winking', 'knotting']) {
+    const c = curveModel(kind, fxParams({ kind, params: {} })), k = [316 / 300, 150 / 140];
+    const it = c.handles.map((h) => ({ x: h.x * k[0], y: h.y * k[1], w: String(h.text ?? '').length * 7.8 + 8, h: 14 })), at = placeLabels(it, c.lines.map((l) => l.pts.map(([x, y]) => [x * k[0], y * k[1]])), 316, 150, 8, true);
+    const box = at.map((q, i) => ({ ...it[i], x: q.x, y: q.y }));
+    for (const [i, b] of box.entries()) {
+      assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= 316 && b.y + b.h <= 150 && !at[i].hit, `${kind} ${i}: in the box`);
+      assert.ok(!it.some((h) => h.x > b.x - 6 && h.x < b.x + b.w + 6 && h.y > b.y - 6 && h.y < b.y + b.h + 6), `${kind} ${i}: off the handles`);
+      assert.ok(!box.some((o, j) => j !== i && over(o, b)), `${kind} ${i}: off the other labels`);
+    }
+    assert.ok(at.filter((q) => q.bg).length <= 2, `${kind}: ${at.filter((q) => q.bg).length} on a line`);
+  }
 });
 
-test('spurt: a ringing about the trace, deeper on the frame, alternating and decaying, squeezed near the ends, close spurts stack', () => {
-  const t = 5000, flat = [{ at: 0, pos: 50 }, { at: 10000, pos: 50 }];
-  const ring = (base, params, ctx = { maxSpeed: 0 }) => applyFx(base, [{ id: 's', kind: 'spurt', t0: t, t1: t, params }], ctx);
-  // count 3, amount 20, decay 0.75 about a flat 50: 50 -> 30 (on the frame) -> 65 -> 39 -> 50, 50 ms per swing
-  const one = ring(flat, { amount: 20 });
-  assert.ok(isValid(one));
-  assert.deepEqual(one.filter((a) => a.at >= t - 50 && a.at <= t + 150), [{ at: t - 50, pos: 50 }, { at: t, pos: 30 }, { at: t + 50, pos: 65 }, { at: t + 100, pos: 39 }, { at: t + 150, pos: 50 }]);
-  assert.deepEqual(one.filter((a) => a.at < t - 50 || a.at > t + 150), flat, 'the trace untouched outside the ringing');
-  // symmetric about the trace: on a rising trace every swing is measured from the trace at its own time
-  const rising = [{ at: 0, pos: 40 }, { at: 10000, pos: 60 }], r = ring(rising, { amount: 20, count: 4 });
-  const off = r.filter((a) => a.at >= t && a.at <= t + 150).map((a) => a.pos - posAt(rising, a.at));
-  [-20, 15, -11.25, 8.4375].forEach((o, k) => assert.ok(Math.abs(off[k] - o) <= 0.5 + 1e-9, `swing ${k}: ${off[k]} vs ${o} (alternating sides, each decay x the one before)`));
-  for (const at of [t - 50, t + 200]) assert.equal(r.find((a) => a.at === at).pos, Math.round(posAt(rising, at)), `ends on the trace at ${at}`);
-  // never past 0 / 100: the swing is squeezed to the room there, not clipped (near the deep end the deep swing shrinks, the out swing does not)
-  const low = ring([{ at: 0, pos: 10 }, { at: 10000, pos: 10 }], { amount: 25 }).filter((a) => a.at >= t && a.at <= t + 100).map((a) => a.pos);
-  assert.deepEqual(low, [0, 29, 0]);
-  const high = ring([{ at: 0, pos: 95 }, { at: 10000, pos: 95 }], { amount: 25 }).filter((a) => a.at >= t && a.at <= t + 100).map((a) => a.pos);
-  assert.deepEqual(high, [70, 100, 81]);
-  // an old saved absolute `depth` is ignored (amount 25)
-  assert.deepEqual(ring(flat, { depth: 0 }), ring(flat, {}));
-  // speed cap (paw-xu4v: the one limiter, last): the swings keep their times, their size gives way
-  const capped = ring(flat, { amount: 40 }, { maxSpeed: 450 });
-  assert.ok(isValid(capped));
-  assert.deepEqual(capped.filter((a) => a.at >= t - 50 && a.at <= t + 150).map((a) => a.at), [t - 50, t, t + 50, t + 100, t + 150], 'every swing on its time');
-  assert.equal(Math.min(...capped.map((a) => a.pos)), capped.find((a) => a.at === t).pos, 'the deepest swing on the frame');
-  for (let i = 1; i < capped.length; i++) assert.ok(Math.abs(capped[i].pos - capped[i - 1].pos) * 1000 / (capped[i].at - capped[i - 1].at) <= 450, 'under the cap');
-  // two spurts 300 ms apart: both ring, both deeper on their frame
-  const two = applyFx(flat, [{ id: 'a', kind: 'spurt', t0: t, t1: t }, { id: 'b', kind: 'spurt', t0: t + 300, t1: t + 300 }], { maxSpeed: 0 });
-  assert.ok(isValid(two));
-  assert.equal(two.find((a) => a.at === t).pos, 25); assert.equal(two.find((a) => a.at === t + 300).pos, 25);
-  // outside the trace: nothing
-  assert.equal(applyFx(flat, [{ id: 'x', kind: 'spurt', t0: 20, t1: 20 }]), flat);
-});
-
-test('the axis through the layer: a live ghost over the effects reach; baked effects are skipped (un-bake = clear the flag)', async () => {
-  const { fxAxisGhost, markBaked } = await import('../src/lib/fx.js');
+test('baked effects are skipped (un-bake = clear the flag)', async () => {
+  const { markBaked } = await import('../src/lib/fx.js');
   const fx = [{ id: 's', kind: 'spurt', t0: 21000, t1: 21000 }, { id: 'o', kind: 'orgasm', t0: 30000, t1: 34000 }];
-  const g = fxAxisGhost(BASE, fx);
-  assert.equal(g.source.kind, 'fx'); assert.equal(fxAxisGhost(BASE, fx), g, 'same object while nothing changes');
-  assert.ok(g.script[0].at >= 18000 && g.script[g.script.length - 1].at <= 37000, 'only over the reach');
-  assert.equal(fxAxisGhost(BASE, []), null);
   const baked = markBaked(fx, { t0: 20000, t1: 22000 });
   assert.deepEqual(baked.map((e) => !!e.baked), [true, false]);
   assert.deepEqual(applyFx(BASE, baked), applyFx(BASE, [fx[1]]), 'a baked effect does not apply twice');
   assert.equal(markBaked(baked, { t0: 0, t1: 1000 }), baked);
 });
 
-test('editing a baked effect un-bakes it (params, span, kind, a copy): the edit acts instead of silently doing nothing', async () => {
-  const { setFxParams, dragFx, setFxKind, duplicateFx, toggleMute } = await import('../src/features/timeline/fx-edit.js');
+test('paw-rsc: an edited baked effect stays baked (params, span): it never acts on top of the points it is in; a copy acts', async () => {
+  const { setFxParams, dragFx, duplicateFx, toggleMute } = await import('../src/features/timeline/fx-edit.js');
   const { markBaked } = await import('../src/lib/fx.js');
   const baked = markBaked([{ id: 'o', kind: 'orgasm', t0: 21000, t1: 30000, params: {} }]);
   assert.equal(applyFx(BASE, baked), BASE, 'baked: skipped');
-  const edits = [setFxParams(baked, 'o', { hi: 60 }), dragFx(baked, 'o', 'body', { dt: 1000 }), dragFx(baked, 'o', 't1', { t: 32000 }), setFxKind(baked, 'o', 'throbbing'),
-    duplicateFx(baked, 'o', { newId: () => 'o2' }).list.filter((e) => e.id === 'o2')];
-  for (const L of edits) { assert.ok(L.length === 1 && !('baked' in L[0])); assert.notEqual(applyFx(BASE, L), BASE); }
+  const edits = [setFxParams(baked, 'o', { hi: 60 }), dragFx(baked, 'o', 'body', { dt: 1000 }), dragFx(baked, 'o', 't1', { t: 32000 })];
+  for (const L of edits) { assert.ok(L.length === 1 && L[0].baked && L[0] !== baked[0]); assert.equal(applyFx(BASE, L), BASE); }
+  const copy = duplicateFx(baked, 'o', { newId: () => 'o2' }).list.filter((e) => e.id === 'o2');
+  assert.ok(!('baked' in copy[0])); assert.notEqual(applyFx(BASE, copy), BASE);
   assert.equal(toggleMute(baked, 'o')[0].baked, true, 'mute is not an edit of the output: still baked');
+});
+
+test('a baked effect dragged and let go where it started: the same list, still baked (FxLane: no undo step, no un-bake)', async () => {
+  const { dragFx } = await import('../src/features/timeline/fx-edit.js');
+  const base = [{ id: 'r', kind: 'shape', t0: 10000, t1: 14000, params: {}, baked: true }];
+  assert.equal(dragFx(base, 'r', 't0', { t: 10000, dur: 50000, minLen: 33 }), base, 'left edge snapped back onto its frame');
+  assert.equal(dragFx(base, 'r', 't1', { t: 14000, dur: 50000, minLen: 33 }), base);
+  assert.equal(dragFx(base, 'r', 'body', { dt: 0, dur: 50000 }), base);
+  assert.equal(dragFx(base, 'r', 't1', { t: 9000, dur: 50000, minLen: 4000 }), base, 'clamped back onto where it was');
+  assert.equal(dragFx(base, 'gone', 't0', { t: 5000 }), base, 'deleted mid-drag: nothing');
+  const moved = dragFx(base, 'r', 't0', { t: 9000, dur: 50000 });
+  assert.equal(moved[0].t0, 9000); assert.equal(moved[0].baked, true, 'moved: still baked');
 });
 
 test('a scene selection goes to its linked run, else the newest run covering it', async () => {
@@ -282,11 +349,11 @@ test('a scene selection goes to its linked run, else the newest run covering it'
 // ---- knotting, mode 'single': one slow insertion (push, pop, settle, the tie) ----
 const SLOW = Object.freeze([{ at: 0, pos: 90 }, { at: 1000, pos: 20 }, { at: 2000, pos: 85 }, { at: 3000, pos: 60 }, { at: 9000, pos: 55 }, { at: 10000, pos: 80 }, { at: 11000, pos: 10 }].map(Object.freeze));
 
-test('knotting single: auto on a span without 2 tracked turns; from the tracked level to the catch, the press, a one-frame pop, the drift to the tie, the pull-out onto the trace', () => {
-  const t0 = 3000, t1 = 8000, e = { id: 'k', kind: 'knotting', t0, t1 }, FREE = { maxSpeed: 0 }, out = applyFx(SLOW, [e], FREE);
+test('knotting single (a Tie): from the tracked level to the catch, the press, a one-frame pop, the drift to the tie, the pull-out onto the trace', () => {
+  const t0 = 3000, t1 = 8000, e = { id: 'k', kind: 'knotting', t0, t1, params: { mode: 'single' } }, FREE = { maxSpeed: 0 }, out = applyFx(SLOW, [e], FREE);
   assert.ok(isValid(out));
   outsideIdentical(out, SLOW, t0, t1);
-  assert.deepEqual(applyFx(SLOW, [{ ...e, params: { mode: 'single' } }], FREE), out, 'auto = single here');
+  assert.notDeepEqual(applyFx(SLOW, [{ ...e, params: {} }], FREE), out, 'paw-x11iy: no mode is knot cycles, never an auto one knot');
   const at = (t) => out.find((a) => a.at === t)?.pos;
   // defaults: from the trace (60), the push from t0 to popAt 0.49 (5450): the catch 30 at 0.32 (4600), the knot depth 20 at
   // 5450, the pop to 0 in one frame (33 ms, no grid), the tie 17 by + 0.27 span (6833), the pull-out over the last 0.2:
@@ -294,19 +361,23 @@ test('knotting single: auto on a span without 2 tracked turns; from the tracked 
   assert.equal(at(3000), 60, 'from the tracked level'); assert.equal(at(4600), 30); assert.equal(at(5450), 20);
   assert.equal(at(5483), 0, 'the pop takes one frame'); assert.equal(at(6833), 17); assert.equal(at(7000), 17);
   assert.equal(at(7360), 56); assert.equal(at(8000), Math.round(posAt(SLOW, 8000)), 'pulled out onto the trace');
+  // paw-b7rl9, held (finish.js: a tied stretch after it): pulled out onto the trace where it goes on, its next point (55), never interpolated
+  const tied = applyFx(SLOW, [{ ...e, held: true }], FREE), hat = (t) => tied.find((a) => a.at === t)?.pos;
+  assert.equal(hat(7360), 55); assert.equal(hat(8000), 55);
   assert.ok(out.filter((a) => a.at > t0 && a.at <= 5483).every((a, i, l) => !i || a.pos <= l[i - 1].pos), 'the push only goes deeper');
   // pullOut 0: held at the tie; a set start level wins over the trace
-  const held = applyFx(SLOW, [{ ...e, params: { pullOut: 0, from: 100 } }], FREE);
+  const held = applyFx(SLOW, [{ ...e, params: { mode: 'single', pullOut: 0, from: 100 } }], FREE);
   assert.equal(held.find((a) => a.at === 3000).pos, 100); assert.equal(held.find((a) => a.at === 8000).pos, 17);
   assert.ok(held.filter((a) => a.at >= 6833 && a.at <= 8000).every((a) => a.pos === 17), 'held at the tie to the end');
 });
 
-test('knotting cycles: unchanged by the single-mode params, and forced cycles where auto would pick single', () => {
+test('knotting cycles: unchanged by the single-mode params; no mode is cycles where the old auto rule picked single', () => {
   const t0 = 4000, t1 = 16000, base = applyFx(BASE, [{ id: 'k', kind: 'knotting', t0, t1 }]);
   assert.deepEqual(applyFx(BASE, [{ id: 'k', kind: 'knotting', t0, t1, params: { mode: 'cycles', push: 0.3, popAt: 0.4, pressTakes: 0.2, settle: 0.3, pullOut: 0, from: 20 } }]), base);
-  assert.deepEqual(applyFx(BASE, [{ id: 'k', kind: 'knotting', t0, t1, params: { mode: 'bogus' } }]), base, 'an unknown mode is auto');
-  const single = applyFx(SLOW, [{ id: 'k', kind: 'knotting', t0: 3000, t1: 8000 }]);
-  assert.notDeepEqual(applyFx(SLOW, [{ id: 'k', kind: 'knotting', t0: 3000, t1: 8000, params: { mode: 'cycles' } }]), single);
+  assert.deepEqual(applyFx(BASE, [{ id: 'k', kind: 'knotting', t0, t1, params: { mode: 'bogus' } }]), base, 'an unknown mode is cycles');
+  const single = applyFx(SLOW, [{ id: 'k', kind: 'knotting', t0: 3000, t1: 8000, params: { mode: 'single' } }]), cyc = applyFx(SLOW, [{ id: 'k', kind: 'knotting', t0: 3000, t1: 8000, params: { mode: 'cycles' } }]);
+  assert.notDeepEqual(cyc, single);
+  assert.deepEqual(applyFx(SLOW, [{ id: 'k', kind: 'knotting', t0: 3000, t1: 8000 }]), cyc, 'no mode: cycles');
 });
 
 test('fitKnotIn: push / pop timing off noisy samples of either sign; null where the samples do not show a push', async () => {
@@ -350,40 +421,52 @@ test('knotting single popover: every handle reads back its value; twins are its 
 // ---- knotting, mode 'unknot': the knot coming out (tie, pull with tugs, pop out, settle) ----
 const TIED = Object.freeze([{ at: 0, pos: 90 }, { at: 1000, pos: 10 }, { at: 2000, pos: 5 }, { at: 9000, pos: 8 }, { at: 10000, pos: 95 }, { at: 11000, pos: 20 }].map(Object.freeze));
 
-test('knotting unknot: auto when the trace is deeper before the span than after; held at the tie, pulled to the catch, a one-frame pop, settled at `to`', async () => {
+test('knotting unknot (an Untie): held at the tie, pulled to the catch, a one-frame pop, settled at `to`', async () => {
   const { knotMode, fxParams } = await import('../src/lib/fx.js');
   const t0 = 3000, t1 = 8000, e = { id: 'u', kind: 'knotting', t0, t1 };
-  assert.equal(knotMode(fxParams(e), TIED, t0, t1), 'unknot', 'deeper before, < 2 turns: unknot');
-  assert.equal(knotMode(fxParams(e), SLOW, t0, t1), 'single', 'shallower before: one knot');
-  assert.equal(knotMode(fxParams(e), BASE, 4000, 16000), 'cycles');
-  const out = applyFx(TIED, [{ ...e, params: { tugs: 0 } }]);
+  assert.equal(knotMode(fxParams(e)), 'cycles', 'paw-x11iy: no mode is cycles, whatever the trace does');
+  assert.equal(knotMode({ mode: 'unknot' }), 'unknot');
+  const out = applyFx(TIED, [{ ...e, params: { mode: 'unknot', tugs: 0 } }]);
   assert.ok(isValid(out));
   outsideIdentical(out, TIED, t0, t1);
-  assert.deepEqual(applyFx(TIED, [e]), applyFx(TIED, [{ ...e, params: { mode: 'unknot' } }]), 'auto = unknot here');
   const at = (t) => out.find((a) => a.at === t)?.pos;
   // defaults (the one level set): the tie 17 until popAt 0.49 - pull 0.35 (t 3700), the pull reaches the catch 30 at 5450,
   // the pop lands on popTo 64, settles onto 100 by + 0.27 span
   assert.equal(at(3000), 17); assert.equal(at(3700), 17); assert.equal(at(5450), 30);
-  const free = applyFx(TIED, [{ ...e, params: { tugs: 0 } }], { maxSpeed: 0 }), pop = free.find((a) => a.at > 5450);
+  // paw-b7rl9, held (finish.js: a tied stretch before it): from where the trace is before it (5), no jump to the tie, then the pull
+  const tied = applyFx(TIED, [{ ...e, held: true, params: { mode: 'unknot', tugs: 0 } }]), hat = (t) => tied.find((a) => a.at === t)?.pos;
+  assert.equal(hat(3000), 5); assert.equal(hat(3700), 5); assert.equal(hat(5450), 30);
+  const free = applyFx(TIED, [{ ...e, params: { mode: 'unknot', tugs: 0 } }], { maxSpeed: 0 }), pop = free.find((a) => a.at > 5450);
   assert.equal(pop.pos, 64); assert.equal(pop.at - 5450, 33, 'the pop takes one frame');
   assert.equal(at(8000), 100, 'settled and held at `to`');
   assert.ok(out.filter((a) => a.at >= t0 && a.at <= t1).every((a, i, l) => !i || a.pos >= l[i - 1].pos), 'without tugs it only comes out');
-  // speed cap (paw-xu4v): the pop keeps its time and gives way in size; nothing over the cap, still settled at `to`
-  const big = applyFx(TIED, [{ ...e, params: { tugs: 0, popTo: 100 } }], { maxSpeed: 300 }), bp = big.find((a) => a.at > 5450);
-  assert.equal(bp.at - 5450, 33);
+  // speed cap (paw-xu4v, paw-ig235): the pop takes the time the cap needs and lands where its handle says; nothing over the cap, still settled at `to`
+  const big = applyFx(TIED, [{ ...e, params: { mode: 'unknot', tugs: 0, popTo: 100 } }], { maxSpeed: 300 }), bp = big.find((a) => a.at > 5450);
+  assert.equal(bp.pos, 100); assert.ok(bp.at - 5450 >= 70 * 1000 / 300 && bp.at - 5450 <= 70 * 1000 / 300 + 3, `the pop takes ${bp.at - 5450} ms`);
   for (let i = 1; i < big.length; i++) assert.ok(Math.abs(big[i].pos - big[i - 1].pos) * 1000 / (big[i].at - big[i - 1].at) <= 300, 'under the cap');
   assert.equal(big.find((a) => a.at === 8000).pos, 100);
   // tugs: slips back in during the pull, still ending at the catch; `to` as tracked = the trace at the span end
-  const tug = applyFx(TIED, [{ ...e, params: { tugs: 3, tugAmp: 6 } }]).filter((a) => a.at > 3700 && a.at <= 5450);
+  const tug = applyFx(TIED, [{ ...e, params: { mode: 'unknot', tugs: 3, tugAmp: 6 } }]).filter((a) => a.at > 3700 && a.at <= 5450);
   assert.equal(tug.filter((a, i) => i && a.pos < tug[i - 1].pos).length, 3, 'three slips back in');
-  assert.equal(applyFx(TIED, [{ ...e, params: { to: null } }]).find((a) => a.at === 8000).pos, Math.round(posAt(TIED, 8000)));
+  assert.equal(applyFx(TIED, [{ ...e, params: { mode: 'unknot', to: null } }]).find((a) => a.at === 8000).pos, Math.round(posAt(TIED, 8000)));
+});
+
+test('paw-ig235: under the ceiling, 24 to 60 fps, "pop out to" (Untie) and "deep" (Tie) play over their whole range', async () => {
+  const { CEILING } = await import('../src/lib/ceiling.js');
+  for (const fps of [24, 30, 60]) {
+    const ctx = { ...CEILING, grid: 1000 / fps }, play = (params) => applyFx(TIED, [{ id: 'u', kind: 'knotting', t0: 3000, t1: 8000, params }], ctx);
+    const top = (popTo) => Math.max(...play({ mode: 'unknot', tugs: 0, popTo, to: 0 }).filter((a) => a.at > 5000 && a.at < 7900).map((a) => a.pos));
+    for (const v of [40, 56, 64, 75, 86, 100]) assert.equal(top(v), v, `${fps} fps: the pop out to ${v}`);
+    const deep = (lo) => Math.min(...play({ mode: 'single', press: 70, knotOut: 60, lo }).filter((a) => a.at > 5000 && a.at < 6000).map((a) => a.pos));
+    for (const v of [0, 20, 40]) assert.equal(deep(v), v, `${fps} fps: the pop in to ${v}`);
+  }
 });
 
 test('knotting cycles and single: byte-identical with the unknot params set', () => {
   const cyc = applyFx(BASE, [{ id: 'k', kind: 'knotting', t0: 4000, t1: 16000 }]);
   assert.deepEqual(applyFx(BASE, [{ id: 'k', kind: 'knotting', t0: 4000, t1: 16000, params: { pull: 0.2, tugs: 5, tugAmp: 20, to: 30 } }]), cyc);
-  const one = applyFx(SLOW, [{ id: 'k', kind: 'knotting', t0: 3000, t1: 8000 }]);
-  assert.deepEqual(applyFx(SLOW, [{ id: 'k', kind: 'knotting', t0: 3000, t1: 8000, params: { pull: 0.2, tugs: 5, tugAmp: 20, to: 30 } }]), one);
+  const one = applyFx(SLOW, [{ id: 'k', kind: 'knotting', t0: 3000, t1: 8000, params: { mode: 'single' } }]);
+  assert.deepEqual(applyFx(SLOW, [{ id: 'k', kind: 'knotting', t0: 3000, t1: 8000, params: { mode: 'single', pull: 0.2, tugs: 5, tugAmp: 20, to: 30 } }]), one);
 });
 
 test('fitKnotOut: pull / pop timing off noisy samples; null on strokes', async () => {
@@ -419,7 +502,7 @@ test('unknot popover: every handle reads back its value (tug count too); twins a
 
 // ---- linked effects: one set of params over several effects ----
 test('linked effects: link per kind, params fan out (spans stay), duplicate keeps the link, unlink keeps params, bake marks every member', async () => {
-  const { linkFx, unlinkFx, linkMembers, setFxParams, duplicateFx, setFxKind } = await import('../src/features/timeline/fx-edit.js');
+  const { linkFx, unlinkFx, linkMembers, setFxParams, duplicateFx } = await import('../src/features/timeline/fx-edit.js');
   const { markBaked } = await import('../src/lib/fx.js');
   const L0 = [{ id: 'a', kind: 'spurt', t0: 1000, t1: 1000, params: { amount: 40 } }, { id: 'b', kind: 'spurt', t0: 2000, t1: 2000, params: {} },
     { id: 'c', kind: 'spurt', t0: 3000, t1: 3000, params: { count: 5 } }, { id: 'o', kind: 'orgasm', t0: 0, t1: 5000, params: {} }];
@@ -439,31 +522,10 @@ test('linked effects: link per kind, params fan out (spans stay), duplicate keep
   assert.deepEqual([U[2].link, U[2].params], [undefined, { amount: 40, decay: 0.5 }], 'unlinked, params as they are');
   assert.equal(setFxParams(U, 'c', { amount: 5 })[0].params.amount, 40, 'an unlinked edit stays its own');
   assert.equal(unlinkFx(U, ['b']).find((e) => e.id === 'a').link, undefined, 'a group of one drops its link');
-  assert.equal(setFxKind(P, 'a', 'orgasm').find((e) => e.id === 'a').link, undefined, 'another kind leaves the group');
   const B = markBaked(P);
   assert.ok(B.slice(0, 3).every((e) => e.baked && e.link === 'L1'), 'bake marks every member (the link survives)');
   const E = setFxParams(B, 'a', { amount: 30 });
-  assert.deepEqual(E.slice(0, 3).map((e) => [!!e.baked, e.params.amount]), [[false, 30], [true, 30], [true, 30]], 'only the edited one un-bakes');
-});
-
-test('U follows the spurt before it (linked, or its own params), Alt+U does not; scene bounds and 10 s', async () => {
-  const { addSpurt } = await import('../src/features/timeline/fx-edit.js');
-  let n = 0;
-  const nl = () => `L${++n}`, scenes = [{ start_ms: 0, end_ms: 10000 }, { start_ms: 10000, end_ms: 30000 }];
-  const plain = addSpurt([], { id: 's1', t: 1000, scenes, newLink: nl });
-  assert.equal(plain.linked, false);
-  assert.equal(addSpurt(plain.list, { id: 's2', t: 1500, scenes, newLink: nl }).linked, false, 'a default spurt before: nothing to follow');
-  const custom = [{ id: 's1', kind: 'spurt', t0: 1000, t1: 1000, params: { amount: 40, count: 5 } }];
-  const r = addSpurt(custom, { id: 's2', t: 1500, scenes, newLink: nl });
-  assert.equal(r.linked, true);
-  assert.deepEqual(r.list.map((e) => [e.id, e.link, e.params]), [['s1', 'L1', { amount: 40, count: 5 }], ['s2', 'L1', { amount: 40, count: 5 }]]);
-  const r3 = addSpurt(r.list, { id: 's3', t: 1800, scenes, newLink: nl });
-  assert.deepEqual(r3.list.map((e) => e.link), ['L1', 'L1', 'L1'], 'joins the existing link');
-  const alt = addSpurt(r.list, { id: 's3', t: 1800, scenes, unlinked: true, newLink: nl }).list.find((e) => e.id === 's3');
-  assert.deepEqual([alt.link, alt.params], [undefined, {}], 'Alt+U: unlinked, defaults');
-  assert.equal(addSpurt(custom, { id: 'x', t: 10500, scenes, newLink: nl }).linked, false, 'another scene');
-  assert.equal(addSpurt(custom, { id: 'x', t: 9000, newLink: nl }).linked, true, 'no scenes: within 10 s');
-  assert.equal(addSpurt(custom, { id: 'x', t: 12000, newLink: nl }).linked, false, 'no scenes: not past 10 s');
+  assert.deepEqual(E.slice(0, 3).map((e) => [!!e.baked, e.params.amount]), [[true, 30], [true, 30], [true, 30]], 'the shared params, all still baked');
 });
 
 // ---- throb: a heartbeat on the trace ----
@@ -533,7 +595,7 @@ const vmaxOf = (s) => { let m = 0; for (let i = 1; i < s.length; i++) m = Math.m
 
 test('base mix: 100 keeps every stroke under a throb (base + beat), 50 halves them, 0 holds the center line; the span edges sit on the trace', async () => {
   const { fxParams } = await import('../src/lib/fx.js');
-  const b = strokesHz(0, 12000, 2, 10, 90), e = (params) => ({ id: 't', kind: 'throbbing', t0: 1000, t1: 11000, params }), free = { maxSpeed: 0, minGapMs: 1 };
+  const b = strokesHz(0, 12000, 2, 10, 90), e = (params) => ({ id: 't', kind: 'throbbing', t0: 1000, t1: 11000, params });
   // the mix alone (no beat): the strokes' travel inside the span scales with it
   assert.equal(applyFx(b, [e({ amount: 0, mix: 100 })], free), b, 'mix 100, no beat: the base itself');
   assert.equal(travelIn(applyFx(b, [e({ amount: 0, mix: 50 })], free), 3000, 9000), 40);
@@ -547,10 +609,8 @@ test('base mix: 100 keeps every stroke under a throb (base + beat), 50 halves th
   // mix 100: every base point in the span is still there, at the base plus the beat's offset there (nothing deleted)
   const out = applyFx(b, [e({ mix: 100 })], free), beat = applyFx([{ at: 0, pos: 50 }, { at: 12000, pos: 50 }], [e({ mix: 100 })], free), at = new Map(out.map((a) => [a.at, a.pos]));
   for (const p of b.filter((a) => a.at > 1000 && a.at < 11000)) assert.equal(at.get(p.at), clampPos(p.pos + posAt(beat, p.at) - 50), `base point ${p.at}`);
-  // orgasm: the strokes' travel in its 0..40 band follows the mix too
-  for (const [mix, tr] of [[100, 40], [50, 20], [0, 0]]) assert.equal(travelIn(applyFx(b, [{ id: 'o', kind: 'orgasm', t0: 1000, t1: 11000, params: { mix, tremor: 0 } }], free), 4000, 8000), tr, `orgasm mix ${mix}`);
-  // the defaults (BASE_MIX): orgasm 50, throbbing 0, spurt 100
-  assert.deepEqual(['orgasm', 'throbbing', 'spurt'].map((kind) => fxParams({ kind }).mix), [50, 0, 100]);
+  // the defaults (BASE_MIX): throbbing 0; the orgasm and the spurt have no base mix (paw-nhxuq: the band's ceiling does it)
+  assert.deepEqual(['orgasm', 'throbbing', 'spurt'].map((kind) => fxParams({ kind }).mix), [undefined, 0, undefined]);
 });
 const clampPos = (v) => Math.min(100, Math.max(0, Math.round(v)));
 
@@ -561,7 +621,7 @@ test('one limiter last: no step over the cap and no gap under the minimum interv
     ['throbbing on strokes', [{ id: 't', kind: 'throbbing', t0: 2000, t1: 8000, params: { mix: 100 } }]],
     ['knot cycles (no pop allowance over the cap)', [{ id: 'k', kind: 'knotting', t0: 2000, t1: 8000 }]],
     ['reshape dwell', [{ id: 'r', kind: 'shape', t0: 2000, t1: 8000, params: { dwellTop: 0.3, dwellBottom: 0.3, accelIn: 0.5, accelOut: 0.5 } }]],
-    ['orgasm with spurts', [{ id: 'o', kind: 'orgasm', t0: 2000, t1: 8000, params: { mix: 100 } }, ...[4000, 4400, 4800].map((t) => ({ id: `s${t}`, kind: 'spurt', t0: t, t1: t }))]],
+    ['orgasm with spurts', [{ id: 'o', kind: 'orgasm', t0: 2000, t1: 8000 }, ...[4000, 4400, 4800].map((t) => ({ id: `s${t}`, kind: 'spurt', t0: t, t1: t }))]],
   ];
   for (const [name, fx] of cases) for (const ctx of [{ maxSpeed: 360, minGapMs: 60 }, { maxSpeed: 330, minGapMs: 60 }]) {
     const out = applyFx(b, fx, ctx), ch = changed(out);
@@ -588,10 +648,140 @@ test('paw-ajvq: no kind has a build / fade of its own (rampIn / rampOut / edgeMs
   assert.deepEqual([fxParams({ kind: 'orgasm', params: { rampIn: 0.4, edgeMs: 900 } }).envIn, fxParams({ kind: 'orgasm', params: { rampIn: 0.4, envIn: 0.1 } }).envIn], [0.4, 0.1]);
   const strokes = [];
   for (let t = 0; t <= 20000; t += 250) strokes.push({ at: t, pos: (t / 250) % 2 ? 90 : 10 });
-  const out = applyFx(strokes, [{ id: 'o', kind: 'orgasm', t0: 5000, t1: 15000, params: { mix: 100 } }]);
+  const out = applyFx(strokes, [{ id: 'o', kind: 'orgasm', t0: 5000, t1: 15000 }]);
   for (const te of [5000, 15000]) {
     assert.ok(Math.abs(posAt(out, te) - posAt(strokes, te)) <= 1, `on the trace at ${te}`);
     const near = out.filter((a) => Math.abs(a.at - te) <= 60).map((a) => Math.abs(a.pos - posAt(strokes, a.at)));
     assert.ok(Math.max(...near) <= 12, `no jump next to ${te}: ${near}`);
   }
+});
+
+test('a mask pulse within a beat of the script\'s first or last point is clipped to the script: the modifier and its other pulses still play', () => {
+  for (const kind of ['throbbing', 'winking']) {
+    const flat = (a, b) => [{ at: a, pos: 100 }, { at: b, pos: 100 }];
+    const e = (t0, t1, ats) => ({ id: 'p', kind, t0, t1, params: { beat: 'mask' }, mask: { t0, t1, twitches: ats.map((at) => ({ at, size: 5 })) } });
+    const dipped = (out, ats) => ats.map((t) => out.find((a) => a.at === t)?.pos < 100);
+    const end = applyFx(flat(0, 10000), [e(6000, 10500, [7000, 8500, 9900])]);
+    assert.deepEqual(dipped(end, [7000, 8500, 9900]), [true, true, true], `${kind}: a pulse 100 ms before the script's end`);
+    assert.deepEqual(end.at(-1), { at: 10000, pos: 100 }, `${kind}: its return pulled in to the script's last point`);
+    const start = applyFx(flat(2000, 12000), [e(1000, 6000, [2020, 3500, 5000])]);
+    assert.deepEqual(dipped(start, [2020, 3500, 5000]), [true, true, true], `${kind}: a pulse 20 ms after the script's start`);
+    assert.deepEqual(start[0], { at: 2000, pos: 100 }, `${kind}: its attack starts on the script's first point`);
+    assert.ok(isValid(end) && isValid(start));
+  }
+});
+
+test('the even beat over the script\'s first point on a frame grid still plays: its first dip on a frame start inside the script', async () => {
+  const { frameStartOf } = await import('../src/lib/lane.js');
+  const flat = [{ at: 2000, pos: 100 }, { at: 12000, pos: 100 }], grid = 1000 / 30;
+  for (const kind of ['throbbing', 'winking']) for (const first of [2000, 2010, 2020]) {
+    const base = [{ at: first, pos: 100 }, flat[1]], e = { id: 'ev', kind, t0: 1000, t1: 8000, params: { beat: 'even' } };
+    const out = applyFx(base, [e], { grid }), dips = out.filter((a) => a.pos < 100);
+    assert.ok(dips.length > 3, `${kind}, script from ${first}: plays`);
+    assert.equal(dips[0].at, frameStartOf(dips[0].at, grid), `${kind}: the first dip on a frame start`);
+    assert.ok(dips[0].at - fxParams(e).attack >= first, `${kind}: the first beat starts inside the script`);
+    assert.ok(isValid(out));
+  }
+});
+
+test('an even beat inside the script on a frame grid keeps its first dip on frameStartOf(t0 + attack)', async () => {
+  const { frameStartOf, frameTime } = await import('../src/lib/lane.js');
+  const base = [{ at: 0, pos: 100 }, { at: 30000, pos: 100 }];
+  for (const fps of [30, 24, 60, 29.97]) for (const kind of ['throbbing', 'winking']) for (const f of [31, 77, 150]) {
+    const grid = 1000 / fps, t0 = frameTime(f, grid), e = { id: 'ev', kind, t0, t1: t0 + 6000, params: { beat: 'even' } };
+    const dips = applyFx(base, [e], { grid }).filter((a) => a.pos < 100);
+    assert.equal(dips[0]?.at, frameStartOf(t0 + fxParams(e).attack, grid), `${kind} at ${fps} fps from frame ${f}`);
+  }
+});
+
+test('a one-beat Throbbing span on a frame start inside the script plays its beat', async () => {
+  const { frameTime } = await import('../src/lib/lane.js');
+  const base = [{ at: 0, pos: 100 }, { at: 30000, pos: 100 }];
+  for (const [fps, n] of [[30, 10], [60, 20]]) for (let f = 30; f < 60; f++) {
+    const grid = 1000 / fps, t0 = frameTime(f, grid), e = { id: 'one', kind: 'throbbing', t0, t1: frameTime(f + n, grid), params: { beat: 'even' } };
+    assert.ok(applyFx(base, [e], { grid }).some((a) => a.pos < 100), `${n} frames at ${fps} fps from frame ${f}`);
+  }
+});
+
+test('an even beat with a fractional attack and no frame grid does not throw', () => {
+  // inside the script, and from the script's own first point (t0 + attack - attack falls below it by floating point)
+  for (const first of [0, null]) for (const [t0, attack] of [[2040, 40.7], [4090, 61.9], [8180, 33.3], [65500, 61.9]]) {
+    const base = [{ at: first ?? t0, pos: 100 }, { at: 80000, pos: 100 }];
+    const out = applyFx(base, [{ id: 'e', kind: 'winking', t0, t1: t0 + 5000, params: { beat: 'even', attack } }], {});
+    assert.ok(isValid(out) && out.some((a) => a.pos < 100), `t0 ${t0}, attack ${attack}`);
+  }
+});
+
+// paw-txcdg, Wriggle (lib/fx-kinds.js wriggleFx): on each stroke going its way the stroke slips back from the crest it reached
+// and catches up; the crests stay on the trace, the turns and the strokes going the other way stay; the slip grows; the
+// device's rate and cap hold it (the slips shrink to fit, never a buzz).
+test('Wriggle: slips on the up strokes only, crests on the trace, turns kept, the slip growing', async () => {
+  const { handlesOf } = await import('../src/lib/fx-handles.js');
+  const base = [];
+  for (let k = 0, t = 0; k < 8; k++) { base.push(Object.freeze({ at: t, pos: 0 })); t += 800; base.push(Object.freeze({ at: t, pos: 60 })); t += 400; }
+  const e = (params = {}, kind = 'wriggle') => ({ id: 'w', kind, t0: 1000, t1: 8000, params });
+  const out = applyFx(base, [e()]), up = (q) => q.at > 1200 && q.at < 2000;
+  for (const b of base) assert.ok(out.includes(b), `turn ${b.at} kept as it is`);
+  assert.deepEqual(out.filter((q) => q.at < 1200 || q.at >= 8000), base.filter((q) => q.at < 1200 || q.at >= 8000), 'outside the strokes in the span: the base');
+  const pts = out.filter(up), crests = pts.filter((q, i) => i % 2 === 0), slips = pts.filter((q, i) => i % 2 === 1);
+  assert.equal(slips.length, 5, '7 / s: five slips fit the 780 ms after a device gap off the turn');
+  for (const c of crests) assert.ok(Math.abs(c.pos - posAt(base, c.at)) <= 0.5, `crest ${c.at} on the trace`);
+  const sizes = slips.map((q) => posAt(base, q.at - 80) - q.pos);
+  assert.ok(sizes.every((s, i) => s >= (i ? 3 : 1) && (!i || s >= sizes[i - 1])), `each slips back (the first as far as the stroke has come), growing: ${sizes}`);
+  assert.ok(sizes.at(-1) <= 12.5 && sizes[0] < sizes.at(-1), 'to at most slipEnd');
+  assert.deepEqual(out.filter((q) => q.at > 2000 && q.at < 2400), [], 'the down stroke: as it was');
+  // down / both
+  const dn = applyFx(base, [e({ dir: 'down' })]);
+  assert.deepEqual(dn.filter(up), [], 'down: the up strokes stay');
+  assert.ok(dn.filter((q) => q.at > 2000 && q.at < 2400).length >= 2, 'down: the down strokes slip');
+  assert.ok(applyFx(base, [e({ dir: 'both' })]).length > out.length, 'both');
+  // never past where the stroke started
+  assert.ok(applyFx(base, [e({ slip: 40, slipEnd: 40 })]).every((q) => q.pos >= 0), 'held to the stroke');
+  // the device: the generic profile's 80 ms points and 250 pos/s: 5 / s, every step under the cap
+  const g = applyFx(base, [e()], { maxSpeed: 250, minGapMs: 80 }), gp = g.filter(up);
+  assert.ok(gp.length >= 5 && gp.every((q, i) => !i || q.at - gp[i - 1].at >= 80), 'its rate held to the device');
+  for (let i = 1; i < g.length; i++) assert.ok((1000 * Math.abs(g[i].pos - g[i - 1].pos)) / (g[i].at - g[i - 1].at) <= 250 + 1e-9 || base.includes(g[i]), `step ${g[i].at} under the cap`);
+  // its handles: a click on the direction cycles up -> down -> both -> up; the slip pills read off the first up stroke
+  const H = (p) => handlesOf(e(p), fxParams(e(p)), { base });
+  assert.deepEqual([H({}), H({ dir: 'down' }), H({ dir: 'both' })].map((h) => h.find((q) => q.id === 'dir').click()), [{ dir: 'down' }, { dir: 'both' }, { dir: 'up' }]);
+  const s = H({}).find((q) => q.id === 'slip');
+  assert.deepEqual(s.set({ t: s.t, pos: s.pos - 4 }), { slip: 7 }, 'down 4 on an up stroke: slips 4 more');
+});
+
+const WB = []; for (let k = 0, t = 0; k < 4; k++) { WB.push({ at: t, pos: 0 }); t += 800; WB.push({ at: t, pos: 60 }); t += 400; }
+const wr = (params = {}) => ({ id: 'w', kind: 'wriggle', t0: 0, t1: 4000, params });
+test('Wriggle: the script\'s first stroke wriggles too', () => {
+  assert.ok(applyFx(WB, [wr()]).filter((q) => q.at > 0 && q.at < 800).length >= 4, 'the first stroke, off the script\'s start');
+});
+test('Wriggle: a fast stroke keeps its rhythm: a short small slip, the line never far behind, or no slip at all', () => {
+  const C = { maxSpeed: 800, minGapMs: 20 }, saw = (d) => Array.from({ length: 40 }, (_, i) => ({ at: i * d, pos: i % 2 ? 88 : 8 })), play = (d, p) => applyFx(saw(d), [{ ...wr({ dir: 'both', ...p }), t1: 30 * d }], C);
+  for (const d of [170, 230, 350]) {
+    const s = saw(d), out = play(d, { rate: 7, slip: 4, slipEnd: 14 });
+    assert.ok(out.length > s.length, `${d}: it slips`);
+    for (let i = 1; i < out.length; i++) {
+      const dt = out[i].at - out[i - 1].at, up = Math.floor(out[i - 1].at / d) % 2 ? -1 : 1, k = Math.floor(out[i - 1].at / d);
+      assert.ok(Math.abs(out[i].pos - out[i - 1].pos) <= 0.8 * dt + 1);
+      if (up * (out[i].pos - out[i - 1].pos) < 0) assert.ok(dt <= d / 5 + 1, `${d}: turned back ${dt} ms`);
+      if (out[i].at < 30 * d) assert.ok(Math.abs(posAt(s, out[i].at) - out[i].pos) <= 0.42 * 80, `${d}: far behind at ${out[i].at - k * d}`);
+    }
+  }
+  assert.deepEqual(play(90, { rate: 7 }), saw(90), 'no room for a slip: as it was');
+});
+test('Wriggle: count slips, one after the other, the stroke as it was after them; fewer when they do not fit', () => {
+  const base = []; for (let k = 0, t = 0; k < 8; k++, t += 1000) base.push({ at: t, pos: k % 2 ? 90 : 10 }, { at: t + 700, pos: k % 2 ? 40 : 60 });   // a knee in each stroke, 7/10 along
+  const slips = (count, from = 0.2) => { const o = applyFx(base, [{ ...wr({ rate: 8, slip: 8, slipEnd: 8, from, count }), t1: 7000 }], { maxSpeed: 800, minGapMs: 20 }), w = o.filter((q) => q.at >= 2000 && q.at <= 3000); return [w.filter((q, i) => i && q.pos < w[i - 1].pos).length, o]; };
+  assert.deepEqual([1, 2, 3].map((n) => slips(n)[0]), [1, 2, 3]);
+  assert.equal(slips(12)[0], slips(0)[0]);
+  const fast = Array.from({ length: 30 }, (_, i) => ({ at: i * 150, pos: i % 2 ? 80 : 10 })), one = (count) => applyFx(fast, [{ ...wr({ rate: 8, slip: 12, slipEnd: 12, from: 0.4, count }), t1: 4000 }], { maxSpeed: 800, minGapMs: 20 }).length;
+  assert.ok(one(0) === 30 && one(1) > 40, 'one short slip where the rate leaves none');
+  assert.ok(slips(1)[1].includes(base[5]), 'the knee after it stays');
+});
+test('Wriggle: its start a device gap off the turn', async () => {
+  const { wriggleFx } = await import('../src/lib/fx-kinds.js');   // its own points, before the device's limits pass drops a crowded one
+  const g = wriggleFx(WB, 0, 4000, fxParams(wr({ from: 0.01 })), { maxSpeed: 250, minGapMs: 80 });
+  assert.ok(g.filter((q) => q.at > 1200 && q.at < 2000).every((q) => q.at - 1200 >= 80), 'no point within 80 ms of the turn');
+});
+test('Wriggle: the rate handle shows the rate that plays', async () => {
+  const { handlesOf } = await import('../src/lib/fx-handles.js');
+  assert.equal(handlesOf(wr(), fxParams(wr()), { base: WB, rateMax: 6 }).find((q) => q.id === 'rate').label, '6 slips a second');
 });

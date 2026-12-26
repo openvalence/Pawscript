@@ -17,7 +17,9 @@ const saw = (t0, t1, per, lo, hi) => { const s = []; for (let t = t0, i = 0; t <
 const shots = [{ start_ms: 0, end_ms: 2000 }, { start_ms: 2000, end_ms: 4000 }, { start_ms: 4000, end_ms: 6000 }];
 const g = (id, lo, hi) => ({ id, name: '#' + id, color: 'red', visible: true, script: saw(0, 6000, 100, lo, hi), source: { kind: 'tracker' } });
 function mk(runRanges = null, scenes = shots) {
-  const app = M.createMockApp({ doc: { ...M.sampleDoc(), axes: { stroke: [] }, activeAxis: 'stroke', ghosts: [g('run1', 30, 70), g('run2', 10, 90)], scenes, fx: [], plan: [], loops: [], runRanges }, keys: false, backend: M.mockBackend() });
+  const app = M.createMockApp({ doc: { ...M.sampleDoc(), axes: { stroke: [] }, activeAxis: 'stroke', ghosts: [g('run1', 30, 70), g("run2", 10, 90)], shots: scenes, fx: [], plan: [], loops: [], runRanges }, keys: false, backend: M.mockBackend() });
+  app.settings.set('edit.asModifiers', false);   // paw-1292.4: these check the baking path; the modifier path is test/hand.test.mjs, script-of
+  app.doc.finish = { joins: { off: true } };   // paw-1292.9: edits here are computed from the final; a Join on a cut is not what they check
   app.toast = () => {};
   const tr = T.trackingFor(app);
   tr.links = scenes.length ? [{ t0: 0, t1: 2000, run: 'run1', channel: 'primary' }, { t0: 2000, t1: 4000, run: 'run1', channel: 'primary' }, { t0: 4000, t1: 6000, run: 'run2', channel: 'primary' }] : [];
@@ -44,7 +46,7 @@ test('no shots, two run ranges: a point moved in run1 leaves run2 playing', () =
   // Unbake with no shots: the baked range plays its run again
   assert.equal(tr.unbake({ all: true }), 1);
   assert.deepEqual(app.doc.axes.stroke, []);
-  assert.match(app._history.entries.at(-1).label, /^Unbake the script/);
+  assert.match(app._history.entries.at(-1).label, /^Unbake shot 1/, 'a video starts as one whole shot');
 });
 
 test('per piece: bakeState, Bake by run, Unbake by shot and by run each act on the pieces, not the whole shot', () => {

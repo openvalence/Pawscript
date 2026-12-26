@@ -10,7 +10,7 @@
 
 import { tick, untrack } from 'svelte';
 import { pathKey } from './home.js';
-import { classifyPaths } from './project-logic.js';
+import { classifyPaths, fileName, foreignScripts, stem } from './project-logic.js';
 import { shown } from '../lib/shown.svelte.js';
 import { reopenGuarded } from './open-guard.js';
 import { guard } from './commands.js';
@@ -22,12 +22,12 @@ const RESUME = 'pawscript.resume';   // project.svelte.js: the resume store; `op
 // and help overlays, the look (paw-rbrd: furry items too, the first-run card's "Hide furry items"), the settings, the tabs themselves.
 // Everything else would act on a document nobody sees.
 const HOME_PREFIX = /^(tabs|file|help|settings|view\.theme|view\.density)\./;
-const HOME_IDS = new Set(['palette.open', 'palette.help', 'palette.close', 'palette.keys', 'quick.open', 'view.furry']);   // F1 works on home too (paw-idb5); the Quick menu, with its own list there
+const HOME_IDS = new Set(['palette.open', 'palette.help', 'palette.close', 'palette.keys', 'view.furry']);   // F1 works on home too (paw-idb5)
 export const homeAllows = (id) => HOME_PREFIX.test(id) || HOME_IDS.has(id);
 const hasDoc = (a) => { const d = a.doc; return !!(d.media || Object.keys(d.axes).length); };
 const docKey = (a) => a.project?.key || a.doc.project?.path || a.doc.media?.path || a.doc.project?.base || null;
 const MEMORY_MB = 1200;   // settings 'tabs.memoryMB': what the hidden tabs' runs may hold before the oldest shown is parked
-const fileOf = (p) => String(p).split(/[\\/]/).pop();
+const stemOf = (p) => fileName(stem(p));   // a placeholder's name: ProjectStore.name's rule, so the tab does not flip once it opens
 
 export class Tabs {
   apps = $state.raw([]);   // every app of the window in tab order (an app without a document is the spare: the next open uses it)
@@ -47,7 +47,9 @@ export class Tabs {
   // paw-w959: the owner showed or opened a tab since start-up; a document restore() is still opening then comes back behind
   #acted = false;
   #restoring = new WeakSet();
-  #quiet(app) { return this.#acted && this.#restoring.has(app); }
+  #gone = new WeakSet();   // apps #drop has run for: a background app closes itself and into() drops it again
+  #bg = new WeakSet();     // apps background() is opening a document in: never shown, never in the strip
+  #quiet(app) { return this.#bg.has(app) || (this.#acted && this.#restoring.has(app)); }
 
   #first = null;           // the window's first app: the root component, the window's listeners and the device link hold it, so it
                            // never goes. With `make` it never holds a document (each document's app goes with its tab, all of
@@ -56,19 +58,22 @@ export class Tabs {
   #adopt(app) { app.tabId = this.#seq++ ? 'doc' + this.#seq : 'doc'; app.tabs = this; this.apps = [...this.apps, app]; }
 
   /** The open documents: [{id, app}], in tab order. */
-  get list() { return this.apps.filter((a) => hasDoc(a) || this.parked[a.tabId]).map((a) => ({ id: a.tabId, app: a, parked: this.parked[a.tabId] || null })); }
+  get list() { return this.apps.filter((a) => (hasDoc(a) || this.parked[a.tabId]) && !this.#bg.has(a)).map((a) => ({ id: a.tabId, app: a, parked: this.parked[a.tabId] || null })); }
   /** The tab's name: its project / video, a parked one's file. */
   nameOf(a) {
     const own = (x) => x.project?.name || x.doc.media?.name || this.parked[x.tabId]?.name || (Object.keys(x.doc.axes).length ? 'Untitled' : '');
     const n = own(a);
     // paw-qf5o: two open tabs of one name (a project and its unpacked pack): each also names its folder
     if (!n || !this.list.some((t) => t.app !== a && own(t.app) === n)) return n;
-    const dir = String(docKey(a) || this.parked[a.tabId]?.key || '').split(/[\\/]/).slice(-2, -1)[0];
-    return dir ? `${n} · ${dir}` : n;
+    const key = (x) => String(docKey(x) || this.parked[x.tabId]?.key || ''), dirOf = (k) => k.split(/[\\/]/).slice(-2, -1)[0];
+    const dir = dirOf(key(a));
+    // one stem in one folder (clip.mp4 and clip.mkv): the file name with its extension tells them apart
+    const m = this.list.some((t) => t.app !== a && own(t.app) === n && dirOf(key(t.app)) === dir) ? fileName(key(a)) || n : n;
+    return dir ? `${m} · ${dir}` : m;
   }
   /** 'home' or the shown document's id (home whenever nothing is open). */
   get active() {
-    const l = this.apps.filter((a) => hasDoc(a) && !this.parked[a.tabId]);   // a parked tab shows once it is open again
+    const l = this.#docs();   // a parked tab shows once it is open again
     if (this.#want === HOME || !l.length) return HOME;
     return l.some((a) => a.tabId === this.#want) ? this.#want : l.includes(this.#last) ? this.#last.tabId : l[0].tabId;
   }
@@ -80,9 +85,10 @@ export class Tabs {
   get current() {
     const id = this.active;
     if (id !== HOME) return this.appOf(id);
-    const l = this.apps.filter((a) => hasDoc(a) && !this.parked[a.tabId]);
+    const l = this.#docs();
     return (l.includes(this.#last) ? this.#last : l[0]) || this.apps.find((a) => !this.parked[a.tabId]) || this.apps[0];
   }
+  #docs() { return this.apps.filter((a) => hasDoc(a) && !this.parked[a.tabId] && !this.#bg.has(a)); }
   appOf(id) { return this.apps.find((a) => a.tabId === id) || null; }
 
   /** Show a tab. Leaving a document pauses it (its job, its write and the device link carry on; only the shown one plays);
@@ -100,6 +106,7 @@ export class Tabs {
     }
     this.#want = id;
     if (id !== HOME) this.#last = this.appOf(id);
+    else for (const a of this.apps) if (hasDoc(a) && !this.parked[a.tabId]) { try { a.project?.refreshCard?.(); } catch (e) { console.warn('[tabs] card:', e); } }
     shown.app = this.current;
     this.#shownAt.set(this.current, Date.now());
     this.current.usage?.note('ui:tab', { tab: id === HOME ? 'home' : 'doc', n: this.list.length });
@@ -129,7 +136,7 @@ export class Tabs {
   }
 
   /** app.load ran in `app` (a document was opened, restored or closed). Opened: its tab shows. Closed: with other apps open
-   *  the app goes and its neighbour shows (home when it was the last document); the last app stays as the spare. */
+   *  the app goes and its neighbor shows (home when it was the last document); the last app stays as the spare. */
   loaded(app = this.apps[0]) {
     if (!this.apps.includes(app)) return;
     if (hasDoc(app)) {
@@ -148,7 +155,7 @@ export class Tabs {
     const wasShown = untrack(() => this.current) === app || this.#last === app;
     this.apps = app === this.#first ? [...this.apps.filter((a) => a !== app), app] : this.apps.filter((a) => a !== app);
     if (this.#last === app) this.#last = null;
-    if (wasShown && next && this.parked[next.tabId]) { this.#want = HOME; this.#unpark(next); }   // its neighbour opens again, home meanwhile
+    if (wasShown && next && this.parked[next.tabId]) { this.#want = HOME; this.#unpark(next); }   // its neighbor opens again, home meanwhile
     else if (wasShown) this.#want = next && this.#want !== HOME ? next.tabId : HOME;
     if (wasShown && next && !this.parked[next.tabId]) this.#last = next;
     shown.app = this.current;
@@ -157,6 +164,8 @@ export class Tabs {
   }
   /** A closed tab's app: its timers, listeners and effects end (its memory goes with it). */
   #drop(app) {
+    if (this.#gone.has(app)) return;
+    this.#gone.add(app);
     try { app.project?.stopAutosave?.(); } catch { /* best-effort */ }
     try { app.destroy?.(); } catch (e) { console.warn('[tabs] destroy:', e); }
     this.#roots.get(app)?.();
@@ -218,7 +227,8 @@ export class Tabs {
     this.parked = { ...this.parked, [app.tabId]: { ...P, loading: true } };
     let ok = false;
     try { ok = await app.project.openPaths([P.key]); } catch (e) { console.warn('[tabs] reopen:', e); }
-    if (!ok && this.parked[app.tabId]) this.parked = { ...this.parked, [app.tabId]: { ...P, loading: false } };   // still parked: a click tries again
+    if (ok && !hasDoc(app)) this.close(app);   // its project is open in another tab, which shows now: this one goes
+    else if (!ok && this.parked[app.tabId]) this.parked = { ...this.parked, [app.tabId]: { ...P, loading: false } };   // still parked: a click tries again
     return ok;
   }
   /** Hidden tabs past the budget (settings 'tabs.memoryMB'): the one shown longest ago is parked, until under it. */
@@ -235,21 +245,26 @@ export class Tabs {
     }
   }
 
-  /** The app holding this path (its project, video or funscript base), else null. */
-  appFor(path) {
+  /** The app holding this path (its project, the one it is opening, its video or funscript base), else null. but: an app left out. */
+  appFor(path, but = null) {
     if (!path) return null;
     const k = pathKey(path);
-    return this.list.map((t) => t.app).find((a) => { const d = a.doc; return [d.project?.path, d.media?.path, d.project?.base, this.parked[a.tabId]?.key].some((p) => p && pathKey(p) === k); }) || null;
+    return this.list.map((t) => t.app).find((a) => { const d = a.doc; return a !== but && [d.project?.path, a.project?.opening, d.media?.path, d.project?.base, this.parked[a.tabId]?.key].some((p) => p && pathKey(p) === k); }) || null;
   }
   /** Is this path an open document (its project, video or funscript base)? */
   isOpen(path) { return !!this.appFor(path); }
+  /** app once its document is there: a tab not loaded yet opens when it is shown. -> app | null (it did not open) */
+  async whenOpen(app) {
+    while (this.parked[app?.tabId]?.loading) await new Promise((r) => setTimeout(r, 30));
+    return app && hasDoc(app) ? app : null;
+  }
   /** Show the tab of an open path. -> bool */
   showPath(path) { const a = this.appFor(path); return !!a && this.show(a.tabId); }
 
   /** The app a new document goes into: the spare (an app with no document), else a new one (`make`), else (one-document
    *  mode) the current app, whose document the open replaces. */
   #target() {
-    const spare = this.apps.find((a) => (!this.make || a !== this.#first) && !hasDoc(a) && !this.parked[a.tabId] && !a.project?.busy);
+    const spare = this.apps.find((a) => (!this.make || a !== this.#first) && !hasDoc(a) && !this.parked[a.tabId] && !a.project?.busy && !this.#bg.has(a));   // a background app is taken before its open sets busy
     if (spare) return { app: spare, made: false };
     if (!this.make) return { app: this.current, made: false };
     const app = this.#spawn();
@@ -264,9 +279,29 @@ export class Tabs {
     finally {
       if (!(ok && hasDoc(app)) && this.parked[app.tabId]) { const { [app.tabId]: _, ...rest } = this.parked; this.parked = rest; }   // its 'opening' tab goes
       if (ok && hasDoc(app) && !this.#quiet(app)) this.#show(app.tabId);
-      else if (made && !hasDoc(app)) { this.apps = this.apps.filter((a) => a !== app); this.#drop(app); }
+      else if (made && !hasDoc(app)) { this.apps = this.apps.filter((a) => a !== app); this.#drop(app); this.#persist(); }   // the tab shown instead noted it as open
     }
     return ok;
+  }
+  /** into(fn), but nothing shows: what fn opened is written and closed again, its tab gone (a Stash scene added to the library
+   *  without opening it). One document only: no tab to hide, it opens as into does. -> fn's result */
+  async background(fn) {
+    if (!this.make) return this.into(fn);
+    this.#acted = true;
+    return this.into(async (a) => {
+      this.#bg.add(a);   // its tab does not show (#quiet, #docs, list)
+      let closed = false;
+      try {
+        if (!(await fn(a))) return false;
+        await a.project.flush();
+        closed = await a.project.close({ anyway: true });
+        return true;
+      } finally {
+        // not closed (the write failed: close said why and keeps the document) or nothing opened: an app of the window again; a kept
+        // document shows as a tab, so its error and the actions in it can be seen
+        if (!closed) this.#bg.delete(a);
+      }
+    });
   }
   /** Open from the project page, a drop, the File menu, the OS: an open document again only switches to its tab;
    *  funscripts alone while a document shows are imported into it (as before); anything else opens in a tab of its own
@@ -279,11 +314,19 @@ export class Tabs {
     if (hit) return this.show(hit.tabId);
     const c = classifyPaths(list), cur = this.current;
     if (!c.projects.length && !c.videos.length && c.funscripts.length && !this.home && hasDoc(cur)) return cur.project.openPaths(list, opts);
-    // a video whose project is open: that tab (opening the video again goes back into its project)
-    const v = !c.projects.length && c.videos.length === 1 && this.appFor(c.videos[0].replace(/\.[^.\\/]+$/, '.pawproj'));
-    if (v) return this.show(v.tabId);
-    // its tab shows at once, turning while it opens (a big project's runs take seconds); the shown tab stays until it is open
-    return this.into((a) => { if (this.make) this.parked = { ...this.parked, [a.tabId]: { key: list[0], name: fileOf(list[0]), loading: true } }; return a.project.openPaths(list, opts); });
+    // a video that is open: that tab, and the scripts that came with it are imported there. One whose project is open (beside it, in
+    // the library, in app data) is found by the open itself, which shows that tab (project.openProject)
+    const v = !c.projects.length && c.videos.length === 1 && this.appFor(c.videos[0]);
+    if (v) { const more = foreignScripts(c); return this.show(v.tabId) && (!more.length || ((await this.whenOpen(v))?.project.openPaths(more) ?? false)); }
+    return this.openAs(list[0], (a) => a.project.openPaths(list, opts));
+  }
+  /** fn(app) opens key (a path) in a tab of its own; key open already, or still opening: only its tab shows. Its tab shows at
+   *  once, turning while it opens (a big project's runs take seconds); the shown tab stays until it is open. -> bool */
+  openAs(key, fn) {
+    this.#acted = true;
+    const hit = this.appFor(key);
+    if (hit) return this.show(hit.tabId);
+    return this.into((a) => { if (this.make) this.parked = { ...this.parked, [a.tabId]: { key, name: stemOf(key), loading: true } }; return fn(a); });
   }
 
   // ---- the open tabs across a restart ----
@@ -320,7 +363,7 @@ export class Tabs {
         // paw-a82t: the start-up open is guarded (one that never came back last time stays closed, with Open anyway)
         if (p === first || !this.make) { if (await this.into((a) => { this.#restoring.add(a); return reopenGuarded(a, p, (x) => a.project.openPaths([x])); })) n++; continue; }
         const { app } = this.#target();
-        this.parked = { ...this.parked, [app.tabId]: { key: p, name: fileOf(p), loading: false } };
+        this.parked = { ...this.parked, [app.tabId]: { key: p, name: stemOf(p), loading: false } };
         n++;
       }
     } finally {
@@ -351,7 +394,7 @@ export const tabsCommands = (app) => {
   return [
     { id: 'tabs.home', title: 'Go to projects', menu: 'View', group: 'tabs', when: guard(() => !T().home, 'You are on the project page'), run: () => T().show(HOME) },
     { id: 'tabs.doc', get title() { return 'Back to ' + docName(T()?.current ?? app); }, menu: 'View', group: 'tabs', when: guard(() => T().hidden, 'The document is already shown'), run: () => T().show(T().current.tabId) },
-    { id: 'tabs.next', title: 'Next tab', keys: ['Ctrl+Tab'], menu: 'View', group: 'tabs', when: guard(() => T().list.length > 0, 'Open a document first'), run: () => T().cycle(1) },
-    { id: 'tabs.prev', title: 'Previous tab', keys: ['Ctrl+Shift+Tab'], menu: 'View', group: 'tabs', when: guard(() => T().list.length > 0, 'Open a document first'), run: () => T().cycle(-1) },
+    { id: 'tabs.next', title: 'Next tab', keys: ['Ctrl+Tab'], repeat: true, menu: 'View', group: 'tabs', when: guard(() => T().list.length > 0, 'Open a video first'), run: () => T().cycle(1) },
+    { id: 'tabs.prev', title: 'Previous tab', keys: ['Ctrl+Shift+Tab'], repeat: true, menu: 'View', group: 'tabs', when: guard(() => T().list.length > 0, 'Open a video first'), run: () => T().cycle(-1) },
   ];
 };

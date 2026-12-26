@@ -6,7 +6,7 @@
 //   2. (restart the app with the same --id) check: the Projects page (no tab reopens: none was open at quit, f19f112);
 //      charlie.mp4 deleted first (its video goes missing); three cards, each its .pawproj's; alpha's and bravo's thumbnails
 //      painted (pixels, not the placeholder); bravo's card has its 3 points and no unsaved mark; charlie "video missing";
-//      alpha's script line "Pawscript"; a click on bravo opens it with its points; "Remove from list" on alpha keeps
+//      alpha's script line "Pawscript"; a click on bravo opens it with its points; "Remove from Recent" on alpha keeps
 //      its files; alpha reopened: the Points panel says "Written by Pawscript ... from this project"; alpha.funscript edited
 //      outside: the card says "edited elsewhere since" and, loaded, the panel "changed outside since".
 //   (paw-kbhn: before tabs (f19f112 / 04c6fd6, reopened at start) and continuous projects (0cef84c) the prepare phase replaced
@@ -62,7 +62,7 @@ try {
     for (const [v, pts] of [[A, [[500, 0], [1000, 100], [1500, 0], [4000, 100], [4500, 0]]], [C, [[300, 20], [800, 80]]]]) {
       await openVideo(v);
       await ev((pts) => {
-        app.transact('Scenes', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 3000 }, { start_ms: 3000, end_ms: 6000 }]; });
+        app.transact('Scenes', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 3000 }, { start_ms: 3000, end_ms: 6000 }]); });
         app.edit('Points', 'stroke', pts.map(([at, pos]) => ({ at, pos })));
       }, pts);
       const saved = ev(() => app.project.save());
@@ -93,6 +93,7 @@ try {
     process.exit(fails ? 1 : 0);
   } else {
     if (existsSync(C)) rmSync(C);
+    await wait(2100);   // 101cfe17: the page looks again at most every 2 s, and the window's own focus at start may just have used it
     await ev(() => window.dispatchEvent(new Event('focus')));   // the page looks again when the window comes back
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="project-card"]').length >= 3, null, { timeout: 30000 }).catch(() => {});
     await wait(1500);   // the per-card disk checks
@@ -133,9 +134,9 @@ try {
     ok((await card(proj(B)).count()) === 1, 'bravo is still listed after closing it');
     // remove alpha from the list: files stay
     await card(proj(A)).locator('.card-open').click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Remove from list' }).click();
+    await page.getByRole('menuitem', { name: 'Remove from Recent' }).click();
     await settle();
-    ok((await card(proj(A)).count()) === 0 && existsSync(proj(A)) && existsSync(A) && existsSync(fun(A)), 'Remove from list: the card goes, alpha.pawproj / alpha.mp4 / alpha.funscript stay');
+    ok((await card(proj(A)).count()) === 0 && existsSync(proj(A)) && existsSync(A) && existsSync(fun(A)), 'Remove from Recent: the card goes, alpha.pawproj / alpha.mp4 / alpha.funscript stay');
     // reopen alpha: where its script came from
     const op = ev((p) => app.project.openPaths([p]), proj(A));
     for (let k = 0; k < 4; k++) { await wait(300); await answer(); }

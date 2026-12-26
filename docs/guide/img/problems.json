@@ -1,0 +1,5 @@
+{"size":[1600,933],"regions":[
+{"n":1,"label":"A red tick","box":[0.6653,0.2347,0.0119,0.0221]},
+{"n":2,"label":"An amber tick","box":[0.3552,0.2347,0.0119,0.0221]},
+{"n":3,"label":"The number of errors and warnings","box":[0.9513,0.909,0.007,0.0221]}
+]}

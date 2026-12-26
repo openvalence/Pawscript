@@ -5,6 +5,7 @@
 // edits come out as one fix-log episode in fixes.jsonl.
 //   node dev/feedback-app-check.mjs <video> [out.png]
 import { connectTestApp } from './cdp-connect.mjs';
+import { parseNotes } from '../src/features/feedback/feedback.js';
 
 const [video, shot] = process.argv.slice(2);
 const { browser, page } = await connectTestApp();
@@ -15,6 +16,7 @@ const ok = (c, msg) => { if (!c) fails++; console.log((c ? 'ok   ' : 'FAIL ') + 
 const errs = [];
 page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 const readData = (name) => ev(async (n) => { const d = (await app.backend.appPaths()).data_dir, p = d + (d.includes('\\') ? '\\' : '/') + n; return { dir: d, text: (await app.backend.exists(p)) ? await app.backend.readText(p) : null }; }, name);
+const savedNotes = async () => parseNotes((await readData('feedback.jsonl')).text);   // the notes live only in feedback.jsonl
 try {
   await page.waitForFunction(() => window.app?.project, null, { timeout: 300000 });
   const dir = (await readData('x')).dir;
@@ -22,7 +24,7 @@ try {
   await ev((v) => app.project.openVideo(v), video);
   await page.waitForFunction(() => app.doc.media && app.player.durationMs > 0, null, { timeout: 30000 });
   const d = await ev(() => app.player.durationMs);
-  await ev((dur) => { app.setMode('refine'); app.doc.scenes = [{ start_ms: 0, end_ms: dur / 2 }, { start_ms: dur / 2, end_ms: dur }]; app.player.seek(dur * 0.6); }, d);
+  await ev((dur) => { app.setMode('refine'); window.__pawDev.setScenes([{ start_ms: 0, end_ms: dur / 2 }, { start_ms: dur / 2, end_ms: dur }]); app.player.seek(dur * 0.6); }, d);
   await wait(600);
   await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
   await ev(() => document.activeElement?.blur?.());
@@ -39,7 +41,7 @@ try {
   ok(await page.locator('.note .tone.bug').isVisible(), 'the leading ! shows the bug chip');
   await page.keyboard.press('Enter'); await wait(1200);
   ok(!(await field.isVisible().catch(() => false)), 'Enter closes the field');
-  const notes = await ev(() => app.feedback.notes.map((n) => ({ ...n, recent: n.recent.length })));
+  const notes = (await savedNotes()).map((n) => ({ ...n, recent: n.recent.length }));
   const n = notes[0];
   ok(notes.length === 1 && n.tone === 'bug' && n.text === 'source jumps g s x at the cut', `one note saved with its tone (${notes.length}, ${n?.tone}, "${n?.text}")`);
   ok(n && n.scene === 2 && n.shot === 2 && n.at > 0 && n.mode === 'refine' && n.project?.startsWith('n') && n.recent > 0 && n.screenshot === null && !String(n.video).includes('\\'), `its context: S${n?.scene} shot ${n?.shot} at ${n?.at} ms, mode ${n?.mode}, focus "${n?.focus}", ${n?.recent} recent events, no path`);
@@ -50,20 +52,20 @@ try {
   ok(!(await ev(() => app.player.playing)), 'after the note, Space is play / pause again');
   await page.keyboard.press('Backquote'); await wait(300);
   await page.keyboard.type('never mind'); await page.keyboard.press('Escape'); await wait(300);
-  ok(!(await field.isVisible().catch(() => false)) && (await ev(() => app.feedback.notes.length)) === 1, 'Esc cancels: nothing saved');
+  ok(!(await field.isVisible().catch(() => false)) && (await savedNotes()).length === 1, 'Esc cancels: nothing saved');
   // a ` typed into another text field stays a character there
   await ev(() => { const i = document.createElement('input'); i.id = 'probe-input'; document.body.append(i); i.focus(); });
   await page.keyboard.press('Backquote'); await wait(200);
   ok((await ev(() => document.getElementById('probe-input').value)) === '`' && !(await field.isVisible().catch(() => false)), '` inside another text field types ` and leaves the note closed');
   await ev(() => document.getElementById('probe-input').remove());
   // the notes' dots lived on the Chapters row, removed in 014f5cd (paw-1w0x): the notes are in feedback.jsonl only
-  ok(!(await ev(() => document.querySelector('[data-tl-lane="chapters"]'))) && (await ev(() => app.feedback.notes.length)) === 1, 'no Chapters row; the note is kept (feedback.jsonl)');
+  ok(!(await ev(() => document.querySelector('[data-tl-lane="chapters"]'))) && (await savedNotes()).length === 1, 'no Chapters row; the note is kept (feedback.jsonl)');
   // the fix log: a run's source changed, a cut moved, undone within 10 s -> one episode in fixes.jsonl
-  await ev((dur) => {
-    const L = app.doc.scenes;
-    app.transact('Signal: source', () => { app.doc.scenes = L.map((s, i) => (i === 1 ? { ...s, derive: { source: 'sem_c1_penis' } } : s)); });
-    app.transact('Signal: source', () => { app.doc.scenes = app.doc.scenes.map((s, i) => (i === 1 ? { ...s, derive: { source: 'rel:sem_c1_penis:sem_c2_hips' } } : s)); });
-    app.transact('Merge shots', () => { app.doc.scenes = app.doc.scenes.map((s, i) => (i === 1 ? { ...s, join: true } : s)); });
+  await ev(async (dur) => {
+    const L = app.doc.shots;
+    app.transact('Signal: source', () => { app.doc.shots = L.map((s, i) => (i === 1 ? { ...s, derive: { source: 'sem_c1_penis' } } : s)); });
+    app.transact('Signal: source', () => { app.doc.shots = app.doc.shots.map((s, i) => (i === 1 ? { ...s, derive: { source: 'rel:sem_c1_penis:sem_c2_hips' } } : s)); });
+    app.transact('Merge shots', () => { const s = app.doc.shots; app.doc.shots = [{ ...s[0], end_ms: s[1].end_ms }, ...s.slice(2)]; });   // shotlist.js removeCutAt's merge, inline: the test instance serves a build (no /src)
     app.undo();
     app.fixes.closeAll();
   }, d);

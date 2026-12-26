@@ -1,17 +1,15 @@
 // loop-average.js -- paw-ef73.5, pure: a loop's passes layered BY PICTURE and averaged, then that one pass repeated.
 // The repeated frames (timeline/repeats.js) say exactly which frame of pass k shows the picture frame p of the first
 // pass; those are the anchors of a piecewise-linear map pass time -> phase (ms into the reference pass); a frame with
-// no repeated picture is placed by time between its anchors. The same map puts a loop's averaged pass onto reused
-// footage elsewhere ('looped from shot 3.2': derivedChannel).
+// no repeated picture is placed by time between its anchors.
 //   loopPasses(loop, fm)                 the loop's whole passes [{t0, t1}]
 //   phaseMap(ix, ref, win, fm)           win's time -> phase in ref, by picture
 //   averagePass(ch, passes, maps)        per-phase MEDIAN across passes (+ the spread across them)
 //   loopStates(run, loops, ix, fm)       per loop over the run: {id, n, spread, on, why}
 //   averagedRun(run, {loops, ix, fm})    the run with every channel (and samples) averaged over the loops that are on
-//   derivedChannel(src, ix, loop, span)  a channel over span: the source loop's averaged pass mapped by picture
 import { periodOf, repetitions } from '../features/timeline/loops.js';
 import { BLEND_MS } from './signal-source.js';
-import { lowerBound, frameLen } from './lane.js';
+import { lowerBound, frameLen, frameAt, frameTime } from './lane.js';
 import { pictureAt } from '../features/timeline/repeats.js';
 // fm everywhere here: the frame grid (lane.js: the player's clock, or a frame length; paw-kxz4)
 
@@ -20,7 +18,9 @@ export const SPREAD_MAX = 0.15;
 /** An automatic loop is averaged by default from this many passes. */
 export const AVG_MIN_PASSES = 3;
 
-const isAuto = (l) => !!l?.auto && l.t0 === l.auto.t0 && l.t1 === l.auto.t1 && !(l.tiledTo > l.t1);   // = repeat-offers isAutoLoop
+// Tiled or not (repeat-offers isAutoLoop is about whose loop it is): tiles are a hand edit over the detected passes. Tiling ended the
+// average, so the first pass went back to the raw one while its tiles repeated the averaged one: out of date as soon as tiled
+const isAuto = (l) => !!l?.auto && l.t0 === l.auto.t0 && l.t1 === l.auto.t1;
 
 /** A loop's whole passes [{t0, t1}]: an automatic one's n passes up to its end, a hand-made one's tiles. */
 export function loopPasses(loop, fm = 1000 / 30) {
@@ -31,7 +31,10 @@ export function loopPasses(loop, fm = 1000 / 30) {
   // 17th pass); the cycle on the clock (periodOf: 333.33 ms, not the integer 333 of t1 - t0)
   const P1 = periodOf(loop, fm), Pn = auto ? (end - loop.t0) / loop.auto.n : 0;
   const P = auto ? (Math.abs(Pn - P1) * loop.auto.n <= (frameLen(fm) || 1000 / 30) / 2 ? Pn : P1) : P1;
-  return repetitions(loop, end + 1, 10000, P).filter((r) => !r.partial).map((r) => ({ t0: r.t0, t1: r.t1 }));
+  // an automatic loop's passes on frame starts (its t0 and end are): a ms mean period on a variable clock put a pass's edge
+  // a ms past the next pass's first frame (paw-k52r: the source pass then held that picture twice). His own loops as drawn
+  const on = (t) => (auto && frameLen(fm) ? frameTime(frameAt(t + frameLen(fm) / 2, fm), fm) : t);
+  return repetitions(loop, end + 1, 10000, P).filter((r) => !r.partial).map((r) => ({ t0: on(r.t0), t1: Math.min(on(r.t1), Math.max(r.t1, end)) }));
 }
 
 /** The occurrences starting in [w.t0, w.t1), in order: ix.occ is sorted by frame (repeats.js), so by t: a binary search (paw-o60v.6). */
@@ -54,19 +57,27 @@ export function phaseMap(ix, ref, w, fm = 1000 / 30) {
   // second showing read as the first came round again and slid every later pass by a cycle. Only pictures shown once per
   // cycle anchor (the others are placed by time between them), unless that leaves fewer than two in w
   const once = [...seen.values()].some((n) => n > 1) && occIn(ix, w).filter((o) => seen.get(o.id) === 1).length >= 2;
-  const u = [], p = [];
-  let wrap = 0;
-  const push = (x, y) => {
-    if (u.length && y + wrap < p[p.length - 1] - R / 2) wrap += R;   // the picture came round again: the next pass
-    y += wrap;
-    if (!u.length || (x > u[u.length - 1] && y >= p[p.length - 1])) { u.push(x); p.push(y); }
-  };
+  // paw-5uwfh: a cycle of several near-identical strokes (the owner's 66 frames of 3 x 22) finds a picture's lookalike a stroke away: one
+  // taken as an anchor pulled the pass a stroke on, twice round in one pass, and strokes were lost. The anchors are the chain that
+  // holds the most pictures while the phase moves on as the time does: a jump costs what an eighth of the cycle is worth a picture
+  const F = frameLen(fm) || 1000 / 30, A = [], tol = Math.max(R / 8, 2 * F), on = (y) => ((y % R) + R) % R;
   for (const o of occIn(ix, w)) {
     const r = inRef.get(o.id);
     if (!r || (once && seen.get(o.id) > 1)) continue;
-    const y = r.t - ref.t0;
-    push(o.t, y);
-    if (o.f1 > o.f0) push(o.t + (o.f1 - o.f0) * frameLen(fm), y + Math.min(o.f1 - o.f0, r.f1 - r.f0) * frameLen(fm));
+    A.push({ x: o.t, y: r.t - ref.t0, x1: o.t + (o.f1 - o.f0) * F, hold: Math.min(o.f1 - o.f0, r.f1 - r.f0) * F, n: 1, from: -1 });
+  }
+  let best = -1;
+  A.forEach((b, j) => {
+    for (let i = 0; i < j; i++) { const a = A[i], n = a.n + 1 - Math.abs(on(b.y - a.y - a.hold) - (b.x - a.x1)) / tol; if (n > b.n) { b.n = n; b.from = i; } }
+    if (best < 0 || b.n > A[best].n) best = j;
+  });
+  const chain = [];
+  for (let j = best; j >= 0; j = A[j].from) chain.unshift(A[j]);
+  const u = [], p = [];
+  for (const a of chain) {
+    const y = u.length ? p[p.length - 1] + on(a.y - on(p[p.length - 1])) : a.y;   // the picture came round again: the next pass
+    u.push(a.x); p.push(y);
+    if (a.x1 > a.x) { u.push(a.x1); p.push(y + a.hold); }
   }
   return { u, p, R, at: (t) => {
     if (!u.length) return t - w.t0;
@@ -214,9 +225,20 @@ export function loopPeriods(run, { loops, ix, fm } = {}) {
 export function averagedRun(run, { loops, ix, fm } = {}) {
   const on = loopStates(run, loops, ix, fm).filter((s) => s.on);
   if (!on.length) return run;
-  const channels = Object.fromEntries(Object.entries(run.channels || {}).map(([k, c]) => [k, avgOver(c, on)]));
-  return { ...run, channels, ...(run.samples?.t?.length ? { samples: avgOver(run.samples, on) } : {}) };
+  // paw-kdh5j: a channel averaged over the same passes stays the same object, so what is cached on it (the fusion's analysis, the
+  // shaft's geometry) holds from one compose to the next, as it does on a shot with no loop
+  const key = fm + JSON.stringify(on.map((s) => [s.plan.passes, s.plan.tail?.t1]));
+  const once = (c) => {
+    const m = c && avgMemo.get(c);
+    if (!c?.t?.length || (m?.key === key && m.ix === ix)) return m ? m.out : c;
+    const out = avgOver(c, on);
+    avgMemo.set(c, { key, ix, out });
+    return out;
+  };
+  const channels = Object.fromEntries(Object.entries(run.channels || {}).map(([k, c]) => [k, once(c)]));
+  return { ...run, channels, ...(run.samples?.t?.length ? { samples: once(run.samples) } : {}) };
 }
+const avgMemo = new WeakMap();   // channel -> {key, ix, out}: the last one
 /** Channel ch (keys: its value arrays on ch.t) averaged over the loop passes that are on (`on`: loopStates entries). */
 function avgOver(ch, on, keys = ['v']) {
   if (!ch?.t?.length) return ch;
@@ -232,20 +254,8 @@ function avgOver(ch, on, keys = ['v']) {
 }
 /** A channel built from an averaged run (fusion's: it weighs its rows per window, and windows that do not line up with the
  *  loop make each pass come out different) averaged over the same passes as averagedRun (run: the run before averaging, its
- *  loop decision memoised) -> ch, or the same ch when no loop is on. */
+ *  loop decision memoized) -> ch, or the same ch when no loop is on. */
 export function averagedChannel(run, ch, { loops, ix, fm } = {}, keys = ['v']) {
   const on = loopStates(run, loops, ix, fm).filter((s) => s.on);
   return on.length ? avgOver(ch, on, keys) : ch;
-}
-
-/** A channel over span {t0, t1} (reused footage of the source loop): at each of the source channel's frame times
- *  (spaced as in the source) the source loop's averaged pass at the phase the picture says. -> {t, v} | null. */
-export function derivedChannel(src, ix, loop, span, fm = 1000 / 30) {
-  const plan = loopPlan(src, loop, ix, fm);
-  if (!plan || !src?.t?.length) return null;
-  const avg = averagePass(src, plan.passes, plan.maps), map = phaseMap(ix, plan.passes[0], span, fm);
-  const dt = src.t.length > 1 ? (src.t[src.t.length - 1] - src.t[0]) / (src.t.length - 1) : frameLen(fm);
-  const n = Math.max(1, Math.floor((span.t1 - span.t0) / dt));
-  const t = Float64Array.from({ length: n }, (_, j) => span.t0 + j * dt);
-  return { t, v: Float32Array.from(t, (x) => cyc(avg, map.at(x))) };
 }

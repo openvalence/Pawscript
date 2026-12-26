@@ -36,7 +36,7 @@
   // What the controls show: always complete and valid, even before the write-back below lands.
   const cur = $derived(normalizeValues(schema, values));
 
-  // Normalise the bound object on mount, when the schema changes, and when an outside write leaves it invalid.
+  // Normalize the bound object on mount, when the schema changes, and when an outside write leaves it invalid.
   $effect.pre(() => {
     if (!sameValues(cur, values)) values = cur;
   });

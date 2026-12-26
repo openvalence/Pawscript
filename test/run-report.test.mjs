@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { runSummary } from '../src/lib/runs.js';
 import { CASES } from './fusion-synth.mjs';
+import { docT } from './timeline-fixtures.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 let server, M, T;
@@ -26,13 +27,13 @@ test('runSummary: the script points, the groups tracked, and an empty run says s
 });
 
 test('the toast and the panel count the composed (fused) points, not the sidecar\'s primary ones', async () => {
-  const app = M.createMockApp({ doc: { ...M.sampleDoc(), scenes: [{ start_ms: 0, end_ms: 20000, tags: ['handjob'] }], ghosts: [] }, keys: false }), tr = T.trackingFor(app);
+  const app = M.createMockApp({ doc: { ...M.sampleDoc(), ...docT([{ start_ms: 0, end_ms: 20000, tags: ['handjob'] }]), ghosts: [] }, keys: false }), tr = T.trackingFor(app);
   app.loadBlocks({});
   tr.openVideo(app.doc.media?.path || null);
   const toasts = [];
   app.toast = (m) => toasts.push(String(m));
   // the sidecar's primary has no points at all (a groups run); its painted parts fuse into a stroke
-  tr.job = async (label) => (label === 'track' ? { result: { samples: TS.map((t) => [t, NaN]), points: [], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: CH, notes: [] } } : { cancelled: true });
+  tr.job = async (label) => (label === 'track' ? { result: { samples: TS.map((t) => [t, NaN]), points: [], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: CH, notes: [] } } : { canceled: true });
   const { run } = await tr.runTrack({ id: 'tapnext_points', name: 'TAPNext++', params: [] }, { start: 0, end: 20000 }, { axis: 'auto' }, null, []);
   const n = tr.ghost(run.id).script.length;
   assert.ok(n > 2, `the fused stroke has points (${n})`);

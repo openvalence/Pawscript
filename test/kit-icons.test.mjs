@@ -135,7 +135,7 @@ test('every icon stays inside 0..16 with a 1-unit margin (stroke included)', () 
   }
 });
 
-test('straight horizontal and vertical strokes are centred on quarter lines (n.25 / n.75)', () => {
+test('straight horizontal and vertical strokes are centered on quarter lines (n.25 / n.75)', () => {
   for (const n of ICON_NAMES) {
     const { s } = iconPaths(n);
     if (!s) continue;

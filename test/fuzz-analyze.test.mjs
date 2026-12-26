@@ -1,11 +1,11 @@
-// Fuzz tests for lib/core (posAt, speeds) and lib/analyze (heatmap, findProblems, planner profile, sweepStroke).
+// Fuzz tests for lib/core (posAt, speeds) and lib/analyze (findProblems, planner profile).
 // Seeded (mulberry32). FUZZ_SEEDS=n scales the seed count.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { posAt, speeds, isValid } from '../src/lib/core/script.js';
 import { mulberry32, hashSeed } from '../src/lib/gen/util.js';
 import { GENERATORS } from '../src/lib/gen/generators.js';
-import { heatmap, findProblems, BUILTIN_PROFILES, getProfile, sweepStroke, withStroke, strokeShortfalls, toUnits } from '../src/lib/analyze/index.js';
+import { findProblems, BUILTIN_PROFILES, getProfile, withStroke } from '../src/lib/analyze/index.js';
 
 const SEEDS = Number(process.env.FUZZ_SEEDS) || 100;
 const J = (x) => JSON.stringify(x);
@@ -38,26 +38,6 @@ test('fuzz posAt/speeds: exact at actions, bounded, linear between, continuous, 
       // |posAt(t+d) - posAt(t)| <= maxSpeed * d (continuity / Lipschitz)
       const d = 0.5 + rng() * 50, mx = Math.max(...sp);
       assert.ok(Math.abs(posAt(s, t + d) - v) <= (mx * d) / 1000 + 1e-9, `jump at ${t}: ${tag}`);
-    }
-  }
-});
-
-test('fuzz heatmap: finite, non-negative, bounded by the script speed, no throw on odd windows', () => {
-  for (let seed = 0; seed < SEEDS; seed++) {
-    const rng = mulberry32(hashSeed('heat', seed)), s = randScript(rng, Math.floor(rng() * 120));
-    const end = s.length ? s.at(-1).at : 1000;
-    const win = { t0: Math.floor(rng() * end) - 100, t1: Math.floor(rng() * end * 1.2), width: pick(rng, [0, 1, 7, 100, 513]) };
-    const tag = `seed ${seed} win ${J(win)} script ${J(s.slice(0, 12))}... (${s.length})`;
-    const h = heatmap(s, rng() < 0.2 ? {} : win);
-    const mx = Math.max(0, ...speeds(s));
-    for (const key of ['mean', 'peak', 'rate', 'activity']) {
-      assert.equal(h[key].length, h.width, `${key} length ${tag}`);
-      for (const v of h[key]) assert.ok(Number.isFinite(v) && v >= 0, `${key}=${v} ${tag}`);
-    }
-    for (const v of h.activity) assert.ok(v <= 1 + 1e-6, `activity ${v} ${tag}`);
-    for (let i = 0; i < h.width; i++) {
-      assert.ok(h.peak[i] <= mx * 1.0001 + 1e-3, `peak ${h.peak[i]} > script max ${mx} ${tag}`);
-      assert.ok(h.mean[i] <= h.peak[i] * 1.0001 + 1e-3, `mean ${h.mean[i]} > peak ${h.peak[i]} at bin ${i} ${tag}`);
     }
   }
 });
@@ -124,25 +104,6 @@ test('fuzz findProblems: hostile raw input never throws, ids unique, sorted by t
 });
 
 // ---- sweepStroke: a longer window means lower unit limits, so strokes can only get worse (monotone non-decreasing)
-test('fuzz sweepStroke: shortfalls and reshaped share are monotone non-decreasing in strokeMm', () => {
-  const prof = getProfile('nucleus-capstan'), lengths = [100, 125, 150, 200, 250, 300];
-  for (let seed = 0; seed < SEEDS; seed++) {
-    const rng = mulberry32(hashSeed('sweep', seed)), s = randScript(rng, 2 + Math.floor(rng() * 80));
-    const rows = sweepStroke(s, prof, lengths, { tracking: false });
-    const tag = `seed ${seed} script ${J(s)}`;
-    assert.equal(rows.length, lengths.length);
-    for (let i = 1; i < rows.length; i++) {
-      assert.equal(rows[i].strokes, rows[0].strokes, `total strokes changed ${tag}`);
-      assert.ok(rows[i].reshaped >= rows[i - 1].reshaped, `reshaped ${rows[i - 1].reshaped} -> ${rows[i].reshaped} at ${rows[i].strokeMm} mm: ${tag}`);
-      assert.ok(rows[i].worstShortfallMs >= rows[i - 1].worstShortfallMs - 1e-6, `worstShortfallMs fell at ${rows[i].strokeMm} mm: ${tag}`);
-      assert.ok(rows[i].share >= rows[i - 1].share - 1e-12, tag);
-    }
-    for (const r of rows) assert.ok(r.share >= 0 && r.share <= 1 && r.reshaped <= r.strokes && Number.isFinite(r.worstShortfallUnits), `${J(r)} ${tag}`);
-    // consistent with strokeShortfalls directly
-    const direct = strokeShortfalls(s, toUnits(withStroke(prof, lengths[2])), { minProm: 3 });
-    assert.equal(rows[2].reshaped, direct.length, tag);
-  }
-});
 
 test('fuzz generator output is always valid input for every analyzer (smoke)', () => {
   for (let seed = 0; seed < SEEDS / 2; seed++) {
@@ -150,6 +111,5 @@ test('fuzz generator output is always valid input for every analyzer (smoke)', (
     const s = GENERATORS[id].gen(0, 1000 + Math.floor(rng() * 60000), {}, { seed });
     assert.ok(isValid(s));
     for (const prof of BUILTIN_PROFILES) findProblems(s, prof);
-    heatmap(s, { width: 200 });
   }
 });

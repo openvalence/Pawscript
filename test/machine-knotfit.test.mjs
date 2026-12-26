@@ -49,3 +49,15 @@ test('Fit from Machine: a knot this receiver cannot take says so instead of gues
   const r = fitKnotTiming({ toy, rig, P: paramsFor('beginner', { firmness: '8', forceLimitN: 267 }) }, scriptFor, t0, t1, P0);
   assert.ok(r.fail && !r.params, JSON.stringify(r));
 });
+
+for (const engine of ['scurve', 'kinetic']) test(`paw-3fts: with a kinematic profile the fit simulates the planned motion, so its "goes in at" is the lane's verdict (${engine})`, async () => {
+  const { planDevice, planScript, planSpan, toUnits, withStroke, getProfile, loadKinetic } = await import('../src/lib/analyze/index.js');
+  if (engine === 'kinetic') assert.ok(await loadKinetic(), 'the vendored planner loads');   // (the app's normal case: DevicePreview loads it)
+  const lim = toUnits(withStroke(getProfile('nucleus-capstan', []), rig.strokeMm));
+  const planned = (s) => { const it = planDevice(s, lim, { engine }); let r; while (!(r = it.next()).done); return planScript(r.value, 0.05, { from: 0 }); };   // MachinePanel drivenOf
+  const P = paramsFor('very', { firmness: '5', forceLimitN: 267, w0: 0.5 });
+  const r = fitKnotTiming({ toy, rig, P, drive: (s, a, b) => planSpan(s, lim, a, b, { engine }) }, scriptFor, t0, t1, P0);
+  const lane = knotVerdict(simulateKnots(planned(scriptFor(r.params)), toy, rig, P), t0, t1);
+  assert.ok(lane.ok, JSON.stringify(lane));
+  assert.ok(Math.abs(lane.at - r.at) <= 60, `the lane's knot goes in ${lane.at - r.at} ms from where the fit said`);
+});

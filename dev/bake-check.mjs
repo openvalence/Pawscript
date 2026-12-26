@@ -1,13 +1,13 @@
-// dev/bake-check.mjs -- paw-x7w7 "no Apply / Accept: the tracked script is live, Bake makes it permanent, Refine edits bake what
-// they touch", in YOUR test instance (node dev/test-app.mjs start ...; the CDP_* env it prints), on a copy of a generated clip
+// dev/bake-check.mjs -- paw-x7w7 "no Apply / Accept: the tracked script is live, Bake makes it permanent"; Refine edits on a live
+// shot are anchored modifiers (paw-1292.4), in YOUR test instance (node dev/test-app.mjs start ...; the CDP_* env it prints), on a copy of a generated clip
 // (dev/assets/cfr30.mp4, dev/assets/make-clips.sh) cut into three shots (the fake sidecar's painted-groups tracker). Asserted:
 //   1. Track: nothing baked, the script (app.script, the stroke lane) has the run's points, no "unapplied" anywhere on the page;
 //      the position bar follows the script (data-pos = the final at the frame on screen) in the Track tab and in Refine;
 //   2. Publish (Ctrl+Alt+S) writes it beside the video (<stem>.funscript: the run's points);
 //   3. a source pick on shot 1 changes the run: the next Publish writes different points there;
 //   4. Bake (Shift+B over the whole video): one undo step; another source pick changes nothing in the file;
-//   5. Unbake shot 2 (live again), then in Refine a point added on shot 2 with a digit key: shot 2 is baked (all its points,
-//      the new one in) in ONE undo step, shot 3 untouched.
+//   5. Unbake shot 2 (live again), then in Refine a point added on shot 2 with a digit key: an anchored modifier (paw-1292.4),
+//      shot 2 stays live with the point in, ONE undo step, shot 3 untouched.
 //   node dev/bake-check.mjs <clip.mp4> <scratch dir>     exits 1 on any FAIL
 import { join } from 'node:path';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ page.on('console', (m) => { if (m.type() === 'error') { fails++; console.log('FA
 const answer = () => ev(() => { const d = app.dialog; if (d) d.resolve(d.choices?.some((c) => c.id === 'discard') ? 'discard' : null); });
 const fileIn = (t0, t1) => (existsSync(fun) ? JSON.parse(readFileSync(fun, 'utf8')).actions.filter((a) => a.at >= t0 && a.at < t1) : null);
 const save = async () => { await page.keyboard.press('Control+Alt+s'); await page.waitForFunction(() => !app.project.busy, null, { timeout: 30000 }); await wait(500); };
-const shotOf = (k) => ev((k) => ({ t0: app.doc.scenes[k].start_ms, t1: app.doc.scenes[k].end_ms }), k);
+const shotOf = (k) => ev((k) => ({ t0: app.doc.shots[k].start_ms, t1: app.doc.shots[k].end_ms }), k);
 
 try {
   await ev(() => app.history?.markSaved?.());
@@ -41,7 +41,7 @@ try {
     const D = app.durationMs, SQ = (x, y) => [[x, y], [x + 0.12, y], [x + 0.12, y + 0.12], [x, y + 0.12]];
     const g = (t) => [{ name: 'c2_penis', who: 'c2', part: 'penis', poly: SQ(0.3, 0.45), pinned: true, t_ms: t, source: 'user', shaft: true }, { name: 'c1_hips', who: 'c1', part: 'hips', poly: SQ(0.6, 0.45), pinned: true, t_ms: t, source: 'user' }];
     const c = [0, Math.round(D / 3), Math.round((2 * D) / 3), D];
-    app.transact('shots', () => { app.doc.scenes = [0, 1, 2].map((k) => ({ start_ms: c[k], end_ms: c[k + 1], tags: ['anal', 'penetration'], groups: g(c[k] + 300) })); });
+    app.transact('shots', () => { window.__pawDev.setScenes([0, 1, 2].map((k) => ({ start_ms: c[k], end_ms: c[k + 1], tags: ['anal', 'penetration'], groups: g(c[k] + 300) }))); });
     const tr = window.__pawDev.trackingFor(app); await tr.list(); tr.selectTracker('fake.groups'); app.doc.range = { t0: 0, t1: D }; app.player.seek(500); await tr.track();
   });
   await page.waitForFunction(() => !window.__pawDev.trackingFor(app).busy && window.__pawDev.trackingFor(app).runs.length > 0, null, { timeout: 120000 })
@@ -100,7 +100,8 @@ try {
   await save();
   ok(JSON.stringify(fileIn(0, 1e9)) === JSON.stringify(w3), `after Bake another source pick (${p2.from} -> ${p2.to}) changes no point`);
 
-  // 5. Unbake shot 2; in Refine a digit key on shot 2 bakes that shot (all its points + the new one), one undo step
+  // 5. Unbake shot 2; in Refine a digit key on shot 2 is an anchored modifier (9aba2974, paw-1292.4: a Patch / Nudge, edit.asModifiers
+  //    on by default): the shot stays live with the new point in, one undo step
   const s2 = await shotOf(1), s3 = await shotOf(2);
   await ev(() => window.__pawDev.trackingFor(app).unbake({ shots: [1] })); await wait(300);
   const live2 = await ev(([a, b]) => ({ baked: app.doc.axes.stroke.filter((p) => p.at >= a && p.at < b).length, script: app.script.filter((p) => p.at >= a && p.at < b).length }), [s2.t0, s2.t1]);
@@ -111,11 +112,11 @@ try {
   await ev((t) => app.player.seek(t), tAdd); await wait(500);
   const n1 = await ev(() => app.history.entries.length);
   await page.keyboard.press('Numpad5'); await wait(500);
-  const e = await ev(([a, b]) => ({ n: app.history.entries.length, label: app.history.undoLabel, baked: app.doc.axes.stroke.filter((p) => p.at >= a && p.at < b).length, script: app.script.filter((p) => p.at >= a && p.at < b).length }), [s2.t0, s2.t1]);
-  ok(e.n === n1 + 1 && e.baked === e.script && e.baked === live2.script + 1, `a point added in Refine on live shot 2 bakes it with the edit, one undo step (${JSON.stringify(e)})`);
+  const e = await ev(([a, b]) => ({ n: app.history.entries.length, label: app.history.undoLabel, hand: app.doc.fx.filter((q) => q.kind === 'patch' || q.kind === 'nudge').length, baked: app.doc.axes.stroke.filter((p) => p.at >= a && p.at < b).length, script: app.script.filter((p) => p.at >= a && p.at < b).length }), [s2.t0, s2.t1]);
+  ok(e.n === n1 + 1 && e.baked === 0 && e.hand === 1 && e.script === live2.script + 1, `a point added in Refine on live shot 2: an anchored modifier, the shot still live with the point in, one undo step (${JSON.stringify(e)})`);
   ok((await ev(([a, b]) => JSON.stringify(app.doc.axes.stroke.filter((p) => p.at >= a && p.at < b)), [s3.t0, s3.t1])) === third, 'shot 3 untouched');
   await ev(() => app.undo()); await wait(300);
-  ok((await ev(([a, b]) => app.doc.axes.stroke.filter((p) => p.at >= a && p.at < b).length, [s2.t0, s2.t1])) === 0, 'one undo: shot 2 live again');
+  ok((await ev(([a, b]) => app.script.filter((p) => p.at >= a && p.at < b).length, [s2.t0, s2.t1])) === live2.script && !(await ev(() => app.doc.fx.some((q) => q.kind === 'patch' || q.kind === 'nudge'))), 'one undo: the modifier gone, shot 2 as it was');
   // the live script's cost in the real window (the store's $derived: a warm read is a cache hit)
   const perf = await ev(() => { const t0 = performance.now(); for (let k = 0; k < 2000; k++) void app.script; const a = (performance.now() - t0) / 2000; return { scriptReadMs: +a.toFixed(4) }; });
   console.log('perf', JSON.stringify(perf));

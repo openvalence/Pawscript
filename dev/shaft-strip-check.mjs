@@ -5,11 +5,9 @@
 //  1. the strip is there with the visible-share line (top at 0.5 s), the hatched hidden span (3-4.5 s, at the bottom), the knot
 //     line, and nothing painted where lost (7-7.5 s);
 //  2. dragging the knot line stores it on the shot (one undo step); double-click = automatic again;
-//  3. Alt+4 drops "knot in" on the playhead's frame, a tick shows; dragged it moves (one undo step); Delete removes it;
-//  4. a mark placed 3 frames after the detected knot in: the readout's card says 1/1 -100 ms;
-//  5. a click on the strip's top edge = "fully out here", the bottom edge = "hilted here" (the calibration marks);
-//  6. the command "Shaft scorecard: all shots" answers;
-//  7. the script lanes and every ghost's points (what plays) are byte-identical before and after all of it.
+//  3. a click on the strip's top edge = "fully out here", the bottom edge = "hilted here" (the calibration marks);
+//  4. the script lanes and every ghost's points (what plays) are byte-identical before and after 2 (the calibration marks of 3
+//     teach the scene's depth scale since 3b01fd26, so they may change it).
 // Every page exception and console error fails it.
 //   node dev/shaft-strip-check.mjs <clip.mp4> <out dir>
 import { existsSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
@@ -32,8 +30,6 @@ const answer = () => ev(() => { const d = app.dialog; if (!d) return; const t = 
 const SQ = (x, y, w = 0.12, h = 0.12) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const grp = (who, part, x, y, extra = {}) => ({ name: `${who}_${part}`, who, part, poly: SQ(x, y), pinned: true, t_ms: 500, source: 'user', ...extra });
 // what must never change: the lanes' scripts and every ghost's points (the run's played points among them)
-// the truth-mark keys (Alt+3..6, tracking.shaftMark.*) are Track-tab commands; the strip with its ticks is checked on the Refine row
-const markKey = async (k) => { await ev(() => app.setMode('track')); await wait(400); await page.keyboard.press(k); await wait(400); await ev(() => app.setMode('refine')); await wait(600); };
 const fingerprint = () => ev(() => JSON.stringify({ axes: app.doc.axes, ghosts: app.doc.ghosts.map((g) => [g.id, g.script]), pts: Array.from(window.__pawDev.trackingFor(app).selected?.points?.pos || []) }));
 
 try {
@@ -44,7 +40,7 @@ try {
   for (let k = 0; k < 40 && !(await ev(() => !!(app.doc.media && app.player.ready))); k++) { await wait(500); await answer(); }
   await p.catch(() => {});
   await page.waitForFunction(() => app.doc.media && app.player.ready, null, { timeout: 60000 });
-  await ev((g) => { app.setMode('track'); app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 8000, tags: ['anal', 'penetration'], groups: g }]; }); },
+  await ev((g) => { app.setMode('track'); app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 8000, tags: ['anal', 'penetration'], groups: g }]); }); },
     [grp('c2', 'penis', 0.3, 0.45, { shaft: true }), grp('c1', 'hips', 0.6, 0.45)]);
   await ev(async () => { const tr = window.__pawDev.trackingFor(app); await tr.list(); tr.selectTracker('fake.groups'); app.doc.range = { t0: 0, t1: 8000 }; app.player.seek(500); for (let k = 0; k < 75 && !tr.canTrack; k++) await new Promise((r) => setTimeout(r, 200)); await tr.track(); });
   await page.waitForFunction(() => !window.__pawDev.trackingFor(app).busy, null, { timeout: 90000 });
@@ -69,7 +65,9 @@ try {
     for (let y = 0; y < c.height; y++) if (px[y * 4 + 3] > 60) out.push(Math.round(y / d));
     return [...new Set(out)];
   }, [ms, box.width]);
-  const r05 = await rows(500), r37 = await rows(3700), r72 = await rows(7250), r65 = await rows(6500);
+  const r05 = await rows(500), r37 = await rows(3700), r72 = await rows(7250);
+  // the automatic knot line is dashed (5 / 3 px): one column can fall in a gap at some widths, so three columns 40 ms apart
+  const r65 = [...new Set([...(await rows(6460)), ...(await rows(6500)), ...(await rows(6540))])].sort((a, b) => a - b);
   ok(r05.some((y) => Math.abs(y - Y0) <= 1), `0.5 s: the line at the top (all of it out) rows ${r05}`);
   ok(r37.filter((y) => y >= Y1 - 6 && y <= Y1).length >= 3, `3.7 s: hatched at the bottom (hidden) rows ${r37}`);
   ok(!r37.some((y) => y > Y0 + 2 && y < Y1 - 7 && Math.abs(y - (Y1 - st.knotVis * (Y1 - Y0))) > 1), '3.7 s: no visible-share line in the middle');
@@ -79,7 +77,7 @@ try {
 
   // ---- 1b. paw-4c48.7: the shaft PAINTED on the video lies along the penis group (the fake's shaft is oblique, its stored
   //      entry swings 30 deg every 6th frame as the sidecar's did): on 7 consecutive frames around such a frame, the painted
-  //      capsule's axis (the shaft-coloured pixels the shaft adds to the overlay canvas, by difference) is within 4 deg of the
+  //      capsule's axis (the shaft-colored pixels the shaft adds to the overlay canvas, by difference) is within 4 deg of the
   //      members' principal axis, its base by their base end, and it does not jump between frames ----
   {
     // the shaft is painted on the video only on the Track tab (TrackingOverlay: no runs drawn off it since 3eba8e6): 623b3c7 moved
@@ -110,7 +108,7 @@ try {
         { const b0 = E(sh.base[0], sh.base[1]), e0 = E(sh.entry[0], sh.entry[1]), dx = e0[0] - b0[0], dy = e0[1] - b0[1], l2 = dx * dx + dy * dy || 1, m = (h + 2) / Math.sqrt(l2);
           P = P.filter((p) => { const f = ((p[0] - b0[0]) * dx + (p[1] - b0[1]) * dy) / l2; return f > m && f < 1 - m; }); }
         // the painted axis: the direction whose long straight edges stack up most (a Hough peak over the angle: the capsule's two
-        // outlines and its centre line are the longest straight runs painted; the gauge's border is short)
+        // outlines and its center line are the longest straight runs painted; the gauge's border is short)
         const peak = (th) => { const nx = -Math.sin(th), ny = Math.cos(th), H = new Map(); let best = 0; for (const p of P) { const b = Math.round(p[0] * nx + p[1] * ny); const c = (H.get(b) || 0) + 1; H.set(b, c); if (c > best) best = c; } return best; };
         let bt = 0, bs = -1;
         for (let a = 0; a < 180; a += 0.5) { const sc = peak((a * Math.PI) / 180); if (sc > bs) { bs = sc; bt = a; } }
@@ -155,53 +153,17 @@ try {
   await ev(() => app.undo()); await wait(200);
   ok(Math.abs((await ev(() => TR.shotDerive(0, TR.selected.id)?.shaft?.knot)) - kn) < 1e-9, 'undo brings the dragged knot back');
 
-  // ---- 3. a truth mark by key ----
-  await ev(() => app.player.seek(2000, { exact: true })); await wait(300);
-  const ph = await ev(() => window.__pawDev.playheadFrameStart ? window.__pawDev.playheadFrameStart(app.player) : Math.round(app.player.timeOfFrame(app.player.frame)));
-  await page.locator('[data-testid="shaft-strip"]').hover({ position: { x: 5, y: 2 } });
-  await markKey('Alt+4');
-  let marks = await ev(() => app.doc.scenes[0].shaftTruth || []);
-  ok(marks.length === 1 && marks[0].k === 'knotIn' && Math.abs(marks[0].t - ph) <= 1, `Alt+4: knot in at the playhead's frame ${JSON.stringify(marks)} (playhead ${ph})`);
-  const tick = page.locator('.tm[data-kind="knotIn"]');
-  ok(await tick.count() === 1, 'its tick shows on the truth row');
-  const tb = await tick.boundingBox(), h1 = await ev(() => app._history.index);
-  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2); await page.mouse.down();
-  await page.mouse.move(tb.x + tb.width / 2 + 30, tb.y + tb.height / 2, { steps: 5 }); await page.mouse.up(); await wait(400);
-  marks = await ev(() => app.doc.scenes[0].shaftTruth || []);
-  const moved = marks[0]?.t;
-  ok(moved > ph + 100 && (await ev(() => app._history.index)) === h1 + 1, `dragged: ${ph} -> ${moved} (one undo step)`);
-  ok(await ev((t) => Math.abs(t - app.player.snap(t)) <= 1, moved), 'on a frame start');
-  await page.locator('.tm[data-kind="knotIn"]').focus(); await page.keyboard.press('Delete'); await wait(300);
-  ok((await ev(() => (app.doc.scenes[0].shaftTruth || []).length)) === 0, 'Delete removes it');
-  ok(await page.locator('.tm[data-kind="knotIn"]').count() === 0, 'its tick is gone');
+  // ---- 4. nothing the knot line did changes what plays ----
+  ok((await fingerprint()) === fp0, 'the script lanes and the played points are byte-identical after the knot line');
+  // (3b01fd26, paw-8i5g: the calibration marks below teach the scene's depth scale, so what plays may change after them)
 
-  // ---- 4. the scorecard against a mark 3 frames after the detected knot in ----
-  const kIn = await ev(() => TR.shaftStateOf(TR.selected, 0).events.find((e) => e.kind === 'knotIn').t);   // against the dragged knot line (kept by the undo above)
-  await ev((t) => app.player.seek(t, { exact: true }), kIn + 3 * st.fm + 2); await wait(300);
-  await markKey('Alt+4');
-  await ev(() => app.player.seek(2900, { exact: true })); await wait(300);
-  await page.locator('[data-testid="shaft-readout"]').click(); await wait(400);
-  const evText = await page.locator('[data-testid="shaft-card-events"]').innerText().catch(() => '');
-  const want = -Math.round(3 * st.fm);
-  ok(new RegExp(`knot in 1/1 ${want} ms`).test(evText), `the card: "${evText.replace(/\s+/g, ' ')}" (want knot in 1/1 ${want} ms)`);
-  await page.screenshot({ path: join(out, 'shaft-card.png') });
-  await page.keyboard.press('Escape'); await wait(200);
-
-  // ---- 5. click the top / bottom edge: the calibration marks ----
+  // ---- 3. click the top / bottom edge: the calibration marks ----
   await page.mouse.click(X(6600), box.y + Y0 + 1); await wait(400);
   await page.mouse.click(X(2950), box.y + Y1 - 1); await wait(400);
   const cal = await ev(() => TR.shotDerive(0, TR.selected.id)?.shaft);
   ok(cal?.out != null && Math.abs(cal.out - 6600) < 60 && cal?.hilt != null && Math.abs(cal.hilt - 2950) < 60, `top edge = fully out ${cal?.out}, bottom edge = hilted ${cal?.hilt}`);
-  ok(await page.locator('.tm[data-kind="out"]').count() === 1 && await page.locator('.tm[data-kind="hilt"]').count() === 1, 'both show as ticks on the truth row');
+  ok(await page.locator('.tm[data-kind="out"]').count() === 1 && await page.locator('.tm[data-kind="hilt"]').count() === 1, 'both show as ticks');
 
-  // ---- 6. the command ----
-  await ev(() => app.commands.run('tracking.shaftScorecard')); await wait(600);
-  ok(await ev(() => /Shaft scorecard, 1 of 1 shots/.test(document.body.innerText)), 'the command answers (toast)');
-
-  // ---- 7. nothing that plays changed ----
-  await wait(500);
-  const fp1 = await fingerprint();
-  ok(fp1 === fp0, `the script lanes and the played points are byte-identical (${fp0.length} chars)`);
   // saved beside the copy (the marks and the knot go with it; the next check's reload asks nothing)
   await ev(() => app.project.save()); await wait(800);
   for (let k = 0; k < 6 && (await ev(() => !!app.dialog)); k++) { await ev(() => app.dialog.resolve(app.dialog.choices?.find((c) => !/discard|cancel/i.test(c.id))?.id ?? null)); await wait(500); }

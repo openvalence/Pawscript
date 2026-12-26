@@ -39,10 +39,10 @@ if (q.get('empty')) doc.axes = { stroke: [] };
 if (q.get('ghost') === '0') doc.ghosts = [];
 
 // Pass the array itself: createMockApp wraps it as [commands, core] and the registry flattens two levels.
-// scenes (app.doc.scenes, the sidecar shape): a cut every 20-50 s
+// shots (app.doc.shots): a cut every 20-50 s
 const rs = rng(5);
-doc.scenes = [];
-for (let t = 0; t < dur;) { const e = Math.min(dur, t + 20000 + Math.round(rs() * 30000)); doc.scenes.push({ start_ms: t, end_ms: e }); t = e; }
+doc.shots = [];
+for (let t = 0; t < dur;) { const e = Math.min(dur, t + 20000 + Math.round(rs() * 30000)); doc.shots.push({ start_ms: t, end_ms: e }); t = e; }
 const app = createMockApp({ doc, commands });
 if (q.get('theme')) document.documentElement.setAttribute('data-theme', q.get('theme'));
 if (q.get('profile') || q.get('machine')) app.settings.set('review.profile', q.get('profile') || 'nucleus-capstan');

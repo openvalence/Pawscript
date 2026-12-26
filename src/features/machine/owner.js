@@ -2,19 +2,22 @@
 // picked up when it is there (library.js globs the folder; a checkout without it simply has none). Pure.
 // A file: {toys: [{id, name, firmness ('3' soft / '5' medium, materials.js), note?, sizes: [{value, label, length_mm,
 // usable_mm, profile: [[s_mm, r_mm], ...] tip -> base, knot: {from_mm, to_mm} | null, outline?: [[s, left, right]]
-// (a non-round toy's visible half-extents; the profile is then the area-equivalent radius), centre?: [[dx, dz], ...]
-// (a rest curve, centreline.js toyBend)}]}]}.
+// (a non-round toy's visible half-extents; the profile is then the area-equivalent radius), center?: [[dx, dz], ...]
+// (a rest curve, centerline.js toyBend)}]}]}.
+
+import { usKeys } from '../../lib/us-spelling.js';
 
 const num = (x) => Number.isFinite(+x);
 
 /** One size made safe, or null. */
 function cleanSize(z) {
+  z = usKeys(z);   // the owner's older files name the rest curve with its British name
   if (!z || !(+z.length_mm > 20) || !Array.isArray(z.profile)) return null;
   const profile = z.profile.filter((p) => Array.isArray(p) && num(p[0]) && num(p[1]) && p[1] >= 0).map(([s, r]) => [+s, +r]).sort((a, b) => a[0] - b[0]);
   if (profile.length < 2) return null;
   const L = +z.length_mm, knot = z.knot && num(z.knot.from_mm) && num(z.knot.to_mm) ? { from_mm: +z.knot.from_mm, to_mm: +z.knot.to_mm } : null;
   return { value: String(z.value || 'one'), label: String(z.label || z.value || 'One size'), length_mm: L, usable_mm: Math.min(L, +z.usable_mm || L), profile, knot,
-    ...(Array.isArray(z.outline) && z.outline.length > 1 ? { outline: z.outline } : {}), ...(Array.isArray(z.centre) && z.centre.length > 1 ? { centre: z.centre } : {}) };
+    ...(Array.isArray(z.outline) && z.outline.length > 1 ? { outline: z.outline } : {}), ...(Array.isArray(z.center) && z.center.length > 1 ? { center: z.center } : {}) };
 }
 
 /** Every owner toy in the globbed files ({path: parsed json}), made safe; [] when there are none. */
@@ -36,7 +39,7 @@ export function ownerToy(list, key, size) {
   if (!t) return null;
   const z = pick(t, size);
   return { id: `${t.id}:${z.value}`, name: t.name, length_mm: z.length_mm, usable_mm: z.usable_mm, profile: z.profile, knot: z.knot, firmness: [t.firmness], roll: -1, owner: true,
-    ...(z.outline ? { outline: z.outline } : {}), ...(z.centre ? { centre: z.centre } : {}) };
+    ...(z.outline ? { outline: z.outline } : {}), ...(z.center ? { center: z.center } : {}) };
 }
 
 /** A picker thumbnail drawn from the profile: the toy upright, tip up, in the library's purple (an SVG data URL). */

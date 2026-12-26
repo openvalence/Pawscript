@@ -7,7 +7,7 @@ import { isValid } from '../src/lib/core/script.js';
 import { mulberry32, hashSeed, DEFAULTS } from '../src/lib/gen/util.js';
 import { GENERATORS } from '../src/lib/gen/generators.js';
 import { RECIPES, KINDS } from '../src/lib/gen/recipes.js';
-import { compilePlan, recompileSegment } from '../src/lib/gen/plan.js';
+import { compilePlan } from '../src/lib/gen/plan.js';
 
 const SEEDS = Number(process.env.FUZZ_SEEDS) || 40;
 const J = (x) => JSON.stringify(x);
@@ -136,10 +136,8 @@ test('fuzz compilePlan: seams respect minGap, no overlap/backward time, points s
     assert.deepEqual(bad.slice(0, 3), [], `${tag}`);
     // overlapping segments are rejected with an error issue, never a throw; segments reported never overlap
     for (let i = 1; i < res.segments.length; i++) assert.ok(res.segments[i].t0 >= res.segments[i - 1].t1, `segments overlap: ${tag}`);
-    // determinism + incremental recompile equals full compile
+    // determinism
     assert.deepEqual(compilePlan(plan, ctx).script, s, `not deterministic ${tag}`);
-    const id = pick(rng, plan).id;
-    assert.deepEqual(recompileSegment(res, plan, id, ctx).script, s, `recompileSegment differs ${tag}`);
   }
 });
 

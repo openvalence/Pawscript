@@ -1,0 +1,108 @@
+//! paw-mwqm2: where this copy of Pawscript keeps what it unpacks and downloads (the runtime, ffmpeg, the tracker code, the
+//! models). The one place that asks where the exe is.
+//!
+//! - Packaged (the MSIX: the process has a package identity): the package's own cache,
+//!   `%LOCALAPPDATA%\Packages\<family>\LocalCache`. The package folder is read-only; Windows deletes the cache on uninstall.
+//! - Portable (code.zip or trackers\ beside the exe): the exe's folder.
+//! - Neither (a dev build): the zips' place is still the exe's folder (there are none), the trackers run from the checkout.
+//!
+//! Settings, autosaves, the media cache and the library are not here (commands.rs places): they are the same folders for
+//! every kind, and stay after an uninstall (tools/msix/AppxManifest.xml turns write virtualization off).
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// The package family name ("OpenValence.Pawscript_<hash>") when this process runs from an installed package.
+fn family() -> Option<&'static str> {
+  static F: OnceLock<Option<String>> = OnceLock::new();
+  F.get_or_init(read_family).as_deref()
+}
+
+#[cfg(windows)]
+fn read_family() -> Option<String> {
+  use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFamilyName;
+  let mut buf = [0u16; 256]; // PACKAGE_FAMILY_NAME_MAX_LENGTH is 64
+  let mut n = buf.len() as u32;
+  // SAFETY: `n` is the buffer's length in; out, the length written with its NUL. No identity: APPMODEL_ERROR_NO_PACKAGE.
+  let err = unsafe { GetCurrentPackageFamilyName(&mut n, buf.as_mut_ptr()) };
+  (err == 0 && n > 1).then(|| String::from_utf16_lossy(&buf[..n as usize - 1]))
+}
+
+#[cfg(not(windows))]
+fn read_family() -> Option<String> {
+  None
+}
+
+pub fn packaged() -> bool {
+  family().is_some()
+}
+
+/// The exe's folder: what shipped with the app (read-only when packaged).
+pub fn app_dir() -> PathBuf {
+  std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default()
+}
+
+/// Where the zips are unpacked and the runtime is downloaded to: writable, and this copy's own.
+pub fn dir() -> PathBuf {
+  data_dir(app_dir(), family(), std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
+}
+
+fn data_dir(app: PathBuf, family: Option<&str>, local: Option<PathBuf>) -> PathBuf {
+  match (family, local) {
+    (Some(f), Some(l)) => l.join("Packages").join(f).join("LocalCache"),
+    _ => app,
+  }
+}
+
+/// The folder that holds `trackers\` (the sidecar's working folder, the models' default place): dir(), or in a debug build
+/// without trackers there the checkout (compile-time path). A release exe carries no build-machine path (paw-59g1).
+pub fn root() -> PathBuf {
+  root_of(dir(), if cfg!(debug_assertions) { checkout() } else { None })
+}
+
+fn root_of(dir: PathBuf, checkout: Option<PathBuf>) -> PathBuf {
+  if dir.join("trackers").is_dir() {
+    return dir;
+  }
+  checkout.unwrap_or(dir)
+}
+
+#[cfg(debug_assertions)]
+fn checkout() -> Option<PathBuf> {
+  Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."))
+}
+
+#[cfg(not(debug_assertions))]
+fn checkout() -> Option<PathBuf> {
+  None
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn each_kind_of_copy_has_its_own_place() {
+    let t = tempfile::tempdir().unwrap();
+    let (app, local, repo) = (t.path().join("app"), t.path().join("Local"), t.path().join("repo"));
+    std::fs::create_dir_all(&app).unwrap();
+    let place = |family, checkout| {
+      let d = data_dir(app.clone(), family, Some(local.clone()));
+      (d.clone(), root_of(d, checkout))
+    };
+    // packaged: the package's cache, before anything is unpacked there too; never the read-only package folder
+    let cache = local.join("Packages").join("OpenValence.Pawscript_abc").join("LocalCache");
+    assert_eq!(place(Some("OpenValence.Pawscript_abc"), None), (cache.clone(), cache));
+    // dev: nothing beside the exe, so the checkout's trackers
+    assert_eq!(place(None, Some(repo.clone())), (app.clone(), repo.clone()));
+    // portable: beside the exe, on its first start (a release exe knows no checkout) and once code.zip is unpacked
+    assert_eq!(place(None, None), (app.clone(), app.clone()));
+    std::fs::create_dir_all(app.join("trackers")).unwrap();
+    assert_eq!(place(None, Some(repo)), (app.clone(), app.clone()));
+  }
+
+  #[test]
+  fn a_test_run_is_not_packaged() {
+    assert!(!packaged());
+  }
+}

@@ -92,7 +92,7 @@ pub fn check_writable(path: &Path, roots: &[PathBuf]) -> Result<()> {
     let r = path_key(root);
     let r = r.trim_end_matches(sep);
     if dir == r || dir.starts_with(&format!("{r}{sep}")) {
-      return Err(Error::new("protected", format!("{}: {} is read-only for Pawscript (setting files.readOnlyRoots)", path.display(), root.display())));
+      return Err(Error::new("protected", format!("{}: {} is read-only for Pawscript", path.display(), root.display())));
     }
   }
   Ok(())
@@ -272,38 +272,126 @@ pub fn remove_file(path: &Path) -> Result<()> {
 
 /// paw-zkvc: removes one file so it can be got back. On a local fixed drive it goes to the Recycle Bin (Windows); anywhere
 /// else (a network or removable drive has no Recycle Bin, and Windows would delete it for good) it is moved into
-/// `aside` as `<ms>-<name>`. -> "recycle-bin" | the path it was moved to.
-pub fn remove_recoverably(path: &Path, aside: &Path) -> Result<String> {
+/// `aside` as `<ms>-<name>`. owner: the window (HWND) Windows' too-large-for-the-Recycle-Bin question sits over, 0 for none.
+/// -> "recycle-bin" | the path it was moved to.
+pub fn remove_recoverably(path: &Path, aside: &Path, owner: isize) -> Result<String> {
   let m = fs::symlink_metadata(path).at(path)?;
   if !m.is_file() {
     return Err(Error::invalid(format!("{}: only a file can be removed", path.display())));
   }
   #[cfg(windows)]
-  if recycle(path)? {
+  if recycle(path, owner)? {
     return Ok("recycle-bin".into());
   }
   fs::create_dir_all(aside).at(aside)?;
-  let ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
   let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-  let dest = aside.join(format!("{ms}-{name}"));
+  let dest = aside.join(stamped(now_ms(), &name));
   if fs::rename(path, &dest).is_err() {
     // another volume: copy, then remove the original only once the copy is whole
-    fs::copy(path, &dest).at(&dest)?;
-    if fs::metadata(&dest).at(&dest)?.len() != m.len() {
+    // a copy that failed partway (a full disk) is removed: no part of it stays in app data
+    if let Err(e) = fs::copy(path, &dest).at(&dest) {
+      let _ = fs::remove_file(&dest);
+      return Err(e);
+    }
+    if fs::metadata(&dest).map(|d| d.len()).ok() != Some(m.len()) {
       let _ = fs::remove_file(&dest);
       return Err(Error::new("io", format!("{}: the copy aside came out short; nothing was removed", path.display())));
     }
-    fs::remove_file(path).at(path)?;
+    if let Err(e) = fs::remove_file(path) {
+      match fs::symlink_metadata(path) {
+        // the original stays: no second, unseen copy of it in the backups folder
+        Ok(_) => {
+          let _ = fs::remove_file(&dest);
+          return Err(Error::io(e, path));
+        }
+        // gone anyway (a share's delete that did apply, or another program): the copy is the only one, kept
+        Err(g) if g.kind() == io::ErrorKind::NotFound => {}
+        Err(_) => return Err(Error::new("io", format!("{}: could not be removed ({e}); its copy is kept at {}", path.display(), dest.display()))),
+      }
+    }
   }
   Ok(path_str(&dest))
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct Moved {
+  pub path: String,
+  /// true: another volume, so it was copied, checked and the source removed
+  pub copied: bool,
+  /// the source, renamed aside, when it could not be deleted after the copy (the move itself is whole)
+  pub left: Option<String>,
+}
+
+/// Moves a file or a folder to `to` (which must not exist; read-only roots apply at both ends): a rename, else (another
+/// volume) a copy whose every file's size is checked before the source is removed. Any failure removes what it copied
+/// and keeps the source whole.
+pub fn move_path(from: &Path, to: &Path, ro: &[PathBuf]) -> Result<Moved> {
+  check_writable(from, ro)?;
+  check_writable(to, ro)?;
+  let m = fs::symlink_metadata(from).at(from)?;
+  if fs::symlink_metadata(to).is_ok() {
+    return Err(Error::new("exists", format!("{}: already exists; nothing was moved", to.display())));
+  }
+  match fs::rename(from, to) {
+    Ok(()) => return Ok(Moved { path: path_str(to), copied: false, left: None }),
+    Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {}
+    Err(e) => return Err(Error::io(e, from)),
+  }
+  let rm = |p: &Path| if m.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) };
+  if let Err(e) = copy_checked(from, to) {
+    let _ = rm(to);
+    return Err(e);
+  }
+  let left = drop_source(from, to, rm)?;
+  Ok(Moved { path: path_str(to), copied: true, left })
+}
+
+/// The source of a whole copy at `to` goes: renamed aside in one step first (same volume), so a file in it held open stops
+/// the move with the source whole and the copy removed, never a delete that stopped halfway. -> the aside path when it
+/// could not be deleted after that.
+fn drop_source(from: &Path, to: &Path, rm: impl Fn(&Path) -> io::Result<()>) -> Result<Option<String>> {
+  let name: String = from.file_name().map(|n| n.to_string_lossy().chars().take(100).collect()).unwrap_or_default(); // (255 is the most a name may be)
+  let aside = from.with_file_name(format!("{name}.moved-{}", now_ms()));
+  if let Err(e) = fs::rename(from, &aside) {
+    if fs::symlink_metadata(from).is_ok() {
+      let _ = rm(to); // the source is whole: its copy goes. Else the copy may be the only one, and stays
+    }
+    return Err(Error::io(e, from));
+  }
+  Ok(rm(&aside).err().map(|_| path_str(&aside)))
+}
+
+fn copy_checked(from: &Path, to: &Path) -> Result<()> {
+  if fs::symlink_metadata(from).at(from)?.is_dir() {
+    fs::create_dir(to).at(to)?;
+    for e in fs::read_dir(from).at(from)? {
+      let e = e.at(from)?;
+      copy_checked(&e.path(), &to.join(e.file_name()))?;
+    }
+    return Ok(());
+  }
+  let n = fs::copy(from, to).at(to)?;
+  let want = fs::metadata(from).at(from)?.len();
+  if n != want || fs::metadata(to).at(to)?.len() != want {
+    return Err(Error::new("changed", format!("{}: the copy came out a different size; nothing was moved", from.display())));
+  }
+  Ok(())
+}
+
+/// SHFileOperationW's flags for recycle: no prompts, except Windows' own warning when a file is too large for the Recycle
+/// Bin and would be deleted for good (FOF_WANTNUKEWARNING; without it that happens silently). No there: nothing removed.
+#[cfg(windows)]
+const RECYCLE_FLAGS: u32 = {
+  use windows_sys::Win32::UI::Shell::{FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING};
+  FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | FOF_WANTNUKEWARNING
+};
+
 /// To the Recycle Bin when `path` is on a fixed local drive. -> false when there is no Recycle Bin to use.
 #[cfg(windows)]
-fn recycle(path: &Path) -> Result<bool> {
+fn recycle(path: &Path, owner: isize) -> Result<bool> {
   use std::os::windows::ffi::OsStrExt;
   use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
-  use windows_sys::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
+  use windows_sys::Win32::UI::Shell::{SHFileOperationW, FO_DELETE, SHFILEOPSTRUCTW};
   let abs = std::path::absolute(path).at(path)?;
   let wide = |p: &Path| p.as_os_str().encode_wide().chain([0, 0]).collect::<Vec<u16>>();
   let root = abs.ancestors().last().unwrap_or(&abs).to_path_buf();
@@ -315,9 +403,10 @@ fn recycle(path: &Path) -> Result<bool> {
   let from = wide(&abs); // double NUL-terminated: a list of one
   // SAFETY: an all-zero SHFILEOPSTRUCTW is valid (no window, no title, no mappings); pFrom lives through the call
   let mut op: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
+  op.hwnd = owner as _; // the question shows over the app, not behind it
   op.wFunc = FO_DELETE;
   op.pFrom = from.as_ptr();
-  op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as _;
+  op.fFlags = RECYCLE_FLAGS as _;
   let r = unsafe { SHFileOperationW(&mut op) };
   if r != 0 || op.fAnyOperationsAborted != 0 || abs.exists() {
     return Err(Error::new("io", format!("{}: could not be moved to the Recycle Bin (code {r}), nothing was removed", path.display())));
@@ -325,10 +414,13 @@ fn recycle(path: &Path) -> Result<bool> {
   Ok(true)
 }
 
-/// Extensions `open_default` refuses: opening them would run code.
+/// Extensions `open_path` refuses and a pack may not hold: opening them runs code, or (a library, a theme, a desktop.ini) showing
+/// their folder makes Windows fetch what they name.
 const EXECUTABLE: &[&str] = &[
   "exe", "com", "bat", "cmd", "msi", "msp", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "scr", "pif", "cpl", "lnk", "url", "reg", "hta",
   "jar", "sh", "bash", "zsh", "command", "app", "appimage", "run", "py", "pyw", "pl", "rb", "desktop", "scf", "msc", "dll", "sys", "inf",
+  "msix", "msixbundle", "appx", "appxbundle", "appinstaller", "application", "appref-ms", "library-ms", "searchconnector-ms", "search-ms", "settingcontent-ms",
+  "website", "theme", "themepack", "deskthemepack", "ini", "chm", "sct", "wsc", "xll", "ocx", "drv", "gadget", "rdp", "jnlp", "iso", "img", "vhd", "vhdx",
 ];
 
 pub fn is_executable(path: &Path) -> bool {
@@ -366,8 +458,10 @@ pub(crate) fn temp_beside(path: &Path) -> Result<(tempfile::NamedTempFile, PathB
     Ok(d) if d.is_dir() => d,
     _ => return Err(Error::new("not_found", format!("{}: folder does not exist", dir.display()))),
   };
+  // the name cut short: with the rest of the temp name it must stay under the 255 a name may be, or a file named near that
+  // could never be written
   let tmp = tempfile::Builder::new()
-    .prefix(&format!(".{}.", name.to_string_lossy()))
+    .prefix(&format!(".{}.", name.to_string_lossy().chars().take(60).collect::<String>()))
     .suffix(".tmp")
     .tempfile_in(&dir)
     .at(&dir)?;
@@ -389,6 +483,20 @@ fn sync_dir(_: &Path) {}
 /// replace fail with access denied / sharing violation. Retry briefly.
 fn transient(e: &io::Error) -> bool {
   cfg!(windows) && (e.kind() == io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(5 | 32 | 33)))
+}
+
+/// Does another program hold `path` open so that it cannot be replaced? Windows calls a refused replace "access denied" (5), as
+/// it calls a folder without rights; opening the file for DELETE, which the replace needs, tells them apart (32).
+#[cfg(windows)]
+fn held(path: &Path) -> bool {
+  use std::os::windows::fs::OpenOptionsExt;
+  const DELETE: u32 = 0x0001_0000;
+  let e = fs::OpenOptions::new().access_mode(DELETE).share_mode(0).open(path);
+  matches!(e.err().and_then(|e| e.raw_os_error()), Some(32 | 33))
+}
+#[cfg(not(windows))]
+fn held(_: &Path) -> bool {
+  false
 }
 
 /// The core: `fill` writes the content into the temp file; any error from it, the
@@ -422,6 +530,7 @@ pub(crate) fn persist(mut tmp: tempfile::NamedTempFile, dir: &Path, target: &Pat
         tmp = e.file;
         std::thread::sleep(Duration::from_millis(30 * attempt));
       }
+      Err(_) if held(target) => return Err(Error::io(io::Error::from_raw_os_error(32), path)),
       Err(e) => return Err(Error::io(e.error, path)), // e.file drops: temp removed
     }
   }
@@ -456,7 +565,7 @@ struct WrittenLog {
 }
 const LOG_CAP: usize = 2000;
 
-/// Serialises read-modify-write of the log and backup creation across commands.
+/// Serializes read-modify-write of the log and backup creation across commands.
 static BACKUP_LOCK: Mutex<()> = Mutex::new(());
 
 impl WrittenLog {
@@ -532,6 +641,18 @@ pub fn rolling_dir(root: &Path, path: &Path) -> PathBuf {
   root.join(&sha256_hex(path_key(path).as_bytes())[..16])
 }
 
+/// `name` behind a `<ms>-`: its start cut where both together would be over the 255 a file name may be (the end keeps the
+/// extension; what the file was is known by its folder or shown to the user).
+pub(crate) fn stamped(ms: i64, name: &str) -> String {
+  let mut over = name.encode_utf16().count().saturating_sub(240);
+  let rest = name.trim_start_matches(|c: char| {
+    let cut = over > 0;
+    over = over.saturating_sub(c.len_utf16());
+    cut
+  });
+  format!("{ms:013}-{rest}")
+}
+
 /// Saves `current` as `<ms>-<name>` in the target's rolling folder and keeps the newest `keep`.
 fn rolling_backup(root: &Path, path: &Path, current: &[u8], keep: usize) -> Result<PathBuf> {
   let dir = rolling_dir(root, path);
@@ -542,10 +663,10 @@ fn rolling_backup(root: &Path, path: &Path, current: &[u8], keep: usize) -> Resu
   }
   let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
   let mut ms = now_ms();
-  let mut file = dir.join(format!("{ms:013}-{name}"));
+  let mut file = dir.join(stamped(ms, &name));
   while file.exists() {
     ms += 1;
-    file = dir.join(format!("{ms:013}-{name}"));
+    file = dir.join(stamped(ms, &name));
   }
   write_atomic(&file, current)?;
   prune(&dir, keep.max(1))?;
@@ -623,31 +744,29 @@ pub fn note_written(log: &Path, files: &[(PathBuf, String)]) -> Result<()> {
   l.save(log)
 }
 
-#[derive(Debug, serde::Serialize)]
+#[cfg(test)]
+#[derive(Debug)]
 pub struct Backup {
   pub path: String,
   /// "rolling" (app's own earlier versions) or "first" (`.bak` beside the file).
   pub kind: &'static str,
-  pub saved_ms: Option<i64>,
-  pub size: u64,
 }
 
-/// Every backup of `path`, newest first: rolling ones, then `.bak` siblings.
+/// Every backup of `path`, newest first: rolling ones, then `.bak` siblings (the tests read them back).
+#[cfg(test)]
 pub fn list_backups(root: &Path, path: &Path) -> Result<Vec<Backup>> {
   let mut out = Vec::new();
   let dir = rolling_dir(root, path);
   if dir.is_dir() {
     for p in snapshots(&dir)?.into_iter().rev() {
-      let ms = p.file_name().and_then(|n| n.to_str()).and_then(|n| n[..13].parse().ok());
-      let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
-      out.push(Backup { path: path_str(&p), kind: "rolling", saved_ms: ms, size });
+      out.push(Backup { path: path_str(&p), kind: "rolling" });
     }
   }
   if let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) {
     let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
     if let Ok(entries) = list_dir(dir, Some(name), Some(".bak")) {
       for e in entries.into_iter().filter(|e| !e.is_dir) {
-        out.push(Backup { path: e.path, kind: "first", saved_ms: e.mtime_ms, size: e.size });
+        out.push(Backup { path: e.path, kind: "first" });
       }
     }
   }
@@ -677,11 +796,232 @@ mod tests {
       }
     }
     let aside = t.path().join("aside");
-    let got = remove_recoverably(&target, &aside).unwrap();
+    let got = remove_recoverably(&target, &aside, 0).unwrap();
     assert!(!f.exists());
     assert!(got.ends_with("-p.pawruns"), "{got}");
     assert_eq!(fs::read(&got).unwrap(), b"PAWRUNS1 runs");
-    assert_eq!(remove_recoverably(&aside, &aside).unwrap_err().code, "invalid_input");
+    assert_eq!(remove_recoverably(&aside, &aside, 0).unwrap_err().code, "invalid_input");
+  }
+
+  /// Names a scripter's files really have, one near the 255 a file name may be, a folder past the old 260 limit, and all of it
+  /// again over a network path: each write, backup, listing and move of ours takes them.
+  #[test]
+  fn odd_and_long_names_work_everywhere() {
+    let t = tempfile::tempdir().unwrap();
+    let deep = t.path().join("a".repeat(120)).join("b".repeat(120)).join("c…♥ it's 🐾");
+    fs::create_dir_all(&deep).unwrap();
+    #[allow(unused_mut)]
+    let mut dirs = vec![t.path().to_path_buf(), deep.clone()];
+    #[cfg(windows)]
+    if let Some(r) = path_str(&deep).strip_prefix(r"C:\") {
+      dirs.extend(Some(PathBuf::from(format!(r"\\localhost\C$\{r}"))).filter(|p| p.is_dir()));
+    }
+    let bp = BackupPlaces { log: t.path().join("written.json"), root: t.path().join("backups") };
+    for dir in dirs {
+      for stem in ["it's ♥ mine…", "🐾 夏 100% #1 [x] {y} & co", "Ünï é e\u{301}", &"n".repeat(235)] {
+        let p = dir.join(format!("{stem}.funscript"));
+        let at = |e: Error| panic!("{}: {e}", p.display());
+        write_atomic(&p, b"one").map_err(at).unwrap();
+        let r = write_with_backup(&bp, &p, b"two", 3, None).map_err(at).unwrap();
+        assert_eq!(fs::read(r.first_backup.unwrap()).unwrap(), b"one");
+        write_with_backup(&bp, &p, b"three", 3, None).map_err(at).unwrap().rolling_backup.expect("rolled");
+        assert!(list_dir(&dir, Some(stem), Some(".funscript")).unwrap().iter().any(|e| e.path == path_str(&p)));
+        #[cfg(windows)]
+        if path_str(&p).starts_with(r"\\localhost") {
+          // no Recycle Bin on a network path: moved aside
+          assert_eq!(fs::read(remove_recoverably(&p, &t.path().join("aside"), 0).map_err(at).unwrap()).unwrap(), b"three");
+          write_atomic(&p, b"three").map_err(at).unwrap();
+        }
+        let to = dir.join(format!("{stem}.pawproj"));
+        move_path(&p, &to, &[]).map_err(at).unwrap();
+        assert_eq!(read_text(&to).unwrap().text, "three");
+        // to another drive: copied, then the source goes
+        copy_checked(&to, &p).map_err(at).unwrap();
+        assert_eq!(drop_source(&to, &p, |f: &Path| fs::remove_file(f)).map_err(at).unwrap(), None);
+        fs::remove_file(&p).unwrap();
+        fs::remove_file(dir.join(format!("{stem}.funscript.bak"))).unwrap();
+      }
+    }
+  }
+
+  #[test]
+  fn move_file_and_folder() {
+    let t = tempfile::tempdir().unwrap();
+    let f = t.path().join("a.pawproj");
+    fs::write(&f, b"proj").unwrap();
+    let to = t.path().join("lib").join("b.pawproj");
+    fs::create_dir_all(to.parent().unwrap()).unwrap();
+    let m = move_path(&f, &to, &[]).unwrap();
+    assert_eq!((m.path, m.copied), (path_str(&to), false));
+    assert!(!f.exists());
+    assert_eq!(fs::read(&to).unwrap(), b"proj");
+    let d = t.path().join("a.pawhistory");
+    fs::create_dir_all(d.join("n")).unwrap();
+    fs::write(d.join("n").join("index.json"), b"{}").unwrap();
+    let dto = t.path().join("lib").join("a.pawhistory");
+    move_path(&d, &dto, &[]).unwrap();
+    assert!(!d.exists());
+    assert_eq!(fs::read(dto.join("n").join("index.json")).unwrap(), b"{}");
+  }
+
+  #[test]
+  fn move_refuses_existing() {
+    let t = tempfile::tempdir().unwrap();
+    let (a, b) = (t.path().join("a.pawruns"), t.path().join("b.pawruns"));
+    fs::write(&a, b"a").unwrap();
+    fs::write(&b, b"b").unwrap();
+    assert_eq!(move_path(&a, &b, &[]).unwrap_err().code, "exists");
+    assert_eq!((fs::read(&a).unwrap(), fs::read(&b).unwrap()), (b"a".to_vec(), b"b".to_vec()));
+  }
+
+  /// Another volume (here: the same folder reached through the admin share): copied whole, then the source removed.
+  #[test]
+  fn move_across_volumes_copies() {
+    let t = tempfile::tempdir().unwrap();
+    let src = t.path().join("h.pawhistory");
+    fs::create_dir_all(src.join("n")).unwrap();
+    fs::write(src.join("n").join("a.bin"), vec![7u8; 70000]).unwrap();
+    fs::write(src.join("top.json"), b"{}").unwrap();
+    let s = path_str(t.path());
+    let Some(unc) = s.strip_prefix(r"C:\").or_else(|| s.strip_prefix(r"c:\")).map(|r| PathBuf::from(format!(r"\\localhost\C$\{r}"))) else { return };
+    if !unc.is_dir() {
+      return; // no admin share here
+    }
+    let to = unc.join("moved.pawhistory");
+    let m = move_path(&src, &to, &[]).unwrap();
+    assert!(m.copied);
+    assert!(!src.exists());
+    assert_eq!(fs::metadata(to.join("n").join("a.bin")).unwrap().len(), 70000);
+    assert_eq!(fs::read(to.join("top.json")).unwrap(), b"{}");
+  }
+
+  /// bughunt: a file in the source held open (no share-delete: AV, an indexer, another SMB client) after the copy: the
+  /// source stays whole and the copy goes, never a half-deleted source.
+  #[cfg(windows)]
+  #[test]
+  fn move_source_held_open_stays_whole() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let t = tempfile::tempdir().unwrap();
+    let src = t.path().join("h.pawhistory");
+    fs::create_dir_all(&src).unwrap();
+    for n in ["a.json", "b.ckpt", "m_locked.ckpt", "x.ckpt", "z_undo.json"] {
+      fs::write(src.join(n), n).unwrap();
+    }
+    let to = t.path().join("lib").join("h.pawhistory");
+    fs::create_dir_all(to.parent().unwrap()).unwrap();
+    copy_checked(&src, &to).unwrap();
+    let held = fs::OpenOptions::new().read(true).share_mode(1 /* FILE_SHARE_READ */).open(src.join("m_locked.ckpt")).unwrap();
+    assert!(drop_source(&src, &to, |p: &Path| fs::remove_dir_all(p)).is_err());
+    drop(held);
+    for n in ["a.json", "b.ckpt", "m_locked.ckpt", "x.ckpt", "z_undo.json"] {
+      assert_eq!(fs::read(src.join(n)).unwrap(), n.as_bytes(), "{n}");
+    }
+    assert!(!to.exists(), "the copy is removed");
+    assert_eq!(fs::read_dir(t.path()).unwrap().count(), 2, "nothing left aside");
+    // free again: the source goes, nothing left
+    copy_checked(&src, &to).unwrap();
+    assert_eq!(drop_source(&src, &to, |p: &Path| fs::remove_dir_all(p)).unwrap(), None);
+    assert!(!src.exists());
+    assert_eq!(fs::read(to.join("x.ckpt")).unwrap(), b"x.ckpt");
+  }
+
+  /// review: the aside copy that can't be deleted comes back as `left`; the move is whole
+  #[test]
+  fn move_source_aside_not_deleted_is_left() {
+    let t = tempfile::tempdir().unwrap();
+    let src = t.path().join("h.pawhistory");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("a.json"), b"a").unwrap();
+    let to = t.path().join("lib").join("h.pawhistory");
+    fs::create_dir_all(to.parent().unwrap()).unwrap();
+    copy_checked(&src, &to).unwrap();
+    let left = drop_source(&src, &to, |p: &Path| if p.starts_with(t.path().join("lib")) { fs::remove_dir_all(p) } else { Err(io::Error::other("held")) }).unwrap();
+    let left = PathBuf::from(left.expect("the aside is said"));
+    assert!(!src.exists());
+    assert!(left.file_name().unwrap().to_string_lossy().starts_with("h.pawhistory.moved-"), "{}", left.display());
+    assert_eq!(fs::read(left.join("a.json")).unwrap(), b"a");
+    assert_eq!(fs::read(to.join("a.json")).unwrap(), b"a");
+  }
+
+  /// review: the source gone by the time it is renamed aside: the copy may be the only one, so it stays
+  #[test]
+  fn move_source_gone_keeps_the_copy() {
+    let t = tempfile::tempdir().unwrap();
+    let src = t.path().join("h.pawhistory");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("a.json"), b"a").unwrap();
+    let to = t.path().join("lib").join("h.pawhistory");
+    fs::create_dir_all(to.parent().unwrap()).unwrap();
+    copy_checked(&src, &to).unwrap();
+    fs::remove_dir_all(&src).unwrap();
+    assert!(drop_source(&src, &to, |p: &Path| fs::remove_dir_all(p)).is_err());
+    assert_eq!(fs::read(to.join("a.json")).unwrap(), b"a");
+  }
+
+  /// A player holds the script open: the write fails as `busy`, in words, not as a rights problem; a read-only file stays one
+  #[cfg(windows)]
+  #[test]
+  fn a_file_held_open_is_in_use_not_access_denied() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("clip.funscript");
+    fs::write(&p, b"old").unwrap();
+    for share in [1 /* FILE_SHARE_READ */, 3 /* and write */] {
+      let held = fs::OpenOptions::new().read(true).share_mode(share).open(&p).unwrap();
+      let e = write_atomic(&p, b"new").unwrap_err();
+      drop(held);
+      assert_eq!((e.code, e.message), ("busy", format!("{}: the file is in use by another program", p.display())));
+    }
+    let mut ro = fs::metadata(&p).unwrap().permissions();
+    ro.set_readonly(true);
+    fs::set_permissions(&p, ro.clone()).unwrap();
+    assert_eq!(write_atomic(&p, b"new").unwrap_err().code, "permission_denied");
+    #[allow(clippy::permissions_set_readonly_false)]
+    ro.set_readonly(false);
+    fs::set_permissions(&p, ro).unwrap();
+    assert_eq!(fs::read(&p).unwrap(), b"old");
+    write_atomic(&p, b"new").unwrap();
+  }
+
+  /// bughunt: a file too large for the Recycle Bin is deleted for good without a word unless Windows is asked to warn
+  #[cfg(windows)]
+  #[test]
+  fn recycle_warns_before_a_permanent_delete() {
+    use windows_sys::Win32::UI::Shell::{FOF_ALLOWUNDO, FOF_WANTNUKEWARNING};
+    assert_ne!(RECYCLE_FLAGS & FOF_WANTNUKEWARNING, 0);
+    assert_ne!(RECYCLE_FLAGS & FOF_ALLOWUNDO, 0);
+  }
+
+  /// bughunt: off a fixed drive the file is copied aside; when the original can't then be removed, the copy goes too
+  #[cfg(windows)]
+  #[test]
+  fn backup_aside_original_held_leaves_no_copy() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let t = tempfile::tempdir().unwrap();
+    let s = path_str(t.path());
+    let Some(unc) = s.strip_prefix(r"C:\").or_else(|| s.strip_prefix(r"c:\")).map(|r| PathBuf::from(format!(r"\\localhost\C$\{r}"))) else { return };
+    if !unc.is_dir() {
+      eprintln!("backup_aside_original_held_leaves_no_copy: skipped, no admin share at {}", unc.display());
+      return;
+    }
+    fs::write(t.path().join("clip.mp4"), vec![5u8; 70000]).unwrap();
+    let aside = t.path().join("aside");
+    let held = fs::OpenOptions::new().read(true).share_mode(1 /* FILE_SHARE_READ */).open(t.path().join("clip.mp4")).unwrap();
+    assert!(remove_recoverably(&unc.join("clip.mp4"), &aside, 0).is_err());
+    drop(held);
+    assert_eq!(fs::metadata(t.path().join("clip.mp4")).unwrap().len(), 70000);
+    assert_eq!(fs::read_dir(&aside).map(|d| d.count()).unwrap_or(0), 0, "no copy left aside");
+  }
+
+  #[test]
+  fn move_protected() {
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path().join("Videos");
+    fs::create_dir_all(&root).unwrap();
+    let d = t.path().join("x.pawhistory");
+    fs::create_dir_all(&d).unwrap();
+    assert_eq!(move_path(&d, &root.join("x.pawhistory"), &[root.clone()]).unwrap_err().code, "protected");
+    assert!(d.is_dir());
   }
 
   #[test]

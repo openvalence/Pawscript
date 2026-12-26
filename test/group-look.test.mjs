@@ -1,8 +1,8 @@
-// paw-c1m1: the Groups tool's look (src/features/tracking/group-look.js): the label spot inside the mask, the hatch direction
-// along each limb chain, the pattern scheme (neighbours differ, L / R differ), fitting a label, never upside down.
+// paw-c1m1: the Groups tool's look (src/features/tracking/group-look.js): the label spot inside the mask, the direction
+// along each limb chain, the pattern scheme (neighbors differ, L / R differ), fitting a label, never upside down.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { maskStats, chainDirs, hatchOf, ditherOf, ditherOn, ditherGeom, PARENT, fitLabel, readable, nextFill, FILL_STYLES } from '../src/features/tracking/group-look.js';
+import { maskStats, chainDirs, ditherOf, ditherOn, ditherGeom, PARENT, fitLabel, readable } from '../src/features/tracking/group-look.js';
 import { rasterPoly, PAIRED } from '../src/features/tracking/groups.js';
 
 const SIZE = { w: 320, h: 180 };
@@ -11,14 +11,14 @@ const box = (x, y, w, h) => [N(x, y), N(x + w, y), N(x + w, y + h), N(x, y + h)]
 const at = (m, x, y) => m.a[Math.round(y) * m.w + Math.round(x)];
 
 test('the label spot is inside the mask, at its widest, deterministic', () => {
-  // an L shape: a thick vertical bar and a thin foot; the spot must be in the thick bar, not the bbox centre (outside the shape)
+  // an L shape: a thick vertical bar and a thin foot; the spot must be in the thick bar, not the bbox center (outside the shape)
   const m = rasterPoly([N(40, 20), N(80, 20), N(80, 120), N(200, 120), N(200, 140), N(40, 140)], SIZE);
   const s = maskStats(m), t = maskStats(m);
   assert.deepEqual(s, t, 'the same mask, the same result');
   assert.ok(at(m, s.spot.x, s.spot.y) >= 0.5, 'the spot is inside');
   assert.ok(s.spot.x >= 40 && s.spot.x <= 80 && s.spot.r >= 15, `in the thick bar (${s.spot.x}, ${s.spot.y}, r ${s.spot.r.toFixed(1)})`);
   const bx = (s.x0 + s.x1) / 2, by = (s.y0 + s.y1) / 2;
-  assert.ok(at(m, bx, by) < 0.5, 'the box centre is outside (the case a centre label gets wrong)');
+  assert.ok(at(m, bx, by) < 0.5, 'the box center is outside (the case a center label gets wrong)');
   // a ring: the spot inside the ring, never its hole
   const ring = rasterPoly(box(100, 40, 120, 100), SIZE), hole = rasterPoly(box(130, 70, 60, 40), SIZE);
   for (let i = 0; i < ring.a.length; i++) if (hole.a[i]) ring.a[i] = 0;
@@ -62,7 +62,7 @@ const WANT = { c1_head: [0, -1], c1_shoulder_l: [0, 1], c1_forearm_l: [0, 1], c1
   c1_thighs_l: [0, 1], c1_shin_l: [0, 1], c1_thighs_r: [0, 1], c1_shin_r: [0, 1], c1_tail: [1, 0], c1_torso: [0, -1], c1_hips: [0, 1] };
 const ALONG = { c1_paws_l: [1, 0], c1_paws_r: [1, 0] };   // a foot lies across the shin: its own long axis (either sense)
 
-test('the hatch runs from the body outward along each limb chain', () => {
+test('the direction runs from the body outward along each limb chain', () => {
   const names = Object.keys(BODY), items = names.map((name) => ({ name, st: maskStats(rasterPoly(BODY[name], SIZE)) })), dirs = chainDirs(items);
   names.forEach((name, i) => {
     const [wx, wy] = WANT[name] || ALONG[name], L = Math.hypot(wx, wy), d = dirs[i], dot = (ALONG[name] ? Math.abs : Number)((d.ux * wx + d.uy * wy) / L);
@@ -85,16 +85,16 @@ test('the pattern scheme: a part and the one it hangs from never share a pattern
   const sides = (p) => (PAIRED.includes(p) ? ['_l', '_r'] : ['']);
   for (const [child, parent] of Object.entries(PARENT)) {
     for (const cs of sides(child)) for (const ps of sides(parent)) {
-      const a = hatchOf(`c1_${child}${cs}`), b = hatchOf(`c1_${parent}${ps}`);
-      assert.ok(a && b, `${child}${cs} / ${parent}${ps}: both hatched`);
+      const a = ditherOf(`c1_${child}${cs}`), b = ditherOf(`c1_${parent}${ps}`);
+      assert.ok(a && b, `${child}${cs} / ${parent}${ps}: both have one`);
       assert.notEqual(a.style, b.style, `${child}${cs} vs ${parent}${ps}: ${a.style} / ${b.style}`);
     }
   }
-  for (const p of PAIRED) assert.notEqual(hatchOf(`c1_${p}_l`).key, hatchOf(`c1_${p}_r`).key, `${p}: L and R differ`);
-  assert.ok(hatchOf('c1_hand_l').dash && !hatchOf('c1_hand_r').dash && !hatchOf('c1_torso').dash, 'L dashed, R and midline solid');
-  assert.equal(hatchOf('c1_thighs_l2').key, hatchOf('c1_thighs_l').key, 'a repeat: the same pattern');
-  assert.equal(hatchOf('c1_penis').key === hatchOf('c1_balls').key, false, 'the shaft and the balls (they overlap) differ');
-  for (const n of ['unassigned_2', 'ignore', 'c1_other']) assert.equal(hatchOf(n), null, `${n}: no hatch`);
+  for (const p of PAIRED) assert.notEqual(ditherOf(`c1_${p}_l`).key, ditherOf(`c1_${p}_r`).key, `${p}: L and R differ`);
+  assert.ok(ditherOf('c1_hand_l').mirror && !ditherOf('c1_hand_r').mirror && !ditherOf('c1_torso').mirror, 'L mirrored, R and midline not');
+  assert.equal(ditherOf('c1_thighs_l2').key, ditherOf('c1_thighs_l').key, 'a repeat: the same pattern');
+  assert.equal(ditherOf('c1_penis').key === ditherOf('c1_balls').key, false, 'the shaft and the balls (they overlap) differ');
+  for (const n of ['unassigned_2', 'ignore', 'c1_other']) assert.equal(ditherOf(n), null, `${n}: none`);
 });
 
 test('a label fits: full, else the tag, else none; tagOnly skips the full name', () => {
@@ -107,13 +107,12 @@ test('a label fits: full, else the tag, else none; tagOnly skips the full name',
   assert.equal(fitLabel({ along: 200, thick: 30 }, 'R shoulder', 'RS', measure, { tagOnly: true }).text, 'RS');
 });
 
-test('a text is never upside down; the fill style cycles', () => {
+test('a text is never upside down', () => {
   for (let d = -360; d <= 360; d += 15) {
     const a = readable((d * Math.PI) / 180);
     assert.ok(a > -Math.PI / 2 - 1e-9 && a <= Math.PI / 2 + 1e-9, `${d} deg -> ${(a * 180 / Math.PI).toFixed(0)}`);
     assert.ok(Math.abs(Math.sin(a - (d * Math.PI) / 180)) < 1e-9, `${d} deg: the same line`);
   }
-  assert.deepEqual(FILL_STYLES.map(nextFill), ['hatch', 'gradient', 'flat', 'dither']);
 });
 
 test('the dither scheme: L and R differ; coverage is ordered (one cell size for every part: the setting)', () => {
@@ -128,7 +127,7 @@ test('the dither scheme: L and R differ; coverage is ordered (one cell size for 
   assert.notEqual(mid(true), mid(false), `L and R read different at 25 % (${mid(false)} vs ${mid(true)})`);
   assert.ok(ditherOn(-1, -5, 0.99) && !ditherOn(-3, 7, 0.01), 'any cell index (the grid anchored on the part)');
 });
-test('busyCells: a centred disc, thresholds rise from the centre out', async () => {
+test('busyCells: a centered disc, thresholds rise from the center out', async () => {
   const { busyCells } = await import('../src/features/tracking/group-look.js');
   const c = busyCells(8, 4);
   assert.ok(c.length > 40 && c.length < 64);

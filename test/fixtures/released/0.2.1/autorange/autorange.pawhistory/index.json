@@ -1,0 +1,72 @@
+{
+ "v": 1,
+ "checkpoints": [
+  {
+   "id": "1797990686283",
+   "at": 1797990686283,
+   "label": "Published v1",
+   "auto": false,
+   "kind": "publish",
+   "version": 1,
+   "key": "b9ef7709:5499",
+   "changes": [
+    {
+     "scope": {
+      "kind": "project",
+      "label": "Project"
+     },
+     "lines": [
+      "Shots: 2 cuts added",
+      "Review marks set aside changed"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 0,
+      "t0": 0,
+      "t1": 20000,
+      "label": "Shot 1"
+     },
+     "lines": [
+      "+49 points on stroke",
+      "act region added at 0:00.000"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 1,
+      "t0": 20000,
+      "t1": 40000,
+      "label": "Shot 2"
+     },
+     "lines": [
+      "+50 points on stroke",
+      "act region added at 0:20.000"
+     ]
+    },
+    {
+     "scope": {
+      "kind": "shot",
+      "i": 2,
+      "t0": 40000,
+      "t1": 60000,
+      "label": "Shot 3"
+     },
+     "lines": [
+      "+48 points on stroke",
+      "act region added at 0:40.000"
+     ]
+    }
+   ],
+   "sum": {
+    "pts": {
+     "stroke": 147
+    },
+    "runs": [],
+    "shots": 3
+   }
+  }
+ ]
+}

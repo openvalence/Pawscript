@@ -27,11 +27,11 @@ test('frameStep: one frame on the grid without drift, next frame start off it', 
   assert.equal(frameStep(10, 1, 0), 11);
 });
 
-test('nudgeBlock: clamps time against unselected neighbours, keeps the block shape', () => {
+test('nudgeBlock: clamps time against unselected neighbors, keeps the block shape', () => {
   let r = nudgeBlock(s, new Set([100]), 33, 0);
   assert.deepEqual(r.script[1], { at: 133, pos: 100 });
   assert.deepEqual(r.ats, [133]);
-  r = nudgeBlock(s, new Set([100]), 150, 0);            // stops 1 ms before the neighbour at 200
+  r = nudgeBlock(s, new Set([100]), 150, 0);            // stops 1 ms before the neighbor at 200
   assert.equal(r.dt, 99);
   assert.ok(isValid(r.script));
   r = nudgeBlock(s, new Set([0]), -33, 0);              // can't go below 0

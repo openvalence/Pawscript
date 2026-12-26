@@ -1,4 +1,4 @@
-//! ffmpeg / ffprobe as an optional external tool, plus the cancellable job
+//! ffmpeg / ffprobe as an optional external tool, plus the cancelable job
 //! registry every long operation (media helpers, full-file hashing) runs under.
 //!
 //! Tools are found as `PAWSCRIPT_FFMPEG` / `PAWSCRIPT_FFPROBE` when set, else
@@ -8,9 +8,9 @@
 
 use crate::error::{Error, Result};
 use std::collections::HashMap;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -20,7 +20,7 @@ use std::time::Duration;
 
 #[derive(Default)]
 pub struct Job {
-  cancelled: AtomicBool,
+  canceled: AtomicBool,
   children: Mutex<Vec<Arc<Mutex<Child>>>>,
   below_normal: AtomicBool,
 }
@@ -33,23 +33,23 @@ impl Job {
   pub fn is_below_normal(&self) -> bool {
     self.below_normal.load(Ordering::SeqCst)
   }
-  pub fn is_cancelled(&self) -> bool {
-    self.cancelled.load(Ordering::SeqCst)
+  pub fn is_canceled(&self) -> bool {
+    self.canceled.load(Ordering::SeqCst)
   }
   pub fn check(&self) -> Result<()> {
-    if self.is_cancelled() {
-      Err(Error::cancelled())
+    if self.is_canceled() {
+      Err(Error::canceled())
     } else {
       Ok(())
     }
   }
   pub fn cancel(&self) {
-    self.cancelled.store(true, Ordering::SeqCst);
+    self.canceled.store(true, Ordering::SeqCst);
     for c in self.children.lock().unwrap_or_else(|e| e.into_inner()).iter() {
       let _ = c.lock().unwrap_or_else(|e| e.into_inner()).kill();
     }
   }
-  /// paw-mh1a: kills the tools running now without cancelling the job (it may start more).
+  /// paw-mh1a: kills the tools running now without canceling the job (it may start more).
   pub fn stop_children(&self) {
     for c in self.children.lock().unwrap_or_else(|e| e.into_inner()).iter() {
       let _ = c.lock().unwrap_or_else(|e| e.into_inner()).kill();
@@ -57,7 +57,7 @@ impl Job {
   }
   fn adopt(&self, c: &Arc<Mutex<Child>>) {
     self.children.lock().unwrap_or_else(|e| e.into_inner()).push(c.clone());
-    if self.is_cancelled() {
+    if self.is_canceled() {
       let _ = c.lock().unwrap_or_else(|e| e.into_inner()).kill();
     }
   }
@@ -83,7 +83,7 @@ impl Drop for JobGuard {
 }
 
 /// Registers `id` (chosen by the caller, any unique string) so `cancel(id)` can
-/// stop it. `None` makes an anonymous, uncancellable job.
+/// stop it. `None` makes an anonymous, uncancelable job.
 pub fn start_job(id: Option<String>) -> Result<JobGuard> {
   let job = Arc::new(Job::default());
   if let Some(id) = &id {
@@ -124,27 +124,15 @@ impl Tool {
     };
     std::env::var_os(var)
       .filter(|v| !v.is_empty())
-      .or_else(|| beside_exe(&format!("{}{}", self.name(), std::env::consts::EXE_SUFFIX)))
+      .or_else(|| of_runtime(&format!("{}{}", self.name(), std::env::consts::EXE_SUFFIX)))
       .unwrap_or_else(|| self.name().into())
   }
 }
 
-/// A tool shipped next to the app's exe (portable build).
-fn beside_exe(file: &str) -> Option<OsString> {
-  let p = std::env::current_exe().ok()?.parent()?.join(file);
+/// A tool the runtime brought (place.rs: beside the exe in the portable build).
+fn of_runtime(file: &str) -> Option<OsString> {
+  let p = crate::place::dir().join(file);
   p.is_file().then(|| p.into_os_string())
-}
-
-/// Where the OS would find `program` (for display; spawning does its own lookup).
-fn which(program: &OsStr) -> Option<PathBuf> {
-  let p = Path::new(program);
-  if p.components().count() > 1 {
-    return p.is_file().then(|| p.to_path_buf());
-  }
-  let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat", ""] } else { &[""] };
-  std::env::split_paths(&std::env::var_os("PATH")?).find_map(|dir| {
-    exts.iter().map(|e| dir.join(format!("{}{e}", p.to_string_lossy()))).find(|c| c.is_file())
-  })
 }
 
 pub fn command(tool: Tool) -> Command {
@@ -167,30 +155,6 @@ fn spawn_error(tool: Tool, e: std::io::Error) -> Error {
   } else {
     Error::new("ffmpeg_failed", format!("cannot start {}: {e}", tool.name()))
   }
-}
-
-#[derive(Debug, serde::Serialize)]
-pub struct ToolInfo {
-  pub path: Option<String>,
-  pub version: String,
-}
-
-#[derive(Debug, serde::Serialize)]
-pub struct Tools {
-  pub ffmpeg: Option<ToolInfo>,
-  pub ffprobe: Option<ToolInfo>,
-}
-
-fn info(tool: Tool) -> Option<ToolInfo> {
-  let out = command(tool).arg("-version").stdout(Stdio::piped()).stderr(Stdio::null()).output().ok()?;
-  let first = String::from_utf8_lossy(&out.stdout).lines().next()?.to_string();
-  // "ffmpeg version 8.1.1-full_build-www.gyan.dev Copyright ..."
-  let version = first.split_whitespace().nth(2).unwrap_or("").to_string();
-  out.status.success().then(|| ToolInfo { path: which(&tool.program()).map(|p| p.to_string_lossy().into_owned()), version })
-}
-
-pub fn tools() -> Tools {
-  Tools { ffmpeg: info(Tool::Ffmpeg), ffprobe: info(Tool::Ffprobe) }
 }
 
 /// An input argument ffmpeg cannot mistake for an option or a URL.
@@ -219,7 +183,7 @@ pub fn progress_seconds(line: &str) -> Option<f64> {
 
 /// Runs `tool args`, feeding stdout to `sink` as it arrives and output time (s)
 /// to `on_time` (pass `-progress pipe:2 -nostats` in args to get it). Errors:
-/// `cancelled` if the job was cancelled, `ffmpeg_missing`, `ffmpeg_failed` with
+/// `canceled` if the job was canceled, `ffmpeg_missing`, `ffmpeg_failed` with
 /// the last lines of stderr, or whatever `sink` returned.
 pub fn run(job: &Job, tool: Tool, args: &[OsString], mut sink: impl FnMut(&[u8]) -> Result<()>, on_time: impl FnMut(f64) + Send) -> Result<()> {
   job.check()?;
@@ -343,7 +307,7 @@ mod tests {
     let g = start_job(Some("t-1".into())).unwrap();
     assert_eq!(start_job(Some("t-1".into())).err().unwrap().code, "busy");
     assert!(cancel("t-1"));
-    assert_eq!(g.job.check().unwrap_err().code, "cancelled");
+    assert_eq!(g.job.check().unwrap_err().code, "canceled");
     drop(g);
     assert!(!cancel("t-1"));
     assert!(start_job(Some("t-1".into())).is_ok());

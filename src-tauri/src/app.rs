@@ -25,12 +25,17 @@ pub struct CloseGuard(pub AtomicBool, pub AtomicBool, pub AtomicI64, pub AtomicU
 /// How long a held-back close waits for a sign of life from the front end before the window closes anyway (paw-a82t: a
 /// hung or dead renderer never answers; the files are written copy-on-write (paw-ee14), so a forced close keeps the last
 /// complete version). A front end that is writing beats every second (`close_heartbeat`) and is waited for. paw-hzz3: the
-/// beat is a webview timer, which WebView2 throttles to once a minute in a window minimised for minutes and a long task
+/// beat is a webview timer, which WebView2 throttles to once a minute in a window minimized for minutes and a long task
 /// on the page holds up, so the shell's own writes (`Writing`, in commands.rs) count as life too: a close is held while
 /// one is in flight and for `CLOSE_WAIT` after each.
 pub const CLOSE_WAIT: Duration = Duration::from_secs(3);
 
 impl CloseGuard {
+  /// Off while an update restarts the app (the guard would hold that close), and as it was once the restart failed: the
+  /// front end arms it only once, and with it off a close writes nothing.
+  pub fn disarm(&self) -> Disarmed<'_> {
+    Disarmed(self, self.0.swap(false, Ordering::SeqCst))
+  }
   /// A shell write begins: life, and the close waits until it ends.
   pub fn write_begins(&self) {
     self.4.fetch_add(1, Ordering::SeqCst);
@@ -44,6 +49,13 @@ impl CloseGuard {
   /// The front end is gone or hung: no write in flight and no sign of life for `CLOSE_WAIT`.
   pub fn gone(&self, now_ms: i64) -> bool {
     self.4.load(Ordering::SeqCst) == 0 && silent(self.2.load(Ordering::SeqCst), now_ms)
+  }
+}
+
+pub struct Disarmed<'a>(&'a CloseGuard, bool);
+impl Drop for Disarmed<'_> {
+  fn drop(&mut self) {
+    self.0 .0.store(self.1, Ordering::SeqCst);
   }
 }
 
@@ -79,9 +91,16 @@ pub fn args_to_paths<I: IntoIterator<Item = String>>(args: I, cwd: &Path) -> Vec
     .collect()
 }
 
-pub fn initial_paths() -> Vec<String> {
-  let cwd = std::env::current_dir().unwrap_or_default();
-  args_to_paths(std::env::args().skip(1), &cwd)
+/// Delivers the files and folders among a start's arguments, looked for off the main thread: one on a share that sleeps or is
+/// gone held the window for up to 21 s, and a first start had no window at all until then.
+pub fn look_for(app: &AppHandle, argv: Vec<String>, cwd: PathBuf) {
+  let app = app.clone();
+  std::thread::spawn(move || {
+    let paths = args_to_paths(argv.into_iter().skip(1), &cwd);
+    if !paths.is_empty() {
+      deliver(&app, paths);
+    }
+  });
 }
 
 fn focus(app: &AppHandle) {
@@ -104,8 +123,69 @@ pub fn deliver(app: &AppHandle, paths: Vec<String>) {
   focus(app);
 }
 
+/// Called on the main thread: the window comes forward at once, its files follow.
 pub fn second_instance(app: &AppHandle, argv: Vec<String>, cwd: String) {
-  deliver(app, args_to_paths(argv.into_iter().skip(1), Path::new(&cwd)));
+  focus(app);
+  look_for(app, argv, cwd.into());
+}
+
+/// Before the single-instance hand-over: when the copy that runs is another one (the portable folder and the installed app
+/// share their identifier), says so. Without it the old window only comes forward, and a new install looks like it failed.
+/// This start has to speak: an older copy that runs cannot. After OK the running window comes forward, as always.
+#[cfg(windows)]
+pub fn name_other_copy(id: &str, version: &str) {
+  use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND};
+  let Some(text) = running_exe(id).zip(std::env::current_exe().ok()).and_then(|(theirs, mine)| other_copy(&theirs, &mine, version)) else { return };
+  // SAFETY: two NUL-terminated wide strings that outlive the call
+  unsafe { MessageBoxW(std::ptr::null_mut(), wide(&text).as_ptr(), wide("Pawscript").as_ptr(), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND) };
+}
+
+#[cfg(windows)]
+fn wide(s: &str) -> Vec<u16> {
+  s.encode_utf16().chain([0]).collect()
+}
+
+/// The exe of the Pawscript that runs with this identifier: the process behind tauri-plugin-single-instance's window.
+#[cfg(windows)]
+fn running_exe(id: &str) -> Option<PathBuf> {
+  use windows_sys::Win32::Foundation::CloseHandle;
+  use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+  use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId};
+  let (mut pid, mut buf) = (0u32, vec![0u16; 32768]);
+  let mut n = buf.len() as u32;
+  // SAFETY: NUL-terminated names; `n` is the buffer's length in and the path's out; our own handle, closed once
+  let ok = unsafe {
+    let w = FindWindowW(wide(&format!("{id}-sic")).as_ptr(), wide(&format!("{id}-siw")).as_ptr());
+    if w.is_null() || GetWindowThreadProcessId(w, &mut pid) == 0 {
+      return None;
+    }
+    let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+    if p.is_null() {
+      return None;
+    }
+    let ok = QueryFullProcessImageNameW(p, 0, buf.as_mut_ptr(), &mut n);
+    CloseHandle(p);
+    ok
+  };
+  (ok != 0).then(|| String::from_utf16_lossy(&buf[..n as usize]).into())
+}
+
+/// The words when `theirs` (the exe that runs) is not a start of this same copy, else None.
+fn other_copy(theirs: &Path, mine: &Path, version: &str) -> Option<String> {
+  // an update of the portable copy renames the running exe into .setup\ (update.rs): still the same copy
+  let home = |exe: &Path| {
+    let exe = exe.canonicalize().unwrap_or_else(|_| exe.into());
+    let dir = exe.parent().unwrap_or(&exe);
+    PathBuf::from(path_str(if dir.ends_with(".setup") { dir.parent().unwrap_or(dir) } else { dir }).trim_start_matches(r"\\?\"))
+  };
+  let installed = |d: &Path| d.components().any(|c| c.as_os_str().eq_ignore_ascii_case("WindowsApps"));
+  let (theirs, mine) = (home(theirs), home(mine));
+  if theirs.as_os_str().eq_ignore_ascii_case(mine.as_os_str()) || (installed(&theirs) && installed(&mine)) {
+    return None;
+  }
+  let this = if installed(&mine) { format!("The installed Pawscript {version}") } else { format!("This copy of Pawscript ({version})") };
+  let that = if installed(&theirs) { "the installed Pawscript is running".into() } else { format!("the copy in {} is running", theirs.display()) };
+  Some(format!("{this} did not start, because {that}. Only one copy can run at a time.\n\nClose the Pawscript window that is open, then start this one again."))
 }
 
 /// Returns and forgets the paths the app was launched with (and any that arrived
@@ -136,7 +216,7 @@ pub fn close_heartbeat(guard: State<'_, CloseGuard>) {
   guard.2.store(crate::files::now_ms(), Ordering::SeqCst);
 }
 
-/// paw-ee14: the user cancelled the close (the panel's Cancel): the app stays, the next close request is held again.
+/// paw-ee14: the user canceled the close (the panel's Cancel): the app stays, the next close request is held again.
 #[tauri::command]
 pub fn close_cancel(guard: State<'_, CloseGuard>) {
   cancel(&guard);
@@ -175,7 +255,7 @@ pub fn hold_close(w: &Window) -> bool {
     std::thread::sleep(Duration::from_millis(200));
     let g = w.state::<CloseGuard>();
     if g.3.load(Ordering::SeqCst) != gen {
-      return; // cancelled, or the front end closed the window
+      return; // canceled, or the front end closed the window
     }
     if g.gone(crate::files::now_ms()) {
       let _ = w.destroy(); // already gone: an error, ignored
@@ -250,9 +330,55 @@ mod tests {
     let g = CloseGuard::default();
     assert!(first_close(&g.1));
     assert!(!first_close(&g.1));
-    // paw-ee14: a cancelled close is held again the next time
+    // paw-ee14: a canceled close is held again the next time
     cancel(&g);
     assert!(first_close(&g.1));
+  }
+
+  /// An update's restart turns the guard off; when it fails (the command returns), a close is held and written again.
+  #[test]
+  fn a_failed_restart_arms_the_close_guard_again() {
+    let g = CloseGuard::default();
+    g.0.store(true, Ordering::SeqCst);
+    let restart = |g: &CloseGuard| -> Result<(), ()> {
+      let _open = g.disarm();
+      assert!(!g.0.load(Ordering::SeqCst), "the restart's own close is not held");
+      Err(())
+    };
+    assert!(restart(&g).is_err() && g.0.load(Ordering::SeqCst));
+  }
+
+  #[test]
+  fn another_copy_is_named_and_the_same_one_is_not() {
+    let zip = Path::new(r"C:\Pawscript\Pawscript.exe");
+    let app = Path::new(r"C:\Program Files\WindowsApps\OpenValence.Pawscript_0.3.0.0_x64__abc\Pawscript.exe");
+    let t = other_copy(zip, app, "0.3.0").unwrap();
+    assert!(t.starts_with(r"The installed Pawscript 0.3.0 did not start, because the copy in C:\Pawscript is running."), "{t}");
+    let t = other_copy(app, zip, "0.3.0").unwrap();
+    assert!(t.starts_with("This copy of Pawscript (0.3.0) did not start, because the installed Pawscript is running."), "{t}");
+    assert_eq!(other_copy(Path::new(r"c:\pawscript\Pawscript.exe"), zip, "0.3.0"), None);
+    assert_eq!(other_copy(Path::new(r"C:\Pawscript\.setup\Pawscript.old.exe"), zip, "0.3.0"), None, "updated, not restarted yet");
+  }
+
+  /// The plugin's window is what running_exe looks for: a new plugin version that names it otherwise fails here.
+  #[cfg(windows)]
+  #[test]
+  fn the_running_copy_is_found_by_the_single_instance_window() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassExW, WNDCLASSEXW};
+    let (id, none) = (format!("pawscript-test-{}", std::process::id()), std::ptr::null_mut());
+    assert_eq!(running_exe(&id), None);
+    let (class, name) = (wide(&format!("{id}-sic")), wide(&format!("{id}-siw")));
+    // SAFETY: a plain window of this thread, destroyed below
+    let w = unsafe {
+      let c = WNDCLASSEXW { cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(DefWindowProcW), lpszClassName: class.as_ptr(), ..std::mem::zeroed() };
+      RegisterClassExW(&c);
+      CreateWindowExW(0, class.as_ptr(), name.as_ptr(), 0, 0, 0, 0, 0, none, none, none, std::ptr::null())
+    };
+    assert!(!w.is_null());
+    let found = running_exe(&id);
+    unsafe { DestroyWindow(w) };
+    let same = |p: PathBuf| p.canonicalize().unwrap();
+    assert_eq!(found.map(same), std::env::current_exe().ok().map(same));
   }
 
   /// paw-ee14: a writing front end beats and is waited for; silence for CLOSE_WAIT closes.
@@ -270,7 +396,7 @@ mod tests {
     let g = CloseGuard::default();
     let w = CLOSE_WAIT.as_millis() as i64;
     let now = crate::files::now_ms();
-    g.2.store(now - 10 * w, Ordering::SeqCst); // the last beat long ago (a minimised window)
+    g.2.store(now - 10 * w, Ordering::SeqCst); // the last beat long ago (a minimized window)
     assert!(g.gone(now), "a silent front end with nothing in flight is closed");
     g.write_begins();
     assert!(!g.gone(now + 60 * w), "closed while a write was in flight");

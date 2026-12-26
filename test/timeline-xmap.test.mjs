@@ -37,9 +37,10 @@ test('ruler frame ticks and repeat ticks sit at X of their frame time; nothing o
   const fm = 1000 / 30, view = { start: 600.25, span: 400 }, w = 2400;
   const lay = layoutTicks(view, w, { mode: 'frames', frameMs: fm });
   for (const x of lay.frames || []) { const n = frameAt(xToMs(view, w, x) + 1e-6, fm); assert.ok(Math.abs(x - X(view, w, frameTime(n, fm))) < 1e-6, 'a frame tick at its frame time'); }
-  for (const f of ['src/features/timeline/draw.js', 'src/features/lanes/render.js', 'src/lib/lane.js', 'src/features/timeline/ticks.js', 'src/features/timeline/repeats.js', 'src/features/timeline/loop-marks.js', 'src/features/timeline/Ruler.svelte', 'src/features/timeline/ScenesLane.svelte']) {
+  for (const f of ['src/features/timeline/draw.js', 'src/features/lanes/render.js', 'src/lib/lane.js', 'src/features/timeline/ticks.js', 'src/features/timeline/repeats.js', 'src/features/timeline/loop-marks.js', 'src/features/timeline/Ruler.svelte', 'src/features/timeline/ScenesLane.svelte', 'src/features/timeline/action-rail.js', 'src/features/timeline/ActionsLane.svelte']) {
     assert.doesNotMatch(readFileSync(new URL('../' + f, import.meta.url), 'utf8'), /Math\.round\((X|msToX)\(/, f);
   }
+  assert.doesNotMatch(readFileSync(new URL('../src/features/timeline/shot-insets.js', import.meta.url), 'utf8'), /Math\.(round|floor|ceil)\(/, 'Task 3.5: the insets are at X, unrounded');
 });
 
 test('the playhead is drawn with the clock while playing, the pointer while scrubbing, else the stored frame time', () => {

@@ -47,5 +47,6 @@ test('what it says: per kind, biggest first, before and after', () => {
   assert.match(runs, /tracker run frames 50 MB/);   // paw-lacf: what goes is the frame data, the runs stay
   assert.match(runs, /accepted script points stay/);
   assert.match(runs, /needs re-tracking/);
+  assert.match(cleanTip({ shell: true }), /; all but the proxies rebuild when needed\./);
   assert.match(cleanTip({ shell: false }), /app restart \/ update/);
 });

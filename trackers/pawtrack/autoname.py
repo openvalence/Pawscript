@@ -3,8 +3,8 @@
 Measured by experiments/seeder-probe/autoname.py (RESULTS.md, "paw-p9ve"): naming a region that is already painted is far easier than
 finding it (held-out, grouped by source: part top-1 0.86, top-3 0.97). Per image, from the patch features the seeder already cached:
   * region features: the mean patch feature under the blob + simple geometry (area, aspect, position, position relative to the other
-    blobs); a colour histogram of the pixels under the mask (who only);
-  * part: a softmax regression over those (standardised, L2) -> a probability per part; then a set-wise decode over the picture's blobs
+    blobs); a color histogram of the pixels under the mask (who only);
+  * part: a softmax regression over those (standardized, L2) -> a probability per part; then a set-wise decode over the picture's blobs
     (a non-paired part at most once per character, paired parts at most twice; blobs the owner already named use up their slot); the
     picker's order = decoded part first, the rest by probability;
   * who: NOT learnable from appearance alone (0.71 of the other blobs right given ONE named blob, chance cold): the blobs are split into
@@ -26,7 +26,7 @@ import re
 
 import numpy as np
 
-PAIRED = ("shoulder", "forearm", "hand", "thighs", "shin", "paws")   # = partlabel.PAIRED (test/groups-vocab.test.mjs)
+PAIRED = ("shoulder", "forearm", "hand", "thigh", "calf", "foot", "breast", "thighs", "shin", "paws")   # = partlabel.PAIRED (test/groups-vocab.test.mjs)
 WHOS = ("c1", "c2")
 VERSION = 1
 RING = 0.05             # ring width (fraction of the mask grid's width) around a blob
@@ -36,13 +36,13 @@ STEPS = 300
 GATE_PART = 0.90          # the decoded part probability above which the confirm-all key may accept a proposal: held-out, 65 % of blobs at 96 % right
 MIN_BLOBS = 20
 FOLDS = 5               # the held-out accuracy: grouped k-fold by source
-WHO_USE, WHO_W = ("pool", "hist", "geo_xy"), {"hist": 1.0}   # what the character split clusters (the probe's best: colour x2 + features + position)
-HIST_BINS = 4           # colour histogram: HIST_BINS ** 3 cells over B, G, R
+WHO_USE, WHO_W = ("pool", "hist", "geo_xy"), {"hist": 1.0}   # what the character split clusters (the probe's best: color x2 + features + position)
+HIST_BINS = 4           # color histogram: HIST_BINS ** 3 cells over B, G, R
 
 
 # ------------------------------------------------------------------ region features (pure)
-def colour_hist(bgr, mask):
-    """Hellinger-ready colour histogram (HIST_BINS ** 3 cells, sums to 1, sqrt-ed) of the pixels of `bgr` under `mask` (any size)."""
+def color_hist(bgr, mask):
+    """Hellinger-ready color histogram (HIST_BINS ** 3 cells, sums to 1, sqrt-ed) of the pixels of `bgr` under `mask` (any size)."""
     import cv2
     m = np.asarray(mask, bool)
     if m.shape != bgr.shape[:2]:
@@ -82,8 +82,8 @@ def ring_of(mask):
 
 def geometry(masks, aspect):
     """(n, 12) float32 simple geometry of n blobs of one picture (masks bool, same shape; aspect = W / H of the picture):
-    sqrt(area share), area rank share, log bbox aspect (true pixels), cx, cy, bbox w, h, offset of the centre from the other blobs'
-    mean centre (x, y, true aspect), distance to it, number of blobs (log)."""
+    sqrt(area share), area rank share, log bbox aspect (true pixels), cx, cy, bbox w, h, offset of the center from the other blobs'
+    mean center (x, y, true aspect), distance to it, number of blobs (log)."""
     n = len(masks)
     G = np.zeros((n, 12), np.float32)
     cs, ar = [], []
@@ -130,7 +130,7 @@ def blob_features(F, grid, masks, aspect, hists=None):
 
 # ------------------------------------------------------------------ a linear softmax model (torch CPU)
 class Lin:
-    """Standardised softmax regression with L2 (the whole model is one matrix: a few hundred blobs train it in a second)."""
+    """Standardized softmax regression with L2 (the whole model is one matrix: a few hundred blobs train it in a second)."""
 
     def __init__(self, W=None, b=None, mu=None, sd=None, classes=None):
         self.W, self.b, self.mu, self.sd, self.classes = W, b, mu, sd, classes or []
@@ -166,7 +166,7 @@ def decode_parts(P, classes, who=None, named=None, paired=PAIRED):
     A non-paired part at most once per character (two blobs of the same character never share a hips), a paired part at most twice;
     `who` (n,) cluster / character labels (None: two characters assumed unknown: each part at most twice, paired four times);
     `named` {i: part}: blobs the owner already named, they use up their slot. Greedy on probability (ties are rare; n is small).
-    P2 = P with the parts a blob lost to a surer blob removed and renormalised (the ranking the picker shows)."""
+    P2 = P with the parts a blob lost to a surer blob removed and renormalized (the ranking the picker shows)."""
     n, K = P.shape
     cap = lambda p: (2 if p in paired else 1)
     used = {}
@@ -205,7 +205,7 @@ def _std(a):
 
 
 def split_two(Z, parts, paired=PAIRED, dup_penalty=1e3):
-    """Exhaustive 2-way split of n <= 12 blobs minimising within-group dispersion of Z (n, d), a non-paired part at most once per
+    """Exhaustive 2-way split of n <= 12 blobs minimizing within-group dispersion of Z (n, d), a non-paired part at most once per
     group (a duplicate costs `dup_penalty`). -> (labels (n,) in {0, 1}, margin) with margin = how much better than ONE group
     (1 - cost2 / cost1, 0..1: the cold "do these look like two characters" signal); None when n < 2 or n > 12."""
     n = len(parts)
@@ -223,27 +223,9 @@ def split_two(Z, parts, paired=PAIRED, dup_penalty=1e3):
     return bl, float(max(0.0, 1 - best / one))
 
 
-def flip_margins(Z, parts, lab, paired=PAIRED, dup_penalty=1e3):
-    """Per blob: how much worse the split gets (share of the one-group dispersion) when ONLY that blob changes side: the blob's own
-    confidence in the split (0 = it could as well be on the other side; large = it clearly belongs)."""
-    Z = np.asarray(Z, np.float64)
-    one = ((Z - Z.mean(0)) ** 2).sum() + 1e-9
-
-    def cost(l):
-        bad = sum(max(0, sum(1 for j in range(len(parts)) if parts[j] == p and l[j] == q) - 1) for p in set(parts) if p not in paired for q in (0, 1))
-        return sum(((Z[l == q] - Z[l == q].mean(0)) ** 2).sum() for q in (0, 1) if (l == q).any()) + dup_penalty * bad
-    base = cost(lab)
-    out = []
-    for k in range(len(lab)):
-        l2 = lab.copy()
-        l2[k] ^= 1
-        out.append((cost(l2) - base) / one)
-    return np.array(out)
-
-
 def who_matrix(ft, use=("pool", "geo_xy", "hist"), w=None):
     """The matrix split_two clusters: each block z-scored as a whole, then weighted (w: {block: weight}).
-    blocks: pool (region features), ring, geo_xy (centre x, y), hist (colour histogram)."""
+    blocks: pool (region features), ring, geo_xy (center x, y), hist (color histogram)."""
     w = w or {}
     cols = []
     for u in use:
@@ -266,21 +248,6 @@ def propagate_who(lab, known):
         c = [w for w in vote[q]] + [("c2" if w == "c1" else "c1") for w in vote[o]]
         side[q] = c[0] if c and len(set(c)) == 1 else None
     return [side[int(l)] for l in lab]
-
-
-def side_of(cen, who, paired_idx):
-    """'l' | 'r' for each blob index in paired_idx: its centre is left / right of the centre of ITS character's blobs (who (n,) labels)."""
-    out = {}
-    for i in paired_idx:
-        same = [cen[j][0] for j in range(len(cen)) if who[j] == who[i]]
-        c = float(np.mean(same))
-        out[i] = None if abs(cen[i][0] - c) < 0.01 else ("l" if cen[i][0] < c else "r")
-    return out
-
-
-def role_features(ft, part_probs):
-    """The cold who classifier's input per blob: part probabilities, pooled feature, ring, geometry."""
-    return np.concatenate([part_probs * 3.0, ft["pool"], ft["geo"], ft["hist"] if ft["hist"] is not None else np.zeros((len(part_probs), 0), np.float32)], 1)
 
 
 # ------------------------------------------------------------------ the model: train, store, propose
@@ -307,7 +274,6 @@ def _fit_rows(rows, parts):
 def fit(frames, feats, parts, fingerprint=None, rows=None):
     """seeder frames ({key, t, W, H, groups: [{part, who, mask}]}) with cached features feats {(key, t): (F, grid)} (or their region_rows)
     -> Namer, or None when there is too little to learn from (< MIN_BLOBS blobs or < 3 parts)."""
-    set_parts(parts)
     rows = region_rows(frames, feats) if rows is None else rows
     m = _fit_rows(rows, parts)
     if m is None:
@@ -386,24 +352,30 @@ class Namer:
             return None
         return cls(Lin(**z["part"]), z["info"])
 
-    def propose(self, F, grid, masks, aspect, hists, named=None, whos=None, top=3, bgr=None, key=None):
+    def propose(self, F, grid, masks, aspect, hists, named=None, whos=None, top=3, bgr=None, key=None, sides=None):
         """One picture's blobs -> [{part: [{part, p} x top] (the decoded part first, then by probability), conf (probability of the
-        decoded part after the set constraint), auto (conf >= GATE_PART and the blob is unnamed), who: 'c1' | 'c2' | None, who_by, named}].
-        named {i: part}: blobs the owner named (their part is fixed and uses up a slot); whos {i: 'c1' | 'c2'}: blobs whose character is
-        known (named, or the tool's own): the appearance split of the picture's blobs (<= 12) is named by them (propagation)."""
+        decoded part after the set constraint), auto (conf >= GATE_PART and the blob is unnamed), who: 'c1' | 'c2' | None, who_by, named,
+        side?}]. named {i: part}: blobs the owner named (their part is fixed and uses up a slot); whos {i: 'c1' | 'c2'}: blobs whose character
+        is known (named, or the tool's own): the appearance split of the picture's blobs (<= 12) is named by them (propagation).
+        The parts are decoded twice: the second time with each blob's probabilities x anatomy's adjacency factor (the first decode's names
+        and the characters as context, the named blobs fixed) and a secondary only for a blob inside an owner of it. sides {i: 'l' | 'r'}
+        (named blobs): an unnamed paired blob takes the side of the named limb it continues (`side`)."""
+        from pawtrack import anatomy
         parts = self.part.classes
-        set_parts(parts)
         named, whos = named or {}, whos or {}
         ft = blob_features(F, grid, masks, aspect, hists)
         P = self.part.proba(part_input(ft))
         best, P2 = decode_parts(P, parts, None, named)
-        out = []
-        for i in range(len(masks)):
-            o = [k for k in np.argsort(-P2[i]) if P2[i, k] > 0] or list(np.argsort(-P[i]))
-            if best[i] in parts:   # the decoded part first
-                o = [parts.index(best[i])] + [k for k in o if parts[k] != best[i]]
-            out.append({"part": [{"part": parts[k], "p": round(float(P2[i, k]), 4)} for k in o[:top]], "conf": round(float(P2[i, parts.index(best[i])]), 4),
-                        "auto": i not in named and float(P2[i, parts.index(best[i])]) >= GATE_PART, "who": None, "who_by": None, "named": i in named})
+        out = [{"part": [], "conf": 0.0, "auto": False, "who": None, "who_by": None, "named": i in named} for i in range(len(masks))]
+
+        def fill(best, P2):
+            for i in range(len(masks)):
+                o = [k for k in np.argsort(-P2[i]) if P2[i, k] > 0] or list(np.argsort(-P[i]))
+                if best[i] in parts:   # the decoded part first
+                    o = [parts.index(best[i])] + [k for k in o if parts[k] != best[i]]
+                out[i].update({"part": [{"part": parts[k], "p": round(float(P2[i, k]), 4)} for k in o[:top]], "conf": round(float(P2[i, parts.index(best[i])]), 4),
+                               "auto": i not in named and float(P2[i, parts.index(best[i])]) >= GATE_PART})
+        fill(best, P2)
         if len(masks) >= 2 and self._bodies(out, best, parts, masks, F, grid, aspect, hists, whos, bgr, key):
             pass
         elif whos and len(masks) >= 2 and ft["hist"] is not None:
@@ -415,6 +387,16 @@ class Namer:
                         out[i]["who"], out[i]["who_by"] = w, "split" if w else None
         for i, w in whos.items():
             out[i]["who"], out[i]["who_by"] = w, "given"
+        if masks:
+            wl = [o["who"] for o in out]
+            Pa, touch = anatomy.adjust(P, parts, [named.get(i, best[i]) for i in range(len(masks))], wl, masks, named)
+            best, P2 = decode_parts(Pa, parts, None, named)
+            fill(best, P2)
+            sl = [(sides or {}).get(i) for i in range(len(masks))]
+            for i in range(len(masks)):
+                cs = None if i in named else anatomy.chain_side(i, best[i], best, wl, sl, touch, sorted(sides or {}))
+                if cs:
+                    out[i]["side"] = cs
         return out
 
     @staticmethod
@@ -444,85 +426,3 @@ class Namer:
     def blank(n, why):
         """The answer when there is no usable model (or no features): every blob unknown, with the reason."""
         return [{"part": [], "conf": 0.0, "auto": False, "who": None, "who_by": None, "named": False} for _ in range(n)]
-
-
-# ------------------------------------------------------------------ who v2: a learned "same character" pair model + joint split
-def pair_features(ft, P, aspect=1.0):
-    """All blob pairs of one picture -> (idx (m, 2), X (m, d)): similarity scalars (region / ring / cross cosines, colour overlap,
-    position, size), the soft same-part indicators (a non-paired part twice = two characters) and the element-wise product of the two
-    region features (a learned diagonal metric: which feature dimensions say 'same character'). P (n, K) part probabilities
-    (one-hot when the owner named them) with PAIRED / non-paired split by `paired_mask` (K,)."""
-    n = len(ft["pool"])
-    idx = np.array([(i, j) for i in range(n) for j in range(i + 1, n)], np.int32).reshape(-1, 2)
-    if not len(idx):
-        return idx, np.zeros((0, 1), np.float32)
-    a, b = idx[:, 0], idx[:, 1]
-    pool, ring, cen, geo = ft["pool"], ft["ring"], ft["cen"], ft["geo"]
-    dx = (cen[a, 0] - cen[b, 0]) * aspect
-    dy = cen[a, 1] - cen[b, 1]
-    same = (P[a] * P[b])
-    sc = np.stack([(pool[a] * pool[b]).sum(1), (ring[a] * ring[b]).sum(1), (pool[a] * ring[b]).sum(1), (pool[b] * ring[a]).sum(1),
-                   (ft["hist"][a] * ft["hist"][b]).sum(1) if ft.get("hist") is not None else np.zeros(len(a)),
-                   np.abs(dx), np.abs(dy), np.hypot(dx, dy), np.abs(geo[a, 0] - geo[b, 0]),
-                   same[:, NONPAIRED_MASK].sum(1), same[:, PAIRED_MASK].sum(1),
-                   ft["gap"][a, b], np.log(ft["gap"][a, b] + 0.01), (ft["gap"][a, b] < 0.005).astype(np.float32)], 1)
-    K = P.shape[1]
-    tab = (P[a][:, :, None] * P[b][:, None, :])
-    tab = (tab + tab.transpose(0, 2, 1)).reshape(len(a), K * K)[:, np.triu_indices(K)[0] * K + np.triu_indices(K)[1]]
-    return idx, np.concatenate([sc * 3.0, pool[a] * pool[b] * 10.0, tab * 3.0], 1).astype(np.float32)
-
-
-def split_pairs(n, idx, s, fixed=None, parts=None, paired=PAIRED, dup_penalty=4.0):
-    """Joint 2-way split maximising the summed pair score: s[m] = logit(same character) of pair idx[m]; same side earns +s/2, other
-    side -s/2 (correlation clustering). fixed {i: 0 | 1}: blobs the owner named (their side is given). A non-paired part twice
-    on one side costs dup_penalty. Exhaustive for n <= 14, else greedy flips from the best exhaustive-free start.
-    -> (labels (n,), margin = best score - score of everything on one side (0 when no pair), second-best-flip margin)."""
-    fixed = fixed or {}
-    if n < 2:
-        return np.zeros(n, int), 0.0
-    S = np.zeros((n, n))
-    for (i, j), v in zip(idx, s):
-        S[i, j] = S[j, i] = v / 2
-    parts = parts or [None] * n
-
-    def score(lab):
-        same = lab[:, None] == lab[None, :]
-        sc = np.triu(np.where(same, S, -S), 1).sum()
-        for p in set(parts) - {None} - set(paired):
-            for q in (0, 1):
-                sc -= dup_penalty * max(0, sum(1 for j in range(n) if parts[j] == p and lab[j] == q) - 1)
-        return sc
-    free = [i for i in range(n) if i not in fixed]
-    best, bl = None, None
-    if len(free) <= 14:
-        cands = (np.array([fixed[i] if i in fixed else bits[free.index(i)] for i in range(n)]) for bits in itertools.product((0, 1), repeat=len(free)))
-    else:
-        def climb():
-            lab = np.array([fixed.get(i, 0) for i in range(n)])
-            cur = score(lab)
-            for _ in range(5):
-                for i in free:
-                    lab[i] ^= 1
-                    v = score(lab)
-                    if v > cur:
-                        cur = v
-                    else:
-                        lab[i] ^= 1
-            yield lab.copy()
-        cands = climb()
-    for lab in cands:
-        v = score(lab)
-        if best is None or v > best:
-            best, bl = v, lab.copy()
-    one = np.array([fixed.get(i, 0) for i in range(n)])
-    return bl, float(best - score(one))
-
-
-# set by the model that knows the part list (autoname.set_parts); module defaults come from the seeder's PARTS
-def set_parts(parts, paired=PAIRED):
-    global NONPAIRED_MASK, PAIRED_MASK
-    PAIRED_MASK = np.array([p in paired for p in parts])
-    NONPAIRED_MASK = ~PAIRED_MASK
-
-
-NONPAIRED_MASK = PAIRED_MASK = None

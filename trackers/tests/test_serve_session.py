@@ -65,35 +65,32 @@ def clips(tmp_path_factory):
     return {"syn": str(mv.make(d / "syn.mp4")), "long": str(long)}
 
 
-def test_session(clips, tmp_path):
+def test_session(clips):
     s = Session()
     try:
         h = s.hello
         assert h["type"] == "hello" and h["protocol"] == "pawtrack-serve/1" and isinstance(h["pid"], int)  # (a venv launcher may sit between)
-        assert {"probe", "track", "describe", "frames", "motion.stats", "motion.compare", "motion.propose",
-                "director.ask"} <= set(h["commands"])
+        assert {"probe", "track", "describe"} <= set(h["commands"])
         v = clips["syn"]
         # several jobs queued at once: FIFO, each closed by its own result
         s.send({"id": "p", "cmd": "probe", "video": v})
-        s.send({"id": "f", "cmd": "frames", "video": v, "jobs": [{"dest": str(tmp_path / "s.jpg"), "times_ms": [0, 5000]}]})
-        s.send({"id": "m", "cmd": "motion.stats", "video": v, "ranges": [{"start_ms": 0, "end_ms": 4900}]})
         s.send({"id": "k", "cmd": "track", "video": v, "tracker": "lk_box", "start_ms": 0, "end_ms": 3000,
                 "roi": {"kind": "box", "x": 0.45, "y": 0.4, "w": 0.1, "h": 0.2}, "params": {}})
         s.send({"id": "sc", "cmd": "score", "candidate": [{"at": 0, "pos": 0}, {"at": 500, "pos": 100}],
                 "reference": [{"at": 0, "pos": 0}, {"at": 500, "pos": 100}], "start_ms": 0, "end_ms": 1000})
         t = time.perf_counter()
-        r = s.until(["p", "f", "m", "k", "sc"])
-        five_s = time.perf_counter() - t
+        r = s.until(["p", "k", "sc"])
+        jobs_s = time.perf_counter() - t
         assert all(e["type"] == "result" for e in r.values()), r
         closed = [e["id"] for e in s.events if e.get("type") == "result"]
-        assert closed == ["p", "f", "m", "k", "sc"]
-        assert r["p"]["media"]["duration_ms"] == 10000 and (tmp_path / "s.jpg").exists()
-        assert r["m"]["ranges"][0]["camera"]["mode"] == "static"
+        assert closed == ["p", "k", "sc"]
+        assert r["p"]["media"]["duration_ms"] == 10000
         assert any(e.get("type") == "frame" and e["id"] == "k" for e in s.events) and r["k"]["points"]
         assert all("id" in e for e in s.events)
 
         # cancel a running job at its first progress; a queued one behind it still runs
-        s.send({"id": "long", "cmd": "motion.stats", "video": clips["long"], "params": {"fps": 30}})
+        s.send({"id": "long", "cmd": "track", "video": clips["long"], "tracker": "lk_box", "start_ms": 0, "end_ms": 60000,
+                "roi": {"kind": "box", "x": 0.4, "y": 0.3, "w": 0.2, "h": 0.4}, "params": {}})
         s.send({"id": "after", "cmd": "probe", "video": v})
         sent = []
 
@@ -103,8 +100,8 @@ def test_session(clips, tmp_path):
                 s.send({"id": "c1", "cmd": "cancel", "target": "long"})
                 sent.append(1)
         r = s.until(["long", "after", "st", "c1"], on=on)
-        assert r["long"]["type"] == "error" and r["long"].get("cancelled") is True
-        assert r["c1"]["cancelled"] is True and r["after"]["type"] == "result"
+        assert r["long"]["type"] == "error" and r["long"].get("canceled") is True
+        assert r["c1"]["canceled"] is True and r["after"]["type"] == "result"
         assert r["st"]["busy"] == "long" and r["st"]["queued"] == ["after"] and "resident" in r["st"]
 
         # malformed input and bad requests never end the session
@@ -117,14 +114,14 @@ def test_session(clips, tmp_path):
         r = s.until(["x", "e"])
         assert r["x"]["type"] == "error" and "unknown cmd" in r["x"]["message"] and r["e"]["type"] == "error"
         s.send({"id": "c2", "cmd": "cancel", "target": "nothing"})
-        s.send({"id": "u", "cmd": "unload", "name": None})
+        s.send({"id": "u", "cmd": "unload", "name": None})   # paw-s57x: no unload command (idle unload stays)
         r = s.until(["c2", "u"])
-        assert r["c2"]["cancelled"] is False and r["u"]["unloaded"] == []
+        assert r["c2"]["canceled"] is False and r["u"]["type"] == "error" and "unknown cmd" in r["u"]["message"]
 
         s.send({"id": "bye", "cmd": "shutdown"})
         assert s.until(["bye"])["bye"]["type"] == "result"
         assert s.p.wait(30) == 0
-        print(f"serve startup {s.startup_s:.2f} s, 5 jobs {five_s:.2f} s")
+        print(f"serve startup {s.startup_s:.2f} s, 3 jobs {jobs_s:.2f} s")
     finally:
         s.close()
 
@@ -133,7 +130,7 @@ def test_eof_shuts_down(clips):
     s = Session()
     try:
         s.send({"id": "1", "cmd": "probe", "video": clips["syn"]})
-        s.send({"id": "2", "cmd": "motion.stats", "video": clips["syn"], "ranges": [{"start_ms": 0, "end_ms": 3000}]})
+        s.send({"id": "2", "cmd": "scenes", "video": clips["syn"], "params": {}})
         s.p.stdin.close()  # a piped batch: the queued jobs still finish, then exit 0
         r = s.until(["1", "2"])
         assert r["1"]["type"] == "result" and r["2"]["type"] == "result"

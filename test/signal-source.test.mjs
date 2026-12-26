@@ -1,12 +1,11 @@
-// signal-source.js (paw-9qm): a shot's source / against, range overrides spliced in without a jump, the pair.
+// signal-source.js (paw-9qm): a shot's source / against, spans (his camera ranges, secondaries) spliced in without a jump, the pair.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spanClean, signalClean, signalSpans, setSignalSpan, spanAt, resolveSource, canSource, pairOf, fusionInput, splice, BLEND_MS } from '../src/lib/signal-source.js';
+import { resolveSource, canSource, pairOf, fusionInput, splice, onCuts, BLEND_MS } from '../src/lib/signal-source.js';
 import { channelPatch, pointsFromChannel, relChannel } from '../src/lib/runs-channel.js';
 import { deriveClean } from '../src/lib/rederive.js';
 import { canFuse, fusedChannel } from '../src/lib/fusion.js';
 import { channelOf } from '../src/lib/runs.js';
-import { normScenes } from '../src/features/timeline/shots.js';
 
 const FPS = 30, N = 600, A = 16 / 9;   // 20 s
 const T = Array.from({ length: N }, (_, i) => Math.round((i * 1000) / FPS));
@@ -28,28 +27,6 @@ function run() {
   return { id: 'r', params: { axis: 'auto' }, scenes: [], range: { start: 0, end: T[N - 1] + 1 }, channels: ch, notes: [], channel: 'primary', points0: pts, points0Primary: pts, samples: { t: Float64Array.from(T), v: Float32Array.from(T, (ms) => 0.5 + 0.5 * stroke(ms)) } };
 }
 const pts = (p) => Array.from(p.at, (a, k) => `${a}:${p.pos[k]}`);
-
-test('range overrides: clean, set over a range, cut by a later one, move, remove; clipped to their scene', () => {
-  assert.equal(spanClean({ t0: 5, t1: 5, source: 'fused' }), null);
-  assert.equal(spanClean({ t0: 0, t1: 9 }), null, 'nothing to override');
-  assert.deepEqual(spanClean({ t0: 0.4, t1: 9, source: 'fused', against: 'camera', cam: { mode: 'auto' } }), { t0: 0, t1: 9, source: 'fused', against: 'camera', cam: { mode: 'auto', strength: 100, source: 'background', smoothMs: 0 } });
-  assert.equal(signalClean({ spans: [{ t0: 1, t1: 2, source: '<bad>' }] }), undefined);
-  const shots = [{ start_ms: 0, end_ms: 1000 }, { start_ms: 1000, end_ms: 2000, join: true }, { start_ms: 2000, end_ms: 3000 }];
-  let L = setSignalSpan(shots, { t0: 500, t1: 2500 }, { source: 'fused' });
-  assert.deepEqual(signalSpans(L), [{ t0: 500, t1: 2000, source: 'fused' }, { t0: 2000, t1: 2500, source: 'fused' }], 'split at the scene edge');
-  assert.deepEqual(L[0].signal, L[1].signal, 'a scene fact: on every shot of the scene');
-  L = setSignalSpan(L, { t0: 800, t1: 1200 }, { against: 'none' });
-  assert.deepEqual(signalSpans(L).map((s) => [s.t0, s.t1]), [[500, 800], [800, 1200], [1200, 2000], [2000, 2500]]);
-  assert.equal(spanAt(signalSpans(L), 900).against, 'none');
-  L = setSignalSpan(L, { t0: 700, t1: 1200 }, { against: 'none' }, { t0: 800, t1: 1200 });   // its start dragged left
-  assert.deepEqual(signalSpans(L).map((s) => [s.t0, s.t1]), [[500, 700], [700, 1200], [1200, 2000], [2000, 2500]]);
-  L = setSignalSpan(L, { t0: 700, t1: 1200 }, null, { t0: 700, t1: 1200 });
-  assert.deepEqual(signalSpans(L).map((s) => [s.t0, s.t1]), [[500, 700], [1200, 2000], [2000, 2500]]);
-  assert.equal(setSignalSpan(L, { t0: 5000, t1: 6000 }, { source: 'fused' }), L, 'outside every shot: the same list');
-  // a merge of two scenes keeps both scenes' overrides
-  const M = normScenes(L.map((s, k) => (k === 2 ? { ...s, join: true } : s)));
-  assert.deepEqual(signalSpans(M).map((s) => [s.t0, s.t1]), [[500, 700], [1200, 2000], [2000, 2500]]);
-});
 
 test('a shot source / against survives deriveClean; against a part makes a single part a pair', () => {
   assert.deepEqual(deriveClean({ source: 'rel:sem_c1_penis:sem_c2_hips', against: 'sem_c2_hips' }), { source: 'rel:sem_c1_penis:sem_c2_hips', against: 'sem_c2_hips' });
@@ -130,4 +107,40 @@ test('Smart stroke with an explicit pair source takes the pair through the strok
   assert.equal(sm.sceneChannels[0], 'fused');
   assert.equal(smPair.sceneChannels[0], id);
   assert.ok(smPair.whys, 'the strokes step ran (its whys)');
+});
+
+test('paw-4507m: a span that starts or ends at a cut, or with the run, plays from its first frame there', () => {
+  const t = Array.from({ length: 1000 }, (_, j) => j * 10), base = { t, v: Float32Array.from(t, (x) => Math.sin(x / 300)) }, ch = { t, v: Float32Array.from(t, (x) => Math.sin(x / 300) + Math.cos(x / 170)) };
+  const full = (o) => splice(base, [{ t0: -1e9, t1: 1e9, ch, sec: true }], o).v;   // no fade at either edge (it agrees with the base: the same way up)
+  // exactly on the run scene's edges
+  const A = splice(base, [{ t0: 2000, t1: 5000, ch }], { lo: 2000, hi: 5000 }).v, F = full({ lo: 2000, hi: 5000 });
+  for (const j of [200, 215, 499]) assert.equal(A[j], F[j], `sample ${j}`);
+  // the first and the last run scene are open-ended (channelPatch): the run's own start and end are its edges
+  const B = splice(base, [{ t0: 0, t1: 9999, ch }], {}).v, G = full({});
+  for (const j of [0, 15, 999]) assert.equal(B[j], G[j], `sample ${j}`);
+  // a cut he added inside the run scene after tracking (cut: which ends sit on one)
+  const C = splice(base, [{ t0: 3000, t1: 6000, ch, cut: [true, false] }], {}).v;
+  assert.equal(C[300], G[300], 'no fade at the cut');
+  assert.equal(C[299], base.v[299], 'the shot before it keeps its own motion');
+  assert.ok(Math.abs(C[599] - base.v[599]) < 0.01, 'its end inside the shot still fades');
+});
+
+test('paw-4507m: a camera move from the cut plays its own signal right after the cut', () => {
+  const r = run(), src = 'rel:sem_c1_hips:sem_c2_hips';
+  r.channels.sem_c1_hips_proj = channelOf(T.map((ms) => [ms, ms % 2000 > 1900 ? 1 : 0.5]));   // the base barely moves
+  r.scenes = [{ start_ms: 0, end_ms: 10000, sign: 1 }, { start_ms: 10000, end_ms: T[N - 1] + 1, sign: 1 }];
+  const lane = channelPatch(r, 'sem_c1_hips_proj', {}, [], { aspect: A, spans: [{ t0: 10000, t1: 20000, source: src }] }).lane;
+  const v = Array.from(lane.t).flatMap((t, k) => (t >= 10000 && t < 10300 ? [lane.v[k]] : []));
+  assert.ok(Math.max(...v) - Math.min(...v) > 0.4, `the stroke of the move, not the still base: ${v.map((x) => x.toFixed(2))}`);
+});
+
+test('paw-4507m: a cut he put in after tracking (the run scene goes over it) is a cut for the span on it too', () => {
+  const r = run(), spans = [{ t0: 10000, t1: 15000, source: 'rel:sem_c1_hips:sem_c2_hips' }];
+  r.channels.sem_c1_hips_proj = channelOf(T.map((ms) => [ms, ms % 2000 > 1900 ? 1 : 0.5]));
+  const depth = (sp) => { const l = channelPatch(r, 'sem_c1_hips_proj', {}, [], { aspect: A, spans: sp }).lane, v = Array.from(l.t).flatMap((t, k) => (t >= 10000 && t < 10300 ? [l.v[k]] : [])); return Math.max(...v) - Math.min(...v); };
+  const shots = [{ start_ms: 0, end_ms: 10000 }, { start_ms: 10000, end_ms: 20000 }], on = onCuts(spans, shots);
+  assert.deepEqual(on.map((s) => s.cut), [[true, false]]);
+  assert.ok(depth(on) > 0.4 && depth(spans) < 0.4, `${depth(on)} / ${depth(spans)}`);
+  assert.equal(onCuts(spans, [{ start_ms: 0, end_ms: 20000 }])[0], spans[0], 'inside a shot: as it was');
+  assert.deepEqual(JSON.parse(JSON.stringify(onCuts([{ ...spans[0], toJSON: () => ({ mod: 'm' }) }], shots))), [{ mod: 'm', cut: [true, false] }], 'the compose key sees the cut');
 });

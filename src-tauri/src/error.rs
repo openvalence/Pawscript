@@ -1,4 +1,4 @@
-//! The one error type every command returns. Serialises to `{code, message}`:
+//! The one error type every command returns. Serializes to `{code, message}`:
 //! `code` is a stable machine string the UI can switch on (listed in API.md),
 //! `message` is human text that names the path or tool involved.
 
@@ -19,8 +19,8 @@ impl Error {
   pub fn invalid(message: impl Into<String>) -> Self {
     Error::new("invalid_input", message)
   }
-  pub fn cancelled() -> Self {
-    Error::new("cancelled", "cancelled")
+  pub fn canceled() -> Self {
+    Error::new("canceled", "canceled")
   }
   pub fn io(e: io::Error, path: &Path) -> Self {
     // ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION: another program holds the file.

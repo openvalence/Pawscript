@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeClock, offGridTable } from '../src/features/video/frames.js';
 import { frameAt, frameTime, frameStartOf, timeInFrame } from '../src/lib/lane.js';
-import { toFrame, nudgeEdge, snapToFrames, loopInfo, periodOf } from '../src/features/timeline/loops.js';
+import { toFrame, nudgeEdge, loopInfo, periodOf } from '../src/features/timeline/loops.js';
 import { indexRepeats } from '../src/features/timeline/repeats.js';
 import { passGeom, pickTicks } from '../src/features/timeline/loop-marks.js';
 import { occurrenceAtTime } from '../src/features/tracking/repeat-groups.js';
@@ -51,8 +51,6 @@ test('loop edges, nudges and snaps land on the real frame starts', () => {
   assert.deepEqual(loopInfo(l, g), { ms: 3567, frames: 107, exact: true, real: frameTimeRaw(g, 512) - frameTimeRaw(g, 405) });
   assert.ok(Math.abs(periodOf(l, g) - 107000 / 30) < 2e-3, 'the period is 107 real frames (33.333 ms), not 107 x the average');
   for (const [edge, dir] of [['t0', 1], ['t0', -1], ['t1', 1], ['t1', -1]]) { const n = nudgeEdge(l, edge, dir, g); assert.ok(on(n[edge]), `${edge} ${dir}`); assert.equal(frameAt(n[edge], g) - frameAt(l[edge], g), dir); }
-  const s = snapToFrames({ id: 'b', t0: 13606, t1: 17170 }, g);
-  assert.ok(on(s.t0) && on(s.t1));
 });
 const frameTimeRaw = (c, n) => c.timeOf(n);
 
@@ -86,16 +84,16 @@ test('pass pairing by picture: a run frame (integer-ms pts) finds its own pictur
 
 test('stored edges move onto the real frames; points, runs and the first / last edges stay', () => {
   const g = lateClock(), stroke = [{ at: 13600, pos: 10 }, { at: 13611, pos: 90 }];
-  const doc = { scenes: [{ start_ms: 0, end_ms: 13606 }, { start_ms: 13606, end_ms: 24311 }, { start_ms: 24311, end_ms: 77372 }],
+  const doc = { shots: [{ start_ms: 0, end_ms: 13606 }, { start_ms: 13606, end_ms: 24311 }, { start_ms: 24311, end_ms: 77372 }],
     fx: [{ id: 'f', t0: 38570, t1: 43270 }], loops: [{ id: 'l', t0: 13600, t1: 17167, auto: { key: '0:0', t0: 13600, t1: 17167, end: 24300, n: 3 } }], axes: { stroke } };
   const r = edgesOnFrames(doc, g);
-  assert.deepEqual(r.scenes.map((s) => [s.start_ms, s.end_ms]), [[0, 13599], [13599, 24299], [24299, 77372]]);
+  assert.deepEqual(r.shots.map((s) => [s.start_ms, s.end_ms]), [[0, 13599], [13599, 24299], [24299, 77372]]);
   assert.ok(r.loops[0].t0 === r.loops[0].auto.t0 && r.loops[0].t1 === r.loops[0].auto.t1, 'still automatic');
   for (const t of [r.fx[0].t0, r.fx[0].t1, r.loops[0].t0, r.loops[0].t1]) assert.equal(frameStartOf(t, g), t);
   assert.ok(r.moved >= 6 && r.maxMs > 6 && r.maxMs < 34);
   assert.equal(edgesOnFrames({ ...doc, ...r }, g), null, 'idempotent');
   assert.equal(doc.axes.stroke, stroke);
-  assert.equal(edgesOnFrames({ scenes: [{ start_ms: 0, end_ms: 1000 }, { start_ms: 1000, end_ms: 2000 }] }, 1000 / 30)?.moved ?? 0, 0, 'a regular file: nothing moves');
+  assert.equal(edgesOnFrames({ shots: [{ start_ms: 0, end_ms: 1000 }, { start_ms: 1000, end_ms: 2000 }] }, 1000 / 30)?.moved ?? 0, 0, 'a regular file: nothing moves');
 });
 
 test('a point made at frame n + 0.37 keeps that fraction of the REAL frame, through save / load and every snap', () => {
@@ -106,7 +104,7 @@ test('a point made at frame n + 0.37 keeps that fraction of the REAL frame, thro
     assert.equal(frameAt(at, clock), n);
   }
   const at = Math.round(timeInFrame(405, 0.37, g));   // stored as integer ms, like every point
-  const doc = { media: null, axes: { stroke: [{ at, pos: 40 }] }, activeAxis: 'stroke', scenes: [{ start_ms: 0, end_ms: 13606 }, { start_ms: 13606, end_ms: 20000 }], loops: [], fx: [], chapters: [], bookmarks: [], plan: [], ghosts: [] };
+  const doc = { media: null, axes: { stroke: [{ at, pos: 40 }] }, activeAxis: 'stroke', shots: [{ start_ms: 0, end_ms: 13606 }, { start_ms: 13606, end_ms: 20000 }], loops: [], fx: [], bookmarks: [], plan: [], ghosts: [] };
   const back = parse(serialize(doc, { savedAt: '2026-11-14T00:00:00.000Z' }));
   assert.deepEqual(back.axes.stroke, [{ at, pos: 40 }]);
   const moved = edgesOnFrames(back, g);

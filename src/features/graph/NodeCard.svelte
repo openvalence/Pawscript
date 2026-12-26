@@ -1,6 +1,6 @@
 <!--
   NodeCard: one node on the canvas. Header (icon, title, diagnostics badge, status glyph, bypass, preview,
-  collapse), port rows (inputs left, outputs right, sockets typed and colour-coded), inline params (scrub to
+  collapse), port rows (inputs left, outputs right, sockets typed and color-coded), inline params (scrub to
   edit; a mod param has its own socket), a sparkline of the main output over the shared time view, and a status
   line. Rows carry data-row / data-in / data-out so the editor measures socket positions (DESIGN 8.2): a card
   can never drift from its wires. Positioned by the editor (left/top in world units).
@@ -12,11 +12,12 @@
   import { ICON_NAMES } from '../../ui/kit/icons.js';
   import Sparkline from './Sparkline.svelte';
   import { TYPE_COLOR, fmtNum } from './editor/plot.js';
-  import { inlineParams, iconFor, titleOf, portLabel, BAKE_TEXT } from './editor/cards.js';
+  import { inlineParams, iconFor, titleOf, portLabel } from './editor/cards.js';
+  import { property } from '../../ui/kit/contextmenu.js';
 
   let {
-    node, def, ports, typeOf, inLinks, outCount, x, y, selected = false, status = null, bake = null,
-    spark = null, sources = null, hints = null, armed = null, lod = false, diffOn = false, dropTarget = false,
+    node, def, ports, typeOf, inLinks, outCount, x, y, selected = false, status = null,
+    spark = null, sources = null, hints = null, armed = null, lod = false, dropTarget = false, probed = false,
     onparam, onprops, onsock, onhover, onseek, onbadge, measure,
   } = $props();
 
@@ -26,9 +27,12 @@
   const icon = $derived(iconFor(def, ICONS));
   const isOut = $derived(node.type === 'out.axis' || node.type === 'out.ghost');
   const inl = $derived(def ? inlineParams(def) : []);
+  // a variadic group (Port.more): wired ports and the first free one show; an output that follows an input shows with it
+  const shownIns = $derived.by(() => { let free = false; return ports.ins.filter((p) => { if (!p.more || inLinks.has(p.name)) return true; if (free) return false; free = true; return true; }); });
+  const shownOuts = $derived(ports.outs.filter((o) => !o.follows || shownIns.some((p) => p.name === o.follows) || outCount.get(o.name)));
   const rows = $derived.by(() => {
-    const n = Math.max(ports.ins.length, ports.outs.length), out = [];
-    for (let i = 0; i < n; i++) out.push({ i: ports.ins[i] || null, o: ports.outs[i] || null });
+    const n = Math.max(shownIns.length, shownOuts.length), out = [];
+    for (let i = 0; i < n; i++) out.push({ i: shownIns[i] || null, o: shownOuts[i] || null });
     return out;
   });
   const paramPort = (key) => ports.params.find((p) => p.name === 'p:' + key);
@@ -44,6 +48,8 @@
   const statusTip = { ok: 'Computed', cached: 'Cached: inputs unchanged', error: 'Error', blocked: 'Waiting on an upstream node', muted: 'Bypassed', skipped: 'Not needed by any output' };
 
   function key(side, port) { return `${node.id}:${side}:${port}`; }
+  // a param row is a kit property: right-click ends the node's menu with Reset to default, Copy and Paste
+  const fmtParam = (v) => (v === '' ? 'empty' : typeof v === 'string' ? v : JSON.stringify(v));
   function sockAria(side, p) {
     const l = inLinks.get(p.name);
     return `${side === 'in' ? 'input' : 'output'} ${portLabel(p)} ${typeOf(side, p.name)}${p.required ? ' (required)' : ''}${l ? ', connected to ' + l.label : side === 'out' && outCount.get(p.name) ? ', ' + outCount.get(p.name) + ' links' : ''}`;
@@ -56,7 +62,7 @@
           data-type={t} data-req={p.required ? '' : null} data-pts={p.hint === 'points' ? '' : null}
           data-linked={side === 'in' ? (inLinks.has(p.name) ? '' : null) : (outCount.get(p.name) ? '' : null)}
           data-hint={hints?.get(key(side, p.name)) ?? null} data-armed={armed === key(side, p.name) ? '' : null}
-          style:--tc={`var(--series-${TYPE_COLOR[t] || 'grey'})`}
+          style:--tc={`var(--series-${TYPE_COLOR[t] || 'gray'})`}
           aria-label={sockAria(side, p)} tabindex="-1"
           onclick={(e) => onsock?.(e, side, p.name)}
           {@attach tooltip(`${portLabel(p)} · ${t}${p.required ? ' · required' : ''}${inLinks.get(p.name) ? '\n← ' + inLinks.get(p.name).label : ''}`)}></button>
@@ -65,7 +71,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="gnode" data-gid={node.id} data-type={node.type} {@attach measure}
      data-sel={selected ? '' : null} data-status={st} data-muted={node.muted ? '' : null} data-collapsed={node.collapsed ? '' : null}
-     data-missing={missing ? '' : null} data-drop={dropTarget ? '' : null} data-lod={lod ? '' : null}
+     data-missing={missing ? '' : null} data-drop={dropTarget ? '' : null} data-lod={lod ? '' : null} data-probe={probed ? '' : null}
      style:left={x + 'px'} style:top={y + 'px'} style:--tint={tint}
      tabindex="0" role="group" aria-label={`${title}${st ? ', ' + st : ''}${selected ? ', selected' : ''}`}>
   <div class="ghead" data-head>
@@ -112,13 +118,13 @@
       {#each inl as p (p.key)}
         {@const pp = paramPort(p.key)}
         {@const l = pp ? inLinks.get(pp.name) : null}
-        <div class="grow gparam" data-row data-in={pp?.name}>
+        <div class="grow gparam" data-row data-in={pp?.name} {@attach property(() => ({ value: node.params[p.key], default: p.default, set: (v) => onparam?.(p, v, true), format: fmtParam }))}>
           {#if pp}{@render sock('in', pp)}{/if}
           <span class="glbl" {@attach tooltip(p.hint || p.label)}>{p.label || p.key}</span>
           {#if l}
             <span class="glink">← {l.label}</span>
           {:else}
-            <span class="gctl"><ParamField {p} value={node.params[p.key]} values={node.params} {sources} compact onchange={(v, c) => onparam?.(p, v, c)} /></span>
+            <span class="gctl"><ParamField {p} value={node.params[p.key]} {sources} onchange={(v, c) => onparam?.(p, v, c)} /></span>
           {/if}
         </div>
       {/each}
@@ -129,8 +135,7 @@
       {/each}
       {#if spark && !lod}
         <div class="gspk">
-          <Sparkline {...spark} width={206} height={30} label={`${title} output`} onhover={onhover} onseek={onseek}
-                     overlay={diffOn ? spark.overlay : null} />
+          <Sparkline {...spark} width={206} height={spark.height ?? 30} label={`${title} output`} onhover={onhover} onseek={onseek} />
         </div>
       {/if}
       <div class="gline" data-s={st} data-slow={slow ? '' : null}>
@@ -147,11 +152,10 @@
         {/if}
         {#if !status?.hit && status?.ms >= 1 && st === 'ok'}
           <span class="gms k-num" {@attach tooltip("computed in")}>{fmtNum(status.ms)} ms</span>
+        {:else if status?.hit && status?.lastMs >= 1}
+          <span class="gms gcached k-num" {@attach tooltip("from the cache; last computed in")}>{fmtNum(status.lastMs)} ms</span>
         {/if}
       </div>
-      {#if bake}
-        <div class="gbake" data-b={bake}><Icon name={bake === 'baked' ? 'check' : bake === 'never' ? 'dot' : 'warning'} size={11} />{BAKE_TEXT[bake] || bake}</div>
-      {/if}
     </div>
   {/if}
 </div>
@@ -168,6 +172,7 @@
   .gnode :global(input), .gnode :global(textarea) { user-select: text; -webkit-user-select: text; }
   .gnode::before { content: ''; position: absolute; inset: -1px -1px auto; height: 2px; background: var(--tint, transparent); border-radius: var(--radius) var(--radius) 0 0; pointer-events: none; }
   .gnode:hover { border-color: var(--line-4); }
+  .gnode[data-probe] { outline: 2px dashed var(--focus); outline-offset: 3px; }   /* its output is the one probed / previewed */
   .gnode[data-sel] { border-color: var(--highlight); box-shadow: 0 0 0 1px var(--highlight), 0 6px 18px -6px rgba(var(--highlight-rgb), .35); }
   .gnode:focus-visible { outline: var(--ring-w) solid var(--focus); outline-offset: 2px; }
   .gnode[data-status='error'] { border-color: var(--bad-ink); }
@@ -212,16 +217,12 @@
   .gsum { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
   .gerr { flex: 1 1 auto; color: var(--bad-ink); overflow-wrap: anywhere; }
   .gms { flex: none; margin-left: auto; color: var(--tx-mut); }
+  .gms.gcached { opacity: 0.6; }
   .gline[data-slow] .gms { color: var(--warn-ink); }
-  .gbake { display: flex; align-items: center; gap: 4px; margin: 5px 8px 0; padding: 2px 6px; font-size: var(--fs-1); border-radius: var(--radius);
-    border: 1px solid var(--line-2); color: var(--tx-mut); }
-  .gbake[data-b='baked'] { color: var(--ok-ink); border-color: color-mix(in srgb, var(--ok-ink) 45%, transparent); }
-  .gbake[data-b='stale'], .gbake[data-b='axis-differs'] { color: var(--warn-ink); border-color: color-mix(in srgb, var(--warn-ink) 45%, transparent); }
-  .gbake[data-b='error'] { color: var(--bad-ink); }
   .gmissing { margin: 4px 10px; color: var(--warn-ink); font-size: var(--fs-1); line-height: 1.5; }
   .gmissing code { color: var(--tx); }
 
-  /* sockets: hollow = optional, filled = required, diamond = points; colour = resolved type */
+  /* sockets: hollow = optional, filled = required, diamond = points; color = resolved type */
   .gsock { --s: 10px; position: absolute; top: 50%; width: 18px; height: 18px; margin-top: -9px; padding: 0; border: 0; background: none;
     display: grid; place-items: center; cursor: crosshair; z-index: 1; touch-action: none; }
   .grow > .gsock:first-child { left: -10px; }

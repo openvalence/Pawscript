@@ -51,7 +51,7 @@ export function split(t, id, side, leaf, size) {
   const first = side === 'left' || side === 'top';
   return setAt(t, f.path, (old) => ({ dir: side === 'left' || side === 'right' ? 'row' : 'col', pin: first ? 0 : 1, size: Math.max(RAIL, Math.round(size)), kids: first ? [leaf, old] : [old, leaf] }));
 }
-/** The leaf taken out; its sibling takes the parent's place (Blender: the neighbour fills the gap). */
+/** The leaf taken out; its sibling takes the parent's place (Blender: the neighbor fills the gap). */
 export function remove(t, id) {
   const f = find(t, id);
   if (!f?.parent) return null;
@@ -87,7 +87,7 @@ export function moveArea(t, id, to, zone, size = 300) {
   const f = find(t, id), out = remove(t, id);
   return f && out ? split(out, to, zone, f.leaf, size) : null;
 }
-/** Blender's Join: `keep` grows over its direct neighbour `gone` (same parent split); gone's tabs join keep's.
+/** Blender's Join: `keep` grows over its direct neighbor `gone` (same parent split); gone's tabs join keep's.
  *  Not allowed: removing the video or the timeline, or a non-empty area into one of them (no tabs there). */
 export function join(t, keep, gone) {
   const fk = find(t, keep), fg = find(t, gone);
@@ -107,7 +107,7 @@ export function close(t, id) {
   return near && tabs.length ? mapLeaf(out, near.id, (l) => withTabs(l, tabs)) : out;
 }
 /** The leaf across `edge` of leaf id when Blender would join them: its direct sibling, sharing that whole edge. */
-export function neighbour(t, id, edge) {
+export function neighbor(t, id, edge) {
   const f = find(t, id);
   if (!f?.parent) return null;
   const want = { right: ['row', 0], left: ['row', 1], bottom: ['col', 0], top: ['col', 1] }[edge];
@@ -118,7 +118,7 @@ export function neighbour(t, id, edge) {
 
 /** A stored tree checked and repaired: sizes clamped, tabs unique, exactly one video and one timeline leaf.
  *  -> the tree, or null (the caller falls back to the default). */
-export function normalise(t) {
+export function normalize(t) {
   const ids = new Set(), tabs = new Set(), kinds = { video: 0, timeline: 0 };
   const walk = (n, depth) => {
     if (!n || typeof n !== 'object' || depth > 24) return null;
@@ -163,7 +163,7 @@ export function defaultTree(c) {
 export const dockTake = (v, max, dock) => { const take = Math.max(0, Math.min(v - max, dock - MIN.panel[1])); return { size: Math.min(v, max + take), take }; };
 
 /** Stacked parts sharing a fixed height (the timeline's rows, the lanes; paw-3lmy). The splitter between parts i and i+1 moved by
- *  d px: the side it moves into gives the room, nearest part first, each down to its minimum; the neighbour on the other side takes
+ *  d px: the side it moves into gives the room, nearest part first, each down to its minimum; the neighbor on the other side takes
  *  it. The total never changes, so a drag never makes anything scroll. -> new px per part. */
 export function share(sizes, mins, i, d) {
   const s = [...sizes];

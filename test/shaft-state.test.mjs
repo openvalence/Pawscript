@@ -1,21 +1,21 @@
-// paw-4c48: lib/shaft.js shaftState (one reading of the shaft per frame: hidden vs lost, knot sanity, tip free, events) and
-// the scorecard, on synthetic shaft channels with a KNOWN story (the fake sidecar plays the same one): out and free to 1 s,
+// paw-4c48: lib/shaft.js shaftState (one reading of the shaft per frame: hidden vs lost, knot sanity, tip free, events), on synthetic shaft channels with a KNOWN story (the fake sidecar plays the same one): out and free to 1 s,
 // goes in (went in at 1 s), down to 20 % visible at 3 s (knot at 35 % +- 5 %: in at ~2.77 s), no reading 3-4.5 s with the
 // body tracked (hidden), back up (knot out at ~4.88 s), fully out at 6 s and pulled back (pulled out at 6 s), off frame
-// 7-7.5 s. Then the store: the knot line and the truth marks (one undo step each, saved with the project), the script untouched.
+// 7-7.5 s. Then the store: the knot line and the out / hilt marks (one undo step each, saved with the project), the script untouched.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { shaftState, shaftScore, scoreOverall, scoreTable, scoreLine, matchEvents, stateText, stateIndex, SHAFT } from '../src/lib/shaft.js';
+import { shaftState, stateText, stateIndex, SHAFT } from '../src/lib/shaft.js';
 import { channelOf, makeRun } from '../src/lib/runs.js';
 import { stitch } from '../src/lib/seed-stitch.js';
 import { deriveClean } from '../src/lib/rederive.js';
 import { projectDoc, appDocFrom } from '../src/app/project-logic.js';
+import { parse, serialize } from '../src/lib/io/index.js';
 
-const FPS = 30, N = 240, T = Array.from({ length: N }, (_, i) => Math.round((i * 1000) / FPS)), FM = 1000 / FPS;
+const FPS = 30, N = 240, T = Array.from({ length: N }, (_, i) => Math.round((i * 1000) / FPS));
 const story = (s) => (s < 1 ? 1 : s < 2 ? 1 - 0.5 * (s - 1) : s < 3 ? 0.5 - 0.3 * (s - 2) : s < 4.5 ? NaN : s < 5 ? 0.2 + 0.6 * (s - 4.5) : s < 6 ? 0.5 + 0.5 * (s - 5) : s >= 7 && s < 7.5 ? NaN : 1);
 const ch = (f) => channelOf(T.map((t) => { const v = f(t); return [t, v === v && v != null ? v : null]; }));
-const R = [0.6, 0.5];   // the receiving part's image position (no camera channel: centre = image)
+const R = [0.6, 0.5];   // the receiving part's image position (no camera channel: center = image)
 /** A run with the story; o overrides any channel function (t -> value) or the record. */
 function storyRun(o = {}) {
   const L = o.len || ((t) => story(t / 1000)), gap = (t) => (t < 1000 || t >= 6000 ? 0.15 : 0), off = (t) => t >= 7000 && t < 7500;
@@ -85,6 +85,11 @@ test('knot sanity: the record\'s place beyond the full length or reaching the ba
   const kx = (t) => { const L = story(t / 1000), g = t < 1000 || t >= 6000 ? 0.15 : 0, ex = R[0] - g; return L === L && L > 0.95 ? ex - 0.3 * L + 0.4 * 0.3 * L : NaN; };
   const painted = shaftState(storyRun({ rec: { knot: null }, extra: { sem_c2_knot_x: ch(kx), sem_c2_knot_y: ch(() => R[1]) } }), 0);
   assert.ok(Math.abs(painted.knotAt - 0.4) < 1e-3 && painted.knotFrom === 'painted', `painted ${painted.knotAt}`);
+  // paw-h09vt: a repeat penis (c2_penis2) reads its own knot section (c2_knot2, sidecar points.knot_members), not the first penis' knot
+  const as2 = (run) => ({ ...run, channels: Object.fromEntries(Object.entries(run.channels).map(([k, v]) => [k.replace(/^sem_c2_penis_/, 'sem_c2_penis2_'), v])), scenes: run.scenes.map((x) => ({ ...x, shaft: { c2_penis2: x.shaft.c2_penis } })) });
+  const two = shaftState(as2(storyRun({ rec: { knot: null }, extra: { sem_c2_knot_x: ch(() => R[0] - 0.29), sem_c2_knot_y: ch(() => R[1]), sem_c2_knot2_x: ch(kx), sem_c2_knot2_y: ch(() => R[1]) } })), 0);
+  assert.equal(two.name, 'c2_penis2');
+  assert.ok(Math.abs(two.knotAt - 0.4) < 1e-3 && two.knotFrom === 'painted', `c2_knot2 read: ${two.knotAt}`);
 });
 
 test('events: went in, knot in (hysteresis), knot out, pulled out, at frame starts; nothing flaps', () => {
@@ -107,47 +112,8 @@ test('events: went in, knot in (hysteresis), knot out, pulled out, at frame star
   for (const e of g.events) assert.equal(e.t, Math.round(Math.floor((e.t + 1) / grid) * grid), `on a frame start: ${e.t}`);
 });
 
-test('scorecard: coverage, depth agreement at the best small lag, timing against marks placed N frames off, the text', () => {
-  const st = shaftState(storyRun(), 0), n = st.t.length;
-  const script = T.filter((_, i) => i % 3 === 0).map((t) => ({ at: t, pos: Math.round(100 * (story(t / 1000) === story(t / 1000) ? story(t / 1000) : 0)) }));
-  const truth = [{ k: 'wentIn', t: 1000 + 2 * Math.round(FM) + 1 }, { k: 'knotIn', t: evt(st, 'knotIn')[0] - 100 }, { k: 'knotOut', t: 4000 }, { k: 'pulledOut', t: 6000 }, { k: 'pulledOut', t: 7700 }];
-  const c = shaftScore(st, { t0: 0, t1: 8000, script, truth, calib: { out: 500 } });
-  const cnt = (s) => st.state.filter((x) => x === s).length;
-  assert.equal(c.frames, n);
-  assert.equal(c.hidden, Math.round((1000 * cnt('hidden')) / n) / 1000);
-  assert.equal(c.lost, Math.round((1000 * cnt('lost')) / n) / 1000);
-  assert.deepEqual(Object.keys(c.lostBy), ['off frame']);
-  assert.ok(c.depth.r >= 0.99 && Math.abs(c.depth.lagMs) <= FM && Math.abs(c.depth.swing - 1) < 0.05, JSON.stringify(c.depth));
-  assert.deepEqual(c.events.wentIn, { truth: 1, found: 1, matched: 1, medianMs: -67, misses: 0, falseAlarms: 0 }, 'a mark 2 frames late: -67 ms');
-  assert.equal(c.events.knotIn.medianMs, 100);
-  assert.deepEqual([c.events.knotOut.matched, c.events.knotOut.misses, c.events.knotOut.falseAlarms], [0, 1, 1], 'a mark 0.9 s off: a miss and a false alarm');
-  assert.deepEqual([c.events.pulledOut.matched, c.events.pulledOut.misses], [1, 1]);
-  assert.deepEqual(c.calib, { out: true, hilt: false });
-  assert.ok(c.knot.sane && c.knot.at === 0.35);
-  assert.ok(c.diagnosis.some((d) => /^shaft hidden for 1\.5 s from 3\.0 s/.test(d)), c.diagnosis.join(' | '));
-  assert.ok(c.diagnosis.some((d) => /^lost for 0\.5 s from 7\.0 s: off frame/.test(d)));
-  assert.ok(c.diagnosis.some((d) => /SAM drifted in 2 of 10 chunks/.test(d)));
-  // a shifted script: the lag found
-  const late = script.map((p) => ({ ...p, at: p.at + 100 }));
-  assert.ok(Math.abs(shaftScore(st, { script: late }).depth.lagMs - shaftScore(st, { script }).depth.lagMs + 100) <= FM, 'the script 100 ms later: the lag 100 ms less');
-  // reproducible: the same input, the same card
-  assert.deepEqual(shaftScore(st, { t0: 0, t1: 8000, script, truth }), shaftScore(shaftState(storyRun(), 0), { t0: 0, t1: 8000, script, truth }));
-  // no shaft pass; relative full length; no receiver
-  assert.deepEqual(shaftScore(null).diagnosis, ['no shaft pass on this shot: paint the penis and re-track']);
-  const rel = shaftScore(shaftState(storyRun({ rec: { full: 'relative' }, recv: false }), 0));
-  assert.ok(rel.diagnosis.some((d) => /full length is relative/.test(d)) && rel.diagnosis.some((d) => /no receiving part/.test(d)));
-  // pooled, the table, the line
-  const o = scoreOverall([c, shaftScore(null)]);
-  assert.equal(o.withShaft, 1); assert.equal(o.events.wentIn.matched, 1); assert.equal(o.medianR, c.depth.r);
-  const tx = scoreTable([{ label: 'shot 1', card: c }], o);
-  assert.match(tx.split('\n')[1], /^shot 1\t240\t/);
-  assert.match(tx, /1\/1 -67 ms/);
-  assert.equal(scoreLine(c), `${Math.round(100 * c.seen)}% seen · ${Math.round(100 * c.hidden)}% hidden · r ${c.depth.r.toFixed(2)} · marks 3/5`);
-  assert.deepEqual(matchEvents([100, 500], [90, 520, 900]), { truth: 3, found: 2, matched: 2, medianMs: -5, misses: 1, falseAlarms: 0 });
-});
-
 test('a multi-seed part: the stitched channels are read as they are; the knot state is recomputed, never the blended one', () => {
-  // two seeds (0 s and 6 s) whose shaft passes normalised against their own full length: the second reads 10 % longer
+  // two seeds (0 s and 6 s) whose shaft passes normalized against their own full length: the second reads 10 % longer
   const L1 = (t) => story(t / 1000), L2 = (t) => (story(t / 1000) === story(t / 1000) ? Math.min(1.1, 1.1 * story(t / 1000)) : NaN);
   const vals = (L) => ({ len: T.map(L), in_conf: T.map((t) => (L(t) === L(t) ? 0.9 : 0)), knot: T.map(() => 0.5), bx: T.map(() => 0.3), x: T.map(() => 0.45) });
   const st2 = stitch(T, [{ t: 0, v: vals(L1) }, { t: 6000, v: vals(L2) }]);
@@ -162,7 +128,7 @@ test('a multi-seed part: the stitched channels are read as they are; the knot st
   assert.ok(st.vis[stateIndex(st, 6500)] === 1);
 });
 
-// ---- the store: knot line and truth marks (vite SSR, as test/polarity-store.test.mjs) ----
+// ---- the store: knot line and marks (vite SSR, as test/polarity-store.test.mjs) ----
 const root = fileURLToPath(new URL('..', import.meta.url));
 let server, M, TS;
 before(async () => {
@@ -173,8 +139,8 @@ before(async () => {
 });
 after(() => server?.close());
 
-test('store: the knot line and the six marks are one undo step each, saved with the project; the script never changes', async () => {
-  const doc = { ...M.sampleDoc(), project: { path: 'C:/videos/sample.pawproj' }, scenes: [{ start_ms: 0, end_ms: 8000 }] };
+test('store: the knot line and the two marks are one undo step each, saved with the project; the script never changes', async () => {
+  const doc = { ...M.sampleDoc(), project: { path: 'C:/videos/sample.pawproj' }, shots: [{ start_ms: 0, end_ms: 8000 }] };
   const app = M.createMockApp({ backend: M.mockBackend(), doc, keys: false }), tr = TS.trackingFor(app);
   app.loadBlocks({});
   await tr.runsLoad;
@@ -188,30 +154,37 @@ test('store: the knot line and the six marks are one undo step each, saved with 
   assert.equal(tr.shotDerive(0, run.id).shaft.knot, 0.5);
   assert.equal(tr.shaftStateOf(run, 0).knotFrom, 'mark');
   app.player.seek(2000);
-  for (const k of ['wentIn', 'knotIn', 'knotOut', 'pulledOut', 'out', 'hilt']) { app.player.seek(1000 + 1000 * ['wentIn', 'knotIn', 'knotOut', 'pulledOut', 'out', 'hilt'].indexOf(k)); assert.ok(tr.markTruth(k), k); }
-  assert.equal(app.history.index, h0 + 7, 'one undo step per mark');
-  const marks = tr.shaftTruth(0, run.id);
-  assert.deepEqual(marks.map((m) => m.k), ['wentIn', 'knotIn', 'knotOut', 'pulledOut', 'out', 'hilt']);
+  for (const [k, t] of [['out', 5000], ['hilt', 6000]]) { app.player.seek(t); tr.markShaft(k); }
+  assert.equal(app.history.index, h0 + 3, 'one undo step per mark');
+  const marks = tr.shaftMarks(0, run.id);
+  assert.deepEqual(marks.map((m) => m.k), ['out', 'hilt']);
   assert.ok(marks.every((m) => m.t % 1 === 0));
-  assert.ok(tr.setShaftMark('knotIn', 2100, marks[1].t)); assert.equal(tr.shaftTruth(0, run.id)[1].t, 2100, 'moved');
-  assert.ok(tr.setShaftMark('knotIn', null, 2100)); assert.ok(!tr.shaftTruth(0, run.id).some((m) => m.k === 'knotIn'), 'deleted');
-  assert.ok(tr.setShaftMark('out', null, marks[4].t)); assert.ok(!tr.shaftTruth(0, run.id).some((m) => m.k === 'out'), 'out removed from the calibration');
+  assert.ok(tr.setShaftMark('hilt', 6100, marks[1].t)); assert.equal(tr.shaftMarks(0, run.id)[1].t, 6100, 'moved');
+  assert.ok(tr.setShaftMark('out', null, marks[0].t)); assert.ok(!tr.shaftMarks(0, run.id).some((m) => m.k === 'out'), 'out removed from the calibration');
   app.undo(); app.undo();
-  assert.equal(tr.shaftTruth(0, run.id).length, 6, 'undo brings them back');
+  assert.deepEqual(tr.shaftMarks(0, run.id), marks, 'undo brings them back');
   // markShaft(null) clears out / hilt, keeps the knot
   tr.markShaft(null, 1000);
   assert.deepEqual(tr.shotDerive(0, run.id).shaft, { knot: 0.5 });
   app.undo();
   // the project round trip
-  const d = app.doc, back = appDocFrom(JSON.parse(JSON.stringify(projectDoc({ media: d.media, axes: d.axes, scenes: d.scenes, ghosts: d.ghosts, project: d.project }))), { path: 'C:/videos/sample.pawproj' });
-  assert.deepEqual(back.scenes[0].shaftTruth, app.doc.scenes[0].shaftTruth);
-  assert.deepEqual(deriveClean(back.scenes[0].derives?.[run.id] ?? back.scenes[0].derive)?.shaft, tr.shotDerive(0, run.id).shaft);
+  const d = app.doc, back = appDocFrom(parse(serialize(projectDoc({ media: d.media, axes: d.axes, shots: d.shots, ghosts: d.ghosts, project: d.project }))), { path: 'C:/videos/sample.pawproj' });   // pawproj v5
+  assert.deepEqual(deriveClean(back.shots[0].derives?.[run.id] ?? back.shots[0].derive)?.shaft, tr.shotDerive(0, run.id).shaft);
   // nothing that makes the script changed
   assert.equal(JSON.stringify(app.doc.axes), script0);
   tr.setChannel(run.id, run.channel);   // the store's recompose (its effect, under SSR called by hand)
   assert.equal(JSON.stringify(tr.ghost(run.id).script), ghost0, 'the run\'s points as before');
-  // the scorecard over all shots
-  const { rows, overall } = tr.shaftScorecards();
-  assert.equal(rows.length, 1); assert.equal(overall.withShaft, 1);
-  assert.equal(rows[0].card.events.wentIn.matched, 1, 'the went-in mark at 1 s matches the event');
+});
+
+test('a hilt / out mark is listed only on the shot it sits in, even when another shot carries the same derive (strip crash: duplicate key hilt135400)', async () => {
+  const doc = { ...M.sampleDoc(), project: { path: 'C:/videos/sample.pawproj' }, shots: [{ start_ms: 0, end_ms: 3000 }, { start_ms: 3000, end_ms: 8000 }] };
+  const app = M.createMockApp({ backend: M.mockBackend(), doc, keys: false }), tr = TS.trackingFor(app);
+  app.loadBlocks({});
+  await tr.runsLoad;
+  const run = makeRun({ n: 1, tracker: { id: 'fake.groups', name: 'Fake' }, params: {}, range: { start: 0, end: 8000 }, roi: null, frames: null, runs: [],
+    result: { samples: [[0, 0.5], [8000, 0.5]], points: [{ at: 0, pos: 50 }, { at: 4000, pos: 100 }], scenes: [] } });
+  tr.runs = [run];
+  for (const s of app.doc.shots) s.derives = { [run.id]: { shaft: { hilt: 6000 } } };   // both shots carry it, as a split / copy left it
+  const all = app.doc.shots.flatMap((_, i) => tr.shaftMarks(i, run.id).map((m) => m.k + m.t));
+  assert.deepEqual(all, ['hilt6000'], 'listed once, on the shot it is in');
 });

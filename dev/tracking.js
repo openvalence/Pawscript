@@ -16,7 +16,6 @@ import lane from '../src/features/tracking/lane.js';
 import overlay from '../src/features/tracking/overlay.js';
 import { trackingFor } from '../src/features/tracking/tracking.svelte.js';
 import { groupsFor } from '../src/features/tracking/groups.svelte.js';
-import { whoName } from '../src/features/tracking/groups.js';
 import FallbackLane from '../src/app/FallbackLane.svelte';
 import ToastHost from '../src/ui/kit/ToastHost.svelte';
 import { Player } from '../src/features/video/player.svelte.js';
@@ -24,12 +23,11 @@ import VideoPane from '../src/features/video/VideoPane.svelte';
 const VIDEO = new URLSearchParams(location.search).get('video') === '1';
 
 // ---------------- fake sidecar (protocol v3, see test/fake-pawtrack.mjs) ----------------
-const FAKE = { fail: false, delay: 12, cancelled: false, pan: false, requests: [], hang: false };
+const FAKE = { fail: false, delay: 12, canceled: false, pan: false, requests: [], hang: false };
 const P = (key, label, type, def, min = null, max = null, choices = null) => ({ key, label, type, default: def, min, max, choices });
 const own = [P('freq', 'Frequency (Hz)', 'float', 1.5, 0.2, 6), P('noise', 'Noise', 'float', 0.05, 0, 0.5), P('shape', 'Shape', 'choice', 'sine', null, null, ['sine', 'saw', 'square']), P('invert', 'Invert', 'bool', false)];
 const shared = [
   P('pipe_invert', 'Invert direction', 'bool', false),
-  P('pipe_gate', 'Activity gate', 'choice', 'motion', null, null, ['off', 'motion']), P('pipe_gate_motion', 'Gate motion threshold', 'float', 4.0, 0, 50),
   P('pipe_norm_window_ms', 'Norm window (ms)', 'int', 3000, 0, 20000), P('pipe_min_gap_ms', 'Min point gap (ms)', 'int', 120, 20, 1000),
   P('pipe_smooth_ms', 'Smoothing window (ms)', 'int', 100, 0, 2000), P('cut_enabled', 'Detect cuts', 'bool', true),
   P('held_retime', 'Held-frame retime', 'choice', 'auto', null, null, ['off', 'auto', 'on']), P('loop_fold', 'Loop fold', 'choice', 'off', null, null, ['off', 'auto', 'on']),
@@ -55,26 +53,6 @@ const describeParams = [P('min_score', 'Min tag score', 'float', 0.3, 0, 1), P('
 const media = { duration_ms: 60027, fps: 29.97, is_vfr: false, width: 640, height: 360, frame_count: 1799 };
 const TAGS = [['solo', 0.97, null], ['canine', 0.93, [0.12, 0.2, 0.3, 0.45]], ['penis', 0.88, [0.42, 0.35, 0.16, 0.3]], ['outside', 0.71, null], ['knot', 0.4, [0.46, 0.5, 0.08, 0.1]], ['3d', 0.35, null]];
 
-// v4.49 grid describe (paw-2lp7.3): every `step` frames (+ each shot's first / last frame), or the frames at / before `times`;
-// a made-up timeline: anal penetration over 10..70 % of the video, a handjob over 30..60 %, cum over 60..70 %
-function fakeGrid(grid, m) {
-  const fl = 1000 / (m.fps || 25), n = Math.max(1, Math.floor(m.duration_ms / fl)), D = m.duration_ms, T = (k) => Math.round(k * fl);
-  let ks;
-  if (grid.times) ks = [...new Set(grid.times.map((t) => Math.max(0, Math.min(n - 1, Math.floor((t + 0.5) / fl)))))].sort((a, b) => a - b);
-  else {
-    const s = new Set(), step = Math.max(1, grid.step || 12), lo = Math.ceil((grid.start_ms || 0) / fl), hi = grid.end_ms != null ? Math.ceil(grid.end_ms / fl) : n;
-    const cuts = [...new Set([lo, hi, ...(grid.shots || []).flat().map((t) => Math.ceil(t / fl)).filter((k) => k > lo && k < hi)])].sort((a, b) => a - b);
-    for (let i = 0; i + 1 < cuts.length; i++) { for (let k = cuts[i]; k < cuts[i + 1]; k += step) s.add(k); s.add(cuts[i + 1] - 1); }
-    ks = [...s].sort((a, b) => a - b);
-  }
-  return ks.map((k) => {
-    const t = T(k), f = t / D, tags = {};
-    if (f >= 0.1 && f < 0.7) { tags.anal_penetration = 0.95; tags.sex = 0.9; }
-    if (f >= 0.3 && f < 0.6) tags.handjob = 0.93;
-    if (f >= 0.6 && f < 0.7) tags.cumshot = 0.92;
-    return { t_ms: t, frame: k, tags };
-  });
-}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wave = (shape, ph) => { const f = ph - Math.floor(ph); return shape === 'saw' ? f : shape === 'square' ? (f < 0.5 ? 1 : 0) : 0.5 - 0.5 * Math.cos(2 * Math.PI * f); };
 const circle = (cx, cy, r) => Array.from({ length: 12 }, (_, i) => [cx + r * Math.cos((i / 12) * 6.2832), cy + r * Math.sin((i / 12) * 6.2832)]);
@@ -96,7 +74,7 @@ async function fakeTrack(req, onEvent, onFrames) {
   for (const [, c] of shafts) for (const k of ['in', 'in_conf', 'len', 'knot', 'bx', 'by', 'ex', 'ey', 'w']) c[k] = [];
   let batch = [];
   for (let i = 0; i <= total; i++) {
-    if (FAKE.cancelled) return { cancelled: true };
+    if (FAKE.canceled) return { canceled: true };
     const tm = Math.round(req.start_ms + i * frameMs), cut = tm > 0 && tm % 5000 < frameMs, lost = i % 50 === 49;
     let v = camera ? (FAKE.pan ? wave('sine', (tm / 1000) * 1.5) + (Math.random() - 0.5) * 0.03 : 0.5 + (Math.random() - 0.5) * 0.3) : wave(p.shape, (tm / 1000) * p.freq) + (Math.random() - 0.5) * p.noise;
     v = Math.min(1, Math.max(0, p.invert ? 1 - v : v));
@@ -122,13 +100,11 @@ async function fakeTrack(req, onEvent, onFrames) {
   const lastEnd = samples[samples.length - 1][0] + Math.round(frameMs);
   const scenes = cuts.map((c, i) => { return { start_ms: c, end_ms: i + 1 < cuts.length ? cuts[i + 1] : lastEnd, sign: p.pipe_invert ? -1 : 1,
     ...(shafts.length ? { shaft: Object.fromEntries(shafts.map(([n]) => [n, { source: 'sam', full: 'seen', conf_share: 0.9 }])) } : {}) }; });
-  events.push({ t_ms: req.start_ms, end_ms: Math.min(req.end_ms, req.start_ms + 600), kind: 'idle', label: 'idle 0.6 s' });
-  if (req.end_ms - req.start_ms > 3000) events.push({ t_ms: req.start_ms + 1500, end_ms: req.start_ms + 2500, kind: 'still', label: 'still 1.0 s' });
   for (const sp of req.spans || []) if (sp.state !== 'active') events.push({ t_ms: sp.start_ms, end_ms: sp.end_ms, kind: sp.state, label: `${sp.state} ${((sp.end_ms - sp.start_ms) / 1000).toFixed(1)} s` });
   if (p.loop_fold !== 'off') for (let k = 0, s = req.start_ms; s <= req.end_ms; k++, s += 1000) events.push({ t_ms: s, kind: 'cycle', label: 'cycle ' + (k + 1) });
   events.sort((a, b) => a.t_ms - b.t_ms);
   // the turns: where the signal changes direction, read over the lost / cut frames and a flat top or bottom (v clamped to 0..1)
-  // at its first frame. paw-kn2r: a turn needed two read neighbours that differed from it, so a stroke whose top sat on a
+  // at its first frame. paw-kn2r: a turn needed two read neighbors that differed from it, so a stroke whose top sat on a
   // clamped plateau or beside a lost frame was dropped (which ones: the noise), and shaft-check's points-vs-shaft r ran 0.17..0.7
   const pts = [];
   let last = null, dir = 0;   // last: the latest read sample that changed the value
@@ -163,11 +139,11 @@ function scoreRange(cand, ref, a, b, fps) {
 
 const backend = {
   ...mockBackend(),
-  async cancelSidecar() { FAKE.cancelled = true; },
+  async cancelSidecar() { FAKE.canceled = true; },
   async appPaths() { return { data_dir: 'C:\\mock-data' }; },   // the learned seeder's folder (<data_dir>\seeder)
   async sidecar(req, { onEvent = () => {}, onFrames = () => {} } = {}) {
-    FAKE.cancelled = false;
-    const done = (r) => ({ result: null, error: null, cancelled: false, ...r });
+    FAKE.canceled = false;
+    const done = (r) => ({ result: null, error: null, canceled: false, ...r });
     await sleep(60);
     if (req.cmd === 'list') return done({ result: { type: 'result', trackers, scene_params: sceneParams, loop_params: loopParams, describe_params: describeParams } });
     if (req.cmd === 'probe') return done({ result: { type: 'result', media } });
@@ -179,7 +155,7 @@ const backend = {
     if (req.cmd === 'scenes') {
       const len = (req.params?.scene_len_s ?? 5) * 1000, scenes = [];
       for (let s = 0; s < media.duration_ms; s += len) scenes.push({ start_ms: Math.round(s), end_ms: Math.round(Math.min(media.duration_ms, s + len)) });
-      for (let k = 1; k <= 4; k++) { onEvent({ type: 'progress', done: k, total: 4 }); await sleep(120); if (FAKE.cancelled) return done({ cancelled: true }); }
+      for (let k = 1; k <= 4; k++) { onEvent({ type: 'progress', done: k, total: 4 }); await sleep(120); if (FAKE.canceled) return done({ canceled: true }); }
       return done({ result: { type: 'result', scenes, media } });
     }
     if (req.cmd === 'track') return done(await fakeTrack(req, onEvent, onFrames));
@@ -206,38 +182,16 @@ const backend = {
       if (req.dataset) await backend.writeText(req.dataset + (req.dataset.includes('\\') ? '\\' : '/') + 'head.json', JSON.stringify(head));   // as pawtrack/seeder.py: the app re-reads it
       return done({ result: head });
     }
-    if (req.cmd === 'cum') {   // PROTOCOL v4.16: one proposal per contraction of each pulse group, its signal as a channel
-      FAKE.requests.push(structuredClone(req));
-      const pg = (req.groups || []).filter((g) => g.pulse), [a, b] = req.pulse_range || [req.start_ms, req.end_ms], spurts = [], channels = {}, pulse = [];
-      for (const g of pg) {
-        const label = `${g.part}${g.who ? ` (${whoName(g.who)})` : ''}`, ev = [];
-        for (let t = a + 1000; t < b; t += 2000) ev.push({ t_ms: t, score: 0.7, z: 7, weak: false });
-        const ts = []; for (let t = Math.max(req.start_ms, a - 1000); t <= Math.min(req.end_ms, b + 1000); t += 40) ts.push(t);
-        channels[`sem_${g.name}_pulse`] = ts.map((t) => [t, ev.some((e) => t >= e.t_ms && t < e.t_ms + 200) ? 8 : 0]);
-        pulse.push({ name: g.name, label, source: 'sam', events: ev, range: [ts[0], ts[ts.length - 1]], frames: ts.length });
-        for (const e of ev) spurts.push({ t_ms: e.t_ms, score: 0.79, source: label, why: [{ cue: label, score: 0.7 }, { cue: 'fluid', score: 0.3 }], strong: true });
-      }
-      return done({ result: { type: 'result', spurts, curve: { t: [], cum: [] }, frames: 0, tagged: 0, media, ...(pg.length ? { pulse, channels } : {}) } });
-    }
     if (req.cmd === 'loop') {
       await sleep(300);
       const period_ms = 1000, cycles = Math.floor((req.end_ms - req.start_ms) / period_ms), exact = req.start_ms < 5000;
       return done({ result: { type: 'result', period_ms: exact ? period_ms : null, period_frames: exact ? Math.round((period_ms / 1000) * media.fps) : null, confidence: exact ? 0.93 : 0.22, cycles: exact ? cycles : 0,
         kind: exact ? 'exact' : 'periodic', prominence: exact ? 1.4 : 0.35, motion_period_frames: Math.round((period_ms / 1000) * media.fps), motion_period_ms: period_ms, held: { step: 2, ratio: 0.5 }, media } });
     }
-    if (req.cmd === 'describe' && req.grid) {   // v4.49
-      const all = fakeGrid(req.grid, media);
-      for (let i = 0; i < all.length; i += 16) {
-        await sleep(20);
-        if (FAKE.cancelled) return done({ cancelled: true });
-        onEvent({ type: 'samples', samples: all.slice(i, i + 16) }); onEvent({ type: 'progress', done: Math.min(all.length, i + 16), total: all.length, stage: 'grid' });
-      }
-      return done({ result: { type: 'result', samples: all, step: req.grid.step || 12, frames: media.frame_count, model: 'fake-tagger', thresholds: { anal_penetration: 0.4, sex: 0.5, handjob: 0.45, cumshot: 0.4 }, media } });
-    }
     if (req.cmd === 'describe') {
       await sleep(500);
-      while (FAKE.hang && !FAKE.cancelled) await sleep(50);   // a describe stuck behind a busy GPU (no events)
-      if (FAKE.cancelled) return done({ cancelled: true });
+      while (FAKE.hang && !FAKE.canceled) await sleep(50);   // a describe stuck behind a busy GPU (no events)
+      if (FAKE.canceled) return done({ canceled: true });
       onEvent({ type: 'progress', done: 1, total: 1 });
       return done({ result: { type: 'result', model: 'fake-tagger', media, tags: TAGS.map(([tag, score, box]) => ({ tag, score, box })),
         summary: { count: 'solo', species: ['canine'], acts: ['masturbation'], knot: true, rating: 'explicit', positions: ['standing'], views: ['side'] }, per_frame: [] } });
@@ -252,7 +206,7 @@ const ref = [];
 for (let k = 0; k * 333.33 < 60000; k++) ref.push({ at: Math.round(k * 333.33 + 20), pos: k % 2 ? 100 : 0 });
 D.media = { path: 'C:/clips/cfr2997.mp4', name: 'cfr2997.mp4', durationMs: 60027, fps: 29.97, isVfr: false, width: 640, height: 360 };
 await backend.writeText(D.media.path, '');   // the clip on the mock disk: a job on a missing video is refused (paw-xfg6)
-D.ghosts = D.ghosts.map((g) => (g.id === 'ref' ? { ...g, name: 'Reference cfr2997.funscript', script: ref, visible: true } : { ...g, visible: false }));
+D.ghosts = D.ghosts.map((g) => (g.id === 'ref' ? { ...g, name: 'cfr2997.funscript', script: ref, visible: true } : { ...g, visible: false }));
 
 let app;
 if (VIDEO) {

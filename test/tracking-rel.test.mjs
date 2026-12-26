@@ -29,7 +29,7 @@ test('relChannel: two groups approaching -> the value falls (closer = deeper), t
   const run = fixture(), c = relChannel(run, 'sem_penis', 'sem_hips');
   assert.equal(c.t.length, 60);
   assert.ok(Math.abs(c.v[0] - 1) < 1e-6 && Math.abs(c.v[59]) < 1e-6);   // farthest first, closest last
-  for (let i = 1; i < 60; i++) if (c.v[i] === c.v[i] && c.v[i - 1] === c.v[i - 1]) assert.ok(c.v[i] < c.v[i - 1]);   // wobble cancelled: strictly falling
+  for (let i = 1; i < 60; i++) if (c.v[i] === c.v[i] && c.v[i - 1] === c.v[i - 1]) assert.ok(c.v[i] < c.v[i - 1]);   // wobble canceled: strictly falling
   for (let i = 20; i < 25; i++) assert.ok(Number.isNaN(c.v[i]));
   assert.deepEqual(c.axes[0], { kind: 'sidecar', deg: 90 });
   assert.equal(c.min, 0); assert.equal(c.max, 1);
@@ -68,7 +68,7 @@ test('ids, labels, suggestions, pair, picker', () => {
   const run = fixture();
   assert.deepEqual(relSuggestions(run), [REL]);
   assert.deepEqual(relSuggestions({ channels: { g1p2_x: {}, sem_hips_x: {} } }), [], 'no seeded penis: none (a motion-group part never stands in)');
-  // a materialised rel channel never becomes a picker chip of its own
+  // a materialized rel channel never becomes a picker chip of its own
   assert.deepEqual(pickerChannels({ channels: { [REL]: {}, foo: {} } }), ['primary', 'foo']);
 });
 
@@ -120,7 +120,7 @@ before(async () => {
 });
 after(() => server?.close());
 function open(be, { ghosts = null, blocks = {} } = {}) {
-  const doc = { ...M.sampleDoc(), project: { path: PROJ }, scenes: [{ start_ms: 0, end_ms: 2000 }] };
+  const doc = { ...M.sampleDoc(), project: { path: PROJ }, shots: [{ start_ms: 0, end_ms: 2000 }] };
   if (ghosts) doc.ghosts = ghosts;
   const app = M.createMockApp({ backend: be, doc, keys: false }), tr = T.trackingFor(app);
   app.loadBlocks(blocks);

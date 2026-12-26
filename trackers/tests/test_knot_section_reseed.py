@@ -3,7 +3,7 @@ and comes back out. An old separate knot group gets its channels back (its re-se
 section's channels must too (today its members are the seed indices only, so once they are retired it reads None for
 the rest of the scene). CPU only (a fake runner).
 paw-adxi: a hidden section's members wait for it (no hull pick moves them onto the rest of the shaft), and while none of
-them shows, its centre is carried by the penis group's fit with _n 0 (never None while the penis is seen)."""
+them shows, its center is carried by the penis group's fit with _n 0 (never None while the penis is seen)."""
 import numpy as np
 
 from pawtrack import cli, partlabel
@@ -68,19 +68,20 @@ def test_a_section_never_seen_after_seeding_still_has_a_place(monkeypatch):
     monkeypatch.setattr(partlabel, "hydra_ready", lambda: False)
     res = knot_at(SECTION, [0, 30, 120, 239], hide=(1000, 10 ** 9))
     assert all(x is not None and n == 0 for x, n in res), res
-    assert all(abs(x - 0.36) < 0.03 for x, _ in res), res   # the section's centre on the static scene
+    assert all(abs(x - 0.36) < 0.03 for x, _ in res), res   # the section's center on the static scene
 
 
-def test_the_shaft_pass_takes_the_knot_section_as_a_base_end_hint():
-    """paw-adxi: an own knot group told the shaft pass where the base is (BASE_PARTS); the section does the same."""
-    from pawtrack import shaft
-    W, H, n = 320, 240, 20
-    xs = np.linspace(60, 260, 11)
-    pts = [[[float(x / W), 0.5, 1, 1, 0, 1] for x in xs] for _ in range(n)]
-    g = {"name": "p", "id": 1, "who": "c2", "part": "penis", "t_ms": 0, "poly": SQ(0.15, 0.45, 0.85, 0.55)}
-    ts = [k * 1000 / 30 for k in range(n)]
-    for side, want in ((0.7, 260), (0.15, 60)):   # the knot painted at the right end, then at the left end
-        kg = g | {"knot": [SQ(side, 0.45, side + 0.15, 0.55)]}
-        res = shaft.run_scene(ts, pts, [kg], kg, (W, H), {}, frame_at=None)
-        assert res["record"]["base_from"] == "own", res["record"]
-        assert abs(res["channels"]["bx"][0] * W - want) < 15, (side, res["channels"]["bx"][0] * W)
+def test_a_hidden_section_with_under_fit_min_penis_members_showing_moves_with_them():
+    """paw-fy92: the knot inside, only 1-3 penis members out (< FIT_MIN): carried by their offset, never None."""
+    anc = np.array([[0.40, 0.45], [0.38, 0.45], [0.50, 0.45], [0.55, 0.45], [0.60, 0.45], [0.65, 0.45]])
+    sem, knots = np.array([7] * 6), [("c2_knot", np.array([0, 1]), 7, None)]
+    shift = lambda t: np.array([0.02 * t, 0.0])
+    vis_at = [np.ones(6, bool), np.r_[False, False, True, True, True, True], np.r_[False, False, False, False, True, True],
+              np.r_[False, False, False, False, False, True]]
+    rows = [(t * 33, anc + shift(t), v) for t, v in enumerate(vis_at)]
+    chs = [{} for _ in rows]
+    C.knot_channels(rows, chs, [r[0] for r in rows], 1.0, P, np.zeros((len(rows), 2)), knots, sem=sem, anc=anc)
+    for t, ch in enumerate(chs):
+        assert ch["sem_c2_knot_x"] is not None, (t, ch)
+        assert abs(ch["sem_c2_knot_x"] - (0.39 + 0.02 * t)) < 1e-6, (t, ch["sem_c2_knot_x"])
+    assert [ch["sem_c2_knot_n"] for ch in chs] == [2 / 6, 0, 0, 0]

@@ -6,7 +6,7 @@
   import Select from '../../ui/kit/Select.svelte';
   import { inspector as insp } from './state.svelte.js';
   import { scopeOptions } from './logic.js';
-  const options = scopeOptions().map((o) => ({ ...o, tip: `${o.tip} (shared by Transform and Quick actions)` }));
+  const options = scopeOptions().map((o) => ({ ...o, tip: `${o.tip} (shared by Transform and Quick transforms)` }));
   let w = $state(320);
 </script>
 

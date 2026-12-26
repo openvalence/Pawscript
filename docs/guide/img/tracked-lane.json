@@ -1,0 +1,8 @@
+{"size":[1600,534],"regions":[
+{"n":1,"label":"The stroke line","box":[0.0999,0.4605,0.5059,0.2737]},
+{"n":2,"label":"The mark of a painted frame","box":[0.6097,0.3947,0.0123,0.0316]},
+{"n":3,"label":"The line under a shot","box":[0.0949,0.4184,0.9016,0.0158]},
+{"n":4,"label":"The run piece","box":[0.6125,0.7605,0.3479,0.0684]},
+{"n":5,"label":"The direction","box":[0.8273,0.7748,0.064,0.04]},
+{"n":6,"label":"The run controls","box":[0.1178,0.8408,0.8596,0.0579]}
+]}

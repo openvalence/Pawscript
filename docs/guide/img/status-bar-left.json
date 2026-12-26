@@ -1,0 +1,10 @@
+{"size":[1600,138],"regions":[
+{"n":1,"label":"The selection","box":[0.0054,0.4063,0.2273,0.2188]},
+{"n":2,"label":"Video size and frame rate","box":[0.2327,0.4063,0.161,0.2188]},
+{"n":3,"label":"The axis and its points","box":[0.3937,0.4063,0.1386,0.2188]},
+{"n":4,"label":"The origin of the script","box":[0.5323,0.4063,0.0771,0.2188]},
+{"n":5,"label":"The range","box":[0.6094,0.4063,0.1603,0.2188]},
+{"n":6,"label":"loop","box":[0.7697,0.4063,0.0921,0.2188]},
+{"n":7,"label":"The visible time","box":[0.8618,0.4063,0.0541,0.2188]},
+{"n":8,"label":"no follow","box":[0.9159,0.4063,0.0724,0.2188]}
+]}

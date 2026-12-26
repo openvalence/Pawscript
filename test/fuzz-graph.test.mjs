@@ -1,19 +1,14 @@
-// Fuzz tests for lib/graph: random valid DAGs over every registered node type (compile/evaluate never throw, errors are
-// clean diagnostics, script outputs are valid, evaluation is deterministic, serialise round trips), and edit ops through the
-// graph with random params and several spans equal the sequential direct calls.
+// Fuzz tests for lib/graph: random valid DAGs over the signal nodes (compile/evaluate never throw, errors are clean
+// diagnostics, script outputs are valid, evaluation is deterministic, serialize round trips).
 // Seeded (mulberry32). FUZZ_SEEDS=n scales the number of random graphs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isValid } from '../src/lib/core/script.js';
 import { mulberry32, hashSeed } from '../src/lib/gen/util.js';
-import { OPS } from '../src/lib/edit/index.js';
 import { emptyGraph, addNode, planLink, connect } from '../src/lib/graph/model.js';
-import { compile, evaluateSync, createCache, validate } from '../src/lib/graph/eval.js';
+import { compile, evaluateSync, createCache } from '../src/lib/graph/eval.js';
 import { parseGraph, serializeGraph } from '../src/lib/graph/serialize.js';
-import { atsToSpans } from '../src/lib/graph/types.js';
-import { EXCLUDED_OPS, TIME_SHIFT_OPS } from '../src/lib/graph/nodes/index.js';
-import { normalizeValues } from '../src/ui/kit/params.js';
-import { testRegistry, makeSnapshot, sourcesOf, randomScript, randomSignal, randomSpans, buildGraph, run, DUR } from './graph-nodes-fixtures.mjs';
+import { testRegistry, makeSnapshot, sourcesOf, randomSignal, randomSpans } from './graph-nodes-fixtures.mjs';
 
 const SEEDS = Number(process.env.FUZZ_SEEDS) || 60;
 const J = (x) => JSON.stringify(x);
@@ -87,49 +82,11 @@ test('fuzz graph: random valid DAGs evaluate without throwing; failures are clea
     const again = evaluate(g).res;
     for (const n of g.nodes) assert.equal(again.status.get(n.id), res.status.get(n.id), `nondeterministic status ${n.type}: ${tag}`);
     for (const [key, s] of scripts(res)) assert.deepEqual(again.values.get(key), s, `nondeterministic ${key}: ${tag}`);
-    // validate never throws and serialise round-trips
-    assert.ok(Array.isArray(validate(g, reg)));
+    // serialize round-trips
     const back = parseGraph(JSON.parse(J(serializeGraph(g))), reg);
-    assert.deepEqual(J(serializeGraph(back.graph ?? back)), J(serializeGraph(g)), `serialise round trip: ${tag}`);
+    assert.deepEqual(J(serializeGraph(back.graph ?? back)), J(serializeGraph(g)), `serialize round trip: ${tag}`);
   }
 });
-
-// ---- wrapped edit ops over several spans (random params) equal the sequential direct calls
-const FRAME = 1000 / 30;
-const edits = OPS.filter((o) => !EXCLUDED_OPS.includes(o.id) && !(o.group === 'select' || o.selection) && !TIME_SHIFT_OPS.includes(o.id));
-for (const op of edits) {
-  test(`fuzz graph edit.${op.id}: several spans equal sequential direct calls`, () => {
-    const type = `edit.${op.id}`, def = reg.get(type);
-    for (let seed = 0; seed < SEEDS / 3; seed++) {
-      const rng = mulberry32(hashSeed('fold', op.id, seed)), s = randomScript(rng);
-      const spans = []; let t = Math.floor(rng() * 8000);
-      for (let i = 0; i < 1 + Math.floor(rng() * 3); i++) {
-        const t0 = t, t1 = t0 + (rng() < 0.15 ? 0 : 200 + Math.floor(rng() * 5000));
-        spans.push({ t0, t1, kind: 'k' }); t = t1 + 100 + Math.floor(rng() * 8000);
-      }
-      const params = {};
-      for (const q of op.params) {
-        if (q.type === 'number' && op.playhead !== q.key && rng() < 0.7) { const lo = Math.max(q.min, -3000), hi = Math.min(q.max, 3000); params[q.key] = lo + rng() * (hi - lo); }
-        else if (q.type === 'choice' && rng() < 0.7) params[q.key] = pick(rng, q.choices);
-        else if (q.type === 'bool' && rng() < 0.7) params[q.key] = rng() < 0.5;
-      }
-      snap.fx = { script: s, where: spans };
-      const g = buildGraph(reg, [{ id: 'i', type: 'fx.script', params: { key: 'script' } }, { id: 'w', type: 'fx.spans', params: { key: 'where' } }, { id: 'n', type, params }],
-        [['i', 'value', 'n', 'script'], ['w', 'value', 'n', 'where']]);
-      const { res } = run(reg, g, snap, { targets: ['n'] });
-      const p = normalizeValues(def.params, g.nodes.find((n) => n.id === 'n').params);
-      if ((op.id === 'quantize' || op.id === 'nudgeTime') && !(p.frameMs > 0)) p.frameMs = FRAME;
-      let want = s, threw = false;
-      try { for (const sp of spans) want = op.apply(want, sp.t0 === sp.t1 ? { ats: [sp.t0] } : { t0: sp.t0, t1: sp.t1 - 1 }, p).script; } catch { threw = true; }
-      if (threw) continue;
-      const tag = `${type} seed ${seed} spans ${J(spans)} params ${J(params)} script ${J(s.length)} pts`;
-      assert.equal(res.status.get('n'), 'ok', `${tag}: ${J(res.diags.filter((d) => d.node === 'n'))}`);
-      assert.deepEqual(res.values.get('n:script'), want, tag);
-      assert.ok(isValid(res.values.get('n:script')), tag);
-    }
-  });
-}
-void DUR; void atsToSpans;
 
 test('fuzz graph: coverage - most node types reach status ok in some random graph', () => {
   const ok = new Set(), seen = new Set(), errs = new Map();

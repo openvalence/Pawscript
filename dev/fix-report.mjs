@@ -28,34 +28,39 @@ export function load(paths) {
   return out;
 }
 
-/** Usage records of sessions without fixes.jsonl episodes -> episodes (live facts regrouped, older sessions replayed). */
+/** Usage records -> episodes: live facts regrouped (sessions without fixes.jsonl episodes), older sessions replayed from their raw
+ *  events, and in every live session the undo steps its log then had no rule for, replayed through today's rules (paw-ix6c: the
+ *  unified timeline's labels; those episodes are marked replayed). */
 export function episodesFrom(usage, have = new Set()) {
   const bySession = new Map();
-  for (const r of [...usage].sort((a, b) => ms(a.t) - ms(b.t))) { if (have.has(r.s)) continue; if (!bySession.has(r.s)) bySession.set(r.s, []); bySession.get(r.s).push(r); }
+  for (const r of [...usage].sort((a, b) => ms(a.t) - ms(b.t))) { if (!bySession.has(r.s)) bySession.set(r.s, []); bySession.get(r.s).push(r); }
   const out = [];
   for (const [s, recs] of bySession) {
-    const g = new Grouper({ onClose: (e) => out.push({ ...e, replayed: !recs.some((r) => FACT.test(r.k)) || undefined }) });
-    if (recs.some((r) => FACT.test(r.k))) {
-      for (const r of recs) {
-        if (!FACT.test(r.k)) continue;
+    const facts = recs.filter((r) => FACT.test(r.k)), live = facts.length > 0;
+    if (live && !have.has(s)) {
+      const g = new Grouper({ onClose: (e) => out.push(e) });
+      for (const r of facts) {
         const { t, k, ...rest } = r, f = { ...rest, t: ms(t), s, kind: k };
         if (k === 'fix:strokes.pointsSummary') Object.assign(f, { kind: 'fix:strokes.points', key: 'accept' + r.accept, points: rest, t0: r.t0, t1: r.t1, n: undefined });
         g.add(f);
       }
-    } else {
-      const det = new Detector();
-      let project = '', video = '', at = null;
-      for (const r of recs) {
-        const t = ms(r.t);
-        if (r.k === 'project:open') { g.closeAll(); video = r.file || ''; project = video ? projectId({ name: video }) : ''; at = null; continue; }
-        if (r.k === 'play:seek' && Number.isFinite(r.to)) at = r.to;
-        if ((r.k === 'play:pause' || r.k === 'play:play') && Number.isFinite(r.at)) at = r.at;
-        for (const f of det.see({ ...r, t })) {
-          if (f.kind === 'auto:describe') continue;   // a scene index: no scene list to place it in
-          f.project = project; if (video) f.video = video;
-          if (f.t0 == null && f.scope !== 'video' && at != null) f.at = Math.round(at);
-          g.add(f);
-        }
+      g.closeAll();
+    }
+    // a live step's facts carry its time (FixLog writes them as the step lands): a step with none had no rule then
+    const factMs = new Set(facts.map((r) => ms(r.t))), hadFact = (t) => { for (let d = -50; d <= 50; d++) if (factMs.has(t + d)) return true; return false; };
+    const g = new Grouper({ onClose: (e) => out.push({ ...e, replayed: true }) }), det = new Detector();
+    let project = '', video = '', at = null;
+    for (const r of recs) {
+      const t = ms(r.t);
+      if (r.k === 'project:open') { g.closeAll(); video = r.file || ''; project = video ? projectId({ name: video }) : ''; at = null; continue; }
+      if (r.k === 'play:seek' && Number.isFinite(r.to)) at = r.to;
+      if ((r.k === 'play:pause' || r.k === 'play:play') && Number.isFinite(r.at)) at = r.at;
+      if (live && (r.k !== 'edit:commit' || hadFact(t))) continue;
+      for (const f of det.see({ ...r, t })) {
+        if (f.kind === 'auto:describe') continue;   // a scene index: no scene list to place it in
+        f.project = project; if (video) f.video = video;
+        if (f.t0 == null && f.scope !== 'video' && at != null) f.at = Math.round(at);
+        g.add(f);
       }
     }
     g.closeAll();
@@ -65,6 +70,7 @@ export function episodesFrom(usage, have = new Set()) {
 
 // the automatic step a fix area corrects (for fixes made in an episode that has no automatic output of its own)
 const HOME = { 'structure.cut': 'shots.detect', 'structure.merge': 'shots.detect', 'structure.split': 'shots.detect', 'structure.take': 'shots.detect',
+  'structure.fade': 'shots.detect', 'structure.camera': 'shots.detect', 'structure.shotType': 'shots.detect', 'acts.*': 'describe', 'chapters.*': 'describe',   /* old logs: the Chapters row went 2026-12-14 */
   'structure.tag': 'describe', 'structure.offscreen': 'describe', 'finish.*': 'finish.autorange', 'spurts.hand': 'spurts.detect', 'spurts.drop': 'spurts.place',
   'spurts.move': 'spurts.place', 'seed.dropFill': 'seed.repeat', 'seed.*': 'seed.suggest', 'signal.*': 'track.run', 'track.*': 'track.run', 'strokes.points': 'strokes.accept', 'strokes.acceptUndone': 'strokes.accept',
   'strokes.detail': 'strokes.accept', 'strokes.simplify': 'strokes.accept', 'fx.knotting': 'fx.knotting' };
@@ -73,7 +79,7 @@ const step = (k) => k.slice(k.indexOf(':') + 1);
 const where = (e) => `${e.video ? clip(e.video, 40) : e.project || '?'}${e.scene != null ? ' S' + e.scene : e.t0 != null ? ' @' + mmss((e.t0 + e.t1) / 2) : ''}`;
 
 /** {usage, episodes, notes} -> the report model (what --json prints). opts: {since, project}. */
-export function analyse({ usage = [], episodes = [], notes = [] }, { since = '', project = '' } = {}) {
+export function analyze({ usage = [], episodes = [], notes = [] }, { since = '', project = '' } = {}) {
   const have = new Set(episodes.map((e) => e.s));
   let eps = [...episodes, ...episodesFrom(usage, have)];
   const keep = (r) => (!since || String(r.t) >= since) && (!project || r.project === project || String(r.video || '').toLowerCase().includes(project.toLowerCase()));
@@ -164,6 +170,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!fs.existsSync(dir)) { console.error('no data folder at ' + dir + '; pass a folder or files'); process.exit(1); }
     paths = [dir];
   }
-  const m = analyse(load(paths), { since, project });
+  const m = analyze(load(paths), { since, project });
   process.stdout.write(json ? JSON.stringify({ ...m, episodes: m.episodes.map(({ items: _i, ...e }) => e) }, null, 1) + '\n' : markdown(m));   // eslint-disable-line no-unused-vars
 }

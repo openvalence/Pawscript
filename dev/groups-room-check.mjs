@@ -44,7 +44,7 @@ for (const [w, h] of [[900, 600], [1280, 720], [1707, 913]]) {
     const G = window.__pawDev.groupsFor(app);
     if (G.on) G.toggle();
     app.layout.reset(); app.setMode('track');
-    app.doc.scenes = [{ start_ms: 0, end_ms: 15000, tags: ['handjob'] }, { start_ms: 15000, end_ms: 40000 }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: 15000, tags: ['handjob'] }, { start_ms: 15000, end_ms: 40000 }]);
     app.settings.set('onboard.hints', true); app.player.pause(); app.player.seek(5000);
   });
   await wait(700);

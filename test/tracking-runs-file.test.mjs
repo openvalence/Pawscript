@@ -125,9 +125,9 @@ test('a write failure is reported by blocksSaved (the save keeps the document di
 test('a finished track marks the document dirty', async () => {
   const be = M.mockBackend();
   be.sidecar = async (req, h) => {
-    if (req.cmd !== 'track') return { result: null, error: 'no', cancelled: false };
+    if (req.cmd !== 'track') return { result: null, error: 'no', canceled: false };
     h?.onFrames?.([{ t_ms: 0, value: 0.5, overlay: null }]);
-    return { result: { samples: [[0, 0.5]], points: [{ at: 0, pos: 50 }] }, error: null, cancelled: false };
+    return { result: { samples: [[0, 0.5]], points: [{ at: 0, pos: 50 }] }, error: null, canceled: false };
   };
   const a = open(be);
   await a.tr.runsLoad;
@@ -165,9 +165,9 @@ test('paw-up1r: the continuous write puts the runs in <stem>.pawruns only when t
   const { createProject } = await server.ssrLoadModule('/src/app/project.svelte.js');
   const be = M.mockBackend();
   be.sidecar = async (req, h) => {
-    if (req.cmd !== 'track') return { result: null, error: 'no', cancelled: false };
+    if (req.cmd !== 'track') return { result: null, error: 'no', canceled: false };
     h?.onFrames?.([{ t_ms: 0, value: 0.5, overlay: { points: [], boxes: [], pts: [[0.5, 0.25, 1, 3]] } }, { t_ms: 33, value: 0.6, overlay: null }]);
-    return { result: { samples: [[0, 0.5], [33, 0.6]], points: [{ at: 0, pos: 50 }] }, error: null, cancelled: false };
+    return { result: { samples: [[0, 0.5], [33, 0.6]], points: [{ at: 0, pos: 50 }] }, error: null, canceled: false };
   };
   const writes = [], write = be.writeBytes.bind(be);
   be.writeBytes = async (p, b) => { writes.push(p); return write(p, b); };
@@ -181,7 +181,7 @@ test('paw-up1r: the continuous write puts the runs in <stem>.pawruns only when t
   const r1 = await track();
   assert.ok(r1.run);
   assert.equal(await project.flush(), true);
-  a.app.transact('chapter', () => { a.app.doc.chapters = [{ id: 'c1', t0: 0, t1: 500, name: 'x', color: null }]; });
+  a.app.transact('bookmark', () => { a.app.doc.bookmarks = [{ id: 'c1', at: 500, note: 'x' }]; });
   assert.equal(await project.flush(), true);   // a write with no run change writes no runs
   assert.equal(runsWrites().length, 1);
   const r2 = await track();
@@ -290,4 +290,14 @@ test('paw-o60v.3: a save or autosave started under project A never writes into p
     assert.ok(writes.every(([path, ids]) => path !== BRUNS && !ids.includes('run9')), `${label}: ${JSON.stringify(writes)}`);
     assert.equal(a.tr.runsDirty, true, `${label}: B's unsaved runs stay to be written`);
   }
+});
+
+test('paw-9h1: a project with no .pawruns yet is not read (the asset protocol would log a 404 on every open)', async () => {
+  const be = M.mockBackend(), reads = [];
+  const readBytes = be.readBytes?.bind(be);
+  be.readBytes = async (p, ...r) => { reads.push(p); return readBytes(p, ...r); };
+  const a = open(be);
+  await a.tr.runsLoad;
+  assert.ok(!reads.some((p) => /\.pawruns$/.test(String(p))), 'no read of a file that does not exist: ' + JSON.stringify(reads));
+  assert.equal(a.tr.runsFile?.ok, true, 'the missing file is the normal first state');
 });

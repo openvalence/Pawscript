@@ -23,23 +23,44 @@ test('the store: the status bar and the sweep stop short of full, and the result
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
   try {
     const M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
-    const app = M.createMockApp({ doc: { ...M.sampleDoc(), ghosts: [], scenes: [] }, keys: false }), tr = T.trackingFor(app);
+    const app = M.createMockApp({ doc: { ...M.sampleDoc(), ghosts: [], shots: [] }, keys: false }), tr = T.trackingFor(app);
     tr.path = tr.videoPath;   // openVideo runs from an effect, which the server build does not run
     const seen = {};
     const t = Array.from({ length: 90 }, (_, i) => Math.round((i * 1000) / 30));
     app.backend.sidecar = async (q, h) => {
-      if (q.cmd !== 'track') return { result: null, error: null, cancelled: true };
+      if (q.cmd !== 'track') return { result: null, error: null, canceled: true };
       h.onEvent({ type: 'progress', done: 90, total: 90, stage: 'points' });
       seen.points = { label: tr.progressLabel, frac: tr.progressFrac, bar: app.tasks.map((k) => k.done / k.total) };
       h.onFrames(t.map((ms) => ({ t_ms: ms, value: 0.5, overlay: null })));
       const result = { type: 'result', samples: t.map((ms) => [ms, 0.5 + 0.4 * Math.sin(ms / 200)]), points: [{ at: 0, pos: 10 }, { at: 2900, pos: 90 }], scenes: [{ start_ms: 0, end_ms: 3000, sign: 1 }], notes: [], channels: {} };
       h.onEvent(result);
       seen.result = { label: tr.progressLabel, busy: tr.busy, runs: tr.runs.length };
-      return { result, error: null, cancelled: false };
+      return { result, error: null, canceled: false };
     };
     const r = await tr.runTrack({ id: 'fake.box', name: 'Fake box', params: [] }, { start: 0, end: 3000 }, {}, { kind: 'box', x: 0.2, y: 0.2, w: 0.3, h: 0.3 }, [], { check: false });
     assert.deepEqual(seen.points, { label: '99 % · making points', frac: 0.99, bar: [0.99] });
     assert.deepEqual(seen.result, { label: '99 % · reading the result', busy: 'track', runs: 0 }, 'the job is still on, under its own words, until the run is made');
     assert.ok(r.run && tr.runs.length === 1 && !tr.busy, 'then the run is on the timeline and the job is over');
+
+    // paw-xlaxt: a stopped tracker gets the time to end its step: a job started meanwhile waits in the queue, and says so
+    app.backend.isTauri = true;
+    let start; const begun = new Promise((ok) => { start = ok; }), waits = [];
+    app.backend.sidecar = async (q, h) => { waits.push(tr.progressLabel); await begun; h.onStart(); waits.push(tr.progressLabel); return { result: {}, error: null, canceled: false }; };
+    const p = tr.job('track', { cmd: 'track' }, { task: false });
+    await new Promise((ok) => setTimeout(ok, 5)); start(); await p;
+    assert.deepEqual(waits, ['waiting for the last job to end', 'starting the tracker']);
+
+    // a stop is said at once, in the panel and the status bar, while the tracker still finishes its step
+    let told; const asked = new Promise((ok) => { told = ok; });
+    app.backend.cancelSidecar = async () => told();
+    app.backend.sidecar = async (q, h) => { h.onStart(); h.onEvent({ type: 'progress', done: 30, total: 90, stage: 'tracking' }); await asked; await new Promise((ok) => setTimeout(ok, 50)); return { result: null, error: null, canceled: true }; };
+    const s = tr.job('track', { cmd: 'track' });
+    await new Promise((ok) => setTimeout(ok, 5));
+    assert.match(tr.progressLabel, /33 %/);
+    tr.tick++;   // live frames arrived (track-store.svelte.js): the repaint counter is not the stop's own clock (owner 2026-12-24: "tr.tick is not a function", no run could be stopped)
+    tr.cancel();
+    assert.deepEqual([tr.busy, tr.progressLabel, app.tasks[0]?.label], ['track', 'stopping', 'Tracking · stopping']);
+    assert.ok((await s).canceled);
+    assert.deepEqual([tr.busy, tr.stopping, typeof tr.tick], ['', false, 'number']);
   } finally { await server.close(); }
 });

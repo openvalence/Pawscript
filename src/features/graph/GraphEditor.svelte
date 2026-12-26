@@ -29,19 +29,20 @@
     duplicate as dupNodes, addFrame, patchFrame, removeFrames, toPreset, applyPreset, snap, GRID,
   } from '../../lib/graph/model.js';
   import {
-    toWorld, zoomAt, fitView, boundsOf, boxOf, boxSelect, visibleWorld, overlaps, wirePath, wireAt, strokeCutsWire,
+    toWorld, zoomAt, fitView, boundsOf, boxOf, boxSelect, visibleWorld, wirePath, wireAt, strokeCutsWire,
     distToWire, gridOf, centerOn, wheelFactor, K_MIN, K_MAX,
   } from './editor/geometry.js';
   import { eventChord } from '../../app/keymap.js';
-  import { classifyDown, passed, pressSelect, releaseSelect, escapeTarget, canvasKey } from './editor/gestures.js';
+  import { classifyDown, passed, pressSelect, releaseSelect, escapeTarget, canvasKey, onControl } from './editor/gestures.js';
   import { align as alignRects, distribute as distRects, autoLayout, freeSpot } from './editor/layout.js';
-  import { neighbour, followWire as follow, siblings, connectTargets, readingOrder } from './editor/keyboard.js';
+  import { neighbor, followWire as follow, siblings, connectTargets, readingOrder } from './editor/keyboard.js';
   import { writeClip, readClip, pasteSpot, plural } from './editor/clipboard.js';
 import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
-  import { paletteItems, compatibleItems, titleOf, portLabel, autoBindParams } from './editor/cards.js';
+  import { paletteItems, compatibleItems, titleOf, portLabel } from './editor/cards.js';
   import { TYPE_COLOR, clearColors, fmtT } from './editor/plot.js';
+  import { defaultsOf } from '../../ui/kit/params.js';
   import { clip } from './ui.svelte.js';
-  import { PRESETS, resolveSlot } from './deps.js';
+  import { playheadFrameStart } from '../../lib/lane.js';
 
   let { app, ctl, ui } = $props();
 
@@ -85,7 +86,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
   let movingT = 0, saveT = 0;
   const viewKey = (id) => `graph.view.${id}`;
   let viewFor = null, pendingFit = false;
-  /** Fit once every card has been measured (a fit on guessed sizes lands off-centre). */
+  /** Fit once every card has been measured (a fit on guessed sizes lands off-center). */
   function fitWhenMeasured() {
     if (!pendingFit || !g || !vw) return;
     if (g.nodes.some((n) => !geo.has(n.id))) return;
@@ -107,7 +108,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
     view = v;
     moving = true;
     clearTimeout(movingT);
-    movingT = setTimeout(() => { moving = false; reportVisible(); }, 160);
+    movingT = setTimeout(() => { moving = false; }, 160);
     clearTimeout(saveT);
     const id = g?.id;
     saveT = setTimeout(() => id && app.settings?.set?.(viewKey(id), { x: Math.round(view.x), y: Math.round(view.y), k: +view.k.toFixed(4) }), 400);
@@ -183,27 +184,10 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
   });
   const touched = $derived(new Set((g?.links || []).filter((l) => ui.sel.has(l.from) || ui.sel.has(l.to)).map((l) => l.id)));
 
-  // ---- culling: tell the controller which cards are on screen (windowed preview) ---------------------------
-  let lastVisible = '';
-  function reportVisible() {
-    if (!g || !vw) return;
-    const b = visibleWorld(view, vw, vh, 80);
-    const ids = g.nodes.filter((n) => overlaps(rectOf(n), b)).map((n) => n.id);
-    const key = ids.join(',');
-    if (key !== lastVisible) { lastVisible = key; ctl.setVisible?.(ids); }
-  }
-  $effect(() => { void g; void vw; void vh; untrack(reportVisible); });
-  // the shared time view, widened 25 % each side, is the preview window
-  $effect(() => {
-    const v = app.view, dur = app.durationMs || 0;
-    if (!v || !g) return;
-    const pad = v.span * 0.25;
-    untrack(() => ctl.requestPreview?.({ t0: Math.max(0, v.start - pad), t1: Math.min(dur || Infinity, v.start + v.span + pad) }));
-  });
   // playhead and hover cursor for every sparkline at once: CSS variables (fractions of the time view)
   $effect(() => {
     if (!layer) return;
-    const v = app.view, t = app.player?.timeMs ?? 0, h = ctl.hoverTime;
+    const v = app.view, t = playheadFrameStart(app.player), h = ctl.hoverTime;
     layer.style.setProperty('--ph', v ? String((t - v.start) / v.span) : '-1');
     layer.style.setProperty('--hv', v && h != null ? String((h - v.start) / v.span) : '-1');
   });
@@ -226,7 +210,6 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
   }
   const vpRect = () => vp.getBoundingClientRect();
   const local = (e) => { const r = vpRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const worldOf = (e) => toWorld(view, ...local(e));
 
   // ---- mutations --------------------------------------------------------------------------------------------
   function mutate(label, fn, at) {
@@ -261,7 +244,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
     if (t.closest('.gpal, .gmini, .gover, .ghover')) return { on: 'overlay' };
     const sock = t.closest('[data-sock]');
     if (sock) return { on: 'socket', sock };
-    if (t.closest('input, textarea, select, [role=combobox], .k-number-field, .k-switch, .gbtn, .gbadge, .gspark canvas, .gnote-text')) return { on: 'control' };
+    if (onControl(t)) return { on: 'control' };
     if (t.closest('.gwire-hit')) return { on: 'wire', wire: t.closest('.gwire-hit').dataset.link };
     if (t.closest('[data-fedge]')) return { on: 'frameEdge', frame: t.closest('[data-fid]').dataset.fid };
     const node = t.closest('[data-gid]');
@@ -273,6 +256,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
 
   let pointerFocus = false;
   function down(e) {
+    if (grab) { e.preventDefault(); e.stopPropagation(); if (e.button === 0) commitGrab(); else { cancelGrab(); swallowMenu = true; } return; }
     pointerFocus = true;
     setTimeout(() => (pointerFocus = false), 0);
     lastPt = local(e);
@@ -332,6 +316,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
 
   function move(e) {
     lastPt = local(e);
+    if (grab) { grabMove(e); return; }
     if (!gest) return;
     if (gest.kind === 'pinch') {
       if (!touches.has(e.pointerId)) return;
@@ -503,7 +488,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
       finishLink(from, s, null, [sx, sy]);
       return;
     }
-    if (kwire && kwire.node === s.node && kwire.side === s.side && kwire.port === s.port) { kwire = null; hints = null; ui.say('wiring cancelled'); return; }
+    if (kwire && kwire.node === s.node && kwire.side === s.side && kwire.port === s.port) { kwire = null; hints = null; ui.say('wiring canceled'); return; }
     kwire = s;
     startWiring(s, null);
     wiring = null;
@@ -536,7 +521,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
     const chord = eventChord(e);
     const act = canvasKey({
       chord, inField, prevented: e.defaultPrevented, onCardControl: !!t.closest('[data-gid] .gctl'),
-      winner: inField || !chord ? null : app.commands?.winner?.(chord) ?? null,
+      winner: inField || !chord ? null : (ctl.keyAction?.(chord) ? 'controller' : null) ?? app.commands?.winner?.(chord) ?? null,   // a controller with its own keymap (the mask chains) takes its keys
     });
     if (act === 'card') { const card = t.closest('[data-gid]'); t.blur?.(); card?.focus({ preventScroll: true }); e.stopPropagation(); }
     else if (act === 'search') { e.preventDefault(); openPalette({ query: e.key }); }
@@ -553,6 +538,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
 
   // ---- context menus ------------------------------------------------------------------------------------------
   function contextmenu(e) {
+    if (swallowMenu || grab) { e.preventDefault(); swallowMenu = false; if (grab) cancelGrab(); return; }
     if (e.target.closest('input, textarea, .gpal, .gover')) return;
     e.preventDefault();
     lastPt = local(e);
@@ -573,41 +559,41 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
       openPalette({ at: lastPt });
     }
   }
-  const SERIES_KEYS = ['sky', 'orange', 'green', 'yellow', 'blue', 'vermilion', 'pink', 'grey', 'violet', 'lime'];
+  const SERIES_KEYS = ['sky', 'orange', 'green', 'yellow', 'blue', 'vermilion', 'pink', 'gray', 'violet', 'lime'];
+  // a controller with its own keymap shows its keys in the menu (an action it does not list: no key); else the script graph's
+  const mk = (action, dflt) => (ctl.menuKeys ? ctl.menuKeys[action] ?? undefined : dflt);
   function nodeMenu(id) {
     const n = byId.get(id), many = ui.sel.size > 1;
+    const def = n && reg.get(n.type), keep = new Set((def?.params || []).filter((p) => p.seed || p.hidden).map((p) => p.key));
     return [
-      { label: 'Probe output', icon: 'target', shortcut: 'P', run: () => ctl.setProbe?.(id) },
-      { label: 'Pin as A', shortcut: 'Alt+A', run: () => ctl.pin?.('A', id) },
-      { label: 'Pin as B', shortcut: 'Alt+B', run: () => ctl.pin?.('B', id) },
-      { label: 'Snapshot to ghost', icon: 'pin', shortcut: 'S', run: () => ctl.snapshot?.(id) },
+      // the painter's mask chains are the one controller: a probe, no pins, no snapshots
+      ...(ctl.setProbe ? [{ label: 'Probe output', icon: 'target', shortcut: mk('probe', 'P'), run: () => ctl.setProbe(id) }, { separator: true }] : []),
+      ...(def?.params?.length ? [{ label: 'Reset node', icon: 'refresh', run: () => mutate('reset node', (gr) => setParams(gr, reg, id, defaultsOf(def.params.filter((p) => !keep.has(p.key))))) }] : []),
+      { label: n?.muted ? 'Un-bypass' : 'Bypass', icon: 'power', shortcut: mk('mute', 'M'), run: () => api.toggleMute() },
+      { label: n?.collapsed ? 'Expand' : 'Collapse', shortcut: mk('collapse', 'H'), run: () => api.toggleCollapse() },
+      { label: 'Color', items: [{ label: 'None', run: () => colorSel(null) }, ...SERIES_KEYS.map((k) => ({ label: k[0].toUpperCase() + k.slice(1), run: () => colorSel(k) }))] },
       { separator: true },
-      { label: n?.muted ? 'Un-bypass' : 'Bypass', icon: 'power', shortcut: 'M', run: () => api.toggleMute() },
-      { label: n?.collapsed ? 'Expand' : 'Collapse', shortcut: 'H', run: () => api.toggleCollapse() },
-      { label: 'Colour', items: [{ label: 'None', run: () => colorSel(null) }, ...SERIES_KEYS.map((k) => ({ label: k[0].toUpperCase() + k.slice(1), run: () => colorSel(k) }))] },
-      { separator: true },
-      { label: 'Duplicate', icon: 'duplicate', shortcut: 'Ctrl+D', run: () => api.duplicate() },
-      { label: 'Copy', icon: 'copy', shortcut: 'Ctrl+C', run: () => api.copy() },
-      { label: 'Cut', icon: 'cut', shortcut: 'Ctrl+X', run: () => api.cut() },
-      { label: 'Group in frame', icon: 'frame', shortcut: 'Ctrl+G', run: () => api.group() },
-      { label: 'Save selection as preset…', run: () => api.savePreset() },
+      { label: 'Duplicate', icon: 'duplicate', shortcut: mk('duplicate', 'Ctrl+D'), run: () => api.duplicate() },
+      { label: 'Copy', icon: 'copy', shortcut: mk('copy', 'Ctrl+C'), run: () => api.copy() },
+      { label: 'Cut', icon: 'cut', shortcut: mk('cut', 'Ctrl+X'), run: () => api.cut() },
+      { label: 'Group in frame', icon: 'frame', shortcut: mk('group', 'Ctrl+G'), run: () => api.group() },
       ...(many ? [{ label: 'Align', items: [
         { label: 'Left', run: () => api.align('left') }, { label: 'Right', run: () => api.align('right') },
         { label: 'Top', run: () => api.align('top') }, { label: 'Bottom', run: () => api.align('bottom') },
-        { label: 'Centre horizontally', run: () => api.align('hcenter') }, { label: 'Centre vertically', run: () => api.align('vcenter') },
+        { label: 'Center horizontally', run: () => api.align('hcenter') }, { label: 'Center vertically', run: () => api.align('vcenter') },
         { separator: true }, { label: 'Distribute horizontally', run: () => api.distribute('x') }, { label: 'Distribute vertically', run: () => api.distribute('y') },
       ] }, { label: 'Auto-arrange', run: () => api.arrange() }] : []),
       { separator: true },
-      { label: 'Dissolve (keep wires)', shortcut: 'Ctrl+Delete', run: () => api.remove(true) },
-      { label: 'Delete', icon: 'delete', shortcut: 'Del', run: () => api.remove(false) },
+      { label: 'Dissolve (keep wires)', shortcut: mk('dissolve', 'Ctrl+Delete'), run: () => api.remove(true) },
+      { label: 'Delete', icon: 'delete', shortcut: mk('delete', 'Del'), run: () => api.remove(false) },
     ];
   }
   function frameMenu(id) {
     const f = frames.find((x) => x.id === id);
     return [
       { label: f?.note ? 'Edit note' : 'Rename', icon: 'pen', run: () => { editFrame = id; } },
-      { label: 'Colour', items: [{ label: 'None', run: () => mutate('frame colour', (gr) => patchFrame(gr, id, { color: null })) },
-        ...SERIES_KEYS.map((k) => ({ label: k[0].toUpperCase() + k.slice(1), run: () => mutate('frame colour', (gr) => patchFrame(gr, id, { color: k })) }))] },
+      { label: 'Color', items: [{ label: 'None', run: () => mutate('frame color', (gr) => patchFrame(gr, id, { color: null })) },
+        ...SERIES_KEYS.map((k) => ({ label: k[0].toUpperCase() + k.slice(1), run: () => mutate('frame color', (gr) => patchFrame(gr, id, { color: k })) }))] },
       { label: 'Fit to contents', run: () => fitFrame(id) },
       { separator: true },
       { label: f?.note ? 'Delete note' : 'Delete frame (keep nodes)', icon: 'delete', run: () => mutate('delete frame', (gr) => removeFrames(gr, [id])) },
@@ -615,13 +601,13 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
   }
   function colorSel(k) {
     const ids = [...ui.sel].filter((id) => byId.has(id));
-    mutate('colour', (gr) => ids.reduce((acc, id) => setNodeProps(acc, id, { color: k }), gr));
+    mutate('color', (gr) => ids.reduce((acc, id) => setNodeProps(acc, id, { color: k }), gr));
   }
 
   // ---- palette -----------------------------------------------------------------------------------------------
   let pal = $state.raw(null);  // { x, y (viewport), wx, wy (world), from?, append?, before?, splice?, query, mode }
   const allItems = $derived(paletteItems(reg.list()));
-  const presetItems = $derived(PRESETS.map((p) => ({ key: 'preset:' + p.id, type: null, title: p.name, group: 'Presets', help: p.description, aliases: p.tags || [], params: [], ins: [], outs: [], preset: p })));
+  const presetItems = $derived((ctl.presets || []).map((p) => ({ key: 'preset:' + p.id, type: null, title: p.name, group: 'Presets', help: p.description, aliases: p.tags || [], params: [], ins: [], outs: [], preset: p })));
   const palItems = $derived.by(() => {
     if (!pal) return [];
     if (pal.mode === 'targets') return pal.items;
@@ -679,7 +665,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
     }
     ui.noteRecent(it.key);
     let id = null, unwired = '';
-    const params = { ...autoBindParams(it.def, ctl.sources, resolveSlot), ...(it.variant?.params || {}) };
+    const params = { ...(it.variant?.params || {}) };
     const why = mutate(`add ${it.title}`, (gr) => {
       const r = addNode(gr, reg, it.type, { x: P.wx, y: P.wy, params });
       id = r.id;
@@ -746,7 +732,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
   function walk(dir) {
     const from = current();
     const rects = g.nodes.map(rectOf);
-    const id = from ? neighbour(rects, from, dir) : readingOrder(rects)[0];
+    const id = from ? neighbor(rects, from, dir) : readingOrder(rects)[0];
     if (id) { ui.select([id]); revealNode(id); focusNode(id); }
   }
   let wireIdx = 0, wireFrom = null;
@@ -768,12 +754,12 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
     const id = current();
     if (!id) { ui.say('select a node first'); return; }
     const ps = portsOf.get(id);
-    const centre = (nid) => { const r = rectOf(byId.get(nid)); return [r.x + r.w / 2, r.y + r.h / 2]; };
+    const center = (nid) => { const r = rectOf(byId.get(nid)); return [r.x + r.w / 2, r.y + r.h / 2]; };
     const plan = (link) => planLink(g, reg, link);
     const opts = [];
-    for (const p of ps.outs) for (const t of connectTargets({ graph: g, from: { node: id, port: p.name, side: 'out' }, portsOf: (n) => portsOf.get(n), plan, posOf: centre }))
+    for (const p of ps.outs) for (const t of connectTargets({ graph: g, from: { node: id, port: p.name, side: 'out' }, portsOf: (n) => portsOf.get(n), plan, posOf: center }))
       opts.push({ key: `o:${p.name}>${t.node}:${t.port}`, title: `${portLabel(p)} → ${titleById(t.node)} · ${t.label}`, group: t.adapter ? `via ${t.adapter}` : 'direct', help: t.replace ? 'replaces its current wire' : '', ins: [], outs: [t.type], run: () => finishLink({ node: id, side: 'out', port: p.name }, { node: t.node, side: 'in', port: t.port }, null) });
-    for (const p of [...ps.ins, ...ps.params]) for (const t of connectTargets({ graph: g, from: { node: id, port: p.name, side: 'in' }, portsOf: (n) => portsOf.get(n), plan, posOf: centre }))
+    for (const p of [...ps.ins, ...ps.params]) for (const t of connectTargets({ graph: g, from: { node: id, port: p.name, side: 'in' }, portsOf: (n) => portsOf.get(n), plan, posOf: center }))
       opts.push({ key: `i:${p.name}<${t.node}:${t.port}`, title: `${portLabel(p)} ← ${titleById(t.node)} · ${t.label}`, group: t.adapter ? `via ${t.adapter}` : 'direct', help: linkInfo.ins.get(id)?.has(p.name) ? 'replaces its current wire' : '', ins: [t.type], outs: [], run: () => finishLink({ node: id, side: 'in', port: p.name }, { node: t.node, side: 'out', port: t.port }, null) });
     if (!opts.length) { ui.say('nothing on the canvas can connect to this node'); return; }
     const r = rectOf(byId.get(id));
@@ -800,14 +786,41 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
     if (!why) pasteState = spot.state;
     if (ids.length) { ui.select(ids); ui.say(`pasted ${plural(ids.length, 'node')}`); }
   }
-  function duplicate() {
+  function duplicate({ grab: andGrab = false, keepInputs = false } = {}) {
     const ids = selNodes();
     if (!ids.length) return;
     let map = {};
-    mutate(`duplicate ${ids.length}`, (gr) => { const r = dupNodes(gr, ids, { dx: 2 * GRID, dy: 2 * GRID }); map = r.map; return r.graph; });
+    const off = andGrab ? 0 : 2 * GRID;
+    const why = mutate(`duplicate ${ids.length}`, (gr) => { const r = dupNodes(gr, ids, { dx: off, dy: off, keepInputs }); map = r.map; return r.graph; });
     const made = Object.values(map);
-    if (made.length) { ui.select(made); focusNode(made[0]); }
+    if (!made.length || why) return;
+    ui.select(made);
+    if (andGrab) startGrab(made, () => ctl.undo()); else focusNode(made[0]);
   }
+
+  // ---- grab (Blender's G; Shift+D grabs the copies): the selection follows the pointer, a click or Enter confirms, Esc or a right
+  // click cancels; Shift moves fine, Ctrl snaps to the grid
+  let grab = $state.raw(null), swallowMenu = false;
+  function startGrab(ids = selNodes(), onCancel = null) {
+    if (!ids.length) return;
+    const p = lastPt || [vw / 2, vh / 2], [wx, wy] = toWorld(view, p[0], p[1]);
+    grab = { ids: new Set(ids), lx: wx, ly: wy, dx: 0, dy: 0, onCancel };
+    drag = { ids: grab.ids, dx: 0, dy: 0 };
+    vp?.focus({ preventScroll: true });
+    ui.say('grab: click or Enter confirms, Esc cancels');
+  }
+  function grabMove(e) {
+    const [wx, wy] = toWorld(view, ...local(e)), k = e.shiftKey ? 0.1 : 1;
+    grab.dx += (wx - grab.lx) * k; grab.dy += (wy - grab.ly) * k; grab.lx = wx; grab.ly = wy;
+    const s = (v) => (e.ctrlKey ? Math.round(v / GRID) * GRID : v);
+    drag = { ids: grab.ids, dx: s(grab.dx), dy: s(grab.dy) };
+  }
+  function commitGrab() {
+    const g0 = grab, d = drag;
+    grab = null; drag = null;
+    if (g0 && d && (d.dx || d.dy)) mutate('move', (gr) => moveNodes(gr, [...g0.ids].filter((id) => byId.has(id)), Math.round(d.dx), Math.round(d.dy)));
+  }
+  function cancelGrab() { const g0 = grab; grab = null; drag = null; g0?.onCancel?.(); ui.say('canceled'); }
   function remove(heal = false) {
     if (ui.wire) { const w = ui.wire; ui.wire = null; mutate('delete wire', (gr) => disconnect(gr, [w])); return; }
     const ids = selNodes(), fids = selFrames();
@@ -840,33 +853,23 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
     const b = boundsOf(inside);
     if (b) mutate('fit frame', (gr) => patchFrame(gr, id, { x: snap(b.x0 - 20), y: snap(b.y0 - 60), w: snap(b.x1 - b.x0 + 40) + 20, h: snap(b.y1 - b.y0 + 80) + 20 }));
   }
-  function savePreset() {
-    const ids = selNodes();
-    if (!ids.length) { ui.say('select the nodes to save'); return; }
-    const name = (typeof prompt === 'function' ? prompt('Preset name', 'My preset') : 'My preset')?.trim();
-    if (!name) return;
-    const p = { ...toPreset(g, ids, { name }), id: 'user-' + Date.now().toString(36), user: true };
-    const list = app.settings?.get?.('graph.presets') || [];
-    app.settings?.set?.('graph.presets', [...list, p]);
-    ui.say(`saved preset ${name}`);
-    app.toast?.(`Saved preset "${name}" (${ids.length} nodes)`, 'ok');
-  }
-  const escState = () => ({ gesture: !!(gest || wiring || kwire || box || knife), palette: !!pal, maximised: ui.maximised, selection: ui.sel.size, wire: ui.wire });
+  const escState = () => ({ gesture: !!(gest || wiring || kwire || box || knife), palette: !!pal, maximized: ui.maximized, selection: ui.sel.size, wire: ui.wire });
   function escape() {
     const t = escapeTarget(escState());
     if (t === 'gesture') {
       if (gest?.kind === 'move') drag = null;
       if (gest?.kind === 'resize') resize = null;
       gest = null; endWiring(); kwire = null; box = null; knife = null; spliceTarget = null;
-      ui.say('cancelled');
+      ui.say('canceled');
     } else if (t === 'palette') closePalette();
-    else if (t === 'maximise') ui.maximised = false;
+    else if (t === 'maximize') ui.maximized = false;
     else if (t === 'selection') ui.select([]);
     return !!t;
   }
   const api = {
     openPalette, fit, frameSelection, connectPicker, followWire, walk, moveSel, copy, cut: () => copy(true), paste, duplicate,
-    remove, selectAll, escape, editCard, escapable: () => !!escapeTarget(escState()), focusNode, revealNode, savePreset, group, note: () => group(true),
+    remove, selectAll, selectNone: () => ui.select([]), grab: () => startGrab(), confirmGrab: () => grab && commitGrab(), cancelGrab: () => grab && cancelGrab(), get grabbing() { return !!grab; },
+    escape, editCard, escapable: () => !!escapeTarget(escState()), focusNode, revealNode, group, note: () => group(true),
     align: (m) => applyMoves('align', alignRects(selRects(), m)),
     distribute: (axis) => applyMoves('distribute', distRects(selRects(), axis)),
     arrange: () => {
@@ -877,7 +880,6 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
     },
     toggleMute: () => { const ids = selNodes(); if (!ids.length) return; const on = !ids.every((id) => byId.get(id).muted); mutate(on ? 'bypass' : 'un-bypass', (gr) => ids.reduce((a, id) => setNodeProps(a, id, { muted: on }), gr)); },
     toggleCollapse: () => { const ids = selNodes(); if (!ids.length) return; const on = !ids.every((id) => byId.get(id).collapsed); mutate(on ? 'collapse' : 'expand', (gr) => ids.reduce((a, id) => setNodeProps(a, id, { collapsed: on }), gr)); },
-    toggleDiff: () => { const ids = selNodes(); const s = new Set(ui.diff); for (const id of ids) if (s.has(id)) s.delete(id); else s.add(id); ui.diff = s; },
     /** Place a preset (or a saved selection) below the existing nodes and frame it. */
     placePreset(p) {
       const rs = [...g.nodes.map(rectOf), ...frames.map(frameRect)], b = boundsOf(rs);
@@ -920,14 +922,10 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
     const t = typeAt(n.id, 'out', o.name);
     if (t === 'number') return null;
     const v = ctl.valueOf?.(n.id, o.name);
+    if (t === 'map') return { type: t, value: v, t0: 0, t1: 1, height: 96 };
     const view2 = app.view;
     if (!view2) return null;
-    let overlay = null, overlayType = null;
-    if (ui.diff.has(n.id)) {
-      const first = ps.ins[0], l = first && linkInfo.ins.get(n.id)?.get(first.name)?.link;
-      if (l) { overlay = ctl.valueOf?.(l.from, l.out); overlayType = typeAt(l.from, 'out', l.out); }
-    }
-    return { type: t, value: v, t0: view2.start, t1: view2.start + view2.span, overlay, overlayType };
+    return { type: t, value: v, t0: view2.start, t1: view2.start + view2.span };
   };
   const minimapRects = $derived((g?.nodes || []).map((n) => ({ ...rectOf(n), sel: ui.sel.has(n.id), err: false })));
 </script>
@@ -936,7 +934,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
 <svelte:window onkeydowncapture={(e) => { if (e.code === 'Space' && !e.repeat && vp?.contains(document.activeElement)) space = true; }} />
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="gview" bind:this={vp} bind:clientWidth={vw} bind:clientHeight={vh} tabindex="0" role="application"
-     aria-label={`Graph canvas: ${g?.name ?? ''}. Shift+A adds a node, C connects, arrows move, Alt+arrows follow wires.`}
+     aria-label={`Graph canvas: ${g?.name ?? ''}. Shift+A adds a node, arrows move, Alt+arrows follow wires.`}
      data-mode={boxMode ? 'box' : 'pan'} data-moving={moving ? '' : null}
      onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} oncontextmenu={contextmenu}
      onkeydown={keydown} onkeyup={keyup}
@@ -977,7 +975,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
 
     <svg class="gwires" aria-hidden="true">
       {#each wires as w (w.l.id)}
-        <path class="gwire" d={w.d} style:--wc={`var(--series-${TYPE_COLOR[w.t] || 'grey'})`}
+        <path class="gwire" d={w.d} style:--wc={`var(--series-${TYPE_COLOR[w.t] || 'gray'})`}
               data-sel={ui.wire === w.l.id ? '' : null} data-touch={touched.has(w.l.id) ? '' : null}
               data-param={w.param ? '' : null} data-splice={spliceTarget === w.l.id ? '' : null} />
         <path class="gwire-hit" d={w.d} data-link={w.l.id} role="presentation"
@@ -995,13 +993,13 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
       {@const [x, y] = posOf(n)}
       <NodeCard node={n} {def} ports={portsOf.get(n.id)} typeOf={(side, port) => typeAt(n.id, side, port)}
                 inLinks={linkInfo.ins.get(n.id)} outCount={linkInfo.outs.get(n.id)} {x} {y} selected={ui.sel.has(n.id)}
-                status={ctl.statusOf?.(n.id)} bake={n.type === 'out.axis' ? ctl.bakeStatus?.(n.id) : null}
+                status={ctl.statusOf?.(n.id)}
                 spark={n.collapsed ? null : sparkFor(n)} sources={ctl.sources} {hints} armed={kwire ? `${kwire.node}:${kwire.side}:${kwire.port}` : null}
-                {lod} diffOn={ui.diff.has(n.id)} dropTarget={wiring?.body === n.id} {measure}
+                {lod} dropTarget={wiring?.body === n.id} probed={ctl.probe?.node === n.id} {measure}
                 onparam={(p, v, c) => onParam(n.id, p, v, c)} onprops={(pr) => onProps(n.id, pr)}
                 onsock={(e, side, port) => { if (e.detail === 0) sockClick({ node: n.id, side, port }, ...local(e)); }}
                 onhover={(t) => { if (ctl) ctl.hoverTime = t; }} onseek={(t) => app.player?.seek?.(t)}
-                onbadge={() => { ui.select([n.id]); ui.setInspector(true); }} />
+                onbadge={() => ui.select([n.id])} />
     {/each}
 
     <!-- the wire being dragged, the link-drag-search stub and the knife draw above the cards -->
@@ -1011,7 +1009,7 @@ import { createParamGesture, endOnRelease } from './editor/paramgesture.js';
         {#if p}
           {@const q = wiring.over ? sockXY(wiring.over.node, wiring.over.side, wiring.over.port) || [wiring.x, wiring.y] : [wiring.x, wiring.y]}
           <path class="gwire gwire-live" data-bad={wiring.why ? '' : null} data-adapter={wiring.adapter ? '' : null}
-                style:--wc={`var(--series-${TYPE_COLOR[typeAt(wiring.from.node, wiring.from.side, wiring.from.port)] || 'grey'})`}
+                style:--wc={`var(--series-${TYPE_COLOR[typeAt(wiring.from.node, wiring.from.side, wiring.from.port)] || 'gray'})`}
                 d={wiring.from.side === 'out' ? wirePath(p, q) : wirePath(q, p)} />
         {/if}
       {/if}

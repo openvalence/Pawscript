@@ -33,7 +33,7 @@ page.on('pageerror', (e) => { fails++; console.log('FAIL [pageerror]', String(e.
 page.on('console', (m) => { if (m.type() === 'error' && !/ResizeObserver loop|Failed to load resource/.test(m.text())) { fails++; console.log('FAIL [console.error]', m.text().slice(0, 400)); } });
 const answer = () => ev(() => { const d = app.dialog; if (!d) return; const t = d.title || ''; d.resolve(/^Recover/.test(t) ? 'discard' : /^Replace/.test(t) ? 'replace' : /Save changes/.test(t) ? 'discard' : d.choices?.[0]?.id ?? null); });
 const SQ = (x, y, w = 0.12, h = 0.12) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-const chip = () => page.locator('button.chip.src');
+const chip = () => page.locator('[data-testid="run-controls"] .k-chip.src button').first();
 const menuItem = (name) => page.locator('[role="menu"] [role="menuitemradio"]').filter({ hasText: new RegExp(`^\\s*${name}(\\s*$| — )`) });
 const closeMenu = async () => { await page.keyboard.press('Escape'); await wait(250); };
 const tipOf = async (loc) => {
@@ -68,7 +68,7 @@ try {
     app.devicePreview.toggle(false);
     app.player.setUi({ posBar: true });
     app.setMode('track'); app.player.pause();
-    app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 8000, tags: ['penetration'], groups: g }]; });
+    app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 8000, tags: ['penetration'], groups: g }]); });
     app.settings.set('video.posbar.shaft:' + app.doc.media.path, { on: true, labels: false });
   }, [{ name: 'c2_forearm_r', who: 'c2', part: 'forearm', side: 'r', poly: SQ(0.3, 0.45), pinned: true, t_ms: 500, source: 'user' },
       { name: 'c1_anus', who: 'c1', part: 'anus', poly: SQ(0.6, 0.45), pinned: true, t_ms: 500, source: 'user' }]);
@@ -79,6 +79,7 @@ try {
   const r0 = await lastRun();
   ok(!r0.parts.length && !r0.shafts.length, `nothing turned on: no depth part, no shaft in the run (parts ${JSON.stringify(r0.parts)})`);
   await ev(() => { window.TR = window.__pawDev.trackingFor(app); app.player.seek(1500, { exact: true }); }); await wait(600);
+  await runCtl(page);   // paw-168y.4: the chips are on the run box's tray only
   const chip0 = (await chip().textContent()).trim();
   await chip().click(); await wait(400);
   ok(await menuItem('Forearm R').count() === 0, `the source menu has no "Forearm R" (chip "${chip0}")`);
@@ -93,10 +94,10 @@ try {
   ok(await glyph.count() === 1, `the Groups tool shows the forearm's depth glyph (glyphs in all: ${await page.locator('[data-testid="groups-depth"]').count()})`);
   const tip = await tipOf(glyph.first());
   // (the tip's wording since 6543984, paw-i5qx)
-  ok(/measure its depth with SAM/i.test(tip) && /next Track/i.test(tip), `its tip: "${tip.slice(0, 140)}"`);
+  ok(/measure its depth with SAM/i.test(tip) && /next Fusion track/i.test(tip), `its tip: "${tip.slice(0, 140)}"`);
   ok((await glyph.first().getAttribute('aria-pressed')) === 'false', 'off by default');
   await glyph.first().click(); await wait(400);
-  const flag = await ev(() => app.doc.scenes[0].groups.find((g) => g.name === 'c2_forearm_r')?.depth);
+  const flag = await ev(() => app.doc.shots[0].groups.find((g) => g.name === 'c2_forearm_r')?.depth);
   ok(flag === true && (await glyph.first().getAttribute('aria-pressed')) === 'true', `clicked: the group's depth flag is ${flag}`);
   await page.keyboard.press('Tab'); await wait(600);
 
@@ -143,7 +144,7 @@ try {
   const nB = await dbtn.count(), dTxt = nB ? (await dbtn.textContent()).trim() : '';
   ok(nB === 1 && dTxt === 'forearm R' && !(await dbtn.isDisabled()), `the depth chip offers "${dTxt}" (enabled)`);
   if (nB) { await dbtn.click(); await wait(900); }
-  const dep = await ev(() => { const s = app.doc.scenes[0], d = (s.derives && s.derives[TR.selected.id]) || s.derive || null; return { now: d?.fuse?.depth, info: TR.selected.channels.fused?.depth?.[0] || null }; });
+  const dep = await ev(() => { const s = app.doc.shots[0], d = (s.derives && s.derives[TR.selected.id]) || s.derive || null; return { now: d?.fuse?.depth, info: TR.selected.channels.fused?.depth?.[0] || null }; });
   ok(dep.now === 'part:c2_forearm_r' && !!dep.info && dep.info.from === 'part:c2_forearm_r', `the fusion's depth from it: ${JSON.stringify(dep)}`);
 } catch (e) {
   fails++;

@@ -1,25 +1,29 @@
 """`segment` (PROTOCOL v4.25, paw-liwk): prompted SAM 2 on one frame, for the app's Groups "grow" brush.
 
 Points / box / prior mask in (0..1 of the frame) -> SAM's multi-mask outputs in the groups' mask encoding, smallest first.
-The image embedding (the expensive part: ~1 s at 1080p) is computed once per frame / image and kept in a small LRU, so the
-second and later prompts on the same frame cost only the mask decoder. SAM is the image predictor partlabel already loads
+The image embedding (the expensive part: ~1 s at 1080p) is computed once per frame / image and kept in an LRU on the card, so
+the second and later prompts on the same frame cost only the mask decoder; the kept embeddings count as their own resident
+(`sam_embeds`, pawtrack/vram.py), dropped with SAM or when the card is wanted for something else. SAM is the image predictor partlabel already loads
 (`sam_image`, resident through pawtrack/vram.py); in `serve` a `segment` that arrives while a GPU job holds the card is
 refused at once (serve.Service.submit), never queued behind a minutes-long Track.
 """
 import base64
+import hashlib
+import os
 import time
 from collections import OrderedDict
 
 import numpy as np
 
 LEVELS = 15            # the groups' mask levels (src/features/tracking/groups.js LEVELS)
-CACHE_MAX = 4          # frames whose embeddings are kept
+CACHE_MAX = 48         # frames whose embeddings are kept: the mask chain's compare row, test set, Random draw and scratch pictures at once
+EMBED_GB = 16 / 1024   # one kept embedding on the card (SAM 2.1 tiny at 1024 px, float32: 256x64x64 + 32x256x256 + 64x128x128)
 SEG_GB = 1.0           # what one segment holds of the card: the tiny model + the 1024 px embedding + decode (measured peak 0.58 GB, resident 0.28 GB; PROTOCOL v4.25)
 MAX_SIDE = 1024        # frames wider than this are decoded at this width (SAM resizes to 1024 anyway)
 LOGIT_STEP = 0.25      # logits are sent as int8 in units of this (SAM's masks swing about +-10: +-31.75 covers them)
 MASK_W = 320           # the app's mask width (groups.js MASK_W) when the request does not say
 _ATTRS = ("_features", "_orig_hw", "_is_image_set", "_is_batch")   # the embedding SAM2ImagePredictor.set_image leaves on itself
-_CACHE = OrderedDict()  # (source, t_ms) -> {attr: value}
+_CACHE = OrderedDict()  # frame_key() -> {attr: value}
 _OWNER = [None]         # the predictor the cached embeddings belong to (a dropped / reloaded SAM invalidates them)
 
 
@@ -51,18 +55,44 @@ def decode_mask(e):
 def _embed(pred, key, load):
     """Make `pred` hold the embedding of frame `key` (load() -> RGB uint8 array, only called on a miss). -> hit?"""
     if _OWNER[0] is not pred:
-        _CACHE.clear()
+        forget()
         _OWNER[0] = pred
-    if key in _CACHE:
+    hit = key in _CACHE
+    if hit:
         _CACHE.move_to_end(key)
         for k, v in _CACHE[key].items():
             setattr(pred, k, v)
-        return True
-    pred.set_image(load())
-    _CACHE[key] = {k: getattr(pred, k) for k in _ATTRS if hasattr(pred, k)}
-    while len(_CACHE) > CACHE_MAX:
-        _CACHE.popitem(last=False)
-    return False
+    else:
+        pred.set_image(load())
+        _CACHE[key] = {k: getattr(pred, k) for k in _ATTRS if hasattr(pred, k)}
+        while len(_CACHE) > CACHE_MAX:
+            _CACHE.popitem(last=False)
+    from pawtrack import vram
+    vram.RESIDENT["sam_embeds"] = {"gb": len(_CACHE) * EMBED_GB, "drop": forget, "t": time.monotonic()}
+    return hit
+
+
+def forget():
+    """Drop the kept embeddings and the predictor they belong to (SAM unloaded, or the card wanted back)."""
+    from pawtrack import vram
+    _CACHE.clear()
+    _OWNER[0] = None
+    vram.RESIDENT.pop("sam_embeds", None)
+
+
+def frame_key(source, t, ign=None):
+    """The embedding cache key of a picture (paw-8hh8): the file (path, size and mtime: another file saved at the same path is
+    another picture), the frame's time and the ignore regions blanked in it (suggest_groups blanks them, the brush does not:
+    the two must not answer from each other's embedding). ign: (h, w) bool or None."""
+    try:
+        st = os.stat(source)
+        f = (st.st_size, st.st_mtime_ns)
+    except OSError:
+        f = None
+    m = None
+    if ign is not None and np.asarray(ign).any():
+        m = hashlib.sha1(np.packbits(np.asarray(ign, bool)).tobytes() + str(np.shape(ign)).encode()).hexdigest()
+    return str(source), f, int(t), m
 
 
 def _frame(req):
@@ -77,13 +107,13 @@ def _frame(req):
             if img is None:
                 raise ValueError(f"cannot decode the image {path!r}")
             return _fit(img)
-        return (path, 0), load
+        return frame_key(path, 0), load
     video, t = req.get("video"), req.get("t_ms")
     if not video or t is None:
         raise ValueError("segment needs an image path, or a video and t_ms")
     t = int(round(t))
     from pawtrack.frames import grab
-    return (str(video), t), (lambda: _fit(grab(video, [t])[0]))
+    return frame_key(video, t), (lambda: _fit(grab(video, [t])[0]))
 
 
 def _fit(bgr):

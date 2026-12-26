@@ -4,7 +4,7 @@
 //   a dab grows a group; a Shift stroke erases a piece of it; another dab on it (a refinement that grows) -> the painted
 //   overlay canvas shows nothing at the erased piece and the group still there; the stored mask agrees.
 //   the group named the penis; K; a knot stroke on it -> no new group, the section stored inside the penis, and drawn a
-//   darker shade of the penis colour on the overlay canvas.
+//   hue of its own, far from the penis color (a secondary's look, 8689df36), on the overlay canvas.
 //   node dev/paint-erase-knot-check.mjs <clip.mp4>
 import { resolve } from 'node:path';
 import { connectTestApp } from './cdp-connect.mjs';
@@ -34,7 +34,7 @@ async function strokeAt(pts, mods = 0) {
   await wait(350);
 }
 const line = (a, b, n = 16) => Array.from({ length: n + 1 }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
-/** What the overlay canvas painted at frame point (nx, ny): {a: max alpha in a small box, rgb at the centre}. */
+/** What the overlay canvas painted at frame point (nx, ny): {a: max alpha in a small box, rgb at the center}. */
 const painted = ([nx, ny]) => ev(([nx, ny]) => {
   const cv = document.querySelector('[data-testid="video-stage"] canvas.ov'), v = document.querySelector('[data-testid="video-stage"] video').getBoundingClientRect();
   if (!cv) return null;
@@ -52,7 +52,7 @@ try {
   for (let k = 0; k < 8; k++) { await wait(500); await answer(); }
   await p.catch(() => {});
   await page.waitForFunction(() => app.doc.media && app.player.ready, null, { timeout: 60000 });
-  await ev(() => { app.setMode('track'); app.transact('shot', () => { app.doc.scenes = [{ start_ms: 0, end_ms: 4900 }]; }); app.player.pause(); app.player.seek(1000, { exact: true }); });
+  await ev(() => { app.setMode('track'); app.transact('shot', () => { window.__pawDev.setScenes([{ start_ms: 0, end_ms: 4900 }]); }); app.player.pause(); app.player.seek(1000, { exact: true }); });
   await wait(800);
   await ev(async () => { const tr = window.__pawDev.trackingFor(app); await tr.list(); });
   await ev(() => { app.settings.set('tracking.groups.grow', true); app.settings.set('tracking.groups.snap', false); __pawDev.groupsFor(app).toggle(true); });
@@ -90,7 +90,7 @@ try {
   // ---- part 3: the knot is a section painted on the penis, no group of its own
   await ev(() => { const G = __pawDev.groupsFor(app); G.assign(0, { who: 'c2', part: 'penis' }); app.settings.set('tracking.groups.grow', false); });
   await wait(300);
-  const n3 = await ev(() => __pawDev.groupsFor(app).groups.length), before = await painted(L);
+  const n3 = await ev(() => __pawDev.groupsFor(app).groups.length);
   await page.keyboard.press('k');
   await wait(200);
   ok(await ev(() => __pawDev.groupsFor(app).knotBrush), 'K: the knot brush is on');
@@ -100,8 +100,16 @@ try {
   ok(st.knot, 'the penis carries the knot section');
   const inside = await ev(() => { const G = __pawDev.groupsFor(app), g = G.groups[0], k = G.knotFor(g), m = G.maskFor(g); if (!k) return false; for (let i = 0; i < k.a.length; i++) if (k.a[i] > 0 && m.a[i] < 0.5) return false; return true; });
   ok(inside, 'the section lies inside the penis');
-  const after = await painted(L), body = await painted([0.46, 0.45]);
-  ok(after.a > 0 && after.lum < before.lum - 8 && after.lum < body.lum - 8, `drawn darker on the penis: luminance ${before.lum.toFixed(0)} -> ${after.lum.toFixed(0)} (the penis elsewhere ${body.lum.toFixed(0)})`);
+  // since 8689df36 a secondary (the knot) is drawn in stripes of its own hue, far from its owner's: the most painted color in a box
+  const top = ([nx, ny]) => ev(([nx, ny]) => {
+    const cv = document.querySelector('[data-testid="video-stage"] canvas.ov'), v = document.querySelector('[data-testid="video-stage"] video').getBoundingClientRect(), r = cv.getBoundingClientRect(), k = cv.width / r.width;
+    const X = Math.round((v.x + nx * v.width - r.left) * k), Y = Math.round((v.y + ny * v.height - r.top) * k), h = Math.round(6 * k), d = cv.getContext('2d').getImageData(X - h, Y - h, 2 * h + 1, 2 * h + 1).data, n = new Map();
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 50) { const q = [d[i] >> 4, d[i + 1] >> 4, d[i + 2] >> 4].join(); n.set(q, (n.get(q) || 0) + 1); }
+    const best = [...n].sort((a, b) => b[1] - a[1])[0];
+    return best ? best[0].split(',').map((x) => x * 16 + 8) : null;
+  }, [nx, ny]);
+  const after = await painted(L), kc = await top(L), bc = await top([0.46, 0.45]), dist = kc && bc ? Math.hypot(kc[0] - bc[0], kc[1] - bc[1], kc[2] - bc[2]) : 0;
+  ok(after.a > 0 && dist > 100, `drawn in its own hue on the penis: the knot's color ${JSON.stringify(kc)} vs the penis elsewhere ${JSON.stringify(bc)} (distance ${dist.toFixed(0)})`);
   await page.keyboard.press('k');
   ok(!(await ev(() => __pawDev.groupsFor(app).knotBrush)), 'K again: back to the brush');
 } catch (e) {

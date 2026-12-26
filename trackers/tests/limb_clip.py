@@ -93,7 +93,7 @@ def clip():
     return np.arange(N) * 1000 / 24, [pts(i) for i in range(N)], [dict(g) for g in GROUPS]
 
 
-def oracle(frames, roi, size, p):
-    """A perfect stand-in for SAM on this clip: the forearm's colour in each crop."""
-    for k, img in frames:
-        yield k, np.all(np.abs(img.astype(int) - ARM_C) <= 2, axis=2), 1.0
+def oracle():
+    """sam2_mask's stand-in on this clip (shaft_clip.sam): the forearm's and the body's colors."""
+    import shaft_clip
+    return shaft_clip.sam({"forearm": ARM_C, "anus": BODY_C, "hips": BODY_C})

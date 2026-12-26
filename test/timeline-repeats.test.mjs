@@ -19,7 +19,7 @@ test('frames -> bucket id, held runs included; bucket -> occurrences', () => {
   assert.equal(bucketOf(indexRepeats(null), 3), -1);
 });
 
-test('bucket colours: stable per id, neighbours far apart on the hue circle, a darker ink on the light theme', () => {
+test('bucket colors: stable per id, neighbors far apart on the hue circle, a darker ink on the light theme', () => {
   assert.equal(bucketColor(5), bucketColor(5));
   const hue = (c) => +c.match(/hsl\(([\d.]+)/)[1];
   for (let i = 0; i < 40; i++) {
@@ -52,7 +52,7 @@ test('a loop is its own family', () => {
 
 // paw-llaa: the owner's "second purple": an 8-picture loop whose last pass stops half-way (28.5 passes), the same footage
 // again in a later shot (5.5 passes): its first 4 pictures play once more than its last 4, so findLoops (same count) splits
-// the cycle in two loops, each drawing its own colour of ticks between the other's. One family.
+// the cycle in two loops, each drawing its own color of ticks between the other's. One family.
 const pic = (n) => (n >= 60 && n < 288 ? 100 + ((n - 60) % 8) : n >= 600 && n < 644 ? 100 + ((n - 600) % 8) : n >= 288 && n < 524 ? 200 + ((n - 288) % 8) : 2000 + n);
 const occ = new Map();
 for (let n = 0; n < 720; n++) { const p = pic(n); if (!occ.has(p)) occ.set(p, []); occ.get(p).push({ f0: n, f1: n, t_ms: Math.round((n * 1000) / 30) }); }

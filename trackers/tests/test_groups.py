@@ -1,5 +1,5 @@
 """pawtrack.groups on synthetic tracks: two rigid bodies in anti-phase, a static background, 3 rogue points that sit
-on body A but move with body B (cluster with B, fail the neighbour rule) and a global camera drift."""
+on body A but move with body B (cluster with B, fail the neighbor rule) and a global camera drift."""
 import numpy as np
 import pytest
 

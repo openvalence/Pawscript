@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/lib/edit/index.js';
 import { isValid } from '../src/lib/core/script.js';
+import { CEILING } from '../src/lib/finish.js';
 
 const S = (...pairs) => pairs.map(([at, pos]) => ({ at, pos }));
 const P = (r) => r.script.map((a) => [a.at, a.pos]);
@@ -70,7 +71,7 @@ test('amplitude', () => {
   assert.deepEqual(pos(E.remapRange(ramp, null, { lo: 0, hi: 100, trim: 10 })).slice(0, 4), [0, 0, 13, 25]);
   assert.deepEqual(pos(E.limitRange(B, null, { lo: 20, hi: 80 })), [20, 80, 20, 80, 20]);
   assert.deepEqual(pos(E.limitRange(S([0, 25], [10, 100]), null, { lo: 20, hi: 80, mode: 'compress' })), [35, 80]);
-  assert.deepEqual(pos(E.normalise(S([0, 20], [1, 60], [2, 40]), null)), [0, 100, 50]);
+  assert.deepEqual(pos(E.normalize(S([0, 20], [1, 60], [2, 40]), null)), [0, 100, 50]);
   assert.deepEqual(pos(E.envelope(S([0, 100], [100, 100], [200, 100]), null, { from: 1, to: 0 })), [100, 75, 50]);
   assert.deepEqual(pos(E.envelope(S([0, 100], [100, 100], [200, 100]), null, { curve: 'custom', points: [[0, 1], [0.5, 1], [1, 0]] })), [100, 100, 50]);
   const T = S([0, 0], [100, 90], [200, 10], [300, 80], [400, 0]);
@@ -101,7 +102,7 @@ test('time', () => {
   eq(E.quantize(Q, null, { frameMs: 40 }), [0, 50], [80, 30]);
   eq(E.quantize(Q, null, { times: [0, 100, 250] }), [0, 50], [100, 30]);
   eq(E.snapToTimes(Q, null, { times: [0, 100], tolerance: 20 }), [0, 50], [63, 70], [100, 30]);
-  eq(E.equaliseSpacing(S([0, 0], [10, 50], [400, 60], [500, 10]), null), [0, 0], [167, 50], [333, 60], [500, 10]);
+  eq(E.equalizeSpacing(S([0, 0], [10, 50], [400, 60], [500, 10]), null), [0, 0], [167, 50], [333, 60], [500, 10]);
 });
 
 test('density', () => {
@@ -143,6 +144,9 @@ test('speed', () => {
   eq(E.capSpeed(Z, ats(100), { maxSpeed: 100, method: 'retime', ripple: true }), [0, 0], [1000, 100], [1100, 0]);
   eq(E.capSpeed(Z, ats(100), { maxSpeed: 100, method: 'retime' }), [0, 0], [200, 0], [1000, 100]);
   eq(E.capSpeed(Z, null, { maxSpeed: 5000 }), [0, 0], [100, 100], [200, 0]);
+  // its default is the editor's one ceiling, in the catalog and in the function (the catalog said 400, the Inspector put 800 over it)
+  assert.equal(E.getOp('capSpeed').params.find((p) => p.key === 'maxSpeed').default, CEILING.maxSpeed);
+  eq(E.capSpeed(Z, null), [0, 0], [100, CEILING.maxSpeed / 10], [200, 0]);
   const C = S([0, 0], [10, 50], [20, 100], [200, 0]);
   eq(E.enforceMinSpacing(C, null, { minGapMs: 50 }), [0, 0], [50, 50], [100, 100], [200, 0]);
   eq(E.enforceMinSpacing(C, null, { minGapMs: 50, method: 'drop' }), [0, 0], [200, 0]);
@@ -192,12 +196,9 @@ test('clipboard', () => {
   eq(c, [0, 0], [300, 100], [400, 0]);
   assert.deepEqual(c.snippet, { origin: 100, duration: 100, actions: S([0, 100], [100, 0]) });
   eq(E.cut(B, { t0: 100, t1: 200 }, { ripple: true }), [0, 0], [200, 100], [300, 0]);
-  eq(E.pasteScaled(B, snip, { t0: 1000, t1: 1400, mode: 'merge' }), [0, 0], [100, 100], [200, 0], [300, 100], [400, 0], [1000, 100], [1200, 0], [1400, 100]);
   const d = E.duplicate(S([0, 0], [100, 100], [200, 0]), null, { count: 1 });
   eq(d, [0, 0], [100, 100], [200, 0], [300, 0], [400, 100], [500, 0]);
   assert.deepEqual(d.ats, [300, 400, 500]);
-  const f = E.patternFill(S([0, 0], [100, 100], [200, 0], [5000, 5]), { t0: 400, t1: 1000 }, { source: { t0: 0, t1: 200 } });
-  eq(f, [0, 0], [100, 100], [200, 0], [400, 0], [500, 100], [600, 0], [700, 100], [800, 0], [900, 100], [1000, 0], [5000, 5]);
   assert.deepEqual(E.copy([], null), { origin: 0, duration: 0, actions: [] });
 });
 
@@ -211,15 +212,15 @@ test('variation', () => {
   const one = E.jitter(B, ats(200), { timeMs: 30, amp: 10, seed: 7 }).script[2], all = a.script[2];
   assert.deepEqual(one, all);
   assert.deepEqual(E.jitter(B, null, { timeMs: 30, keepEnds: true, seed: 7 }).script.map((x) => x.at).filter((_, i) => i === 0 || i === 4), [0, 400]);
-  const h = E.humanise(B, null, { preset: 'loose', seed: 2 });
+  const h = E.humanize(B, null, { preset: 'loose', seed: 2 });
   assert.ok(isValid(h.script) && h.script.length === 5);
-  assert.deepEqual(E.humanise(B, null, { seed: 2 }), E.humanise(B, null, { seed: 2 }));
+  assert.deepEqual(E.humanize(B, null, { seed: 2 }), E.humanize(B, null, { seed: 2 }));
 });
 
 test('selection helpers', () => {
   const at = (r) => r.ats;
   assert.deepEqual(at(E.selectRange(B, null, { t0: 100, t1: 300 })), [100, 200, 300]);
-  assert.deepEqual(at(E.selectChapter(B, null, { t0: 150, t1: 250 })), [200]);
+  assert.deepEqual(at(E.selectRange(B, null, { t0: 150, t1: 250 })), [200]);
   assert.deepEqual(at(E.selectAll(B)), [0, 100, 200, 300, 400]);
   assert.deepEqual(at(E.selectTurns(B, null, { which: 'tops' })), [100, 300]);
   assert.deepEqual(at(E.selectTurns(B, null, { which: 'bottoms' })), [0, 200, 400]);
@@ -274,7 +275,7 @@ test('edge cases: empty, single, ends, zero-length, bounds', () => {
   eq(E.remapRange(one, null, { lo: 0, hi: 100 }), [500, 50]);
   // paste at negative / NaN
   eq(E.paste(B, E.copy(B, ats(100)), NaN), [0, 0], [100, 100], [200, 0], [300, 100], [400, 0]);
-  // catalogue sanity
+  // catalog sanity
   assert.ok(E.OPS.length >= 45);
   assert.equal(new Set(E.OPS.map((o) => o.id)).size, E.OPS.length);
   for (const o of E.OPS) {

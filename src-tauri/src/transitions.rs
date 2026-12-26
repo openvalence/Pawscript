@@ -1,10 +1,10 @@
 //! Transitions (paw-ef73.3): fades to / from black and dissolves, each the span from the last clean frame before it to
 //! the first clean frame after it (clean = fully outside the transition), with its full-black frames. Worked out in the
-//! repeated-frames pass (repeats.rs: the same 160 px grey decode, so the video is decoded once) from numbers kept per
-//! frame: grey mean and standard deviation, the grey correlation with the previous frame, a 16 x 12 grid of block means.
+//! repeated-frames pass (repeats.rs: the same 160 px gray decode, so the video is decoded once) from numbers kept per
+//! frame: gray mean and standard deviation, the gray correlation with the previous frame, a 16 x 12 grid of block means.
 //!
 //! Measure (one ramp walker for both kinds):
-//!  - fade: the frame's mean grey level. A fade pivots on a run of dark frames (mean < DARK_M, std < DARK_S, the
+//!  - fade: the frame's mean gray level. A fade pivots on a run of dark frames (mean < DARK_M, std < DARK_S, the
 //!    sidecar's blank test: pawtrack/scenes.py BLANK_DARK / BLANK_STD). Walking out of the run, the level has to rise
 //!    monotonically (a step back <= TOL), frame to frame on the same picture (correlation >= SAME, unless a frame is too
 //!    dim for correlation to mean anything), by >= RISE over >= MIN_RAMP frames, no single step more than half of it (that
@@ -12,11 +12,13 @@
 //!  - dissolve: the pawtrack/scenes.py test on the grid: a stretch whose ends differ by a cut-sized jump while every
 //!    step is small, the frames at 1/4, 1/2, 3/4 blends of the ends (correlation of x - A with C - A >= BLEND_CORR, the
 //!    weight rising, 0.25..0.75 at the middle). The signal walked is the blend weight w (projection of x - A on C - A),
-//!    out from the frame where it passes 0.5.
+//!    out from the frame where it passes 0.5. The grid alone also takes a slow move for a blend (a thing that crosses its
+//!    blocks darkens one and lights the next evenly), so the middle frame has to lose contrast as well: a blend of two
+//!    pictures has w (1 - w) var(C - A) less variance than its ends, a move keeps it (>= DIP of that has to be gone).
 //!  - where a ramp ends: the first frame after which the signal still rises by less than FRAC x the ramp's steepest
 //!    step, looking 1 and 2 frames ahead (a fade drawn on twos still rises). That frame is the clean one.
-//! Known failures: a fade to white or to a colour (only black is looked for); a fade into a scene that is itself dark
-//! (mean < ~20: no rise to see); a dissolve that changes hue only (grey frames); a fade drawn on threes or slower (its flat
+//! Known failures: a fade to white or to a color (only black is looked for); a fade into a scene that is itself dark
+//! (mean < ~20: no rise to see); a dissolve that changes hue only (gray frames); a fade drawn on threes or slower (its flat
 //! steps end the ramp early); the eased tail of a fade can leave the last clean frame 1-2 frames inside a < 0.5 % change.
 
 pub const DARK_M: f32 = 16.0;
@@ -24,7 +26,7 @@ pub const DARK_S: f32 = 10.0;
 /// A full-black frame: what the owner sees as black.
 pub const BLACK_M: f32 = 4.0;
 pub const BLACK_S: f32 = 3.0;
-/// A fade's least level change (grey levels; scenes.py FADE_DROP) and frames.
+/// A fade's least level change (gray levels; scenes.py FADE_DROP) and frames.
 pub const RISE: f32 = 20.0;
 pub const MIN_RAMP: usize = 3;
 pub const TOL: f32 = 1.5;
@@ -39,6 +41,8 @@ const JUMP: f32 = 15.0;
 const CUT_RATIO: f32 = 3.0;
 const PRE: f32 = 2.0;
 const BLEND_CORR: f32 = 0.8;
+/// Measured on a rendered clip and ffmpeg dissolves of it (2026-12-24): moves -0.2 to 0.05, dissolves 1 and up.
+const DIP: f32 = 0.5;
 const LAGS_MS: [f64; 5] = [300.0, 500.0, 800.0, 1200.0, 2000.0];
 const DISSOLVE_WALK_MS: f64 = 2000.0;
 
@@ -206,6 +210,11 @@ impl Scan {
         if ws.iter().any(|w| w.1 < BLEND_CORR) || !(0.0 < ws[0].0 && ws[0].0 < ws[1].0 && ws[1].0 < ws[2].0 && ws[2].0 < 1.0) || !(0.25..=0.75).contains(&ws[1].0) {
           continue;
         }
+        let (w, sq) = (ws[1].0, |i: usize| self.s[i] * self.s[i]);
+        let lost = (1.0 - w) * sq(a) + w * sq(c) - sq(a + (lag as f64 * 0.5).round() as usize);
+        if lost < DIP * w * (1.0 - w) * var(self.g(a), self.g(c)) {
+          continue; // the contrast stayed: one picture that moved
+        }
         match regions.last_mut() {
           Some(r) if a <= r.1 => *r = (r.0.min(a), c),
           _ => regions.push((a, c)),
@@ -226,6 +235,14 @@ impl Scan {
     }
     out
   }
+}
+
+/// The variance of c - a.
+fn var(a: &[u8], c: &[u8]) -> f32 {
+  let d = |k: usize| c[k] as f32 - a[k] as f32;
+  let n = a.len() as f32;
+  let mean = (0..a.len()).map(d).sum::<f32>() / n;
+  (0..a.len()).map(|k| (d(k) - mean).powi(2)).sum::<f32>() / n
 }
 
 /// -> (weight, correlation) of x - a along c - a.
@@ -373,6 +390,18 @@ mod tests {
     assert!((18..=19).contains(&x.f0) && (32..=33).contains(&x.f1), "{x:?}");
     assert_eq!((x.b0, x.b1), (None, None));
     assert!((25.0 * 40.0..=26.0 * 40.0).contains(&x.tm), "{x:?}");
+  }
+
+  #[test]
+  fn a_slow_move_after_a_hold_is_no_dissolve() {
+    // one picture: a big bright shape with soft sides stands still, slides a quarter of the frame in 12 frames, stands still
+    let f: Vec<Vec<u8>> = (0..52)
+      .map(|i| {
+        let x = 30.0 + 40.0 * ((i as f32 - 19.0) / 13.0).clamp(0.0, 1.0);
+        q(&(0..W * H).map(|k| 40.0 + ((k % W * 7 + k / W * 13) % 20) as f32 + 170.0 * (1.0 - ((k % W) as f32 - x - 10.0).abs() / 50.0).max(0.0)).collect::<Vec<_>>())
+      })
+      .collect();
+    assert_eq!(run(&f), vec![]);
   }
 
   #[test]

@@ -2,13 +2,12 @@
 // instance: node dev/test-app.mjs start ...; CDP_* env). A synthetic fellatio run (test/fusion-synth.mjs: the Bottom head
 // bobs on the Top penis while both bodies rock) linked to 'fused'. It asserts
 //   1. the pad shows beside the source chip while the signal is fused; a drag from it re-fuses live (the trace changes, no
-//      history while dragging, the large labelled view shows), the release is one undo step and stores derive.fuse.pad;
-//      double-click = centre (one step); the cost of one drag step (compute until the run is recomposed, and until painted);
-//   2. inside a range override the pad edits the override, not the shot;
+//      history while dragging, the large labeled view shows), the release is one undo step and stores derive.fuse.pad;
+//      double-click = center (one step); the cost of one drag step (compute until the run is recomposed, and until painted);
 //   3. the panel (Adjust) lists bodies and relationships; dragging a weight re-fuses; reset brings it back.
 //   SHOT_DIR=<dir> node dev/fusion-pad-check.mjs
 import { connectTestApp } from './cdp-connect.mjs';
-import { runCtl } from './run-bar.mjs';   // paw-k8pe: on the Track tab the row is the lane toolbar's (its tail in a … popover)
+import { runCtl } from './run-bar.mjs';   // paw-o3o6t: on the Track tab the row under the run strip
 import { CASES } from '../test/fusion-synth.mjs';
 
 const shots = process.env.SHOT_DIR || null;
@@ -27,7 +26,7 @@ try {
     tr.runs = []; app.doc.ghosts = []; tr.select('');
     app.setMode('track');
     app.doc.media = { ...app.doc.media, width: 1920, height: 1080 };
-    app.doc.scenes = [{ start_ms: 0, end_ms: 20000, tags: ['oral', 'penetration'] }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: 20000, tags: ['oral', 'penetration'] }]);
     const T = chans.who_pair_proj.map(([t]) => t);
     const run = D.makeRun({ n: 7, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: 20000 }, roi: null,
       result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: 19900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: chans, notes: [] },
@@ -47,7 +46,7 @@ try {
   await runCtl(page);
   await page.waitForSelector('[data-testid="fuse-pad"]', { timeout: 10000 });
   ok(true, 'the pad shows beside the source chip (signal fused)');
-  ok(/nudge/.test(await page.locator('[data-testid="fuse-pad"]').innerText()), 'at rest it says "nudge" (centre = the automatic choice)');
+  ok(/nudge/.test(await page.locator('[data-testid="fuse-pad"]').innerText()), 'at rest it says "nudge" (center = the automatic choice)');
   const auto = await page.evaluate(() => TR.fuseInfo(0)?.auto);
   ok(!!auto && (await page.locator('[data-testid="fuse-pad"] .auto').count()) === 1, `the faint ring marks the automatic choice ${JSON.stringify(auto)}`);
 
@@ -82,13 +81,13 @@ try {
   ok((await page.evaluate(() => trace())) !== tr0, 'the trace re-fuses live while the pointer moves');
   await page.waitForTimeout(250);
   const mid = await page.evaluate(() => ({ sig: sig(), hist: hist(), view: !!document.querySelector('.padview'), pv: TR.derivePreview?.derive?.fuse?.pad || null }));
-  ok(mid.view, 'while dragging the large labelled view shows');
+  ok(mid.view, 'while dragging the large labeled view shows');
   ok(mid.hist === h0 && !!mid.pv, `no history while dragging, the preview carries the pad ${JSON.stringify(mid.pv)}`);
   ok(mid.sig !== s0, 'the pointer resting: the points follow (the ghost changed before the release)');
   if (shots) await page.screenshot({ path: shots + '/pad-drag.png' });
   if (shots) await page.locator('.padview').screenshot({ path: shots + '/pad-view.png' });
   await page.mouse.up(); await page.waitForTimeout(400);
-  const d1 = await page.evaluate(() => (app.doc.scenes[0].derives?.[RID] ?? app.doc.scenes[0].derive)?.fuse || null);
+  const d1 = await page.evaluate(() => (app.doc.shots[0].derives?.[RID] ?? app.doc.shots[0].derive)?.fuse || null);
   ok((await page.evaluate(() => hist())) - h0 === 1, 'the release is one undo step');
   ok(d1?.pad && d1.pad.x > 0.4 && d1.pad.y > 0.15, `stored on the shot for this run: ${JSON.stringify(d1)}`);
   ok(/abs 0\.\d · ext 0\.\d/.test(await pad.innerText()), `the chip reads it: "${await pad.innerText()}"`);
@@ -100,24 +99,10 @@ try {
   await page.evaluate(() => app.redo()); await page.waitForTimeout(300);
   const h1 = await page.evaluate(() => hist());
   await runCtl(page); await pad.dblclick(); await page.waitForTimeout(400);
-  const d2 = await page.evaluate(() => (app.doc.scenes[0].derives?.[RID] ?? app.doc.scenes[0].derive)?.fuse?.pad || null);
-  ok(d2 === null && /nudge/.test(await pad.innerText()), 'double-click = back to centre');
-  ok((await page.evaluate(() => hist())) - h1 >= 1, 'centre is undoable');
-  ok((await page.evaluate(() => sig())) === s0, 'centre = the automatic trace again');
-
-  // ---- 2. inside a range override the pad edits the override ----
-  await page.evaluate(() => { TR.addSignalSpan(8000, 14000); app.player.seek(10000); }); await page.waitForTimeout(400);
-  await runCtl(page);
-  ok(/range/.test(await page.locator('.pick').first().innerText()), 'the row says it edits the range override');
-  await runCtl(page);
-  const b2 = await pad.boundingBox();
-  await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2); await page.mouse.down();
-  for (let k = 1; k <= 6; k++) { await page.mouse.move(b2.x + b2.width / 2 - k * 10, b2.y + b2.height / 2 + k * 5); await page.waitForTimeout(30); }
-  await page.mouse.up(); await page.waitForTimeout(400);
-  const ov = await page.evaluate(() => ({ spans: TR.signalSpans, shot: (app.doc.scenes[0].derives?.[RID] ?? app.doc.scenes[0].derive)?.fuse?.pad || null }));
-  ok(ov.spans.length === 1 && ov.spans[0].fuse?.pad?.x < -0.3 && ov.shot === null, `the override got the pad, the shot did not: ${JSON.stringify(ov)}`);
-  if (shots) await page.locator('.stack').first().screenshot({ path: shots + '/pad-override.png' });   // the lane stack: the run's row (toolbar) and the lane
-  await page.evaluate(() => { TR.setSpan(TR.signalSpans[0], null); TR.sigSel = null; app.player.seek(5000); }); await page.waitForTimeout(300);
+  const d2 = await page.evaluate(() => (app.doc.shots[0].derives?.[RID] ?? app.doc.shots[0].derive)?.fuse?.pad || null);
+  ok(d2 === null && /nudge/.test(await pad.innerText()), 'double-click = back to center');
+  ok((await page.evaluate(() => hist())) - h1 >= 1, 'center is undoable');
+  ok((await page.evaluate(() => sig())) === s0, 'center = the automatic trace again');
 
   // ---- 3. the panel ----
   const panel = page.locator('[data-testid="fuse-panel"]');
@@ -133,7 +118,7 @@ try {
     for (let k = 1; k <= 6; k++) { await page.mouse.move(wb.x + wb.width / 2 - k * 12, wb.y + wb.height / 2); await page.waitForTimeout(30); }
     const midSig = await page.evaluate(() => trace());
     await page.mouse.up(); await page.waitForTimeout(400);
-    const w = await page.evaluate(() => (app.doc.scenes[0].derives?.[RID] ?? app.doc.scenes[0].derive)?.fuse?.w || null);
+    const w = await page.evaluate(() => (app.doc.shots[0].derives?.[RID] ?? app.doc.shots[0].derive)?.fuse?.w || null);
     ok(midSig !== t1, 'dragging a relationship\'s weight re-fuses live (the trace)');
     ok((await page.evaluate(() => sig())) !== s1, '... and the points follow on release');
     ok(w && Object.values(w)[0] < 1 && (await page.evaluate(() => hist())) - h2 === 1, `stored as its own weight, one undo step: ${JSON.stringify(w)}`);
@@ -141,7 +126,7 @@ try {
     ok((await changed.count()) === 1, 'the changed value is marked');
     if (shots) await panel.screenshot({ path: shots + '/fuse-panel-changed.png' });
     await changed.locator('button.reset').click(); await page.waitForTimeout(400);
-    ok((await page.evaluate(() => (app.doc.scenes[0].derives?.[RID] ?? app.doc.scenes[0].derive)?.fuse?.w || null)) === null && (await page.evaluate(() => sig())) === s1, 'its reset brings it and the trace back');
+    ok((await page.evaluate(() => (app.doc.shots[0].derives?.[RID] ?? app.doc.shots[0].derive)?.fuse?.w || null)) === null && (await page.evaluate(() => sig())) === s1, 'its reset brings it and the trace back');
   } else console.log('info no panel (stage 3 not in this build)');
 } finally {
   console.log(fails ? `${fails} FAILED` : 'all ok');

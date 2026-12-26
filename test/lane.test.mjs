@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { clampView, zoomAt, panBy, xToMs, msToX, followView, lowerBound, visibleSlice, envelope, tickStep, drawLane, markLabels } from '../src/lib/lane.js';
+import { clampView, zoomAt, panBy, xToMs, msToX, followView, lowerBound, visibleSlice, envelope, tickStep, drawLane, markLabels, frameTime, playheadFrameStart } from '../src/lib/lane.js';
+import { makeClock } from '../src/features/video/frames.js';
 import { budget } from './perf.mjs';
 
 const D = 60000;
@@ -69,6 +70,22 @@ ops.length = 0;
 drawLane(rec, 100, 100, { start: 0, span: 100 }, [], { playhead: 0, range: null, marks: [{ t: 10, label: 'c1' }, { t: 500, label: 'off' }], confidence: { t: [0, 50], v: [1, 0.2], color: '#fff' } });
 assert.ok(ops.some((x) => x[0] === 'fillText' && x[1][0] === 'c1') && !ops.some((x) => x[0] === 'fillText' && x[1][0] === 'off'));
 assert.ok(ops.filter((x) => x[0] === 'fillRect').length >= 3);
+{   // paw-5jwv: every raw-signal layer strokes a path of its own, with its own dash. Bare (the Track tab's combined lane) nothing
+  // else resets the context's path before the layers, and a canvas path outlives a clearRect: one left open re-stroked every
+  // earlier paint at its old view (the owner's smear while panning) and each layer re-stroked the ones before it.
+  const ops = [];
+  const rec = new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 0 }) : (...a) => { ops.push([k, a]); }), set: () => true });
+  const L = (dash) => ({ color: '#fff', t: [0, 50, 100], v: [0, 1, 0], dash });
+  for (const start of [0, 30]) drawLane(rec, 100, 100, { start, span: 100 }, [L([6, 3]), L(undefined)], { bare: true, y: (x) => x * 100 });
+  let open = 0, dash = null;
+  for (const [k, a] of ops) {
+    if (k === 'beginPath') open = 0;
+    else if (k === 'moveTo' || k === 'lineTo') open++;
+    else if (k === 'setLineDash') dash = a[0];
+    else if (k === 'stroke') { assert.ok(open <= 3, `a stroke of ${open} path ops: an earlier layer or paint left in the path`); assert.ok(dash, 'a dash set'); }
+  }
+  assert.deepEqual(ops.filter(([k]) => k === 'setLineDash').map(([, a]) => a[0]).slice(0, 2), [[6, 3], []]);
+}
 console.log('lane ok (frame ' + ms.toFixed(2) + ' ms)');
 
 {   // paw-bg90: mark labels are thinned by their own width, a forced one (the selected run's seed) always shows
@@ -79,4 +96,22 @@ console.log('lane ok (frame ' + ms.toFixed(2) + ' ms)');
   assert.deepEqual(got, [['seed (forward)', false], ['seed', false], ['climax', false], ['seed (backward)', true]]);
   const apart = markLabels(ctx, [{ t: 0, label: 'seed' }, { t: 40, label: 'seed' }, { t: 80, label: 'x' }], (t) => t).map(([, , on]) => on);
   assert.deepEqual(apart, [true, true, true], '"seed" is 24 px: 40 px apart both show (the old fixed 44 px gap hid the second)');
+}
+
+// paw-qwqn: a frame's start in whole ms is floor(exact + 1/2) on both sides: here Math.round of the clock's exact rational,
+// in the sidecar pawtrack.video.pts_ms (trackers/tests/test_timeline.py). NTSC frames on a half ms (29.97 frame 15 = 500.5 ms)
+// are 501 in both, so a cut K stores there starts the sidecar's scene on that frame.
+{
+  for (const [num, den] of [[30000, 1001], [24000, 1001], [60000, 1001]]) {
+    const c = makeClock({ fps: `${num}/${den}`, durationMs: 3600000 });
+    for (let k = 0; k < 200000; k += 1) {
+      const want = Number((2n * BigInt(k) * 1000n * BigInt(den) + BigInt(num)) / (2n * BigInt(num)));
+      if (frameTime(k, c) !== want) assert.fail(`${num}/${den} frame ${k}: ${frameTime(k, c)} != ${want}`);
+    }
+  }
+  const c = makeClock({ fps: '30000/1001', durationMs: 3000 });
+  assert.equal(frameTime(15, c), 501);
+  assert.equal(playheadFrameStart({ frame: 15, frameMs: c.frameMs, playing: false, timeOfFrame: (k) => c.timeOf(k), timeMs: c.timeOf(15) }), 501);
+  const tab = makeClock({ times: [0, 33.366667, 66.733333, 100.1, 133.466667, 500.5, 533.866667] });   // a frame table (Rust finish_times: 1e-6 ms)
+  assert.equal(frameTime(5, tab), 501);
 }

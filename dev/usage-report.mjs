@@ -6,23 +6,27 @@
 // Event kinds (k): a command id (no colon: src key|palette|menu|button|code, focus, mode) · edit:commit {label, paths}
 // (a new undo step) · edit:undo / edit:redo {label} · fx:add / fx:remove {id, kind, mode, ms} · fx:edit {.., what, n}
 // · scenes:tag {scene, tag, cat, on} · tracking:runStart {tracker, t0, t1, params (diff from defaults)} ·
-// tracking:runEnd {tracker, run, ms, picked, candidates | cancelled | error} · tracking:accept / tracking:discard {run}
+// tracking:runEnd {tracker, run, ms, picked, candidates | canceled | error} · tracking:accept / tracking:discard {run}
 // · tracking:setChannel {run, from, to, sidecar} (primary override) · tracking:planOpen {track, skip, done, skipped}
 // · tracking:retrack · settings:set {key, from, to, n} · ui:toast {level, text} · ui:panel {dock, id} · ui:dock · ui:area {op: dock|move|swap|split|join|close|max|unmax} ·
 // ui:mode · ui:dialogOpen / ui:dialog {name, ms} · play:play / play:pause {at} · play:seek {from, to, n, ms} ·
 // play:loop · view:zoom {from, to, n} · project:open / project:save {file} · app:start / app:close / app:error ·
 // app:heartbeat {active, playing, mode} (every 60 s) · older feature notes (timeline:..., tracking:track, ...).
-// paw-r73w: ui:ctl {c: control, s: surface panel | panel.adjust | panel.fusion | row | chips | pop.scene|shot|tracker} ·
+// paw-r73w: ui:ctl {c: control, on: surface panel | panel.adjust | panel.fusion | row | chips | pop.scene|shot|tracker} ·
 // ui:window {w, h, dpr} · chips:firstAction {chip, ms, c (null = closed with none)} · tracking:sourcePick {via: row |
-// override | panel | video | code, range, to} · tracking:carrier {baseline, knots, was | envelope} · tracking:padPin {on}.
+// override | panel | video | code, range, to} · tracking:strokes {shot, keys} · tracking:padPin {on}.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { usName } from '../src/lib/us-spelling.js';
+
+/** A record an older build wrote under British names (kind, field names) -> today's. */
+const us = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [usName(k), k === 'k' && typeof v === 'string' ? usName(v) : v]));
 
 /** JSONL text -> records (bad lines skipped). */
 export function parse(text) {
   const out = [];
-  for (const line of String(text).split(/\r?\n/)) { if (!line.trim()) continue; try { const r = JSON.parse(line); if (r?.k) out.push(r); } catch { /* a torn line */ } }
+  for (const line of String(text).split(/\r?\n/)) { if (!line.trim()) continue; try { const r = JSON.parse(line); if (r?.k) out.push(us(r)); } catch { /* a torn line */ } }
   return out;
 }
 /** A ring export [{t, kind, detail}] -> records (session 'ring'). */
@@ -30,7 +34,7 @@ export function fromRing(list) {
   return (Array.isArray(list) ? list : []).filter((e) => e?.kind).map((e) => {
     let d = {};
     if (e.detail != null) { try { const v = JSON.parse(e.detail); d = v && typeof v === 'object' && !Array.isArray(v) ? v : { d: e.detail }; } catch { d = { d: e.detail }; } }
-    return { t: new Date(e.t).toISOString(), s: 'ring', k: e.kind, ...d };
+    return us({ t: new Date(e.t).toISOString(), s: 'ring', k: e.kind, ...d });
   });
 }
 
@@ -99,7 +103,7 @@ export function report(records) {
         ranges.push({ t0: r.t0, t1: r.t1 });
       } else if (r.k === 'tracking:runEnd') {
         const x = T(r.tracker);
-        if (r.cancelled) x.cancel++; else if (r.error) x.err++; else { x.ok++; x.ms.push(r.ms); ended.set(r.run, ms(r)); runTracker.set(r.run, r.tracker); }
+        if (r.canceled) x.cancel++; else if (r.error) x.err++; else { x.ok++; x.ms.push(r.ms); ended.set(r.run, ms(r)); runTracker.set(r.run, r.tracker); }
       } else if (r.k === 'tracking:accept' || r.k === 'tracking:discard') {
         const x = T(runTracker.get(r.run) || r.tracker || '?');
         if (r.k === 'tracking:accept') { x.accept++; if (ended.has(r.run)) x.wait.push(ms(r) - ended.get(r.run)); } else x.discard++;

@@ -82,16 +82,6 @@ export function limitSpeed(script, maxSpeed = DEFAULTS.maxSpeed) {
   return out;
 }
 
-/** Worst step speed in a script: { speed, at } (at = time of the point ending the step). */
-export function maxStepSpeed(script) {
-  let speed = 0, at = -1;
-  for (let i = 1; i < script.length; i++) {
-    const v = (Math.abs(script[i].pos - script[i - 1].pos) * 1000) / (script[i].at - script[i - 1].at);
-    if (v > speed) { speed = v; at = script[i].at; }
-  }
-  return { speed, at };
-}
-
 // ---------------------------------------------------------------- joining two pieces
 
 /**
@@ -118,37 +108,4 @@ export function joinPlan(left, right, { maxSpeed = DEFAULTS.maxSpeed, minGapMs =
     else return { dropLeft: left.length - i, dropRight: j, ok: false };
   }
   return { dropLeft: left.length - i, dropRight: j, ok: true };
-}
-
-/** Join script `a` (up to tJoin) to script `b` (from tJoin on) without a speed spike: the part of a before
- *  tJoin, then b from tJoin, with points near the join removed until the crossing step is within the cap.
- *  opts: { maxSpeed, minGapMs, windowMs, lockLeft, lockRight }. Returns a new Script. */
-export function blend(a, b, tJoin, opts = {}) {
-  const left = a.filter((x) => x.at < tJoin), right = b.filter((x) => x.at >= tJoin);
-  const { dropLeft, dropRight } = joinPlan(left, right, opts);
-  return left.slice(0, left.length - dropLeft).concat(right.slice(dropRight));
-}
-
-// ---------------------------------------------------------------- humanise any script
-
-/**
- * Seeded humanising of an existing Script: turning points move in time by up to `time` x the shorter
- * neighbouring interval (never crossing a neighbour) and stroke depth shrinks by up to `amp` x the travel
- * toward `anchor` (a pos; strokes never leave their original range). Endpoints stay put.
- * opts: { time = 0.1, amp = 0.1, seed = 0, anchor = 100 }.
- */
-export function humanize(script, { time = 0.1, amp = 0.1, seed = 0, anchor = 100 } = {}) {
-  const rng = rngFor(seed, 'humanize');
-  const out = script.map((a) => ({ ...a }));
-  for (let i = 1; i < out.length - 1; i++) {
-    const a = script[i - 1], b = script[i], c = script[i + 1];
-    const turn = (b.pos - a.pos) * (c.pos - b.pos) < 0;
-    const rt = rng(), ra = rng(); // drawn for every point so results don't depend on which points are turns
-    if (!turn) continue;
-    const room = Math.min(b.at - a.at, c.at - b.at);
-    const at = Math.round(b.at + (2 * rt - 1) * clamp(time, 0, 0.45) * room);
-    out[i].at = clamp(at, out[i - 1].at + 1, c.at - 1);
-    out[i].pos = Math.round(b.pos + (anchor - b.pos) * clamp(amp, 0, 1) * ra);
-  }
-  return out;
 }

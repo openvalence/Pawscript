@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanTransitions, placesOf, snapTargets, transitionOfCut, shotFades, snapCut, cutToSnap, cutWhere, transitionText,
-  transitionAt, drawTransitions, endOf, framesOf, MIN_W, withEdits, replaceFade, dragFade, newFade, landingOf, hitAt, makeFade } from '../src/features/timeline/transitions.js';
+  transitionAt, drawTransitions, endOf, framesOf, MIN_W, withEdits, withDissolves, defaultDissolve, replaceFade, dragFade, newFade, landingOf, hitAt, makeFade } from '../src/features/timeline/transitions.js';
 
 const FM = 1000 / 24;
 const f = (n) => Math.round(n * FM);
@@ -148,4 +148,38 @@ test('a click on a shot that fades in (or is dissolved into) lands on its first 
   assert.equal(landingOf(L, f(8987), DUR, FM, DUR), f(8987));            // a fade out: no change
   assert.equal(landingOf(L, f(4000), f(5000), FM, DUR), f(4000));        // no fade: no change
   assert.equal(landingOf([], 0, 100, FM, DUR), 0);
+});
+
+test('a dissolve only Detect found lands like a fade in: on its first clean frame (owner 2026-12-24)', () => {
+  const fm = 1000 / 24, dur = 227976, listed = { kind: 'dissolve', f0: 1140, f1: 1164, t0: 47500, ts: 47542, tm: 48000, t1: 48500, b0: null, b1: null };
+  const shots = [{ start_ms: 0, end_ms: 48000 }, { start_ms: 48000, end_ms: 118042, cutAuto: 48000, transition: { in: 'dissolve', in_ms: 834 } },
+    { start_ms: 118042, end_ms: 143042, cutAuto: 118042, transition: { in: 'dissolve', in_ms: 1900 } }, { start_ms: 143042, end_ms: dur, transition: { in: 'cut' } }];
+  const L = withDissolves([listed], shots, fm, dur);
+  assert.equal(L.length, 2, 'the one both found is there once');
+  assert.equal(L[0], listed);
+  assert.ok(Math.abs(landingOf(L, 118042, 143042, fm, dur) - (118042 + 1188)) <= fm, 'past the blend');
+  assert.equal(landingOf(L, 48000, 118042, fm, dur), 48500);
+  assert.equal(landingOf(L, 143042, dur, fm, dur), 143042, 'a plain cut: its start');
+  // the measure of the one both found: Detect's length alone gives the listed clean frame within two frames
+  assert.ok(Math.abs(withDissolves([], shots.slice(0, 2), fm, dur)[0].t1 - 48500) <= 2 * fm);
+  // a moved cut leaves the dissolve where it is; a removed one stays away
+  const moved = [shots[0], { ...shots[1], end_ms: 118500 }, { ...shots[2], start_ms: 118500 }];
+  assert.equal(withDissolves([listed], moved, fm, dur)[1].t1, L[1].t1);
+  assert.deepEqual(withEdits(L, replaceFade([], L[1], null, dur), dur), [listed]);
+  assert.equal(withDissolves([listed], [shots[0]], fm, dur).length, 1);
+});
+
+test('a dissolve added by hand: 1 s over the cut, inside its two shots, and a click lands past it', () => {
+  const fm = 1000 / 24, dur = 20000, prev = { start_ms: 0, end_ms: 8000 }, shot = { start_ms: 8000, end_ms: 20000 }, x = defaultDissolve(prev, shot, fm);
+  assert.deepEqual([x.kind, x.ts, x.tm, x.t1], ['dissolve', 7500, 8000, 8500]);
+  const L = withEdits([], replaceFade([], null, x, dur), dur);
+  assert.equal(landingOf(L, 8000, 20000, fm, dur), 8500);
+  assert.equal(landingOf(L, 0, 8000, fm, dur), 0, 'the shot before starts where it did');
+  assert.equal(dragFade(L[0], 'clean', 9000, fm, dur).t1, 9000);
+  assert.equal(dragFade(L[0], 'clean', 9000, fm, dur).tm, 8000, 'its grip moves the clean frame, the cut stays its middle');
+  const short = defaultDissolve({ start_ms: 7875, end_ms: 8000 }, { start_ms: 8000, end_ms: 8167 }, fm);
+  assert.ok(short.ts >= 7875 && short.t1 <= 8167, 'never past a short shot');
+  // over a detected dissolve taken off by hand it can come back; Detect's own never doubles it
+  const det = [{ start_ms: 0, end_ms: 8000 }, { start_ms: 8000, end_ms: 20000, cutAuto: 8000, transition: { in: 'dissolve', in_ms: 800 } }];
+  assert.equal(withEdits(withDissolves([], det, fm, dur), L, dur).length, 1);
 });

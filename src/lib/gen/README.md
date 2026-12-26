@@ -1,22 +1,22 @@
 # `src/lib/gen/` — script synthesis
 
-Pure ES modules (no DOM, no deps) that **synthesise** script (the effects layer that modulates tracked motion instead is `../fx.js`, below): stroke shapes, pattern generators, recipes,
+Pure ES modules (no DOM, no deps) that **synthesize** script (the effects layer that modulates tracked motion instead is `../fx.js`, below): stroke shapes, pattern generators, recipes,
 the plan → script compiler, and loop tiling. Everything returns a valid `Script` (`core/script.js`):
 `[{at:int ms, pos:int 0..100}]`, strictly increasing `at`, **pos 0 = deepest, 100 = out**. Inputs are never
 mutated. Everything random is seeded and deterministic.
 
 ```js
-import { compilePlan, recompileSegment, applyPlan, RECIPES, KINDS, recipeSchema, GENERATORS, tile, retile, extractCycle } from '../lib/gen/index.js';
+import { compilePlan, applyPlan, RECIPES, KINDS, recipeSchema, GENERATORS, tile, extractCycle } from '../lib/gen/index.js';
 ```
 
 | File | Contents |
 |---|---|
-| `shapes.js` | `SHAPES` (stroke-shape vocabulary), `resolveShape`, `strokePoints`, `knotSlope` |
+| `shapes.js` | `SHAPES` (stroke-shape vocabulary), `resolveShape`, `knotSlope` |
 | `generators.js` | `GENERATORS` registry + one export per generator, `KNOT_STROKE_FIT`, `TREMOR_FIT`, `finish`, `followTimes`, `prepTurns`, `COMMON_SCHEMA` |
-| `recipes.js` | **`RECIPES`** (the table to edit), **`KINDS`**, `CLIMAX_FIT`, `recipeSchema`, `recipesFor`, `resolveSegment` |
-| `plan.js` | `compilePlan`, `recompileSegment`, `validatePlan`, `applyPlan` |
-| `loops.js` | `tile`, `retile`, `extractCycle` |
-| `util.js` | `DEFAULTS`, seeded RNG (`mulberry32`, `hashSeed`), `CURVES`, `mix`, `limitSpeed`, `blend`, `joinPlan`, `humanize`, `maxStepSpeed` |
+| `recipes.js` | **`RECIPES`** (the table to edit), **`KINDS`**, `CLIMAX_FIT`, `recipeSchema`, `resolveSegment` |
+| `plan.js` | `compilePlan`, `applyPlan` |
+| `loops.js` | `tile`, `extractCycle` |
+| `util.js` | `DEFAULTS`, seeded RNG (`mulberry32`, `hashSeed`), `CURVES`, `mix`, `limitSpeed`, `joinPlan` |
 
 ## Conventions
 
@@ -75,8 +75,8 @@ show `value.name ?? value` in a dropdown of `choices`; `SHAPES[name].params` is 
 | `invert` | false | pos → 100 − pos |
 | `anchor` | `'hi'` | see above (`pulses`, `tremor`: `'lo'`, `smooth`: `'mid'`) |
 | `fadeFrom`, `fadeTo`, `fadeCurve` | 1, 1, linear | depth envelope across the span (fade in/out on any generator, incl. `follow`) |
-| `jitterTime` | 0 | humanise: turning points move by up to this × the shorter neighbouring half-stroke (seeded) |
-| `jitterAmp` | 0 | humanise: depth shrinks by up to this × travel, toward the anchor (seeded; never leaves the range) |
+| `jitterTime` | 0 | humanize: turning points move by up to this × the shorter neighboring half-stroke (seeded) |
+| `jitterAmp` | 0 | humanize: depth shrinks by up to this × travel, toward the anchor (seeded; never leaves the range) |
 | `seed` | 0 | extra seed for this segment's variation |
 
 ## Stroke shapes (`SHAPES`)
@@ -116,8 +116,8 @@ or `{ in: spec, out: spec }`. **Fast-in / slow-out** (timing asymmetry) is `inFr
 | `tease-top` | `lo` 80, `hi` 100, `rate` 0.67, `periodJitter` 0.2, `ampJitter` 0.3, `pause` 0.12, shape sine | slow shallow eased strokes at the top of the band, seeded length / depth variation, now and then a held stroke (Autorange's dead-gap fill, recipe `tease-top`) |
 | `beats` | range, shape, start, `mode` alternate/hit, `every` 1, `offsetMs` 0, `outFrac` 0.5; times from `params.times` / `ctx.beats` / `ctx.taps` | extremes on tap/beat times; `hit` = every beat a deep hit. Covers only the beats (plus one interval on each side), not necessarily all of `[t0, t1]` |
 
-`follow` turn kinds: the parity of unlabelled turns comes from the first labelled turn in the whole
-`ctx.turns` list (or `start` when none is labelled), so it does not change when a segment moves.
+`follow` turn kinds: the parity of unlabeled turns comes from the first labeled turn in the whole
+`ctx.turns` list (or `start` when none is labeled), so it does not change when a segment moves.
 `smooth`: the center drift adds to the stroke, so consecutive extremes can differ by a little more than `amp`.
 
 **Knot on every stroke** (`knot-stroke`, recipe `knot-pop-stroke`, the `knotting` default). Fitted from the
@@ -212,12 +212,11 @@ ref J (12 s clip).
 | `orgasm` | `orgasm` | tremor + decaying pulse bursts at the deep end (fit above); `orgasm-pulses` = the old climax pulses |
 | `afterglow` | `afterglow` | ramp: rate 2.0 → 0.6, depth 0.8 → 0, ease-out (ends as a hold at the top) |
 | `outro` | `hold` | |
-| `offscreen` | `carry` | follow with no turns inside: keeps the neighbouring stroke rate |
+| `offscreen` | `carry` | follow with no turns inside: keeps the neighboring stroke rate |
 | `custom` | `strokes` | |
 
 Other recipes: `oral-strokes`, `penetration-strokes`, `knot-pop-held`, `knot-tied`, `tease`, `orgasm-pulses`, `afterglow-follow`,
-`accelerando`, `ritardando`, `fade-out`, `strokes`, `beats`. `recipesFor(kind)` lists recipe ids with the
-kind's default first.
+`accelerando`, `ritardando`, `fade-out`, `strokes`, `beats`.
 
 ## Effects layer (`src/lib/fx.js`)
 
@@ -230,24 +229,21 @@ Per kind (`FX_KINDS`, `fxSchema(kind)`, `fxParams(effect)`):
 | kind | params | rule |
 |---|---|---|
 | `knotting` | `knot-pop-stroke`'s schema (`recipeSchema`, `timing` forced `auto`) | `knot-stroke` with `ctx.turns` = the base's extremes over the span ± 3 s: one knot cycle per tracked bottom → top → bottom; spliced with `applyPlan` (base locked, joins trimmed on the knot side) |
-| `orgasm` (a container) | `lo` `hi` (0/40), `tremor` 20 (pos), `mix` 50; its markers' spurt shape `amount` `rise` `fall` `count` `decay` (as `spurt`) | every base point keeps its time; the trace after its base mix, pos → `lo..hi` from the span's min..max, plus `tremorKeys`: `TREMOR_FIT`'s zig-zag (0, 10, 5, 15, 10, 20, 10, 15, 5, 10, 0 every 333 ms, the last 67 ms at 0) scaled to `tremor`, added shallower from the deep end and squeezed under `hi` (so it plays on a deep hold too); both weighted by an edge ease (smoothstep over half a stroke, ≤ span/3). Its samples sit at the trace's points and the tremor's keys; a tremor key closer than `minGapMs` to a kept point is dropped and the tremor is first thinned to its extremes (`thinGaps`), so the limiter never drops a tracked turn. Its **markers** are the `spurt` points inside its span (`orgasmOf`): each plays the orgasm's spurt shape at its own `vel` (`markerParams`) |
-| `spurt` (a point, `t1 === t0`) | `amount` 25 (pos; an old `depth` is ignored), `rise` 50, `fall` 50, `hold` 0 ms, `count` 3 half-swings, `decay` 0.75, `vel` 1 (scales `amount`), `mix` 100 (%) | inside an orgasm its shape is the orgasm's (above), only `vel` and `mix` its own. `spurtKeys(p)` = [[ms, offset from the trace]]: a ringing about the trace: −amount at t0 (deeper, on the frame), +amount·decay, −amount·decay², … (`count` half-swings, each held `hold`), back to 0. A swing deeper takes `rise`, shallower `fall`. lib/fx adds it onto the trace at the union of the trace's points and the keys (every trace point stays; `mix` < 100 first holds the trace at its center line there), clamped to 0..100 (a swing past an end is squeezed to the room); the limiter at the end of the modifier chain keeps the times and gives way in amplitude on a slow device. Only where the base covers the window |
+| `orgasm` (a container) | `lo` `hi` (0/40; `hi` = `lo` is a deep hold); its markers' spurt shape `amount` `swing` `count` `decay` (as `spurt`) | paw-nhxuq: every base point keeps its time; the trace squeezed into `lo..hi`, compress only: its min over the span on `lo`, scaled by `(hi − lo) / (max − min)` only when that is under 1 (never stretched: tracking jitter on a still body stays that small). Weighted by an edge ease (smoothstep over half a stroke, ≤ span/3); samples at the trace's points and the ease's. Its **markers** are the `spurt` points inside its span (`orgasmOf`): each plays the orgasm's spurt shape at its own `vel` on the squeezed trace (`markerParams`; applied after the orgasm). An older `tremor` / `mix` is dropped (`fxParams`) |
+| `spurt` (a point, `t1 === t0`) | `amount` 25 (pos), `swing` 60 ms, `count` 4 kicks, `decay` 0.8, `vel` 1 (scales `amount`) | paw-nhxuq, from the dataset's 20 orgasms (kicks 20–50, each 0.6–0.85 of the last, 50–125 ms half-swings). Inside an orgasm its shape is the orgasm's (above), only `vel` its own. `spurtKeys(p)` = [[ms, offset off the trace]]: 0 at the frame, then `count` kicks `amount · decay^k`, each `swing` ms out and `swing` back (paw-mxn5j). lib/fx adds them onto the trace, away from its nearer end at the frame (over 50: down), so a held top kicks down from the top; the trace as it is outside the kicks, and a trace point closer than the min gap to a key is dropped (the key reads the trace there). The kicks are scaled together to the cap over a swing and to the room at the frame; the limiter keeps the times and gives way in the kicks' size. An older spurt's `lo` is ignored. An older `rise` / `fall` / `hold` / `mix` / `depth` is dropped, and with it the old half-swing `count` |
 | `shape` (Reshape) | `accelIn` `accelOut` (−1..1), `dwellTop` `dwellBottom` (0..0.6 of a move), `inFrac`, `lo`, `hi` (null = as tracked) | the base's stop points (both ends of a plateau) keep their time; the moves between two of them are re-drawn with `moveCurve(u, accelIn, accelOut, dwell)` (cubic Hermite, end slopes 1 − accel, arriving early by the dwell and holding; 4 samples + the knee, ≥ `minGapMs`); `lo`/`hi` remap the span's turns; `inFrac` (set by hand only) moves single-point tops to that share of their bottom → bottom stroke. All "as tracked" = the base unchanged |
 
-`fitProfile(samples {t, v}, base, t0, t1)` reads the Reshape params off a run's own track: the mean normalised move
+`fitProfile(samples {t, v}, base, t0, t1)` reads the Reshape params off a run's own track: the mean normalized move
 between the base's turns (24 samples each, per direction) → dwell = how long it sits within 3 % of the end it arrives
 at plus the one it leaves, accel = the start / end slopes of its moving part, `lo`/`hi` = the turns' range; never `inFrac`
-(turn times come from the video). `fxGhost(ghost, fx)` / `fxCached(script, fx)`: a tracker ghost seen through the layer,
-memoised by identity (the lanes draw it). `fxAxisGhost(script, fx)`: the stroke's own points through the layer over the effects' reach (`fxReach`), the lanes' live "Effects on the stroke" ghost until Flatten (`timeline.flatten`) bakes it (no Accept, no Shift+A since paw-x7w7); `markBaked(fx, range)` flags what went into the axis (`baked: true` effects are skipped by `liveFx`). Graph: `src.fx` + `fx.apply`. Tests: `test/fx.test.mjs`.
+(turn times come from the video). `markBaked(fx, range)` flags what went into the axis (`baked: true` effects are skipped by `liveFx`).  Tests: `test/fx.test.mjs`.
 
 ## Plan compiler (`plan.js`)
 
 ```js
 plan = [{ id, t0, t1, kind, recipe?, params? }]   // ms; may have gaps; must not overlap (t0 == previous t1 is fine)
 const res = compilePlan(plan, ctx, opts?)   // opts = { maxSpeed, minGapMs, blendMs } from the caller / device profile; overrides the same ctx fields
-// res = { script, segments: [{ id, t0, t1, count, recipe, gen }], issues: [{ id, level: 'error'|'warn', msg, at? }], raw, keys }
-const res2 = recompileSegment(res, editedPlan, id, ctx, opts?)   // regenerates `id` (and any segment whose t0/t1/kind/recipe/params changed); others reused
-validatePlan(plan) -> issues
+// res = { script, segments: [{ id, t0, t1, count, recipe, gen }], issues: [{ id, level: 'error'|'warn', msg, at? }] }
 applyPlan(baseScript, res, ctx, opts?) -> Script   // base with each segment span replaced, joins to the untouched base blended (base points never removed)
 ```
 
@@ -260,8 +256,7 @@ applyPlan(baseScript, res, ctx, opts?) -> Script   // base with each segment spa
   crossing step respects `maxSpeed` and `minGapMs`. Position is continuous (piecewise linear) and no step
   exceeds the cap except moves a recipe explicitly allows (the knot pops, inside their segment); if a join cannot be fixed (segments shorter than the window) it is reported as a `warn`
   issue, never hidden. **Gaps stay empty.**
-- Deterministic: same plan + ctx → byte-identical script. `recompileSegment` gives exactly what
-  `compilePlan` would (a changed `seed`, `maxSpeed`, `minGapMs`, `intensity` or `invert` makes it recompile everything; changed `turns` need an explicit `compilePlan`); points outside the edited segment and its two blend windows are byte-identical.
+- Deterministic: same plan + ctx → byte-identical script. Points outside an edited segment and its two blend windows do not change.
 - `segments[].count` = points in the final script inside the segment (shared boundary instant counted for the later one).
 
 ## Loops (`loops.js`)
@@ -290,13 +285,7 @@ tile(cycle, cycleT0, cycleLenMs, rangeT0, rangeT1, opts) ->
 
 ```js
 extractCycle(script, t0, lenMs, { includeStart = true }) -> Script   // round(t0) <= at < round(t0)+len, with an interpolated point at round(t0) if missing
-retile(script, loop, opts) -> { script, report: { cycle, periodMs, tiledTo, tiles, seam, issues } }
-// loop = { t0, t1, periodMs?, tiledTo: { t0, t1 } | t1, starts? }   (tiledTo missing -> { t0: loop.t0, t1: loop.t1 })
 ```
-
-`retile` re-extracts the source cycle (`loop.t0 .. loop.t0 + (periodMs ?? t1 - t0)`) and replaces
-`tiledTo` with fresh tiles. Call it after the source cycle was edited. Tile 0 reproduces the source
-exactly when there is no variation. On an error the script comes back unchanged.
 
 ## Examples
 

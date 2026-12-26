@@ -4,6 +4,7 @@
   Press on the track: the (nearest) thumb jumps there and drags; press on a thumb: it drags from where it is.
 -->
 <script>
+  import Dither from './Dither.svelte';
   import { fraction, nudge } from './math.js';
   import { tickValues, thumbLeft, valueAt, setRange, nearestThumb, tidy } from './fields.js';
 
@@ -19,10 +20,14 @@
   let active = $state(-1);
   const range = $derived(values.length === 2);
   const left = (v) => thumbLeft(fraction(v, min, max), width, thumbW);
-  const centre = (v) => left(v) + Math.floor(thumbW / 2);
-  const tickXs = $derived(width ? tickValues(ticks, { min, max, step }).map(centre) : []);
-  const fillFrom = $derived(range ? centre(values[0]) : 0);
-  const fillTo = $derived(centre(values[values.length - 1]));
+  const center = (v) => left(v) + Math.floor(thumbW / 2);
+  const tickXs = $derived(width ? tickValues(ticks, { min, max, step }).map(center) : []);
+  const fillFrom = $derived(range ? center(values[0]) : 0);
+  const fillTo = $derived(center(values[values.length - 1]));
+
+  // The fill's value: where a cell sits on the scale. A checkerboard at the low end that closes to solid at the high end, lit up to
+  // the thumb: how solid the fill is under the thumb is the value. Never under half: sparse cells read as dirt this small.
+  const cov = (x, y, w, h, [a, b]) => (x >= a && x < b ? 0.5 + 0.5 * (x / w) : 0);
 
   function setAt(i, v, e) {
     const next = range ? setRange(values, i, v, { min, max, minGap }) : [Math.min(max, Math.max(min, v))];
@@ -45,7 +50,7 @@
       // On a thumb: drag it from where it is. On two overlapping thumbs: the first move picks the side.
       g.i = hits.length === 2 ? (thumbs[1] === document.activeElement ? 1 : 0) : hits[0];
       g.pending = hits.length === 2;
-      g.grab = x - centre(values[g.i]);
+      g.grab = x - center(values[g.i]);
     } else {
       const v = valueAt(x, width, thumbW, { min, max, step });
       g.i = range ? nearestThumb(values, v) : 0;
@@ -62,7 +67,7 @@
       if (x === g.x0) return;
       g.pending = false;
       g.i = active = x < g.x0 ? 0 : 1;
-      g.grab = g.x0 - centre(values[g.i]);
+      g.grab = g.x0 - center(values[g.i]);
       thumbs[g.i]?.focus({ preventScroll: true });
     }
     setAt(g.i, valueAt(at(e.clientX) - g.grab, width, thumbW, { min, max, step }), e);
@@ -110,7 +115,8 @@
   onpointerup={pointerup}
   onpointercancel={pointerup}
 >
-  <span class="kit-slider-track-rail"></span>
+  <span class="kit-slider-track-rail" style:--a="{fillFrom}px" style:--b="{Math.max(fillFrom, fillTo)}px"></span>
+  <span class="kit-slider-track-cells"><Dither v={[fillFrom, fillTo]} {cov} settle={0} /></span>
   <span class="kit-slider-track-fill" style:left="{fillFrom}px" style:width="{Math.max(0, fillTo - fillFrom)}px"></span>
   {#each tickXs as x}<span class="kit-slider-track-tick" style:left="{x}px"></span>{/each}
   {#each values as v, i}
@@ -151,19 +157,25 @@
   .kit-slider-track-rail, .kit-slider-track-fill { position: absolute; top: calc(50% - 1px); height: 2px; }
   .kit-slider-track-rail { left: 0; right: 0; background: var(--line-ctl); }
   .kit-slider-track-fill { background: var(--accent); }
+  /* three cells tall; the rail stops where they start */
+  .kit-slider-track-cells { position: absolute; left: 0; right: 0; top: calc(50% - 3px); height: 6px; pointer-events: none; }
+  :global(:root:not([data-dither='off'])) .kit-slider-track-fill { display: none; }
+  :global(:root:not([data-dither='off'])) .kit-slider-track-rail { background: linear-gradient(90deg, var(--line-ctl) var(--a), transparent var(--a) var(--b), var(--line-ctl) var(--b)); }
   .kit-slider-track-tick { position: absolute; top: calc(50% + 3px); width: 1px; height: var(--space-2); background: var(--line-3); }
   .kit-slider-track-thumb {
     position: absolute; top: calc(50% - var(--thumb-h) / 2); width: var(--thumb-w); height: var(--thumb-h);
     background: var(--bg); border: var(--bw) solid var(--tx-val); border-radius: 0;
-    box-shadow: 0 0 0 2px var(--bg); outline: none;
+    box-shadow: 0 0 0 2px var(--bg); outline: none; cursor: ew-resize;
     transition: border-color var(--t-quick) var(--ease-out), box-shadow var(--t-quick) var(--ease-out);
   }
   .kit-slider-track-probe { visibility: hidden; left: 0; pointer-events: none; }
   .k-slider-track:hover .kit-slider-track-thumb:not(:focus-visible, [data-active]) { border-color: var(--tx-hi); }
+  .kit-slider-track-thumb:hover, .kit-slider-track-thumb[data-active] { background: var(--bg-active); }
   .kit-slider-track-thumb:focus-visible, .kit-slider-track-thumb[data-active] { z-index: 1; border-color: var(--highlight); box-shadow: 0 0 0 2px var(--bg), var(--glow-highlight); }
   /* the keyboard also gets the kit's ring: the glow alone is gone in the contrast theme */
   .kit-slider-track-thumb:focus-visible { outline: var(--ring-w) solid var(--focus); outline-offset: var(--ring-offset); }
   .kit-slider-track-thumb:focus { z-index: 1; }
-  .kit-slider-track-disabled { opacity: .45; cursor: not-allowed; }
-  .kit-slider-track-disabled:hover .kit-slider-track-thumb { border-color: var(--tx-val); }
+  .kit-slider-track-disabled, .kit-slider-track-disabled .kit-slider-track-thumb { cursor: not-allowed; }
+  .kit-slider-track-disabled { opacity: .45; }
+  .kit-slider-track-disabled:hover .kit-slider-track-thumb { background: var(--bg); border-color: var(--tx-val); }
 </style>

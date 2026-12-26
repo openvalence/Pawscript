@@ -1,37 +1,39 @@
 <script module>
-  // paw-izk: Detail = a scene default, shot and area overrides (lib/detail.js), the stroke-shape model (lib/stroke-shape.js)
+  // paw-izk: Detail = a default (Task 2.4: the document's, app.doc.detail), shot and area overrides (lib/detail.js), the stroke-shape model (lib/stroke-shape.js)
+  import { fillKeys } from '../../app/commands.js';
   import { SHAPE_NAMES, RENDER_MODEL } from '../../lib/stroke-shape.js';
   import { fmtSpan } from '../../lib/time-format.js';
   export const SHAPE_OPTIONS = [
     { value: 'turns', label: 'turns', tip: 'Turns only: two points per half-stroke, the smoothest' },
     { value: 'mid', label: '+ mid', tip: 'A midpoint where a move changes speed' },
     { value: 'hold', label: '+ mid + hold', tip: 'Midpoints, and holds where the motion dwells' },
-    { value: 'render', label: 'render', tip: `Points so the device's curve follows the trace (${RENDER_MODEL})` },
+    { value: 'render', label: 'device curve', tip: `Points so the device's curve follows the trace (${RENDER_MODEL})` },
     { value: 'free', label: 'free', tip: 'Every bend over a tolerance, can be jerky' },
   ];
-  /** The Tracker lane's right-click on the run at shot i: the scene's and the shot's Detail as radios, Simplify. */
+  /** The Tracker lane's right-click on the run at shot i: the default's and the shot's Detail (the document's: T.detail) as radios, Simplify. */
   export function detailMenu(tr, i) {
     if (i < 0 || !tr.deriveRun(i)) return [];
     const sc = tr.detailShown(i, 'scene'), sh = tr.detailShown(i, 'shot');
-    const radios = (level, cur) => SHAPE_OPTIONS.map((o) => ({ label: SHAPE_NAMES[o.value], type: 'radio', checked: cur?.shape === o.value,
+    const help = 'tracking-reference#detail', to = { turns: '/turns-only', mid: '/-midpoint--mid', hold: '/-midpoint--hold--mid--hold', render: '/device-curve', free: '/free' };   // F1 on a row
+    const radios = (level, cur) => SHAPE_OPTIONS.map((o) => ({ label: SHAPE_NAMES[o.value], help: help + to[o.value], type: 'radio', checked: cur?.shape === o.value,
       run: () => tr.setDetailAt(i, level, { shape: o.value, sens: cur?.sens ?? 50 }) }));
-    return [{ section: 'Detail · the scene' }, ...radios('scene', sc), { section: 'Detail · this shot' }, ...radios('shot', sh),
-      { label: 'Shot: follow the scene', disabled: !sh?.own, run: () => tr.setDetailAt(i, 'shot', null) },
-      { separator: true }, { label: 'Simplify to this detail…', run: () => tr.simplifyPreview() }];
+    return [{ section: 'Detail · every shot', help }, ...radios('scene', sc), { section: 'Detail · this shot', help }, ...radios('shot', sh),
+      { label: 'Shot: follow the default', help: help + '/detail-applies-to', disabled: !sh?.own, run: () => tr.setDetailAt(i, 'shot', null) },
+      { separator: true }, { label: 'Simplify to this detail…', help: help + '/simplify-to-this-detail', run: () => tr.simplifyPreview() }];
   }
 </script>
 
 <script>
   // The Detail of the run under the current shot (paw-e82: moved here from Runs > Adjust > Strokes, the owner: "I feel
   // like it should be tied to the run in the timeline"): a chip on the Tracker lane at the shot's start, its popover the
-  // scene default / shot / area override, the sensitivity, and Simplify. One undo step per change (tr.setDetailAt).
+  // default / shot / area override, the sensitivity, and Simplify. One undo step per change (tr.setDetailAt).
   import Button from '../../ui/kit/Button.svelte';
   import { cmd } from '../../app/cmd.js';
   import Slider from '../../ui/kit/Slider.svelte';
   import Popover from '../../ui/kit/Popover.svelte';
   import SegmentedControl from '../../ui/kit/SegmentedControl.svelte';
   import { tooltip } from '../../ui/kit/tooltip.js';
-  import { shotLabel, sceneNo } from '../timeline/shots.js';
+  import { shotLabel } from '../timeline/shots.js';
   import { freeTol } from '../../lib/stroke-shape.js';
   import { msToX, tickStep } from '../../lib/lane.js';
   import { trackingFor } from './tracking.svelte.js';
@@ -39,11 +41,12 @@
   let { app, w = 0, inline = false } = $props();   // inline (paw-unuy): in the combined lane's inspector band, not over the trace
   // svelte-ignore state_referenced_locally
   const tr = trackingFor(app);
-  const i = $derived(tr.currentScene);
+  const i = $derived(tr.editScene);   // paw-igadz: a selected run piece's shot, wherever the playhead is
   const run = $derived(i >= 0 ? tr.deriveRun(i) : null);
-  const SHORT = { turns: 'turns', mid: '+mid', hold: '+mid+hold', render: 'render', free: 'free' };
-  const DETAIL_TIP = 'What goes between two turns. Set once for the scene; a shot or an area (the I-O range or a loop) can override it. Alike strokes get the same layout; the turns never move';
-  const SIMPLIFY_TIP = 'Re-fit the points already in the script to this detail (turns kept exactly, at most one midpoint per half-stroke and one hold per turn): the selected points, else the selected shots, else this scene. Shows a gold ghost; Accept writes it (one undo step)';
+  const SHORT = { turns: 'turns', mid: '+mid', hold: '+mid+hold', render: 'device curve', free: 'free' };
+  // tips-tracking#13: the button says Use, so the tips do too
+  const DETAIL_TIP = 'What goes between two turns\nSet once for the video; a shot or an area can override it\nAlike strokes share a layout; turns never move';
+  const SIMPLIFY_TIP = "Re-fit the script's points to this detail\nTakes the selected points, else the selected shots,\nelse the action at the playhead\nShows a gold ghost; Use writes it (one undo step)";
   const lvl = $derived(tr.detailLevel === 'area' && !tr.detailArea(i) ? 'scene' : tr.detailLevel);
   const shown = $derived(i >= 0 ? tr.detailShown(i, lvl) : null);
   const here = $derived(i >= 0 && tr.scenes[i] ? tr.detailShown(i, 'shot') : null);   // what governs this shot
@@ -51,16 +54,16 @@
   const own = $derived(overrides.some((o) => o.shot === i));
   const spanText = (o) => (o.shot >= 0 ? `Shot ${shotLabel(tr.scenes, o.shot)}` : fmtSpan(o.t0, o.t1));
   const levelOptions = $derived([
-    { value: 'scene', label: 'scene', tip: 'The default for every shot of this scene' },
+    { value: 'scene', label: 'default', tip: 'The default for every shot' },
     { value: 'shot', label: 'shot', tip: 'An override for this shot only' },
-    { value: 'area', label: 'area', tip: tr.detailArea(i) ? 'An override for the range or loop' : 'Set a range (I / O) or a loop first', disabled: !tr.detailArea(i) },
+    { value: 'area', label: 'area', tip: tr.detailArea(i) ? 'An override for the range or loop' : fillKeys(app, 'Set a range ({range.in} / {range.out}) or a loop first'), disabled: !tr.detailArea(i) },
   ]);
   const levelText = $derived.by(() => {
     if (i < 0) return '';
-    const sn = sceneNo(tr.scenes, i) + 1, a = tr.detailArea(i);
-    if (lvl === 'scene') return `Editing: scene ${sn} default`;
-    if (lvl === 'shot') return `Editing: shot ${shotLabel(tr.scenes, i)} ${shown?.own ? 'override' : 'override (follows the scene now)'}`;
-    return a ? `Editing: ${fmtSpan(a.t0, a.t1)} ${shown?.own ? 'override' : 'override (follows the scene now)'}` : '';
+    const a = tr.detailArea(i);
+    if (lvl === 'scene') return 'Editing: the default';
+    if (lvl === 'shot') return `Editing: shot ${shotLabel(tr.scenes, i)} ${shown?.own ? 'override' : 'override (follows the default now)'}`;
+    return a ? `Editing: ${fmtSpan(a.t0, a.t1)} ${shown?.own ? 'override' : 'override (follows the default now)'}` : '';
   });
   // paw-otoh: what the Detail did in the shot's ghost, in plain words: how many half-strokes got a midpoint, how many
   // turns a hold (a half-stroke = turn to turn; Free: its points per half-stroke)
@@ -85,10 +88,10 @@
     if (!c.halves) return `${c.n} pts, no full stroke`;
     if (sh === 'free') return `Free: ${c.extra} points between turns on ${c.halves} half-strokes`;
     if (sh === 'turns') return `Turns only: ${c.halves} half-strokes`;
-    if (sh === 'render') return `By render: ${c.extra - c.shoulders} mids, ${c.shoulders} shoulders, ${c.holds} flat holds on ${c.halves} half-strokes` + (c.capped ? ` · the speed cap (Max speed in Strokes) limited the shape of ${c.capped}: the curve follows the trace only as far as the cap allows` : '');
-    return `+ Midpoint on ${c.mids} of ${c.halves} half-strokes` + (sh === 'hold' ? ` · hold on ${c.holds} of ${c.turns} turns` : '');
+    if (sh === 'render') return `Device curve: ${c.extra - c.shoulders} mids, ${c.shoulders} shoulders, ${c.holds} flat holds on ${c.halves} half-strokes` + (c.capped ? `\nThe speed cap limited the shape of ${c.capped}` : '');
+    return `+ Midpoint on ${c.mids} of ${c.halves} half-strokes` + (sh === 'hold' ? `\nHold on ${c.holds} of ${c.turns} turns` : '');
   });
-  const chipCount = $derived(count?.halves && (here?.shape === 'mid' || here?.shape === 'hold') ? ` ${count.mids}/${count.halves}` : count?.halves && here?.shape === 'render' ? ` ${count.extra + count.holds}/${count.halves}${count.capped ? ' · speed cap' : ''}` : '');
+  const chipCount = $derived(count?.halves && (here?.shape === 'mid' || here?.shape === 'hold') ? ` ${count.mids}/${count.halves}` : count?.halves && here?.shape === 'render' ? `${count.extra + count.holds ? ` +${count.extra + count.holds}` : ''}${count.capped ? ' · speed cap' : ''}` : '');
   // on the run: at the current shot's start, kept inside the lane
   // ...and clear of the lane's time labels (lib/lane.js drawLane: '30s' at a tick + 3 px, 10 px mono), which it used to cover
   let btn = $state(), open = $state(false), cw = $state(48);
@@ -107,7 +110,7 @@
 
 {#if i >= 0 && run}
   <button bind:this={btn} bind:offsetWidth={cw} class="dchip num" class:own class:inline data-testid="detail-chip" style:left={inline ? null : left + 'px'} aria-haspopup="dialog" aria-expanded={open}
-    {@attach tooltip(`Detail of shot ${shotLabel(tr.scenes, i)}: ${here ? SHAPE_NAMES[here.shape] + (here.shape === 'turns' ? '' : ` ${here.sens} %`) : ''}${own ? ' (shot override)' : ''}. ${countText}. Click to set it for the scene, the shot or an area`)}
+    {@attach tooltip(`Detail, shot ${shotLabel(tr.scenes, i)}: ${here ? SHAPE_NAMES[here.shape] + (here.shape === 'turns' ? '' : ` ${here.sens} %`) : ''}${own ? ' (shot override)' : ''}\n${countText}\nClick to change the default, this shot or an area`)}
     onclick={() => (open = !open)}>{here ? SHORT[here.shape] : 'detail'}{chipCount}{own ? ' ·shot' : ''}</button>
   {#if open && btn}
     <Popover open={true} anchor={btn} label="Detail" class="dpop" onclose={() => (open = false)}>
@@ -119,14 +122,14 @@
         <div class="row"><span class="lbl k-caps" {@attach tooltip(shown?.shape === 'free' ? 'Higher: smaller tolerance, more points' : 'Higher: more midpoints and holds')}>Sensitivity</span>
           <Slider size="sm" full label="Detail sensitivity" min={0} max={100} step={5} value={shown?.sens ?? 50} disabled={shown?.shape === 'turns'} showValue format={(v) => (shown?.shape === 'free' ? `tol ${Math.round(freeTol(v))}` : v + ' %')}
             onchange={(v) => tr.setDetailAt(i, lvl, { shape: shown?.shape, sens: v }, { commit: false })} oncommit={(v) => tr.setDetailAt(i, lvl, { shape: shown?.shape, sens: v })} /></div>
-        <div class="row"><span class="k-hint grow num" data-testid="detail-count" {@attach tooltip('What Detail did in this shot\'s ghost')}>{countText}</span>
-          <Button size="sm" variant="ghost" disabled={!shown?.own} onclick={() => tr.setDetailAt(i, lvl, null)} tip={lvl === 'scene' ? 'Scene back to the default, overrides stay' : 'Remove this override'}>{lvl === 'scene' ? 'Default' : 'Clear'}</Button></div>
+        <div class="row"><span class="k-hint grow cnt" data-testid="detail-count" {@attach tooltip('What Detail did in this shot\'s ghost')}>{countText}</span>
+          <Button size="sm" variant="ghost" disabled={!shown?.own} onclick={() => tr.setDetailAt(i, lvl, null)} tip={lvl === 'scene' ? 'Back to the built-in default; overrides stay' : 'Remove this override'}>{lvl === 'scene' ? 'Default' : 'Clear'}</Button></div>
         {#if shown?.shape === 'free'}<p class="k-hint warn">Free keeps every bend over the tolerance: many close points can make the motion jerky.</p>{/if}
         {#if overrides.length}
           <div class="ovs" data-testid="detail-overrides">
             {#each overrides as o (o.t0 + ':' + o.t1)}
-              <div class="row ov"><span class="grow ell" {@attach tooltip(`${spanText(o)}: ${SHAPE_NAMES[o.shape]}${o.shape === 'turns' ? '' : ` at ${o.sens} %`} instead of the scene default`)}>{spanText(o)} · {SHAPE_NAMES[o.shape]}{o.shape === 'turns' ? '' : ` ${o.sens} %`}</span>
-                <Button size="sm" variant="ghost" onclick={() => tr.setDetailAt(i, 'area', null, { span: { t0: o.t0, t1: o.t1 } })} tip="Clear this override (back to the scene default)">×</Button></div>
+              <div class="row ov"><span class="grow ell" {@attach tooltip(`${spanText(o)}: ${SHAPE_NAMES[o.shape]}${o.shape === 'turns' ? '' : ` at ${o.sens} %`} instead of the default`)}>{spanText(o)} · {SHAPE_NAMES[o.shape]}{o.shape === 'turns' ? '' : ` ${o.sens} %`}</span>
+                <Button size="sm" variant="ghost" onclick={() => tr.setDetailAt(i, 'area', null, { span: { t0: o.t0, t1: o.t1 } })} tip="Clear this override (back to the default)">×</Button></div>
             {/each}
           </div>
         {/if}
@@ -144,11 +147,14 @@
 
 <style>
   .dchip { position: absolute; top: 2px; z-index: 2; padding: 0 5px; border-radius: var(--radius); color: var(--tx-mut); background: var(--line-1); font: var(--fs-1)/14px var(--mono); white-space: nowrap; }
-  .dchip.inline { position: static; flex: none; height: 18px; font-size: var(--fs-1); line-height: 18px; }
+  /* in the Inspector's row: a chip as tall as the button beside it, in its font */
+  .dchip.inline { position: static; flex: none; box-sizing: border-box; height: var(--ctl-h-sm); padding: 0 var(--space-4); border: var(--bw) solid var(--line-2); background: none; color: var(--tx); font: 500 var(--fs-2) / 1 var(--font); font-variant-numeric: tabular-nums; }
+  .dchip.inline:hover { border-color: var(--line-4); background: none; color: var(--tx-hi); }
   .dchip:hover { background: var(--line-3); color: var(--tx-hi); }
   .dchip.own { color: var(--highlight); background: rgba(var(--highlight-rgb), .18); }
   .dchip:focus-visible { outline: var(--ring-w, 2px) solid var(--focus); outline-offset: -1px; }
-  .dt { display: grid; gap: var(--space-1); width: 280px; min-width: 0; }
+  .dt { display: grid; gap: var(--space-3); width: 300px; min-width: 0; }
+  .cnt { line-height: 1.35; font-variant-numeric: tabular-nums; }
   .row { display: flex; gap: var(--space-3); align-items: center; min-width: 0; }
   .lbl { min-width: 5.5em; flex: none; white-space: nowrap; color: var(--tx-mut); cursor: help; }   /* "SENSITIVITY" in caps is wider than 5.5em: it ran under the slider */
   .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }

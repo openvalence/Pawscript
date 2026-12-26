@@ -14,7 +14,7 @@ export function thumbSize(media, w = 144) {
   return { w, h: Math.max(1, Math.round(w / Math.min(Math.max(a, 0.4), 3))) };
 }
 
-/** Largest |sample| in a pyramid's coarsest level (the waveform's normaliser; 1 if silent). */
+/** Largest |sample| in a pyramid's coarsest level (the waveform's normalizer; 1 if silent). */
 export function pyramidPeak(pyr) {
   const l = pyr?.levels?.[pyr.levels.length - 1];
   if (!l) return 1;

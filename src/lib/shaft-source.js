@@ -4,7 +4,8 @@
 // measured entry). On the owner's shots the points follow his strokes where SAM does not, and SAM's confidence does not say
 // when SAM is right (paw-72z: 99 % confident at r -0.12): so per run scene the reading is chosen by whether it REPEATS with the
 // strokes (periodicity: the autocorrelation at the stroke period), the points first unless SAM repeats clearly better
-// (PERIOD.PREFER); confidence alone never offers it. The diamond draws the reading the shot's source uses (the store's railFor).
+// (PERIOD.PREFER), and SAM first when the sidecar measured it from masks (paw-o23z, record from 'mask'); confidence alone never
+// offers it. The diamond draws the reading the shot's source uses (the store's railFor).
 // Per run scene, on its rail's frame times:
 //   measured  the rail has geometry of its own there (not held) and the reading is sure there (not low): the source IS the
 //             diamond's position, pos / 100 (0 = hilted, 1 = fully out; the owner's "hilted" / "fully out" marks included)
@@ -12,7 +13,8 @@
 //             the measured frames as its reference), then shifted at each gap's two ends onto the measured frames beside it
 //             (the offset ramped linearly across the gap: no jump, the measured frames untouched); with no fusion, or one that
 //             does not move with the shaft (seatDepth's why), a straight line between the gap's ends
-// Offered where the chosen reading covers RAIL_MIN of the run scene AND repeats (periodicity >= PERIOD.OFFER), else {why}.
+// Offered where the chosen reading covers RAIL_MIN of the run scene AND repeats (periodicity >= PERIOD.OFFER), else {why}; a
+// mask-measured SAM reading without repeating (paw-ptvb: an insertion has nothing to repeat): picked, it plays as measured.
 // The channel is absolute (its values ARE pos / 100: never re-ranged, never level-carried) and signed (the shaft has a
 // physical direction: the sidecar's scene sign does not apply; the owner's flips still do: a reading can be upside down).
 import { railContext, railAt, railPos, shaftOf, partWord, SHARE_MIN, RAIL_MIN } from './shaft.js';
@@ -64,38 +66,45 @@ export function periodicity(t, v, periodMs = 0) {
 }
 
 /** Run scene k's reading `reading` on its rail frames, measured frames only -> {ctx, t, v (0..1, NaN not measured), m, share,
- *  q, lagMs} | {why}. */
-export function readScene(run, k, { calib = null, aspect = 16 / 9, reading = 'points', periodMs = 0, motion = null, part = null } = {}) {
-  const ctx = railContext(run, k, calib, { aspect, reading, motion, part });
+ *  q, lagMs} | {why}. mask [[t0, t1]] (the positioning ranges, paw-2lp7.1): never measured, not counted in the share. */
+export function readScene(run, k, { calib = null, aspect = 16 / 9, reading = 'points', periodMs = 0, motion = null, part = null, mask = null } = {}) {
+  const ctx = railContext(run, k, calib, { aspect, reading, motion, part, mask, holds: true });
   if (!ctx.G) return { why: ctx.why };
-  const T = ctx.G.t, n = T.length, v = new Float64Array(n).fill(NaN), m = new Uint8Array(n);
+  const T = ctx.G.t, n = T.length, v = new Float64Array(n).fill(NaN), m = new Uint8Array(n), cut = (t) => !!mask?.some(([a, b]) => t >= a && t < b);
+  let ok = 0, N = 0;
   for (let i = 0; i < n; i++) {
+    if (cut(T[i])) continue;
+    N++;
     const r = railAt(ctx, T[i], aspect);
     if (!r || r.held || r.low) continue;
     const p = railPos(r, aspect);
-    if (fin(p)) { v[i] = p / 100; m[i] = 1; }
+    if (fin(p)) { v[i] = p / 100; m[i] = 1; ok++; }
   }
-  let ok = 0;
-  for (let i = 0; i < n; i++) ok += m[i];
-  return { ctx, t: T, v, m, share: n ? ok / n : 0, ...periodicity(T, v, periodMs) };
+  return { ctx, t: T, v, m, share: N ? ok / N : 0, ...periodicity(T, v, periodMs) };
 }
 
 /**
  * Run scene k's shaft source. calib = the shot's derive.shaft, fused = the run's fused channel ({t, v, info?}; null: lines),
  * reading 'auto' (chosen, above) | 'points' | 'sam' -> {t, v (Float64Array 0..1), m (Uint8Array: 1 measured), share (measured
  * share), q (its periodicity), reading, other ({reading, q, share} | {reading, why}: the one not chosen), how ('fusion' | 'line'
- * | null: nothing to fill), name, source ('sam' | 'points': what the shaft pass itself read), from} | {why}.
+ * | null: nothing to fill), name, source ('sam' | 'points': what the shaft pass itself read), from} | {why}. mask [[t0, t1]]: the
+ * positioning ranges (readScene).
  */
-export function shaftScene(run, k, { calib = null, aspect = 16 / 9, fused = null, reading = 'auto', part = null } = {}) {
-  const periodMs = fused?.info?.[Math.max(0, k)]?.periodMs || 0, o = { calib, aspect, periodMs, motion: fused?.t?.length ? fused : null, part };   // paw-4c48: the extremes agree with fusion's strokes; paw-4c48.19: a depth part's readings the same way
+export function shaftScene(run, k, { calib = null, aspect = 16 / 9, fused = null, reading = 'auto', part = null, mask = null } = {}) {
+  const periodMs = fused?.info?.[Math.max(0, k)]?.periodMs || 0, o = { calib, aspect, periodMs, motion: fused?.t?.length ? fused : null, part, mask };   // paw-4c48: the extremes agree with fusion's strokes; paw-4c48.19: a depth part's readings the same way
   const RP = reading === 'sam' ? null : readScene(run, k, { ...o, reading: 'points' }) , RS = reading === 'points' ? null : readScene(run, k, { ...o, reading: 'sam' });
   const ok = (x) => !!x?.t && x.share >= RAIL_MIN;
-  const pick = ok(RP) && ok(RS) ? (RS.q > RP.q + PERIOD.PREFER ? RS : RP) : ok(RP) ? RP : ok(RS) ? RS : null;
+  // paw-o23z: a mask-measured shaft (sidecar record from 'mask': the Track ROI measure) is the reading unless the points repeat
+  // clearly better; the crop pass's before it only when SAM repeats clearly better (paw-72z)
+  const rec = shaftOf(run, k, { points: true, aspect, part })?.rec, byMask = rec?.from === 'mask';
+  const pick = ok(RP) && ok(RS) ? (byMask ? (RP.q > RS.q + PERIOD.PREFER ? RP : RS) : RS.q > RP.q + PERIOD.PREFER ? RS : RP) : ok(RP) ? RP : ok(RS) ? RS : null;
   const what = part ? partWord(part) : 'shaft';
   if (!pick) return { why: [...new Set([RP, RS].filter((x) => x && !ok(x)).map((x) => x.why || `read on ${Math.round(100 * x.share)} % of it only`).filter(Boolean))].join('; ') || `no ${what} read in this shot` };
-  if (!(pick.q >= PERIOD.OFFER)) return { why: `the ${what}'s reading does not repeat with the strokes here (periodicity ${pick.q.toFixed(2)}, read from ${pick.ctx.reading === 'points' ? (part ? `the ${what} points` : 'the penis points') : 'SAM'})` };
+  // paw-ptvb: a mask-measured SAM reading is offered without repeating: an insertion (one slow push in) has nothing to repeat, and the
+  // mask measure is the better one (paw-o23z); the gate stays for the crop pass and the points.
+  // Only a shot that picks Shaft plays it (Smart stroke never does on its own)
+  if (!(pick.q >= PERIOD.OFFER) && !(byMask && pick === RS)) return { why: `the ${what}'s reading does not repeat with the strokes here (periodicity ${pick.q.toFixed(2)}, read from ${pick.ctx.reading === 'points' ? (part ? `the ${what} points` : 'the penis points') : 'SAM'})` };
   const alt = pick === RP ? RS : RP, ctx = pick.ctx, T = pick.t, n = T.length, v = pick.v, m = pick.m;
-  const rec = shaftOf(run, k, { points: true, aspect, part })?.rec;
   const other = !alt ? null : alt.t ? { reading: alt.ctx.reading, q: alt.q, share: Math.round(alt.share * 1000) / 1000 } : { reading: pick === RP ? 'sam' : 'points', why: alt.why };
   const base = { t: T, m, share: pick.share, q: pick.q, reading: ctx.reading, other, name: ctx.name, source: rec?.source || null, from: ctx.G.from };
   if (pick.share === 1) return { ...base, v, how: null };
@@ -135,15 +144,17 @@ export function shaftScene(run, k, { calib = null, aspect = 16 / 9, fused = null
  * The run's 'shaft' channel: every run scene's shaftScene (derives[k]?.shaft its calibration), NaN where a scene cannot offer
  * it. -> {t, v, min 0, max 1, scaled (= v: the lane draws pos / 100), conf (1 measured / 0.5 filled), signed, absolute, info:
  * [per run scene {ok, share, how, name, source, from, reading, q, other} | {ok: false, why}]} | {info} alone (no scene can).
+ * mask [[t0, t1]]: the positioning ranges (paw-2lp7.1): read for nothing, NaN.
  */
-export function shaftChannel(run, { derives = [], aspect = 16 / 9, fused = null, part = null } = {}) {
+export function shaftChannel(run, { derives = [], aspect = 16 / 9, fused = null, part = null, mask = null } = {}) {
   const scenes = run?.scenes?.length ? run.scenes : [null], info = [], t = [], v = [], conf = [];
+  const cut = (x) => !!mask?.some(([a, b]) => x >= a && x < b);
   scenes.forEach((_, k) => {
     const d = derives[k] ?? (k === 0 && !run.scenes?.length ? derives[-1] : null) ?? null;
-    const s = shaftScene(run, k, { calib: d?.shaft || null, aspect, fused, part });
+    const s = shaftScene(run, k, { calib: d?.shaft || null, aspect, fused, part, mask });
     if (!s.t) { info[k] = { ok: false, why: s.why }; return; }
     info[k] = { ok: true, share: Math.round(s.share * 1000) / 1000, how: s.how, name: s.name, source: s.source, from: s.from, reading: s.reading, q: s.q, other: s.other };
-    for (let i = 0; i < s.t.length; i++) { if (t.length && s.t[i] <= t[t.length - 1]) continue; t.push(s.t[i]); v.push(s.v[i]); conf.push(s.m[i] ? 1 : 0.5); }
+    for (let i = 0; i < s.t.length; i++) { if (t.length && s.t[i] <= t[t.length - 1]) continue; t.push(s.t[i]); v.push(cut(s.t[i]) ? NaN : s.v[i]); conf.push(s.m[i] ? 1 : 0.5); }
   });
   if (!info.some((x) => x.ok)) return { info };
   const V = Float32Array.from(v);
@@ -151,7 +162,7 @@ export function shaftChannel(run, { derives = [], aspect = 16 / 9, fused = null,
 }
 
 /** The quiet hint (the source chip's mark): measured over HINT.SHARE of the shot and the current points read it differently. */
-export const HINT = { SHARE: SHARE_MIN, R: 0.5, SIZE: 2 };
+export const HINT = { get SHARE() { return SHARE_MIN; }, R: 0.5, SIZE: 2 };   // read when used: shaft.js imports this module back (shaftOverlay's reading)
 const spread = (a) => { const s = [...a].sort((p, q) => p - q); return s.length ? s[Math.floor(0.9 * (s.length - 1))] - s[Math.floor(0.1 * (s.length - 1))] : NaN; };
 /**
  * Does shaftScene s disagree with points ({at, pos}: the run as it plays) over [t0, t1)? On the measured frames: Pearson r of

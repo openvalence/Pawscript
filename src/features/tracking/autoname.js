@@ -18,14 +18,14 @@ export function nameMasks(groups) {
     if (!g || g.off || isIgnore(g) || !g.mask?.rle?.length) continue;
     const m = { w: g.mask.w, h: g.mask.h, rle: g.mask.rle };
     if (isUnassigned(g)) at.set(masks.length, g);
-    else { const s = splitName(g.name), part = g.part || s.part, who = g.who || s.who; masks.push(part && PARTS.includes(part) ? { ...m, part, ...(who ? { who } : {}) } : m); continue; }
+    else { const s = splitName(g.name), part = g.part || s.part, who = g.who || s.who, side = g.side || s.side; masks.push(part && PARTS.includes(part) ? { ...m, part, ...(who ? { who } : {}), ...(side ? { side } : {}) } : m); continue; }
     masks.push(m);
   }
   return { masks, at };
 }
 
 /** A sidecar blob -> {parts: [{part, p}], conf, auto, who} (empty parts = unknown: no model / no features). */
-export const proposalOf = (b) => ({ parts: (b?.part || []).filter((x) => PICK_PARTS.includes(x.part) && partShown(x.part)),   /* paw-njnf: never a knot of its own; paw-43vn: no part furry items off does not offer */ conf: +b?.conf || 0, auto: !!b?.auto && !!b?.part?.length, who: b?.who === 'c1' || b?.who === 'c2' ? b.who : null, whoConf: Number.isFinite(b?.who_conf) ? b.who_conf : 0.7 });   // v4.36: who_conf = how that who was decided (held-out); an older sidecar's who is a cross-check as before
+export const proposalOf = (b) => ({ parts: (b?.part || []).filter((x) => PICK_PARTS.includes(x.part) && partShown(x.part)),   /* paw-njnf: never a knot of its own; paw-43vn: no part furry items off does not offer */ conf: +b?.conf || 0, auto: !!b?.auto && !!b?.part?.length, who: b?.who === 'c1' || b?.who === 'c2' ? b.who : null, whoConf: Number.isFinite(b?.who_conf) ? b.who_conf : 0.7, side: b?.side === 'l' || b?.side === 'r' ? b.side : null });   // vNEXT side: the side of the limb it continues (a forearm on the L shoulder)   // v4.36: who_conf = how that who was decided (held-out); an older sidecar's who is a cross-check as before
 /** The sidecar's character for a proposal when it is sure enough to apply by itself (WHO_GATE), else null (the owner's active character decides). */
 export const sureWho = (p) => (p?.who && p.whoConf >= WHO_GATE ? p.who : null);
 
@@ -36,11 +36,12 @@ export function readProposals(res, at) {
   return out;
 }
 
-/** The would-be name of a proposal for `who` ('c1_thighs_l'): its colour on the blob. */
+/** The would-be name of a proposal for `who` ('c1_thigh_l'): its color on the blob. */
 export const proposedName = (p, who, side = 'l') => groupName({ who, part: p.parts[0].part, side: PAIRED.includes(p.parts[0].part) ? side : null });
 
 /** paw-5r1: the side each unassigned blob whose top proposal is a paired part would get: Map k -> {side, how}. The side is the CHARACTER's
- *  own left / right and the owner's word: one they flipped (mine.sides, F) is kept ('own'); else L, or R when that character's L of the part
+ *  own left / right and the owner's word: one they flipped (mine.sides, F) is kept ('own'); else the side of the painted limb it continues
+ *  (the sidecar's `side`: a forearm touching the L shoulder, 'chain'); else L, or R when that character's L of the part
  *  is painted (or confidently proposed to an earlier blob) and its R is not ('pair'); nothing known: L ('default': the owner paints the character's left
  *  first). Never from where the blob sits in the picture. In painting order, so two new forearms are proposed L then R. */
 export function proposedSides(groups, props, who, mine = null) {
@@ -50,6 +51,7 @@ export function proposedSides(groups, props, who, mine = null) {
     if (!PAIRED.includes(part)) return;
     const w = mine?.whos?.get(g) || sureWho(p) || who, own = mine?.sides?.get(g);
     if (own) { used.add(groupName({ who: w, part, side: own })); out.set(k, { side: own, how: 'own' }); }   // the owner's flips first: the others make room
+    else if (p.side) { used.add(groupName({ who: w, part, side: p.side })); out.set(k, { side: p.side, how: 'chain' }); }
     else todo.push([k, p, w, part]);
   });
   for (const [k, p, w, part] of todo) {
@@ -82,7 +84,7 @@ export function planConfirm(groups, props, who, mine = null) {
 // principal axis, in the base half when the character's balls / sheath / hips say where the base is (median IoU 0.42 with the painted knot).
 export const KNOT = { smooth: 0.06, rise: 0.3, trim: 0.08, base: 0.5, minRatio: 1.05 };
 /** A shaft mask {w, h, a} -> the knot region (a mask of the same size: the shaft's pixels across its widest stretch) or null (no bulge).
- *  cues: [[x, y]] (mask px) centres of the same character's balls / sheath / hips: the base end. */
+ *  cues: [[x, y]] (mask px) centers of the same character's balls / sheath / hips: the base end. */
 export function knotRegion(m, cues = [], o = KNOT) {
   const { w, h, a } = m, xs = [], ys = [];
   for (let i = 0; i < a.length; i++) if (a[i] >= 0.5) { xs.push((i % w) + 0.5); ys.push(Math.floor(i / w) + 0.5); }
@@ -114,12 +116,12 @@ export function knotRegion(m, cues = [], o = KNOT) {
   for (let i = 0; i < N; i++) if (idx[i] >= l && idx[i] <= r) out.a[Math.floor(ys[i]) * w + Math.floor(xs[i])] = 1;
   return out;
 }
-/** The centre [x, y] (mask px) of a mask's pixels >= 0.5, or null. */
-export function maskCentre({ w, a }) {
+/** The center [x, y] (mask px) of a mask's pixels >= 0.5, or null. */
+export function maskCenter({ w, a }) {
   let x = 0, y = 0, n = 0;
   for (let i = 0; i < a.length; i++) if (a[i] >= 0.5) { x += (i % w) + 0.5; y += Math.floor(i / w) + 0.5; n++; }
   return n ? [x / n, y / n] : null;
 }
 
-/** What a doubtful proposal says in a tip: "guess: thighs 62 %, hips 20 %". */
+/** What a doubtful proposal says in a tip: "guess: thigh 62 %, torso 20 %". */
 export const guessText = (p, word = (x) => x) => (p?.parts?.length ? 'guess: ' + p.parts.slice(0, 2).map((x) => `${word(x.part)} ${Math.round(x.p * 100)} %`).join(', ') : '');

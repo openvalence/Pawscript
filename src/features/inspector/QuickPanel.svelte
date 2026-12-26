@@ -34,8 +34,8 @@
   </div>
   <div class="pi-scroll k-scroll">
     {#if items.length}
-      <!-- while customising, a click on a row does not run it: the rows are being edited, not used -->
-      <ul class="list" class:editing={edit} aria-label="Quick actions">
+      <!-- while customizing, a click on a row does not run it: the rows are being edited, not used -->
+      <ul class="list" class:editing={edit} aria-label="Quick transforms">
         {#each items as { q, op } (q.id)}
           <li class="qrow">
             <button class="pi-item" disabled={!op} aria-disabled={edit || undefined} onclick={() => { if (!edit) insp.runQuick(q); }} data-testid="quick-{q.id}"
@@ -47,10 +47,10 @@
         {/each}
       </ul>
     {:else}
-      <EmptyState icon="bolt" title="No quick actions" description="Add tools you use often, with the settings you like." />
+      <EmptyState icon="pin" title="No quick transforms" description="Add tools you use often, with the settings you like." />
     {/if}
     <div class="pi-row end pad">
-      <ToggleButton size="sm" icon="settings" bind:pressed={edit} tip="Add, remove or reset quick actions">Customise</ToggleButton>
+      <ToggleButton size="sm" icon="settings" bind:pressed={edit} tip="Add, remove or reset quick transforms">Customize</ToggleButton>
     </div>
     {#if edit}
       <Section title="Add a tool">
@@ -59,9 +59,9 @@
           <Button variant="primary" icon="add" disabled={!adding} onclick={add}>Add</Button>
         </div>
         <div class="pi-row">
-          <Button size="sm" variant="ghost" icon="refresh" onclick={() => insp.resetQuick()}>Restore defaults</Button>
+          <Button size="sm" variant="ghost" icon="refresh" onclick={() => insp.resetQuick()} tip="Bring the default quick transforms back">Restore defaults</Button>
         </div>
-        <p class="pi-note">Added actions use the tool's remembered settings. Set a shortcut in Keyboard shortcuts.</p>
+        <p class="pi-note">An added transform uses the tool's remembered settings.</p>
       </Section>
     {/if}
   </div>

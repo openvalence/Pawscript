@@ -2,7 +2,7 @@
 // World frame (mm), drawn, NOT a device frame. It is the WEARER's (the person the fixed shaft belongs to): the floor is their
 // body at the shaft's base; y = along the shaft, away from them (the stroke); z = the wearer's up (toward their head; the
 // receiving body's back in rear entry); x = the wearer's LEFT. Every number here is UNVERIFIED (no SR6 to compare with).
-//   stroke 0 = deepest (the receiver low on the shaft, at the wearer), 100 = out; the five others 50 = centre.
+//   stroke 0 = deepest (the receiver low on the shaft, at the wearer), 100 = out; the five others 50 = center.
 // Signs follow lib/six-axis.js (its "rear" view = the camera along the shaft from the wearer's side = the "you" view here):
 //   sway + = +x = the wearer's left (six-axis: the receiving body's left seen from behind; on screen in "you": LEFT);
 //   surge + = +z = the wearer's up (six-axis: up in the picture of that view); twist + = counter-clockwise as the wearer sees it
@@ -15,8 +15,8 @@ export const IDS = ['stroke', 'surge', 'sway', 'twist', 'roll', 'pitch'];
 export const ROT = ['twist', 'roll', 'pitch'];
 export const TCODE = { stroke: 'L0', surge: 'L1', sway: 'L2', twist: 'R0', roll: 'R1', pitch: 'R2' };
 
-/** Full-scale travel per axis: stroke = mm from 0 to 100; surge / sway = mm from centre to 0 or 100; twist / roll / pitch =
- *  degrees from centre to 0 or 100. ALL GUESSES: T-code itself carries no units (each axis is 0..9999 of whatever the device
+/** Full-scale travel per axis: stroke = mm from 0 to 100; surge / sway = mm from center to 0 or 100; twist / roll / pitch =
+ *  degrees from center to 0 or 100. ALL GUESSES: T-code itself carries no units (each axis is 0..9999 of whatever the device
  *  can do), the bead's research (paw-jyde) gives no SR6 travel, and there is no device here to measure. Round numbers of the
  *  order SR6-class builds are talked about; the preview only has to look plausible, never measure. */
 export const RANGE = {
@@ -34,13 +34,13 @@ const D = Math.PI / 180;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const c50 = (v) => ((Number.isFinite(v) ? v : 50) - 50) / 50;
 
-/** The six values with every axis but `solo` held at centre (stroke too); no solo = the values themselves. */
+/** The six values with every axis but `solo` held at center (stroke too); no solo = the values themselves. */
 export function masked(vals, solo) {
   if (!solo || !IDS.includes(solo)) return vals;
   return Object.fromEntries(IDS.map((id) => [id, id === solo ? vals?.[id] : 50]));
 }
 
-/** {stroke, surge, sway, twist, roll, pitch} (0..100, missing / NaN = centre) and k = exaggeration of the five secondary
+/** {stroke, surge, sway, twist, roll, pitch} (0..100, missing / NaN = center) and k = exaggeration of the five secondary
  *  axes -> {p: the receiver's middle [x, y, z] mm, r: {twist, roll, pitch} rad}. */
 export function pose(vals, k = 1) {
   const a = vals || {}, e = (id) => clamp(c50(a[id]) * k, -1, 1);
@@ -60,7 +60,7 @@ export function place(P, v) {
   [z, y] = [z * Math.cos(q) - y * Math.sin(q), z * Math.sin(q) + y * Math.cos(q)];   // +pitch: the top (+y) tips to -z (the wearer's down)
   return [x + P.p[0], y + P.p[1], z + P.p[2]];
 }
-/** The opening's centre (local bottom of the sleeve) in world mm. */
+/** The opening's center (local bottom of the sleeve) in world mm. */
 export const openingOf = (P) => place(P, [0, -SLEEVE.len / 2, 0]);
 
 // ---- views ----
@@ -85,7 +85,7 @@ export const VIEWS = {
  *  the shaft); anything else = 3/4. */
 const OLD = { rear: 'feet', top: 'facing', front: 'facing' };
 export const viewOf = (v) => (VIEWS[v] ? v : OLD[v] || 'iso');
-const CENTRE = [0, 110, 0], DIST = 900;
+const CENTER = [0, 110, 0], DIST = 900;
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unitV = (a) => { const n = Math.hypot(...a) || 1; return a.map((x) => x / n); };
 /** Camera basis of a view: right, up (screen) and away (depth) unit vectors in world coords (away = right x up). */
@@ -93,9 +93,9 @@ export function basis(view) {
   const v = VIEWS[viewOf(view)], away = unitV(v.away), right = unitV(cross(v.up, away)), up = cross(away, right);
   return { right, up, away };
 }const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-/** World mm -> [screen x (right +), screen y (up +), depth (away +)] in mm about the scene centre, mild perspective. */
+/** World mm -> [screen x (right +), screen y (up +), depth (away +)] in mm about the scene center, mild perspective. */
 export function project(view, v, B = basis(view)) {
-  const d = [v[0] - CENTRE[0], v[1] - CENTRE[1], v[2] - CENTRE[2]], z = dot(d, B.away), f = DIST / (DIST + z);
+  const d = [v[0] - CENTER[0], v[1] - CENTER[1], v[2] - CENTER[2]], z = dot(d, B.away), f = DIST / (DIST + z);
   return [dot(d, B.right) * f, dot(d, B.up) * f, z];
 }
 const BOUNDS = [-62, 62, 0, SLEEVE.y0 + RANGE.stroke.mm + SLEEVE.len + 6, -62, 62];   // x, y, z extents the scene can reach
@@ -148,35 +148,37 @@ export function qualityAt(segs, t) {
 }
 
 // ---- gauges ----
-export const ARC = 70 * D;   // a rotation gauge's needle sweep each side of centre (display only)
-/** One gauge: translations a bar (f = 0..1 along it; secondary ones have a centre mark), rotations an arc (a = needle angle,
+export const ARC = 70 * D;   // a rotation gauge's needle sweep each side of center (display only)
+/** One gauge: translations a bar (f = 0..1 along it; secondary ones have a center mark), rotations an arc (a = needle angle,
  *  + = clockwise on screen). has = a value to show. */
 export function gauge(id, v) {
   const has = Number.isFinite(v), x = has ? clamp(v, 0, 100) : 50;
-  return ROT.includes(id) ? { kind: 'arc', has, v: x, a: ((x - 50) / 50) * ARC } : { kind: 'bar', has, v: x, f: x / 100, centre: id !== 'stroke' };
+  return ROT.includes(id) ? { kind: 'arc', has, v: x, a: ((x - 50) / 50) * ARC } : { kind: 'bar', has, v: x, f: x / 100, center: id !== 'stroke' };
 }
 
 // ---- the floating box (stage px) ----
-export const BOX = { w: 270, min: 176, max: 560, gap: 10, gapB: 34 };   // gapB: room under it for the stage's tool hint (bottom-left)
+export const BOX = { w: 270, min: 176, max: 560, gap: 10, gapT: 36, gapB: 34 };   // gapT: the Hud's readouts in the top corners; gapB: the stage's tool hint (bottom-left)
 /** Inside the box: the header, the 3-D view, two rows of three gauges. */
 export function layout(w) {
-  const pad = 6, head = 20, vh = Math.round(w * 0.78), gh = 36, cw = (w - 2 * pad) / 3, gy = pad + head + vh;
-  return { w, h: gy + 2 * gh + pad, head, view: { x: 0, y: pad + head, w, h: vh },
-    gauges: IDS.map((id, i) => ({ id, x: pad + (i % 3) * cw, y: gy + Math.floor(i / 3) * gh, w: cw, h: gh })) };
+  const pad = 6, head = 20, vh = Math.round(w * 0.78), gh = 36, rg = 5, cw = (w - 2 * pad) / 3, gy = pad + head + vh;   // rg: between the rows, so "deep / out" clears the names under it
+  return { w, h: gy + 2 * gh + rg + pad, head, view: { x: 0, y: pad + head, w, h: vh },
+    gauges: IDS.map((id, i) => ({ id, x: pad + (i % 3) * cw, y: gy + Math.floor(i / 3) * (gh + rg), w: cw, h: gh })) };
 }
 const unit = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
 /** The stored placement {fx, fy (where the box sits in the free room: 0 = left / top, 1 = right / bottom), w} in a stage of
  *  W x H -> {x, y, w, h}, inside the stage. Broken / missing settings = the default (bottom-left, BOX.w). */
 export function boxOf(st, W, H) {
-  const g = BOX.gap, gv = g + BOX.gapB, hOf = (w) => layout(w).h;
+  const g = BOX.gap, gt = BOX.gapT, gv = gt + BOX.gapB, hOf = (w) => layout(w).h;
   let w = clamp(Number.isFinite(st?.w) ? st.w : BOX.w, BOX.min, BOX.max);
   while (w > BOX.min && (w > W - 2 * g || hOf(w) > H - gv)) w = Math.max(BOX.min, w - 4);   // a small stage: shrink to fit
   const h = hOf(w), fx = unit(st?.fx) ? st.fx : 0, fy = unit(st?.fy) ? st.fy : 1;
-  return { x: g + fx * Math.max(0, W - w - 2 * g), y: g + fy * Math.max(0, H - h - gv), w, h };
+  // too low even at the smallest: the readouts' room goes first, then the hint's; inside the stage at the top
+  const y = h <= H - gv ? gt + fy * (H - h - gv) : Math.max(g, Math.min(gt, H - h - g));
+  return { x: g + fx * Math.max(0, W - w - 2 * g), y, w, h };
 }
 /** A box at (x, y, w) -> its stored placement in a W x H stage. */
 export function boxStore(x, y, w, W, H) {
-  const g = BOX.gap, gv = g + BOX.gapB, h = layout(w).h, fx = W - w - 2 * g > 0 ? clamp((x - g) / (W - w - 2 * g), 0, 1) : 0, fy = H - h - gv > 0 ? clamp((y - g) / (H - h - gv), 0, 1) : 1;
+  const g = BOX.gap, gt = BOX.gapT, gv = gt + BOX.gapB, h = layout(w).h, fx = W - w - 2 * g > 0 ? clamp((x - g) / (W - w - 2 * g), 0, 1) : 0, fy = H - h - gv > 0 ? clamp((y - gt) / (H - h - gv), 0, 1) : 1;
   const r4 = (v) => Math.round(v * 1e4) / 1e4;
   return { fx: r4(fx), fy: r4(fy), w: Math.round(w) };
 }

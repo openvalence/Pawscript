@@ -4,7 +4,7 @@
 // rule). It asserts what is painted and what the ghost holds:
 //   1. Smart stroke on (its button in the Adjust strip, else the store): the painted trace is the same way up as before
 //      (how high the lane is painted at the first top and the first deep turn: the top stays above), and so are the ghost points
-//      (they correlate with the points before, and with the grey "Without Smart stroke" ghost); the direction strip says so;
+//      (they correlate with the points before, and with the gray "Without Smart stroke" ghost); the direction strip says so;
 //   2. F: the exact mirror (every ghost point pos -> 100 - pos, the same times), the painted rows swap;
 //   3. Smart stroke off and on again: the same points as after 2.
 //   SHOT_DIR=<dir> node dev/smart-flip-check.mjs [clip.mp4 >= 13 s, default: a copy of dev/assets/cfr2997.mp4 (60 s)]
@@ -55,7 +55,7 @@ try {
     // since 84468ba / 0d4d3ae (paw-unuy)
     app.setMode('refine'); app.layout.setRow('tracking', { collapsed: false });   // hidden there by default (tracking/lane.js)
     app.doc.media = { ...app.doc.media, width: 1920, height: 1080 };   // the clip's own project (beside it) and hash
-    app.doc.scenes = [{ start_ms: 0, end_ms: END, tags: ['anal', 'penetration'] }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: END, tags: ['anal', 'penetration'] }]);
     const T = chans.who_pair_proj.map(([t]) => t);
     const run = D.makeRun({ n: 5, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: END }, roi: null,
       result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: END - 100, pos: 100 }], channels: chans, notes: [], scenes: [{ start_ms: 0, end_ms: END, sign: 1 }] },
@@ -101,7 +101,7 @@ try {
   ok(JSON.stringify(on) !== JSON.stringify(off), `Smart stroke changed the points (${off.length} -> ${on.length})`);
   const rOn = corr(grid(on), grid(off));
   ok(rOn > 0.6, `Smart stroke on: the ghost points the same way up as before (r ${rOn.toFixed(2)})`);
-  ok(abG.length > 10 && corr(grid(on), grid(abG)) > 0.6, `... and as the grey "Without Smart stroke" ghost (r ${abG.length ? corr(grid(on), grid(abG)).toFixed(2) : '-'})`);
+  ok(abG.length > 10 && corr(grid(on), grid(abG)) > 0.6, `... and as the gray "Without Smart stroke" ghost (r ${abG.length ? corr(grid(on), grid(abG)).toFixed(2) : '-'})`);
   const r1 = await rows();
   ok(r1[0] != null && r1[1] != null && r1[0] > r1[1], `painted with Smart stroke: still high at the top turn (${r1[0]?.toFixed(2)}), low at the deep one (${r1[1]?.toFixed(2)})`);
   const m = await page.evaluate(() => TR.run(RID).match?.[0] || null);

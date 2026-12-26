@@ -1,41 +1,18 @@
 // paw-2lp7.1: a positioning range ("a character moving into position before starting the action") is still tracked, kept out
-// of every range / level calibration, and the script eases through it. Nothing is stored but the region.
+// of every range / level calibration, and the script eases through it. Nothing is stored but the mark (read.js repositionsIn).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normScenes, toSaved } from '../src/features/timeline/shots.js';
-import { normActs, addRegion, projectScenes, withCarried, withPositioning, positioningOf } from '../src/features/timeline/regions.js';
 import { makeRun, newFrames, maskRun, cutPoints } from '../src/lib/runs.js';
 import { channelPatch } from '../src/lib/runs-channel.js';
 import { easeScript } from '../src/lib/scenes-continue.js';
 import { strokes } from '../src/lib/strokes.js';
 import { turnStats, rangePlan } from '../src/lib/autorange.js';
+import { T, shots, base } from './timeline-fixtures.mjs';
+import { normMarks } from '../src/features/timeline/marks.js';
+import { pathOfAct } from '../src/features/timeline/paths.js';
 import { envOf } from '../src/lib/autorange-env.js';
 import { deriveShot } from '../src/lib/six-axis.js';
 
-const R = (kind, t0, t1, layer = 0, tags = [], x = {}) => ({ id: `${kind}${layer}_${t0}`, kind, t0, t1, layer, tags, ...x });
-const SH = (lens) => { let t = 0; return normScenes(lens.map((n) => { const s = { start_ms: t, end_ms: t + n }; t += n; return s; })); };
-/** What Doc's acts setter does (app/doc.svelte.js). */
-const write = (L, acts) => { const a = normActs(acts); return { acts: a, scenes: withPositioning(withCarried(projectScenes(L, a), a), a) }; };
-
-test('marking: a positioning range sits inside a shot under a main-line action without fighting it; the shots carry it, derived only', () => {
-  const L = SH([6000, 6000]), act = R('act', 0, 12000, 0, ['anal', 'penetration']);
-  const acts = addRegion([act], R('positioning', 1000, 3500));
-  assert.equal(acts.length, 2);
-  assert.deepEqual(acts.find((r) => r.kind === 'act'), act, 'the action keeps its whole span and layer');
-  const w = write(L, acts);
-  assert.deepEqual(w.scenes.map((s) => s.positioning ?? null), [[[1000, 3500]], null]);
-  assert.deepEqual(positioningOf(w.scenes), [[1000, 3500]]);
-  // a range across a cut: clipped per shot
-  assert.deepEqual(write(L, [act, R('positioning', 5000, 7000)]).scenes.map((s) => s.positioning), [[[5000, 6000]], [[6000, 7000]]]);
-  // a proposal does nothing until accepted
-  assert.equal(write(L, [act, R('positioning', 1000, 3500, 0, [], { auto: true })]).scenes.some((s) => s.positioning), false);
-  // unmarking clears it; nothing of it is saved
-  assert.equal(write(w.scenes, [act]).scenes.some((s) => s.positioning), false);
-  assert.ok(!JSON.stringify(toSaved(w.scenes)).includes('positioning'), 'never saved: only the region is');
-  // no positioning anywhere: the very same list (every reader sees exactly what it saw before)
-  const plain = write(L, [act]).scenes;
-  assert.equal(withPositioning(plain, [act]), plain);
-});
 
 test('maskRun / cutPoints: gaps inside the ranges, the camera kept, the stored run untouched; none = the same objects', () => {
   const t = Array.from({ length: 100 }, (_, i) => i * 10);
@@ -48,7 +25,7 @@ test('maskRun / cutPoints: gaps inside the ranges, the camera kept, the stored r
   assert.equal(m.channels.g1_proj.v[19], 190); assert.equal(m.channels.g1_proj.v[40], 400);
   assert.equal(m.channels.cam_x, run.channels.cam_x, 'the camera is not the bodies');
   assert.equal(run.channels.g1_proj.v[25], 250, 'the stored channel stays as tracked');
-  assert.equal(maskRun(run, [[200, 400]]).channels.g1_proj, m.channels.g1_proj, 'memoised per channel (fusion caches on it)');
+  assert.equal(maskRun(run, [[200, 400]]).channels.g1_proj, m.channels.g1_proj, 'memoized per channel (fusion caches on it)');
   const p = { at: Float64Array.from([100, 250, 500]), pos: Float64Array.from([1, 2, 3]) };
   assert.equal(cutPoints(p, null), p);
   assert.deepEqual([...cutPoints(p, [[200, 400]]).at], [100, 500]);
@@ -68,13 +45,12 @@ const swing = (p, t) => { const s = []; for (let j = 1; j < p.at.length; j++) if
 const inside = (p, a, b) => [...p.at].filter((x) => x >= a && x < b).length;
 
 test('composition: the lead-in no longer squashes the strokes after it; no point inside; no mask = bit for bit as before', () => {
-  for (const [label, ctx] of [['as tracked (fit run)', {}], ['the strokes step', { derives: [{ strokes: {} }] }]]) {
+  for (const [label, ctx] of [['a picked channel', {}], ['the strokes step', { derives: [{ strokes: {} }] }]]) {
     const off = channelPatch(RUN, 'g1_proj', {}, [], ctx).points0, on = channelPatch(RUN, 'g1_proj', {}, [], { ...ctx, mask: [[0, 3000]] }).points0;
     const same = channelPatch(RUN, 'g1_proj', {}, [], { ...ctx, mask: [] }).points0;
     assert.deepEqual([[...same.at], [...same.pos]], [[...off.at], [...off.pos]], `${label}: an empty mask changes nothing`);
     assert.equal(inside(on, 0, 3000), 0, `${label}: no point inside the range (the ease goes there)`);
     assert.ok(swing(on, 3300) >= swing(off, 3300), `${label}: strokes after the lead-in ${swing(off, 3300)} -> ${swing(on, 3300)}`);
-    if (!ctx.derives) assert.ok(swing(on, 3300) >= 2 * swing(off, 3300), `${label}: the run's range no longer spans the lead-in (${swing(off, 3300)} -> ${swing(on, 3300)})`);
   }
   // the sidecar's own points (scene on 'primary'): kept, only the ones inside go
   const pr = channelPatch(RUN, 'primary', {}, [], { mask: [[0, 3000]] }).points0;
@@ -111,10 +87,10 @@ test('autorange and six-axis read no depth inside a positioning range', () => {
   assert.deepEqual([all.min, all.max], [0, 100]);
   assert.deepEqual([sk.min, sk.max], [30, 70]);
   assert.deepEqual([envOf(s, 0, 6000, [[0, 2000]]).b, envOf(s, 0, 6000, [[0, 2000]]).T], [30, 70]);
-  // a shot without positioning: its plan row has no skip key (the plan is what it was)
-  const L = normScenes([{ start_ms: 0, end_ms: 6000, tags: ['anal', 'penetration'] }]);
-  assert.ok(!('skip' in rangePlan(L, s)[0]));
-  assert.deepEqual(rangePlan([{ ...L[0], positioning: [[0, 2000]] }], s)[0].skip, [[0, 2000]]);
+  // a shot without positioning: its plan row has no skip key (the plan is what it was); a look down before the action: skipped
+  const AN1 = { path: pathOfAct('AN1') }, shot = shots([6000]);
+  assert.ok(!('skip' in rangePlan(T({ shots: shot, marks: normMarks([base('AN1', 0, AN1)]) }), s)[0]));
+  assert.deepEqual(rangePlan(T({ shots: shot, marks: normMarks([base('lookdown', 0), base('AN1', 2000, AN1)]) }), s)[0].skip, [[0, 2000]]);
   // six-axis: the range is a gap; coverage counts the rest of the shot
   const n = 300, t = Float64Array.from({ length: n }, (_, i) => i * dt), m = Float64Array.from(t, (x) => (x < 3000 ? 0.2 * x / 3000 : 0.01 * Math.sin((2 * Math.PI * x) / 1000)));
   const meas = { t, dt, s: Float64Array.from(t, (x) => Math.sin((2 * Math.PI * x) / 1000)), m: { across: m, horiz: m, vert: m, rot: m, scale: m, prof: m, aniso: m, anisoXY: m } };

@@ -49,4 +49,4 @@ Checked (the AMD test PC: RX 9070 XT gfx1201 + Radeon iGPU gfx1036, Adrenalin 26
   missing): AMD's wheels do not ship those files (the paw-vdb3 probe venv lacks them too); it then picks kernels without
   that database.
 
-Licences: dev/share/LICENSES-SUMMARY.txt ("AMD RUNTIME"), dev/share/LICENSES/AMD-ROCm-NOTE.txt.
+Licenses: dev/share/LICENSES-SUMMARY.txt ("AMD RUNTIME"), dev/share/LICENSES/AMD-ROCm-NOTE.txt.

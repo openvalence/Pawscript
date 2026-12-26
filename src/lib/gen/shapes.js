@@ -103,10 +103,3 @@ export function resolveShape(spec) {
   }
   return { in: one(spec, 'in'), out: one(spec, 'out') };
 }
-
-/** Interior points of one half-stroke from (t0, p0) to (t1, p1) for a shape spec (no endpoints). */
-export function strokePoints(t0, p0, t1, p1, spec) {
-  if (p0 === p1) return [];
-  const sh = resolveShape(spec)[p1 < p0 ? 'in' : 'out'];
-  return sh.knots.map(([u, v]) => ({ at: t0 + u * (t1 - t0), pos: p0 + v * (p1 - p0) }));
-}

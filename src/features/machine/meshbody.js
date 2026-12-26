@@ -8,9 +8,9 @@
 // Frame (as body.js / anatomy.js): mm, the opening at the origin, y = along the rail into the body, z = dorsal, x
 // across (+x = the receiver's right).
 //
-// .bin layout, little endian: 'PWB1', u32 vertices, u32 triangles, f32 min[3], f32 max[3] (native units, metres),
-// u16 positions (quantised over min..max), i8 normals (x 127, padded to 4 bytes), u16 uv (0..1), u8 rgba (colour; a =
-// 0 a flat colour, 1 skin (textured, the landmarks and the fit use it), 2 other textured parts), u16 indices.
+// .bin layout, little endian: 'PWB1', u32 vertices, u32 triangles, f32 min[3], f32 max[3] (native units, meters),
+// u16 positions (quantized over min..max), i8 normals (x 127, padded to 4 bytes), u16 uv (0..1), u8 rgba (color; a =
+// 0 a flat color, 1 skin (textured, the landmarks and the fit use it), 2 other textured parts), u16 indices.
 import { boneAt as procBoneAt, BONE_FROM, boneLine, rearMesh } from './body.js';
 import { meshPath, restPath, ANATOMY } from './anatomy.js';
 
@@ -81,10 +81,10 @@ function planeCut(m, n, c, e0, e1, tri = null) {
  *  axes, symmetric about a plane across its width:
  *  - the symmetry plane: the middle of the skin's extent across;
  *  - the opening: on a cut just off the midline, the skin seen from behind (per height the rearmost point, below
- *    the skin's centre) runs up the perineum and then turns back sharply along the tail's (or the buttocks') underside:
+ *    the skin's center) runs up the perineum and then turns back sharply along the tail's (or the buttocks') underside:
  *    the opening is that kink (the most negative second difference over 10 mm), within the lowest 8 % of the model's
  *    height above the lowest such point;
- *  - the entry direction: parallel to the torso's centre line (midway between the belly and the back on the same cut,
+ *  - the entry direction: parallel to the torso's center line (midway between the belly and the back on the same cut,
  *    from 8 to 30 % of the model's length ahead of the opening), in the midline plane; dorsal: square to it, up.
  *  -> {opening, entry, dorsal, symmetry} (arrays, native units). */
 export function autoLandmarks(m, { up = [0, 1, 0], fwd = [0, 0, 1] } = {}) {
@@ -111,7 +111,7 @@ export function autoLandmarks(m, { up = [0, 1, 0], fwd = [0, 0, 1] } = {}) {
     const k = c - 2 * b + a;
     if (k < best.k) best = { k, u, f: b };
   }
-  // the torso's centre line: on vertical lines of the same cut, the first crossing (the belly) and the next (the back)
+  // the torso's center line: on vertical lines of the same cut, the first crossing (the belly) and the next (the back)
   const L = fHi - fLo, cs = [];
   for (let f = best.f + 0.08 * L; f <= best.f + 0.3 * L; f += 0.01 * L) {
     const us = [];
@@ -162,10 +162,10 @@ export function mergeMeshes(ms) {
   return { pos, col, idx };
 }
 
-/** The bony dorsal boundary from a modelled skeleton (framed meshes; part flags 3: the sacrum, vertebrae and discs, 5:
+/** The bony dorsal boundary from a modeled skeleton (framed meshes; part flags 3: the sacrum, vertebrae and discs, 5:
  *  the coccyx): per `step` mm along y the most ventral bone within 15 mm of the midline (the front of the coccyx, the
- *  sacrum and the vertebral bodies), gaps filled from the neighbours, smoothed over 30 mm. -> {at(y), from (where the
- *  sacrum ends: the sacrococcygeal joint; short of it the coccyx is mobile, centreline.js), tip (the coccyx's tip y)}
+ *  sacrum and the vertebral bodies), gaps filled from the neighbors, smoothed over 30 mm. -> {at(y), from (where the
+ *  sacrum ends: the sacrococcygeal joint; short of it the coccyx is mobile, centerline.js), tip (the coccyx's tip y)}
  *  or null (no such bone). */
 export function skeletonBone(meshes, { step = 10, upTo = 800 } = {}) {
   const n = Math.floor(upTo / step) + 1, lo = new Float32Array(n).fill(Infinity);
@@ -238,7 +238,7 @@ export function cutCanal(m, R = 14, depth = 42) {
  *  triangles 8-20 mm; displaced over them it showed facets and shards): every edge longer than maxEdge of a triangle
  *  with where(centroid) true split at its middle, `passes` times; the triangles round the region take only the splits
  *  on their own edges (one, two or three: no T-junction to crack open). The new vertices interpolate their edge's
- *  attributes (the normal renormalised, the colour's flags from the first end); then cut into parts of at most
+ *  attributes (the normal renormalized, the color's flags from the first end); then cut into parts of at most
  *  `maxVerts` vertices (16-bit indices). Any other field of the first part (canal) is kept on the first. -> [mesh]. */
 export function refineWhere(parts, where, { maxEdge = 4, passes = 2, maxVerts = 60000 } = {}) {
   let P = [], N = [], UV = [], C = [], T = [];
@@ -290,13 +290,13 @@ export function refineWhere(parts, where, { maxEdge = 4, passes = 2, maxVerts = 
   return res;
 }
 /** What the simulation needs of a framed body, measured on its skin: per 10 mm along y from the opening, the torso's
- *  section as body.js torsoSection has it ([y, centre z, half-width, dorsal radius, ventral radius], about the canal's
- *  line (centre z 0: a tail rising from the back would lift a measured centre into it) from rays out of it: the first
+ *  section as body.js torsoSection has it ([y, center z, half-width, dorsal radius, ventral radius], about the canal's
+ *  line (center z 0: a tail rising from the back would lift a measured center into it) from rays out of it: the first
  *  skin each meets, so the limbs and the tail beyond the torso's wall do not count; where the line is not inside the
  *  skin (in the cleft at the opening) the nearest section inside stands in), the bone boundary (the procedural sacrum and spine at this height, never closer than a tissue layer under
  *  this back), the hip width (the widest section in the first 200 mm) and the bone line for the shader (8 points).
- *  scale: the height scale (height / 175). A modelled body (paw-27u0) brings its own anatomy: bone (skeletonBone) is
- *  the bone boundary instead of the procedural one, path (its colon's centre line, framed mm) the resting path
+ *  scale: the height scale (height / 175). A modeled body (paw-27u0) brings its own anatomy: bone (skeletonBone) is
+ *  the bone boundary instead of the procedural one, path (its colon's center line, framed mm) the resting path
  *  (anatomy.js meshPath) and the side the colon runs to. -> {sec, step, section(y), boneAt(y), boneLine, boneFrom, hip,
  *  rest (or null), side (or null)}. */
 export function fitProfile(m, scale = 1, { step = 10, upTo = 700, bone = null, path = null } = {}) {

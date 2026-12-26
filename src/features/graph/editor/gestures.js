@@ -6,6 +6,12 @@
 // with knife, frame resize and a wire's input end being re-routed.
 
 export const DEAD_ZONE = 4;
+
+/** What on a card is a control the press belongs to (never a card drag): fields, selects and a select's open list. The list is
+ *  a top-layer popover but stays a DOM child of the card, so its options must be named here too. */
+export const CONTROL = 'input, textarea, select, [role=combobox], [role=listbox], [role=option], [popover], .k-number-field, .k-switch, .gbtn, .gbadge, .gspark canvas, .gnote-text';
+/** Is the pressed element (or an ancestor) a control? */
+export const onControl = (el) => !!el?.closest?.(CONTROL);
 export const passed = (dx, dy, px = DEAD_ZONE) => Math.abs(dx) + Math.abs(dy) > px;
 
 /**
@@ -64,15 +70,15 @@ export function releaseSelect(sel, id, { shift = false, ctrl = false, was = fals
 
 /**
  * The Escape ladder (DESIGN 8.6): the innermost open thing closes first.
- * state: { gesture, palette, menu, field, maximised, selection (count), wire (selected wire) }.
- * Returns 'gesture' | 'palette' | 'menu' | 'field' | 'maximise' | 'selection' | null.
+ * state: { gesture, palette, menu, field, maximized, selection (count), wire (selected wire) }.
+ * Returns 'gesture' | 'palette' | 'menu' | 'field' | 'maximize' | 'selection' | null.
  */
 export function escapeTarget(s) {
   if (s.gesture) return 'gesture';
   if (s.palette) return 'palette';
   if (s.menu) return 'menu';
   if (s.field) return 'field';
-  if (s.maximised) return 'maximise';
+  if (s.maximized) return 'maximize';
   if (s.selection || s.wire) return 'selection';
   return null;
 }
@@ -95,12 +101,4 @@ export function canvasKey({ chord, winner = null, inField = false, onCardControl
   if (/^(Shift\+)?Space$/.test(chord)) return 'space';
   if (winner || !PLAIN.test(chord) || chord.endsWith('Enter')) return 'pass';
   return /^(Shift\+)?[A-Z]$/.test(chord) ? 'search' : 'swallow';
-}
-
-/** Arrow key -> grid delta for moving the selection (Shift = 5 steps). */
-export function arrowDelta(key, shift = false, grid = 20) {
-  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
-  if (!d) return null;
-  const s = grid * (shift ? 5 : 1);
-  return [d[0] * s, d[1] * s];
 }

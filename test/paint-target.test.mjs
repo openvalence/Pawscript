@@ -1,41 +1,14 @@
 // paw-iwb7: "I'll paint a shot and hit T and I am tracking what was selected before" / "if I press Tab on a frame it's because I
 // scrubbed to it and I wanna start painting, so move my cursor to the paint area". The track target follows the paint
-// (quickbar.js paintTarget, groups.svelte.js #retarget); Tab over the timeline takes the hovered frame and asks for the pointer
+// (groups.svelte.js #retarget); Tab over the timeline takes the hovered frame and asks for the pointer
 // on the picture (groups-room.js pictureTarget).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { paintTarget, spanText } from '../src/features/timeline/quickbar.js';
+import { spanText } from '../src/features/timeline/shots.js';
 import { pictureTarget } from '../src/features/tracking/groups-room.js';
 
 // three shots, three scenes: A [0, 10 s), B [10, 20 s), C [20, 30 s)
 const L = [{ start_ms: 0, end_ms: 10000 }, { start_ms: 10000, end_ms: 20000, cut: 'hard' }, { start_ms: 20000, end_ms: 30000, cut: 'hard' }];
-const sel = (...shots) => ({ active: shots[0] ?? -1, shots });
-const NONE = sel();
-
-test('paintTarget: each stale input loses to the painted frame; the target holding it keeps', () => {
-  // the shot selection (live: the range is its hull; or not live: a range set since)
-  assert.equal(paintTarget(L, sel(0), { t0: 0, t1: 10000 }, null, 1, 12000), 1, 'shot A selected (live), painted in B: B');
-  assert.equal(paintTarget(L, sel(0), null, null, 1, 12000), 1, 'shot A selected, no range: B');
-  assert.equal(paintTarget(L, sel(0), { t0: 0, t1: 10000 }, null, 0, 4000), -1, 'painted inside the selected shot: as it is');
-  assert.equal(paintTarget(L, sel(0, 2), null, null, 1, 12000), 1, 'A and C selected (not one run), painted in B: B');
-  assert.equal(paintTarget(L, sel(0, 2), null, null, 2, 25000), -1, '... painted in C: the selection stays');
-  // an action region selected (it wins over the range in own())
-  const act = { id: 'a', kind: 'act', t0: 2000, t1: 6000, layer: 0, tags: ['anal'] };
-  assert.equal(paintTarget(L, NONE, { t0: 2000, t1: 6000 }, act, 1, 12000), 1, 'a region in A selected, painted in B: B');
-  assert.equal(paintTarget(L, NONE, { t0: 2000, t1: 6000 }, act, 0, 8000), 0, 'painted in A outside the region: A');
-  assert.equal(paintTarget(L, NONE, { t0: 2000, t1: 6000 }, act, 0, 3000), -1, 'painted inside the region: the region stays ("track just this action")');
-  assert.equal(paintTarget(L, NONE, null, { ...act, t1: 99999 }, 2, 29000, 30000), -1, 'a region past the end: clipped to the video, still holds');
-  // a stale I-O range, nothing selected (Track takes it as it is)
-  assert.equal(paintTarget(L, NONE, { t0: 1000, t1: 5000 }, null, 1, 12000), 1, 'an I-O range in A, painted in B: B');
-  assert.equal(paintTarget(L, NONE, { t0: 1000, t1: 5000 }, null, 0, 3000), -1, 'painted inside the range: the range stays');
-  assert.equal(paintTarget(L, NONE, { t0: 1000, t1: 5000 }, null, 0, 7000), 0, 'painted in A outside the range: A');
-  // nothing selected, no range: T tracks the scene at the playhead, which is where the paint is
-  assert.equal(paintTarget(L, NONE, null, null, 1, 12000), -1);
-  assert.equal(paintTarget(L, NONE, null, null, -1, 12000), -1, 'no shot under the frame: nothing');
-  // one scene of two shots (a camera move): a selection of its first shot, painted in its second: that shot
-  const S = [{ start_ms: 0, end_ms: 10000 }, { start_ms: 10000, end_ms: 20000, cut: 'soft' }];
-  assert.equal(paintTarget(S, sel(0), { t0: 0, t1: 10000 }, null, 1, 12000), 1);
-});
 
 test('spanText names a span by its shots, else by its times', () => {
   assert.equal(spanText(L, 10000, 20000), 'shot 2');
@@ -46,7 +19,7 @@ test('spanText names a span by its shots, else by its times', () => {
 
 test('pictureTarget: the last painted point while it is on the picture, else the middle of the visible picture', () => {
   const st = { left: 100, top: 50, width: 800, height: 450 };
-  const fit = (nx, ny) => [80 + nx * 640, ny * 360 + 45];   // a 640 x 360 picture centred on the stage
+  const fit = (nx, ny) => [80 + nx * 640, ny * 360 + 45];   // a 640 x 360 picture centered on the stage
   assert.deepEqual(pictureTarget(st, fit), [100 + 400, 50 + 225], 'nothing painted: the middle');
   assert.deepEqual(pictureTarget(st, fit, [0.25, 0.5]), [100 + 80 + 160, 50 + 45 + 180], 'the last painted point');
   const zoom = (nx, ny) => [-400 + nx * 1600, -200 + ny * 900];   // zoomed in: the picture overflows the stage
@@ -63,7 +36,7 @@ async function tool() {
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
   const M = await server.ssrLoadModule('/dev/mock-app.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js');
   const T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js'), ST = await server.ssrLoadModule('/src/features/timeline/state.svelte.js');
-  const doc = { ...M.sampleDoc(), scenes: L.map((s) => ({ ...s })), ghosts: [] };
+  const doc = { ...M.sampleDoc(), shots: L.map((s) => ({ ...s })), ghosts: [] };
   doc.media = { ...(doc.media || {}), path: 'C:\\clip.mp4', durationMs: 30000 };
   const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() });
   app.tracking = T.trackingFor(app); app.mode = 'track';
@@ -73,7 +46,7 @@ async function tool() {
   return { server, app, G, tl, toasts, paintAt };
 }
 
-test('the Groups tool: painting in shot B with shot A, a region in A or a stale range selected makes B the target; inside a selected region it stays', async () => {
+test('the Groups tool: painting in shot B with shot A or a stale range selected makes B the target', async () => {
   const t = await tool();
   try {
     const { app, tl, toasts, paintAt } = t;
@@ -81,7 +54,7 @@ test('the Groups tool: painting in shot B with shot A, a region in A or a stale 
     tl.scene = 0; tl.shots = [0]; app.doc.range = { t0: 0, t1: 10000 };
     paintAt(12000);
     assert.deepEqual([tl.scene, [...tl.shots]], [1, [1]], 'the selection moved to B');
-    assert.deepEqual(app.doc.range, { t0: 10000, t1: 20000 }, 'the range is B');
+    assert.deepEqual(app.doc.range, { t0: 10000, t1: 20000 }, 'and the range (paw-qkji: Track takes the range)');
     assert.match(toasts.join(' | '), /tracks shot 2, where you painted/);
     assert.match(app.undo()?.label || '', /^Groups: paint/, 'the undo step is the stroke');
     assert.equal(app.history.canUndo, false, 'and nothing else: the selection is no undo step');
@@ -90,20 +63,11 @@ test('the Groups tool: painting in shot B with shot A, a region in A or a stale 
     paintAt(12000);
     toasts.length = 0; paintAt(12000);
     assert.equal(toasts.filter((m) => /now tracks/.test(m)).length, 0);
-    // a region in A selected, paint in C
-    app.doc.acts = [{ id: 'r1', kind: 'act', t0: 2000, t1: 6000, layer: 0, tags: ['anal'] }, { id: 'r2', kind: 'act', t0: 21000, t1: 25000, layer: 0, tags: ['oral'] }];
-    tl.act = 'r1'; tl.scene = -1; tl.shots = []; app.doc.range = { t0: 2000, t1: 6000 };
-    paintAt(22000);
-    assert.equal(tl.act, null, 'the region selection went');
-    assert.deepEqual([tl.scene, app.doc.range], [2, { t0: 20000, t1: 30000 }]);
-    // a region in C selected, painted inside it: the region stays the target
-    tl.act = 'r2'; tl.scene = -1; tl.shots = []; app.doc.range = { t0: 21000, t1: 25000 };
-    paintAt(22500);
-    assert.deepEqual([tl.act, tl.scene, app.doc.range], ['r2', -1, { t0: 21000, t1: 25000 }]);
     // a stale I-O range in A, nothing selected
-    tl.act = null; app.doc.range = { t0: 1000, t1: 5000 };
+    tl.scene = -1; tl.shots = []; app.doc.range = { t0: 1000, t1: 5000 }; tl.mark = 'm1';
     paintAt(15000);
-    assert.deepEqual([tl.scene, app.doc.range], [1, { t0: 10000, t1: 20000 }]);
+    assert.deepEqual([tl.scene, app.doc.range], [1, { t0: 10000, t1: 20000 }], 'the stale range goes: Track takes B');
+    assert.equal(tl.mark, null, 'one selection at a time: Delete takes what the status bar names');
   } finally { await t.server.close(); }
 });
 

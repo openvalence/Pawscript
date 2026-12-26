@@ -1,4 +1,4 @@
-// paw-ef73.7: a loop's footage group (its colour: loop-marks.js, paw-llaa) and its words (loop-info.js, pure).
+// paw-ef73.7: a loop's footage group (its color: loop-marks.js, paw-llaa) and its words (loop-info.js, pure).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { indexRepeats } from '../src/features/timeline/repeats.js';

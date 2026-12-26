@@ -42,7 +42,7 @@ test('Shift: offset, range kept, clamped at the edge', () => {
   assert.deepEqual(apply('bottom', -30, 'move').t, { lo: 0, hi: 60 });
 });
 
-test('Alt: symmetric about the centre', () => {
+test('Alt: symmetric about the center', () => {
   assert.deepEqual(apply('top', 90, 'sym').t, { lo: 10, hi: 90 });
   assert.deepEqual(apply('bottom', 40, 'sym').t, { lo: 40, hi: 60 });
   assert.deepEqual(apply('top', 120, 'sym').t, { lo: 0, hi: 100 }, 'clamped so both ends stay in 0..100');

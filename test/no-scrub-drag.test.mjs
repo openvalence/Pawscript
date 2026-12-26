@@ -8,19 +8,25 @@ import { readFileSync } from 'node:fs';
 const read = (f) => readFileSync(new URL('../src/features/' + f, import.meta.url), 'utf8');
 const body = (s, name) => { const i = s.indexOf('function ' + name + '('); let d = 0, j = s.indexOf('{', i); for (let k = j; k < s.length; k++) { if (s[k] === '{') d++; if (s[k] === '}' && --d === 0) return s.slice(i, k + 1); } };
 
-test('filmstrip: down / move / up never scrub or seek on a drag; only hover (setting) previews', () => {
+test('filmstrip: a drag on a shot (a box select) never scrubs or seeks; only hover (setting) previews; a cut follows the playhead', () => {
   const s = read('timeline/FilmstripLane.svelte');
-  for (const f of ['down', 'up', 'cancel']) assert.doesNotMatch(body(s, f), /scrub|\.seek\(/, f);
+  for (const f of ['down', 'cancel']) assert.doesNotMatch(body(s, f), /scrub|\.seek\(/, f);
+  // paw-5r5s ("when dragging anything the timeline should always scrub; clicking any region should take the playhead there"):
+  // a cut's grip dragged scrubs and a click on it goes there (row-drags.js cutDrag, test/row-drags.test.mjs); the box select and the
+  // shot click stay as they were
+  assert.doesNotMatch(body(s, 'up'), /\.seek\(/);
   const mv = body(s, 'move');
+  assert.match(mv, /if \(cutting\) return cutting\.move\(e\);/, 'a cut is the shared drag');
   assert.match(mv, /!drag/, 'a drag branch comes first');
   assert.ok(mv.indexOf('hoverTo') < mv.indexOf('drag.moved'), 'hoverTo only when no drag');
   assert.match(mv.slice(mv.indexOf('hoverTo')), /^hoverTo\(e\);\s*return;/, 'and returns');
   assert.match(mv, /lanes\.hoverScrub/);
-  assert.match(body(s, 'up'), /applySel\(app, selShot\(i\), 'click'\)/, 'a click selects the shot');
+  assert.match(body(s, 'up'), /shotClick\(app, e, list, i\)/, 'a click goes through the Shots row\'s own click (call 4)');
+  assert.match(body(read('timeline/commands-scenes.js'), 'shotClick'), /applySel\(app, selShot\(i\), 'click', \{ range: true \}\)/, 'a click selects the shot, its range too (paw-qkji)');
 });
 
 test('Shots / Scenes strips and the other canvas rows have no press-drag scrub', () => {
-  for (const f of ['ScenesLane', 'FxLane', 'PlanLane', 'RangeLane'])
+  for (const f of ['ScenesLane', 'FxLane', 'RangeOverlay'])
     assert.doesNotMatch(read('timeline/' + f + '.svelte'), /scrubTime|\.scrub\(/, f);
 });
 

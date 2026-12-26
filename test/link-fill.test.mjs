@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { indexRepeats } from '../src/features/timeline/repeats.js';
 import { autoLoops } from '../src/features/timeline/repeat-scenes.js';
-import { fillTargets, deriveFill, cropIdx, carryLevel, levelRef, fillWords, fillId } from '../src/lib/link-fill.js';
+import { fillTargets, deriveFill, cropIdx, carryLevel, levelRef, fillWords, fillId, inheritShots } from '../src/lib/link-fill.js';
+import { T as tl, shots as cuts, base } from './timeline-fixtures.mjs';
 import { makeClock } from '../src/features/video/frames.js';
 import { frameTime } from '../src/lib/lane.js';
 
@@ -114,7 +115,8 @@ test('a flipped stretch in the source maps by phase onto every pass of the targe
   const S = { ...runOver(pic, 0, 150), dir: { whole: new Set(), partial: [[frameTime(50, FM), frameTime(60, FM)]] } };
   const d = deriveFill(S, fillTargets({ shots, ix, loops, runs: [S] })[0], { shots, ix, loops });
   assert.ok(d.dirMap.length >= 4, `stretches on the target: ${JSON.stringify(d.dirMap)}`);
-  for (const [a, b] of d.dirMap) for (let t = a; t < b; t += FM) { const p = pic[Math.round(t / FM)]; assert.ok(p >= 0 && p <= 9, `flipped frame shows picture ${p}`); }
+  // per frame inside each stretch (stepping FM from a stretch's integer-ms start drifted onto the frame after its end)
+  for (const [a, b] of d.dirMap) for (let f = Math.round(a / FM); frameTime(f, FM) < b; f++) { const p = pic[f]; assert.ok(p >= 0 && p <= 9, `flipped frame shows picture ${p}`); }
   // a whole-scene flip: the whole target
   const W = { ...S, dir: { whole: new Set([0]), partial: [] } }, dw = deriveFill(W, fillTargets({ shots, ix, loops, runs: [W] })[0], { shots, ix, loops });
   assert.deepEqual(dw.dirMap, [[dw.range.start, dw.range.end]]);
@@ -154,6 +156,33 @@ test('crop link: periods 2:1 both ways (cropIdx), and a derived crop fill with a
   let m = 0, n = 0; d.channels.proj.v.forEach((y, x) => { if (y !== y) return; n++; const f = Math.round(d.ts[x] / FM); m = Math.max(m, Math.abs(y - truth((f - 300 + 7) % F))); });
   assert.ok(n >= 85 && m < 2.5, `crop: max error ${m.toFixed(2)} over ${n}`);
   assert.match(fillWords(d.info, '1').what, /cropped ×1\.8/);
+});
+
+test('paw-k52r: a crop link\'s shift counts from the loop starts it was measured on, not a start saved earlier under that key', () => {
+  // S = the 20-frame cycle x4 cut short after 7 pictures (frames 30-116), T = a re-framed copy from S's picture 7. A project
+  // saved before paw-k52r has S's loop under the same key 7 frames late; the scan reads the automatic loop's new start
+  const pic = new Array(420).fill(-1);
+  for (let f = 30; f < 30 + 4 * F + 7; f++) pic[f] = (f - 30) % F;
+  for (let f = 300; f < 390; f++) pic[f] = 20 + ((f - 300) % F);
+  const ix = video(pic), autos = autoLoops(ix, FM, FM), shots = shotsOf([0, 150, 300, 420]), S = runOver(pic, 0, 150);
+  const aS = autos.find((l) => l.t0 < 150 * FM), aT = autos.find((l) => l.t0 >= 300 * FM), fr = (t) => Math.round(t / FM);
+  assert.equal(fr(aS.t0), 30);
+  const late = { id: 'lp0', t0: aS.t0 + 7 * FM, t1: aS.t1 + 7 * FM }, old = [{ ...late, auto: { key: aS.key, t0: late.t0, t1: late.t1, end: aS.end, n: aS.n } }, ...loopsOf(ix).filter((l) => l.auto.key !== aS.key)];
+  // "B's frame k shows A's (k + shift) mod 20", from the two starts the scan read (A = S, B = T)
+  const shiftFrom = (a0, b0) => (((b0 - 300 + 7) - (a0 - 30)) % F + F) % F;
+  const errOf = (lp) => {
+    const crops = [{ a: shots[0], b: shots[2], kind: 'crop', scale: 1.8, tighter: 'b', loops: [{ a: aS.key, b: aT.key, periodA: 20, periodB: 20, ratio: 1, score: 0.95, ...lp }] }];
+    const w = fillTargets({ shots, ix, loops: old, crops, autos, runs: [S] }), d = deriveFill(S, w[0], { shots, ix, loops: old });
+    let m = 0; d.channels.proj.v.forEach((y, x) => { if (y === y) m = Math.max(m, Math.abs(y - truth((fr(d.ts[x]) - 300 + 7) % F))); });
+    return m;
+  };
+  const now = shiftFrom(fr(aS.t0), fr(aT.t0)), then = shiftFrom(fr(late.t0), fr(aT.t0));
+  for (const [why, lp] of [['the scan\'s link (ids name its loops)', { shift: now, ia: `${aS.key}@${fr(aS.t0)}`, ib: `${aT.key}@${fr(aT.t0)}` }],
+    ['a link from the crop match (no ids)', { shift: now }],
+    ['a saved link measured on the old start', { shift: then, ia: `${aS.key}@${fr(late.t0)}`, ib: `${aT.key}@${fr(aT.t0)}` }]]) {
+    const m = errOf(lp);
+    assert.ok(m < 2.5, `${why}: max error ${m.toFixed(2)}`);
+  }
 });
 
 test('averaging order: a source whose passes differ gives its cleanest pass and the guard holds the fill back', () => {
@@ -207,4 +236,30 @@ test('loop-average fixes: a cut-short last pass keeps the period; a drawing show
   const ix = video(pic), ref = { t0: 0, t1: frameTime(12, FM) };
   const m = phaseMap(ix, ref, { t0: frameTime(12, FM), t1: frameTime(48, FM) }, FM);
   for (let f = 12; f < 48; f++) { const y = m.at(frameTime(f, FM)), want = frameTime(f - 12, FM); assert.ok(Math.abs(y - want) < 2, `frame ${f}: phase ${y} vs ${want}`); }
+});
+
+test("inheritShots (Task 5.1): the target takes the source's Adjust and its Detail from T.detail; its own wins; runs play no part", () => {
+  // source shot 0 (run rS: Smart stroke, a turns override over it), target shot 2 (run rT) with nothing of its own
+  const detail = { spans: [{ t0: 0, t1: 4000, shape: 'turns', sens: 50 }] };
+  const sh = cuts([4000, 4000, 4000], [{ derives: { rS: { smart: true } } }]);
+  const t = tl({ shots: sh, marks: [base('AN1', 0)], detail });
+  const out = inheritShots(t, 2, 0, 'rS', 'rT');
+  assert.deepEqual(out.shots[2].derive, { smart: true }, "the source's Adjust");
+  assert.deepEqual(out.detail.spans, [...detail.spans, { t0: 8000, t1: 12000, shape: 'turns', sens: 50 }], "the source's Detail over the target shot");
+  assert.equal(t.detail, detail, 'T itself unchanged');
+  // the Detail is the document's: a base over every shot or a split base between them takes the same
+  const split = tl({ shots: sh, marks: [base('AN1', 0), base('AN1', 4000, { split: true })], detail });
+  assert.deepEqual(inheritShots(split, 2, 0, 'rS', 'rT').detail, out.detail, 'a split: the same Detail');
+  // the target's own: an override over it, or a default of the document, keeps it
+  const ownSpan = tl({ shots: sh, detail: { spans: [...detail.spans, { t0: 9000, t1: 10000, shape: 'mid', sens: 50 }] } });
+  assert.equal(inheritShots(ownSpan, 2, 0, 'rS', 'rT').detail, ownSpan.detail, 'an override over the target: its own');
+  const ownDefault = tl({ shots: sh, detail: { shape: 'hold', sens: 50, spans: detail.spans } });
+  assert.equal(inheritShots(ownDefault, 2, 0, 'rS', 'rT').detail, ownDefault.detail, 'a document default: the target follows it');
+  // the source under the default: nothing to take, the same T
+  const plain = tl({ shots: cuts([4000, 4000, 4000]) });
+  assert.equal(inheritShots(plain, 2, 0, 'rS', 'rT'), plain, 'nothing to take');
+  assert.equal(inheritShots(plain, 5, 0, 'rS', 'rT'), plain, 'no such shot');
+  // a target with its own Adjust keeps it (the source has one to give)
+  const own = tl({ shots: cuts([4000, 4000, 4000], [{ derives: { rS: { smart: true } } }, {}, { derive: { held: true } }]) });
+  assert.equal(inheritShots(own, 2, 0, 'rS', 'rT'), own, 'its own Adjust: the same T');
 });

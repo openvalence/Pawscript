@@ -1,5 +1,5 @@
 // dev/blobs-density.js -- the blobs view (src/features/tracking/blobs.js drawBlobsView) on a dense synthetic scene like the
-// owner's 2026-11-09 screenshot: two characters (C1 / C2 centres), four pinned groups (c1_tail, c1_hips, c1_balls,
+// owner's 2026-11-09 screenshot: two characters (C1 / C2 centers), four pinned groups (c1_tail, c1_hips, c1_balls,
 // c2_balls), four moving bodies (two of them a character's), a static grid, a handheld camera, the pair, the primary
 // (sem_c1_hips_proj) and the axis, over a procedural background (no footage).
 //   ?w=1100&h=780   canvas size (CSS px)      ?bg=bright | noisy   the background      ?t=<frame>   the frame drawn

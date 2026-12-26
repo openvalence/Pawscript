@@ -1,6 +1,6 @@
 // motion.js -- pure checks on a finished run (test/tracking-motion.test.mjs):
 //   cameraMotion(run, ref)        does the run mostly follow the whole-frame (camera) motion?
-//   lowMotion(run, media)         is the tracked thing barely moving (the sidecar normalises per scene, so a wall
+//   lowMotion(run, media)         is the tracked thing barely moving (the sidecar normalizes per scene, so a wall
 //                                 drifting 1 px still yields a full-height signal)?
 //   motionStats(points, windows)  per-scene turn count, strokes / min, regularity, idle spans
 // run = lib/runs.js makeRun record: samples {t, v} (NaN gaps), scenes [{start_ms, end_ms}], channels {name: {t, v}},
@@ -75,33 +75,84 @@ function corr(a, b) {
   return saa > 0 && sbb > 0 ? sab / Math.sqrt(saa * sbb) : 0;
 }
 
-/** Centre of one overlay frame (normalised): mean of its points, else of its box centres, else of the first mask. */
-function ovCentre(ov) {
+/** Center of one overlay frame (normalized): mean of its points, else of its box centers, else of the first mask. */
+function ovCenter(ov) {
   const pts = ov?.points?.length ? ov.points : ov?.boxes?.length ? ov.boxes.map((b) => [b[0] + b[2] / 2, b[1] + b[3] / 2]) : ov?.masks?.[0] || [];
   if (!pts.length) return null;
   let x = 0, y = 0;
   for (const p of pts) { x += p[0]; y += p[1]; }
   return [x / pts.length, y / pts.length];
 }
-const finiteOf = (s) => Array.from(s?.v || []).filter(fin);
+
+const channelIn = (c, a, b) => { const v = []; for (let i = 0; i < (c?.t?.length || 0); i++) if (c.t[i] >= a && c.t[i] < b && fin(c.v[i])) v.push(c.v[i]); return v; };
+/** How far the points that move went in [a, b), frame px: per moving group (pts label > 0) and painted part (pts pinned id) the median of its
+ *  points' own p5..p95 travel, the largest of them (0: the tracker found nothing moving). */
+function moversPx(frames, W, H, a, b) {
+  const at = [], by = new Map();
+  for (let i = 0; i < (frames?.t?.length || 0); i++) if (frames.t[i] >= a && frames.t[i] < b) at.push(i);
+  const step = Math.max(1, Math.floor(at.length / 240));   // ponytail: a long shot is read on about 240 of its frames, enough for a spread
+  for (let n = 0; n < at.length; n += step) (frames.ov[at[n]]?.pts || []).forEach((p, j) => {
+    const id = p[5] > 0 ? `p${p[5]}` : p[3] > 0 ? p[3] : null;
+    if (id == null || !p[2]) return;
+    if (!by.has(id)) by.set(id, new Map());
+    const g = by.get(id), q = g.get(j) ?? g.set(j, [[], []]).get(j);
+    q[0].push(p[0] * W); q[1].push(p[1] * H);
+  });
+  return Math.max(0, ...[...by.values()].map((g) => { const d = [...g.values()].map(([x, y]) => Math.max(spread(x), spread(y))).sort((x, y) => x - y); return d[d.length >> 1]; }));
+}
 
 /**
  * How far the tracked thing actually moved, in frame px (p5..p95 spread). Sources, best first: the raw `raw_px`
- * channel (lk_box, template, lk_two_point), the `centroid_x` / `centroid_y` channels (normalised) x frame size,
- * the overlay frames' centre x frame size. -> {px, low: px < minPx, source} | null (nothing to measure).
+ * channel, the `centroid_x` / `centroid_y` channels (normalized) x frame size, the overlay frames' center x frame size.
+ * They average every point: a whole-frame grid with a few points on what moves read 2 px off strokes of 90, so where that
+ * reads low the points that move are asked (moversPx). Per run scene, as the sidecar normalizes: a still shot in a run whose
+ * other shots move is still. -> {px (the largest), low: px < minPx, source, spans: [{t0, t1, px}]} | null (nothing to measure).
  */
-export function lowMotion(run, { width, height } = {}, { minPx = 3 } = {}) {
-  const ch = run?.channels || {};
-  let px = null, source = '';
-  if (ch.raw_px && finiteOf(ch.raw_px).length > 1) { px = spread(finiteOf(ch.raw_px)); source = 'raw_px'; }
-  else if (width && height && ch.centroid_x && ch.centroid_y && finiteOf(ch.centroid_x).length > 1) {
-    px = Math.max(spread(finiteOf(ch.centroid_x)) * width, spread(finiteOf(ch.centroid_y)) * height); source = 'centroid';
-  } else if (width && height && run?.frames?.ov?.length) {
-    const xs = [], ys = [];
-    for (const ov of run.frames.ov) { const c = ovCentre(ov); if (c) { xs.push(c[0] * width); ys.push(c[1] * height); } }
-    if (xs.length > 1) { px = Math.max(spread(xs), spread(ys)); source = 'overlay'; }
+export const LOW_PX = 3;
+export function lowMotion(run, { width, height } = {}, { minPx = LOW_PX } = {}) {
+  const ch = run?.channels || {}, sc = run?.scenes?.length > 1 ? run.scenes : [{}], fr = run?.frames;
+  const one = (a, b) => {
+    const raw = channelIn(ch.raw_px, a, b), cx = channelIn(ch.centroid_x, a, b);
+    let px = null, source = '';
+    if (raw.length > 1) { px = spread(raw); source = 'raw_px'; }
+    else if (width && height && ch.centroid_y && cx.length > 1) { px = Math.max(spread(cx) * width, spread(channelIn(ch.centroid_y, a, b)) * height); source = 'centroid'; }
+    else if (width && height && fr?.ov?.length) {
+      const xs = [], ys = [];
+      fr.ov.forEach((ov, i) => { const c = fr.t[i] >= a && fr.t[i] < b ? ovCenter(ov) : null; if (c) { xs.push(c[0] * width); ys.push(c[1] * height); } });
+      if (xs.length > 1) { px = Math.max(spread(xs), spread(ys)); source = 'overlay'; }
+    }
+    if (px != null && px < minPx && width && height) { const m = moversPx(fr, width, height, a, b); if (m > px) { px = m; source = 'movers'; } }
+    return px == null ? null : { t0: a, t1: b, px, source };
+  };
+  const all = sc.map((s, k) => one(k ? s.start_ms : -Infinity, sc[k + 1]?.start_ms ?? Infinity)).filter(Boolean);
+  if (!all.length) return null;
+  const top = all.reduce((x, y) => (y.px > x.px ? y : x));
+  return { px: top.px, low: top.px < minPx, source: top.source, ...(sc.length > 1 && { spans: all.map(({ t0, t1, px }) => ({ t0: fin(t0) ? t0 : null, t1: fin(t1) ? t1 : null, px })) }) };
+}
+
+/** How much of full size strokes of a motion of px keep: 1 at LOW_PX and over, (px / LOW_PX)^2 below (1.5 px: a quarter; noise near 0: flat). */
+// ponytail: squared ramp below the 3 px line, a knob (LOW_PX / the power) if he finds tiny runs too flat or too lively
+const ramp = (px) => (px == null ? 1 : Math.min(1, px / LOW_PX) ** 2);
+const stretches = (lm) => lm?.spans ?? [{ px: lm?.low ? lm.px : null }];   // a run from before spans: its one verdict
+/** ramp of a run's lowMotion lm at t (null: nothing measured, 1). */
+export const quietAt = (lm, t) => ramp(stretches(lm).find((s) => t >= (s.t0 ?? -Infinity) && t < (s.t1 ?? Infinity))?.px);
+
+/**
+ * The script of a run with its still stretches at the size of their motion: the sidecar normalizes each scene to 0..100, so a
+ * 1.5 px jitter swung 5..99. Each is scaled about the middle of its range by ramp. Nothing still: script itself. keep(t)
+ * (paw-bu73p): a point of a scene at its tracker's true levels, left as it is.
+ */
+export function quietScript(script, lm, keep = () => false) {
+  let out = script;
+  for (const s of stretches(lm)) {
+    const a = s.t0 ?? -Infinity, b = s.t1 ?? Infinity, k = ramp(s.px), mine = (p) => p.at >= a && p.at < b && !keep(p.at), own = script.filter(mine);
+    if (k >= 1 || !own.length) continue;
+    let lo = Infinity, hi = -Infinity;
+    for (const p of own) { if (p.pos < lo) lo = p.pos; if (p.pos > hi) hi = p.pos; }
+    const mid = (lo + hi) / 2;
+    out = out.map((p) => (mine(p) ? { ...p, pos: Math.round(mid + (p.pos - mid) * k) } : p));
   }
-  return px == null ? null : { px, low: px < minPx, source };
+  return out;
 }
 
 /** Times of the turning points of a point list ({at, pos} typed arrays or [{at, pos}]); plateaus count once. */

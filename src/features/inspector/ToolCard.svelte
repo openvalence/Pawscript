@@ -7,16 +7,17 @@
   import IconButton from '../../ui/kit/IconButton.svelte';
   import ToggleButton from '../../ui/kit/ToggleButton.svelte';
   import Switch from '../../ui/kit/Switch.svelte';
-  import Kbd from '../../ui/kit/Kbd.svelte';
+  import { tooltip } from '../../ui/kit/tooltip.js';
   import { inspector as insp } from './state.svelte.js';
   import { computeScope, setPreview } from './actions.js';
   import { previewStats, defaultsFor, kitSchema, FOLLOW } from './logic.js';
+  import { playheadFrameStart } from '../../lib/lane.js';
 
   let { app, op } = $props();
   const values = $derived(insp.paramsFor(op));
   const following = $derived(!!op.playhead && !insp.isExplicit(op, op.playhead));
   // the playhead param's default is the playhead itself: no "changed" dot while following, and reset = follow again
-  const playMs = $derived(Math.round(app.player?.timeMs ?? 0));
+  const playMs = $derived(playheadFrameStart(app.player));
   const schema = $derived(kitSchema(op, { follow: !!op.playhead, playheadMs: playMs }));
   const formValues = $derived(op.playhead ? { ...values, [FOLLOW]: following } : values);
 
@@ -70,10 +71,10 @@
   const fav = $derived(insp.favs.includes(op.id));
   const changedParams = $derived(Object.entries(defaultsFor(op)).some(([k, v]) => values[k] !== v && !(following && k === op.playhead)));
   // The card's own width. Narrow (the right dock goes down to 200 px; ParamForm's side-by-side rows need
-  // 260): the form stacks its labels over the controls and Quick action becomes an icon.
+  // 260): the form stacks its labels over the controls and Quick transform becomes an icon.
   let cw = $state(300);
   const narrow = $derived(cw < 260);
-  const addQuick = () => { insp.addQuick(op, values); app.toast?.(`"${op.title}" added to quick actions`, 'info'); };
+  const addQuick = () => { insp.addQuick(op, values); app.toast?.(`"${op.title}" added to quick transforms`, 'info'); };
   const sgn = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
   function key(e) {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.target.closest?.('button')) { apply(e.shiftKey); e.stopPropagation(); e.preventDefault(); }
@@ -92,7 +93,7 @@
   <div class="pv" class:off={!insp.previewOn} aria-live="polite">
     <div class="pvh">
       <Switch size="sm" checked={insp.previewOn} onchange={(v) => insp.setPreviewOn(v)} label="Live preview" />
-      {#if insp.previewOn && !why && !err && (stats || selects >= 0)}<span class="k-hint k-num">{scopeLabel} · {ms} ms</span>{/if}
+      {#if insp.previewOn && !why && !err && (stats || selects >= 0)}<span class="k-hint k-num">{scopeLabel}{ms >= 50 ? ` · ${ms} ms` : ''}</span>{/if}
     </div>
     {#if err}<p class="msg pi-bad">{err}</p>
     {:else if why}<p class="msg pi-warn">{why}</p>
@@ -100,9 +101,9 @@
       <p class="msg">Will select <b class="k-num">{selects}</b> point{selects === 1 ? '' : 's'}</p>
     {:else if stats && insp.previewOn}
       <dl class="pi-stats">
-        <dt>Points</dt><dd class="k-num wrap"><span class="nw">{stats.before.count} → {stats.after.count}</span> <span class="k-hint nw">{stats.unchanged ? 'no change' : sgn(stats.after.count - stats.before.count)}</span></dd>
-        <dt>Max speed</dt><dd class="k-num" class:pi-bad={stats.after.maxSpeed > stats.before.maxSpeed} class:pi-ok={stats.after.maxSpeed < stats.before.maxSpeed}>{stats.before.maxSpeed} → {stats.after.maxSpeed}</dd>
-        <dt>Edits</dt><dd class="k-num">+{stats.diff.added} −{stats.diff.removed} ~{stats.diff.moved}</dd>
+        <dt {@attach tooltip('Point count before and after')}>Points</dt><dd class="k-num wrap"><span class="nw">{stats.before.count} → {stats.after.count}</span> <span class="k-hint nw">{stats.unchanged ? 'no change' : sgn(stats.after.count - stats.before.count)}</span></dd>
+        <dt {@attach tooltip('Fastest segment before and after, in pos/s')}>Max speed</dt><dd class="k-num" class:pi-bad={stats.after.maxSpeed > stats.before.maxSpeed} class:pi-ok={stats.after.maxSpeed < stats.before.maxSpeed}>{stats.before.maxSpeed} → {stats.after.maxSpeed}</dd>
+        <dt {@attach tooltip('Points added, removed and moved')}>Edits</dt><dd class="k-num">+{stats.diff.added} −{stats.diff.removed} ~{stats.diff.moved}</dd>
       </dl>
     {/if}
   </div>
@@ -112,13 +113,12 @@
     <Button class="grow" disabled={blocked} tip="Apply and keep the tool open" shortcut="Ctrl+Shift+Enter" onclick={() => apply(true)}>Apply, keep open</Button>
   </div>
   <div class="pi-row pad">
-    <Button size="sm" variant="ghost" icon="refresh" disabled={!changedParams} onclick={() => insp.reset(op)}>Reset</Button>
+    <Button size="sm" variant="ghost" icon="refresh" disabled={!changedParams} onclick={() => insp.reset(op)} tip="Set every setting of this tool back to its default">Reset</Button>
     <ToggleButton size="sm" icon="pin" pressed={fav} tip={fav ? 'Unpin from the top of the list' : 'Pin to the top of the list'} onchange={() => insp.toggleFav(op.id)}>{fav ? 'Pinned' : 'Pin'}</ToggleButton>
     <span class="grow"></span>
-    {#if narrow}<IconButton size="sm" icon="bolt" label="Add as a quick action" tip="Add these settings as a quick action" onclick={addQuick} />
-    {:else}<Button size="sm" variant="ghost" icon="bolt" tip="Add these settings as a quick action" onclick={addQuick}>Quick action</Button>{/if}
+    {#if narrow}<IconButton size="sm" icon="add" label="Quick transform" tip="Save these settings as a quick transform" onclick={addQuick} />
+    {:else}<Button size="sm" variant="ghost" icon="add" tip="Save these settings as a quick transform" onclick={addQuick}>Quick transform</Button>{/if}
   </div>
-  <p class="pi-note pad"><Kbd keys="Ctrl+Enter" /> applies from any field.</p>
 </div>
 
 <style>

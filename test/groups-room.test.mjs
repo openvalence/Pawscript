@@ -1,6 +1,7 @@
 // paw-8ehz: the Groups tool's chrome keeps off the picture (groups-room.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { groupsBar, groupsRoom } from '../src/features/tracking/groups-room.js';
 
 const A = 16 / 9;
@@ -23,6 +24,21 @@ test('a stage too narrow even so: fold the side docks (and keep off the picture 
 test('a portrait picture in a wide stage: wide margins, nothing moves', () => {
   const r = groupsRoom(800, 400, 9 / 16, 40);
   assert.equal(r.inset, null); assert.equal(r.right, 287);
+});
+
+test('the seed card in the least right column: Copy and Move are icons, so Move is not cut off', () => {
+  const src = readFileSync(new URL('../src/features/tracking/GroupsOverlay.svelte', import.meta.url), 'utf8');
+  const wide = +src.match(/seedWords = \$derived\(sbarW >= (\d+)\)/)[1], card = +src.match(/\.sbar \{[^}]*width: (\d+)px/)[1];
+  assert.ok(wide >= 255, 'the three words need 243 px and the padding 12 (Comfortable density, measured)');
+  assert.ok(card - 2 >= wide, 'a full card shows the words');
+  assert.ok(180 - 8 - 2 < wide, 'the least column shows the icons');
+  for (const w of ['Copy', 'Move']) assert.match(src, new RegExp(`aria-label="${w}" label=\\{seedWords \\? '${w}' : ''\\}`));
+});
+
+test('light theme: the see-through bar and cards over the black stage are the dark theme\'s, at the set density', () => {
+  const src = readFileSync(new URL('../src/features/tracking/GroupsOverlay.svelte', import.meta.url), 'utf8');
+  assert.match(src, /overDark = \$derived\(app\.settings\?\.get\?\.\('ui\.theme', 'dark'\) === 'light'\)/);
+  assert.match(src, /class="gtools"[^>]* data-theme=\{overDark \? 'dark' : null\} data-density=\{overDark \? /);
 });
 
 test('paw-gj8y: the bar keeps one column at every stage that holds the least button size, sized from the stage', () => {

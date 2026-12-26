@@ -134,7 +134,7 @@ export const CASES = [
 ];
 /** paw-210e: a tailjob (acts = its tags). solo false: the Top's tail strokes the Bottom's penis (the tail rides the Bottom's
  *  rock: the stroke is the tail against the penis), the Top's hand rests beside the penis on its own body's sway; solo true:
- *  one character's own tail on its own penis, its own hand resting nearer the genitals than the tail's centre. */
+ *  one character's own tail on its own penis, its own hand resting nearer the genitals than the tail's center. */
 export function tailjobScene(acts, { solo = false } = {}) {
   const c = cam(0.012), rock1 = sway(0.025, 61, 1400), rock2 = sway(0.025, 62, 1400), w = solo ? 'c1' : 'c2';
   return scene({
@@ -157,6 +157,18 @@ export function tailPenScene(acts, { solo = false } = {}) {
     [`${w}_penis`]: { at: add(at(0.5, 0.6), solo ? rock1 : rock2, swing, c) },
     ...(solo ? {} : { c2_hips: { at: add(at(0.55, 0.5), rock2, c) }, c2_torso: { at: add(at(0.62, 0.35), rock2, c) } }),
   }, acts);
+}
+/** paw-ahdrv: one character, its body stroking (hips, torso and penis together against the camera), a tail / hand / head by its
+ *  genitals riding the body and swinging at its own rhythm (hz, slightly irregular) and size (x the stroke's), up and down
+ *  or across. body false: the body still, the extremity alone alive. Truth = the body's stroke (body false: the swing). */
+export function swingScene(part, { hz = 0.5, size = 1, across = false, body = true, acts = null } = {}) {
+  const c = cam(0.004, 5), rock = vert(body ? 0.03 : 0, stroke), w = wander(3, 2500);
+  const phase = (i) => (2 * Math.PI * hz * T[i]) / 1000 + 0.8 * w[i], swing = (i) => { const v = size * 0.03 * Math.sin(phase(i)); return across ? [v / ASPECT, 0] : [0, v]; };
+  const s = scene({
+    c1_hips: { at: add(at(0.5, 0.55), rock, c) }, c1_torso: { at: add(at(0.5, 0.35), rock, c) }, c1_penis: { at: add(at(0.52, 0.62), rock, c) },
+    [`c1_${part}`]: { at: add(at(0.55, 0.7), rock, swing, c) },
+  }, acts);
+  return { ...s, truth: body ? stroke : (i) => Math.sin(phase(i)) };
 }
 /** Self-penetration (acts = its tags): one body, its own penis going in and out of its own opening along a diagonal, the
  *  whole body swaying (as big as the stroke) and the camera wandering; penis = the character the penis is painted as.
@@ -187,7 +199,7 @@ export function facesittingScene(acts, { sitter = 'c2' } = {}) {
 }
 /** paw-0yfp: an arm in the receiver (acts = its tags). The forearm axis U (wrist at the entry, elbow up and to the right) is
  *  the stroke direction: the wrist is s = 0.08 - 0.06 x stroke frame heights inside the receiver's entry (a point riding its
- *  hips' sway), the visible forearm runs from the entry to the elbow (its centre moves half the stroke, its visible share
+ *  hips' sway), the visible forearm runs from the entry to the elbow (its center moves half the stroke, its visible share
  *  of the run's points, sem_*_n, shrinks with depth: members slip inside), the upper arm (shoulder part) hangs off the
  *  elbow with the giver's torso sway; the hand shows only near the out end (stroke > 0.6: hidden ~80 % of the time); the
  *  receiver's penis swings on its own (2.3x, 250 ms late) and both bodies sway. giver / receiver = character keys
@@ -246,12 +258,12 @@ export function dancingScene(acts) {
 const DIAG = [0.6, -0.8];   // the stroke direction in the picture (aspect-scaled x, y; y down): up and to the right
 const along = (amp, f = stroke) => (i) => [(amp * DIAG[0] * f(i)) / ASPECT, amp * DIAG[1] * f(i)];
 const across = (amp, f) => (i) => [(amp * -DIAG[1] * f(i)) / ASPECT, amp * DIAG[0] * f(i)];
-/** A camera roll / zoom (wander) about the frame centre applied to a part's position: what translation-only camera
- *  removal leaves (a part's residue grows with its distance from the centre). */
+/** A camera roll / zoom (wander) about the frame center applied to a part's position: what translation-only camera
+ *  removal leaves (a part's residue grows with its distance from the center). */
 const rolled = (f, degAmp, zoomAmp, seed) => { const a = wander(seed, 1200), z = wander(seed + 3, 1500); return (i) => { const [x, y] = f(i), th = (degAmp * Math.PI / 180) * a[i], s = 1 + zoomAmp * z[i], X = (x - 0.5) * ASPECT, Y = y - 0.5; return [0.5 + (s * (X * Math.cos(th) - Y * Math.sin(th))) / ASPECT, 0.5 + s * (X * Math.sin(th) + Y * Math.cos(th))]; }; };
 /** Animated on twos: each drawing held two frames. */
 const twos = (f) => (i) => f(i - (i % 2));
-/** Random short dropouts (gapMs) about every everyMs; after each the centre comes back shifted (points slid / re-seeded). */
+/** Random short dropouts (gapMs) about every everyMs; after each the center comes back shifted (points slid / re-seeded). */
 function dropSlide(seed, everyMs, gapMs, step) {
   const r = rng(seed), gaps = [], offs = [[0, 0]];
   for (let t = 500 + r() * everyMs; t < T[N - 1]; t += everyMs * (0.5 + r())) { gaps.push([t, t + gapMs * (0.5 + r())]); offs.push([step * gauss(r), step * gauss(r)]); }
@@ -261,11 +273,11 @@ function dropSlide(seed, everyMs, gapMs, step) {
 const jit = (amp, seed) => { const r = rng(seed), a = Array.from({ length: N }, () => [amp * gauss(r), amp * gauss(r)]); return (i) => a[i]; };
 /** The jitter cases: {id, point, make()} like CASES; the truth is stroke(). */
 export const JIT_CASES = [
-  { id: 'j-dropout-slide', point: 'the Top hips drop out for 100-300 ms every ~1.5 s and come back shifted (points died / slid): steps in its centre', make: () => {
+  { id: 'j-dropout-slide', point: 'the Top hips drop out for 100-300 ms every ~1.5 s and come back shifted (points died / slid): steps in its center', make: () => {
     const c = cam(0.01), d = dropSlide(61, 1500, 200, 0.006), s = along(0.035);
     return scene({ c1_hips: { at: add(at(0.4, 0.6), c) }, c1_thighs_l: { at: add(at(0.36, 0.7), c) }, c2_hips: { at: add(at(0.5, 0.45), s, d.off, c), gap: d.gap }, c2_penis: { at: add(at(0.46, 0.53), s, c) } }, ['anal', 'penetration']);
   } },
-  { id: 'j-camera-roll', point: 'a handheld camera that rolls (+-4 deg) and zooms (+-3 %): translation-only camera removal leaves motion that grows with the distance from the centre; parts far apart', make: () => {
+  { id: 'j-camera-roll', point: 'a handheld camera that rolls (+-4 deg) and zooms (+-3 %): translation-only camera removal leaves motion that grows with the distance from the center; parts far apart', make: () => {
     const s = along(0.03), c = cam(0.01);
     const P = { c1_hips: add(at(0.25, 0.7), c), c1_torso: add(at(0.12, 0.5), c), c2_hips: add(at(0.62, 0.35), s, c), c2_penis: add(at(0.55, 0.45), s, c), c2_torso: add(at(0.8, 0.2), s, c) };
     return scene(Object.fromEntries(Object.entries(P).map(([k, f]) => [k, { at: rolled(f, 4, 0.03, 71) }])), ['anal', 'penetration']);
@@ -327,7 +339,7 @@ export const DEPTH_CASES = [
 ];
 
 // paw-gy1r (owner: "during camera moves relativity and core needs to kinda re-calibrate"): camera moves inside a shot. zoomed
-// = every part scaled about the frame centre by z(i) (a push-in: every distance in the picture grows); the truth stays.
+// = every part scaled about the frame center by z(i) (a push-in: every distance in the picture grows); the truth stays.
 export const steadyDepth = (i) => 0.6 * Math.sin(PH[i]);
 const zoomBy = (z) => (f) => (i) => { const [x, y] = f(i); return [0.5 + z(i) * (x - 0.5), 0.5 + z(i) * (y - 0.5)]; };
 const ramp = (a, b, from, to) => (i) => from + (to - from) * smoothstep(a, b, T[i] / 1000);

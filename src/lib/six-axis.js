@@ -29,7 +29,7 @@
 // stays empty there. A shot with no angle and no POV is measured as 'side' (the common case) but never above estimate.
 //
 // ---- the picture measurements (Bottom group B = c1_hips, else c1_torso; Top group T = c2_hips, else c2_penis ...) ----
-//   d       = centre(B) - centre(T) (sem_<g>_x / _y, x scaled by the aspect)
+//   d       = center(B) - center(T) (sem_<g>_x / _y, x scaled by the aspect)
 //   u       = the stroke axis in the picture: the shaft base -> entry when the run has one, else the run's custom axis,
 //             else the major axis of d's motion (high-passed). n = its perpendicular, + = up in the picture (right when
 //             the stroke runs nearly vertical).
@@ -42,13 +42,13 @@
 // A group seeded on several frames (paw-o74b.1: run.groupSeeds entries with their own pinned id) is fitted per seed, each
 // against its own fullest frame (the two seeds' point sets differ: one fit across them would read the handover as a turn
 // or a jump in size), and the per-seed rot / lsz / prof / aniso series are stitched like its channels (seed-stitch.js:
-// aligned on their overlap, cross-faded): what is left at a handover is the part's motion, not the change of points.
+// aligned onto the earliest seed's reference, blended by nearness): what is left is the part's motion, not the change of points.
 // Signs (unverified on a device; flippable per shot, shot.axflip): + = up / picture-left / counter-clockwise / toward the
 // camera, so surge+ = up in the picture; sway+ = the Bottom's left as seen from behind (rear: picture left; front:
 // picture right; side / top: the up / right perpendicular: a guess from 2-D); twist+ = counter-clockwise looking along S
 // from behind; pitch+ / roll+ = counter-clockwise on screen.
 // Painted sides (paw-5r1): a paired part's stored side is the CHARACTER's own left / right, so the Bottom's painted limbs say where ITS left
-// is in the picture (lside: right part -> left part of one pair, else its centre -> a left part / a right part -> its centre, averaged over
+// is in the picture (lside: right part -> left part of one pair, else its center -> a left part / a right part -> its center, averaged over
 // the shot), which settles the mirror a 2-D view cannot: rear / front: sway and twist take +1 when the Bottom's left is on the picture's
 // left (seen from behind), -1 when on its right, whatever the angle tag says; top: sway takes the sign that makes + the Bottom's left
 // (L . n), roll the handedness of (S, L) in the picture (S = Top -> Bottom), the unmirrored view being det > 0. Those axes then say
@@ -66,7 +66,7 @@
 // untagged: the legs, the L / R pairs. Legs = from the thighs / shins to the hips, only when two thighs or a thigh and a shin agree within
 // 45 deg (raised legs disagree). Else the picture's vertical.
 // n = U turned a quarter clockwise on screen = the body's picture-left when it stands upright (a lying body: rotated with it).
-//   fside = c . n, fup = c . U (c = the hips centre; s = fup: up the body = + = out, so down = deeper; no automatic polarity),
+//   fside = c . n, fup = c . U (c = the hips center; s = fup: up the body = + = out, so down = deeper; no automatic polarity),
 //   frot / fscale / fprof / faniso = the hips' own fit (as rot / scale / prof / aniso, with U for the stroke axis, no Top).
 //   view (camera along)   measured                          estimate                                       not seen
 //   rear / front (F)      sway (fside), roll (frot)         surge (fscale), twist (fprof), pitch (faniso)   -
@@ -75,7 +75,7 @@
 //   POV with no angle: read as rear (the dancer faces or backs the camera); estimate at most unless the painted sides say which.
 // Signs: rear and its mirror via the character's painted L / R sides (sway, roll, twist; top: sway, twist), + = its left lying on n;
 // front without sides = rear negated; surge from size: + = toward the camera seen from the front (rear: away). A guessed up caps
-// fside / fup / fprof / faniso at estimate (x GUESS_W); frot / fscale need no up. Camera: the centres are the stored ones,
+// fside / fup / fprof / faniso at estimate (x GUESS_W); frot / fscale need no up. Camera: the centers are the stored ones,
 // camera removed as tracked (the run's cam_x path), or re-handled as the shot's camera setting says (opts.cam.run: the same
 // fusionInput fusion reads); when the camera is NOT removed and the shot's camera tag says it moves (anything but static), every
 // axis x CAM_W and the label says so. The rotation / size fits are on the image points: a camera zoom / roll still leaks there.
@@ -137,19 +137,20 @@ export const SOLO_TABLE = {
 /** The solo axes whose sign the character's painted sides decide (a mirror image flips them). */
 export const SOLO_SIDE_AXES = { rear: ['sway', 'roll', 'twist'], front: ['sway', 'roll', 'twist'], top: ['sway', 'twist'] };
 /** Hips groups a solo reading stands on, first seen in the shot wins: the Bottom (or the only character), the Top, the Extra, unassigned. */
-export const SOLO_HIPS = ['c1_hips', 'c2_hips', 'x_hips', 'hips'];
+export const SOLO_HIPS = ['c1_hips', 'c2_hips', 'x_hips', 'hips', 'c1_torso', 'c2_torso', 'x_torso', 'torso'];   // taxonomy v3: the torso (the whole trunk) where no hips group is
 /** A torso / head nearer the hips than this (frame heights, shot average) gives no up direction (seen from above it sits on them). */
 export const SOLO_REF_MIN = 0.01;
 /** paw-jyde.13: the leg chain (below the hips along the body): thighs and shins give the up, paws only its sign. */
-const LEGS = ['thighs_l', 'thighs_r', 'shin_l', 'shin_r', 'paws_l', 'paws_r'];
+const LEGS = ['thighs_l', 'thighs_r', 'shin_l', 'shin_r', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'paws_l', 'paws_r', 'foot_l', 'foot_r'];   // v3 names beside the RETIRED ones (runs tracked before it)
 /** Solo measurements that rest on the body's up direction (a guessed one caps them at estimate). */
 const REF_DEP = new Set(['fside', 'fup', 'fprof', 'faniso']);
 export const BOTTOM = ['c1_hips', 'c1_torso'];
 export const TOP = ['c2_hips', 'c2_penis', 'c2_sheath', 'c2_torso'];
-/** The table a shot reads: its angle, else POV -> top, else side as a guess. */
-export const viewFor = (angle, camera) => (VIEWS.includes(angle) ? { view: angle, guessed: false } : camera === 'pov' ? { view: 'top', guessed: false, pov: true } : { view: 'side', guessed: true });
+/** The table a shot reads: its angle, else POV -> top (POV bottom, angle 'bottom': the same view today, `pov: 'bottom'` carried),
+ *  else side as a guess. */
+export const viewFor = (angle, camera) => (VIEWS.includes(angle) ? { view: angle, guessed: false } : camera === 'pov' ? { view: 'top', guessed: false, pov: angle === 'bottom' ? 'bottom' : true } : { view: 'side', guessed: true });
 
-// ---- small maths ----
+// ---- small math ----
 const mean = (a) => { let s = 0; for (const x of a) s += x; return a.length ? s / a.length : 0; };
 const sd = (a) => { const m = mean(a); let s = 0; for (const x of a) s += (x - m) ** 2; return a.length ? Math.sqrt(s / a.length) : 0; };
 const clamp01 = (x) => (x > 0 ? (x < 1 ? x : 1) : 0);
@@ -340,7 +341,7 @@ function samplesOf(c, t0, t1) {
 function groupFits(run, t0, t1, t, dt, polys, aspect) {
   const fr = run.frames;
   const fi = t.map((x) => { if (!fr?.t?.length) return -1; const j = lowerBound(fr.t, x), k = j > 0 && (j >= fr.t.length || x - fr.t[j - 1] < fr.t[j] - x) ? j - 1 : j; return Math.abs(fr.t[k] - x) <= dt / 2 ? k : -1; });
-  const k0 = Math.max(0, Math.min(...fi.filter((k) => k >= 0))), k1 = Math.max(...fi) + 1;
+  const k0 = Math.max(0, fi.reduce((m, k) => (k >= 0 && k < m ? k : m), Infinity)), k1 = fi.reduce((m, k) => Math.max(m, k), -Infinity) + 1;   // no spread: one per frame overflows the stack past ~120k
   const sc = (run.scenes || []).find((s) => t0 >= s.start_ms - 1 && t0 < s.end_ms) || run.scenes?.[0];
   const ks = sceneAt(run.scenes || [], t0);
   const grp = (g) => {
@@ -398,11 +399,11 @@ function measurePair(run, t0, t1, { aspect = 16 / 9, polys = {} } = {}, B, T) {
   };
   // paw-5r1: where the Bottom's own left is in the picture, from its painted paired parts (sem_c1_<part>_l / _r): mean vectors over the shot
   const mean2 = (xs, ys) => { let sx = 0, sy = 0, c = 0; for (let i = 0; i < xs.length; i++) if (xs[i] === xs[i] && ys[i] === ys[i]) { sx += xs[i]; sy += ys[i]; c++; } return c >= SIX.MIN_FRAMES ? [sx / c, sy / c] : null; };
-  const centre = (g) => (C[`sem_${g}_x`] && C[`sem_${g}_y`] ? mean2(idx.map((i) => val(C[`sem_${g}_x`], i) * aspect), idx.map((i) => val(C[`sem_${g}_y`], i))) : null);
-  const c0 = centre(B);
+  const center = (g) => (C[`sem_${g}_x`] && C[`sem_${g}_y`] ? mean2(idx.map((i) => val(C[`sem_${g}_x`], i) * aspect), idx.map((i) => val(C[`sem_${g}_y`], i))) : null);
+  const c0 = center(B);
   let lside = null;
   for (const p of PAIRED) {
-    const L = centre(`c1_${p}_l`), R = centre(`c1_${p}_r`);
+    const L = center(`c1_${p}_l`), R = center(`c1_${p}_r`);
     const v = L && R ? [L[0] - R[0], L[1] - R[1]] : L && c0 ? [L[0] - c0[0], L[1] - c0[1]] : R && c0 ? [c0[0] - R[0], c0[1] - R[1]] : null;
     if (v) lside = lside ? [lside[0] + v[0], lside[1] + v[1]] : v;
   }
@@ -413,8 +414,8 @@ function measurePair(run, t0, t1, { aspect = 16 / 9, polys = {} } = {}, B, T) {
 
 /**
  * paw-jyde.11: the solo reading: one character's hips against the frame, expressed in its own body frame (see the header).
- * opts.cam = {run (or () => run): the run with its centres camera-handled as the shot says (runs-channel.js camInput), removed:
- * the camera is taken out of them, tag: the shot's camera tag}; absent: the stored centres (camera removed when the run has a
+ * opts.cam = {run (or () => run): the run with its centers camera-handled as the shot says (runs-channel.js camInput), removed:
+ * the camera is taken out of them, tag: the shot's camera tag}; absent: the stored centers (camera removed when the run has a
  * camera path, cam_x). -> the measure() shape with m: {fside, fup, frot, fscale, fprof, faniso}, s = fup (the bounce), u = the
  * body's up, n = its picture-left, top: null, and vsFrame {who, ref, refGuess, removed, tag, camLeak, others} | null.
  */
@@ -423,7 +424,7 @@ function measureSolo(run, t0, t1, { aspect = 16 / 9, polys = {}, cam = null, vie
   const seen = (c) => { let k = 0; for (let i = 0; i < c.t.length; i++) if (c.t[i] >= t0 && c.t[i] < t1 && c.v[i] === c.v[i]) k++; return k; };
   const H = SOLO_HIPS.find((g) => C[`sem_${g}_x`] && C[`sem_${g}_y`] && seen(C[`sem_${g}_x`]) >= SIX.MIN_FRAMES);
   if (!H) return null;
-  const who = H === 'hips' ? null : H.slice(0, -5), pre = who ? who + '_' : '';
+  const who = /^(c[12]|[bt](?:[2-9]|[1-9]\d+)|[ye][1-9]\d*|x)_/.exec(H)?.[1] || null, pre = who ? who + '_' : '';
   const hx = C[`sem_${H}_x`], hy = C[`sem_${H}_y`], S = samplesOf(hx, t0, t1);
   if (!S) return null;
   const { idx, t, dt, val } = S;
@@ -442,8 +443,8 @@ function measureSolo(run, t0, t1, { aspect = 16 / 9, polys = {}, cam = null, vie
     // the legs lie below the hips: up = from them to the hips, only when two thighs or a thigh and a shin agree within 45 deg
     legs: () => {
       const V = {}, use = new Set();
-      for (const g of LEGS.slice(0, 4)) { const v = offset(g); if (len(v) > SOLO_REF_MIN) V[g] = unit([-v[0], -v[1]]); }
-      for (const a of ['thighs_l', 'thighs_r']) for (const b in V) if (a !== b && V[a] && dot(V[a], V[b]) >= Math.SQRT1_2) use.add(a).add(b);
+      for (const g of LEGS.slice(0, 8)) { const v = offset(g); if (len(v) > SOLO_REF_MIN) V[g] = unit([-v[0], -v[1]]); }
+      for (const a of ['thighs_l', 'thighs_r', 'thigh_l', 'thigh_r']) for (const b in V) if (a !== b && V[a] && dot(V[a], V[b]) >= Math.SQRT1_2) use.add(a).add(b);
       return use.size ? unit([...use].reduce((s, g) => [s[0] + V[g][0], s[1] + V[g][1]], [0, 0])) : null;
     },
     // painted left / right pairs give the left-right line: up across it, toward the hips from the legs, else up in the picture
@@ -467,10 +468,10 @@ function measureSolo(run, t0, t1, { aspect = 16 / 9, polys = {}, cam = null, vie
     frot: fH ? Float64Array.from(fH.rot, (r) => -r) : nan(), fscale: fH ? fH.lsz : nan(), fprof: fH ? fH.prof : nan(), faniso: fH ? fH.aniso : nan(),
   };
   const c0 = mean2(cx, cy);
-  const centre = (g) => (C[`sem_${g}_x`] && C[`sem_${g}_y`] ? mean2(idx.map((i) => val(C[`sem_${g}_x`], i) * aspect), idx.map((i) => val(C[`sem_${g}_y`], i))) : null);
+  const center = (g) => (C[`sem_${g}_x`] && C[`sem_${g}_y`] ? mean2(idx.map((i) => val(C[`sem_${g}_x`], i) * aspect), idx.map((i) => val(C[`sem_${g}_y`], i))) : null);
   let lside = null;
   for (const p of PAIRED) {
-    const L = centre(`${pre}${p}_l`), R = centre(`${pre}${p}_r`);
+    const L = center(`${pre}${p}_l`), R = center(`${pre}${p}_r`);
     const v = L && R ? [L[0] - R[0], L[1] - R[1]] : L && c0 ? [L[0] - c0[0], L[1] - c0[1]] : R && c0 ? [c0[0] - R[0], c0[1] - R[1]] : null;
     if (v) lside = lside ? [lside[0] + v[0], lside[1] + v[1]] : v;
   }
@@ -519,7 +520,7 @@ export function deriveShot(meas, { view = 'side', guessed = false, flips = [], p
     const env = fadeEnvelope(raw.map((v, i) => (v === v || x[i] === x[i] ? 0 : NaN)), meas.dt);   // NaN only where the bridge did not reach
     let y = Float32Array.from(x, (v, i) => (v === v ? Math.max(-band, Math.min(band, sign * v * gain)) * env[i] : 0));
     y = run1(slew, y, { maxPerSec: SPEED[axis] }, meas.dt);
-    const yy = Float64Array.from(y, (v) => 50 + v), amp = +Math.max(...Array.from(yy, (v) => Math.abs(v - 50))).toFixed(1);
+    const yy = Float64Array.from(y, (v) => 50 + v), amp = +yy.reduce((m, v) => Math.max(m, Math.abs(v - 50)), -Infinity).toFixed(1);
     if (amp < SIX.MIN_AMP) { out.axes[axis] = { label: 'none', kind, conf, from: name, amp, stats, y: null, script: [] }; continue; }   // confident but nothing moves
     out.axes[axis] = { label, kind, conf, from: name, amp, stats, y: yy, script: pointsOf(yy, meas.t[0], meas.dt, meas.t[meas.t.length - 1]), ...(axis in bySides ? { signFrom: 'sides' } : {}) };
   }

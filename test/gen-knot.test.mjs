@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isValid, speeds } from '../src/lib/core/script.js';
-import { GENERATORS, KNOT_STROKE_FIT, KINDS, RECIPES, resolveSegment, compilePlan, recompileSegment, mulberry32 } from '../src/lib/gen/index.js';
+import { GENERATORS, KNOT_STROKE_FIT, KINDS, RECIPES, resolveSegment, compilePlan, mulberry32 } from '../src/lib/gen/index.js';
 
 const G = (t0, t1, params = {}, ctx = {}) => GENERATORS['knot-stroke'].gen(t0, t1, params, ctx);
 const POS = [17, 64, 80, 30, 20, 0];                                // target level after each move
@@ -127,12 +127,7 @@ test('plan: knotting blends at both boundaries, keeps its pops, and recompile in
   assert.ok(Math.max(...inside) > 450 && Math.max(...inside) <= 600, 'pops survive compilation');
   s.forEach((a, i) => { if (i && (a.at < 20000 || a.at > 45000)) assert.ok(v[i] <= 450, `outside knotting at ${a.at}`); });
   const edited = plan.map((g) => (g.id === 'k' ? { ...g, params: { knotIn: 34, variation: 0 } } : g));
-  const re = recompileSegment(res, edited, 'k', ctx);
-  assert.deepEqual(re.script, compilePlan(edited, ctx).script);
-  assert.equal(re.raw.p, res.raw.p);
-  assert.equal(re.raw.c, res.raw.c);
+  const re = compilePlan(edited, ctx);
   const W = 310, out = (x) => x.filter((a) => a.at < 20000 - W || a.at > 45000 + W);
   assert.deepEqual(out(re.script), out(s));
-  const re2 = recompileSegment(res, plan.map((g) => (g.id === 'p' ? { ...g, params: { intensity: 0.5 } } : g)), 'p', ctx);
-  assert.equal(re2.raw.k, res.raw.k, 'knotting not regenerated when a neighbour changes');
 });

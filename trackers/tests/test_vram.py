@@ -218,3 +218,18 @@ def test_oom_with_no_room_still_ends_in_out_of_vram(cuda):
 
     with pytest.raises(vram.OutOfVram):
         vram.run(job)
+
+
+def test_rocm_on_windows_counts_the_other_programs(cuda, monkeypatch):
+    """paw-txgrc: ROCm's mem_get_info there knows only this process: a run beside a program with 6 GB spilled into shared memory,
+    and the shaft pass started beside it. Windows' own counter decides."""
+    from pawtrack import sam_side
+    cuda.total, cuda.other = 16.0, 0.0
+    vram.cap("tapnext_points:512", 8.7)
+    monkeypatch.setattr(vram.sys, "platform", "win32")
+    monkeypatch.setattr(vram, "_wddm_used_gb", lambda: 6.0)
+    assert vram.free_gb(cuda) == 16 and sam_side.room(), "another card: its driver knows"
+    cuda.version = types.SimpleNamespace(hip="7.2")
+    assert vram.free_gb(cuda) == 10 and not sam_side.room()
+    monkeypatch.setattr(vram, "_wddm_used_gb", lambda: None)
+    assert vram.free_gb(cuda) == 16, "no counter: the driver's word"

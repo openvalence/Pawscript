@@ -1,4 +1,4 @@
-// paw-56pz: a VP8 / WebM frame copy started by hover scrub was cancelled whenever its tab was hidden (the pane's detach aborted
+// paw-56pz: a VP8 / WebM frame copy started by hover scrub was canceled whenever its tab was hidden (the pane's detach aborted
 // the scrubber, its last reader) and started again from 0 on the next hover. A detach (abort reason DETACHED) lets go without
 // stopping it; a new source (any other abort) still stops it.
 import test from 'node:test';
@@ -7,11 +7,11 @@ import { createScrubber, DETACHED } from '../src/features/video/scrub.js';
 
 globalThis.VideoDecoder ??= class {};   // createScrubber asks for WebCodecs first
 const fakeBackend = () => {
-  const b = { started: 0, cancelled: 0 };
+  const b = { started: 0, canceled: 0 };
   Object.assign(b, {
     mediaProbe: async () => ({ video: { codec: 'vp8' } }),
     mediaUrl: (p) => 'asset://' + p,
-    remuxMp4: () => { b.started++; return { promise: new Promise(() => {}), cancel: () => { b.cancelled++; } }; },
+    remuxMp4: () => { b.started++; return { promise: new Promise(() => {}), cancel: () => { b.canceled++; } }; },
   });
   return b;
 };
@@ -24,12 +24,12 @@ test('paw-56pz: a hidden tab\'s detach keeps the frame copy; the next scrubber j
   assert.equal(be.started, 1, 'the copy started');
   ac.abort(DETACHED);
   await settle();
-  assert.equal(be.cancelled, 0, 'not cancelled by the detach');
+  assert.equal(be.canceled, 0, 'not canceled by the detach');
   const ac2 = new AbortController();
   createScrubber({ url: 'x', path: 'clip-a.webm', backend: be, signal: ac2.signal }).catch(() => {});
   await settle();
   assert.equal(be.started, 1, 'shown again: the same copy, not a new one from 0');
   ac2.abort();
   await settle();
-  assert.equal(be.cancelled, 1, 'a new source (plain abort) stops it');
+  assert.equal(be.canceled, 1, 'a new source (plain abort) stops it');
 });

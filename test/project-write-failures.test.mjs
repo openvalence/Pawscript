@@ -18,7 +18,7 @@ after(() => server?.close());
 
 const VIDEO = 'C:/clips/gen.mp4', PROJ = 'C:/clips/gen.pawproj', HIST = 'C:/clips/gen.pawhistory';
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
-const projectText = (extra = {}) => JSON.stringify({ format: 'pawproj', version: 3, media: { path: VIDEO, name: 'gen.mp4', durationMs: 60000, fps: 30 }, axes: { stroke: [[1000, 0], [1500, 100], [2000, 0]] }, ...extra }, null, 2);
+const projectText = (extra = {}) => JSON.stringify({ format: 'pawproj', version: 5, media: { path: VIDEO, name: 'gen.mp4', durationMs: 60000, fps: 30 }, axes: { stroke: [[1000, 0], [1500, 100], [2000, 0]] }, ...extra }, null, 2);
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 const KINDS = { 'read-only': 'permission_denied', 'disk full': 'io', locked: 'sharing_violation', 'path gone': 'not_found' };
 const fail = (what) => { const e = new Error(what); e.code = KINDS[what] || 'io'; return e; };
@@ -87,13 +87,16 @@ test('the project cannot be written and app data neither: no close (tab or app);
   assert.equal(project.unsaved, true);
   assert.match(toasts.at(-1).msg, /Pawscript did not close: gen.pawproj could not be written \(disk full\)/);
   // the whole app close: held, the window stays, the shell's held close is let go
-  let closedWin = 0, cancelled = 0;
+  let closedWin = 0, canceled = 0;
   be.windowCloseNow = async () => { closedWin++; };
-  be.closeCancel = async () => { cancelled++; };
+  be.closeCancel = async () => { canceled++; };
   await W.closeApp(app);
   assert.equal(closedWin, 0);
-  assert.equal(cancelled, 1);
+  assert.equal(canceled, 1);
   assert.deepEqual(pts(app), [1000, 1500, 2000, 3000]);
+  // Retry while it still fails names the same file as the failure and the held close
+  assert.equal(await project.retryWrite(), false);
+  assert.match(toasts.at(-1).msg, /^gen\.pawproj is still not written: /);
   // Save a copy to…: the one save dialog; the copy counts as kept, so the tab may close
   be.saveDialog = async () => 'D:/rescue/copy';
   assert.equal(await project.saveCopy(), true);

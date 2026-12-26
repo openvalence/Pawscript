@@ -113,6 +113,7 @@ const FOCUS_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRi
 export function trackInputModality(win = window) {
   let nav = false;
   const set = (v) => { win.document.documentElement.dataset.input = v; };
+  set('pointer');   // until a key has moved the focus: a dialog that is there at the start (the Welcome) shows no ring
   const ls = [
     ['pointerdown', () => { nav = false; set('pointer'); }],
     ['keydown', (e) => { nav = FOCUS_KEYS.has(e.key); }],

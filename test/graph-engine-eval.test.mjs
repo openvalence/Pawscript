@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRegistry, emptyGraph, addNode, connect, setParams, setNodeProps, setByKind, downstreamOf } from '../src/lib/graph/model.js';
-import { compile, validate, withGraph, createCache, evaluate, evaluateSync, hashKey, stableJSON, tokenOf, ABORT, nodeSummary } from '../src/lib/graph/eval.js';
+import { compile, withGraph, createCache, evaluate, evaluateSync, hashKey, stableJSON, tokenOf, ABORT } from '../src/lib/graph/eval.js';
 import { clipScript, sampleScript, checkValue, signalAt } from '../src/lib/graph/types.js';
 import { clampPos, posAt } from '../src/lib/core/script.js';
 
@@ -157,7 +157,7 @@ test('compile: static diagnostics', () => {
     links: [...g.links, { id: 'ld', from: 'nobody', out: 'script', to: id.a, in: 'where' }] };
   bad = setParams(bad, reg, id.a, {});
   bad = { ...bad, nodes: bad.nodes.map((n) => (n.id === id.a ? { ...n, params: { k: 9 } } : n)) };
-  const diags = validate(bad, reg);
+  const diags = compile(bad, reg).diags;
   const by = (code) => diags.filter((d) => d.code === code);
   assert.equal(by('unknown-type')[0].node, 'u1');
   assert.equal(by('dangling-link')[0].link, 'ld');
@@ -211,7 +211,6 @@ test('evaluate: values, a second run recomputes 0 nodes, summaries', async () =>
   assert.equal(r2.values.get(`${id.o}:result`), r1.values.get(`${id.o}:result`), 'same value object');
   assert.deepEqual(r2.keys, r1.keys);
   assert.ok(r2.stats.get(id.a).hit);
-  assert.equal(nodeSummary(p, r1, id.o), '5 pts · 0:00–0:00 · 35–75');
 });
 
 test('evaluate: a param change recomputes exactly the downstream set', () => {

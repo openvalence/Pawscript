@@ -1,4 +1,4 @@
-"""The frontend re-derive's parity fixture (rederive_fixture.py) still matches the sidecar's projection maths."""
+"""The frontend re-derive's parity fixture (rederive_fixture.py) still matches the sidecar's projection math."""
 import json
 
 import numpy as np

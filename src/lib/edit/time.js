@@ -1,6 +1,7 @@
-// Time operations. Selection-based ones take collide: 'moved' (moved point wins, may reorder) | 'clamp' (stay between neighbours).
+// Time operations. Selection-based ones take collide: 'moved' (moved point wins, may reorder) | 'clamp' (stay between neighbors).
 import { lowerBound } from '../core/script.js';
 import { selInfo, retime, rnd, frameSnap, O, fin } from './util.js';
+import { nearestFrameTime } from '../lane.js';
 
 /** Shift the selection by dt ms. */
 export function shift(script, sel, opts) {
@@ -17,7 +18,7 @@ export function stretch(script, sel, opts) {
   }, { collide });
 }
 
-/** Make the selection's span exactly `duration` ms, keeping the start, end or centre in place. */
+/** Make the selection's span exactly `duration` ms, keeping the start, end or center in place. */
 export function fitDuration(script, sel, opts) {
   const { duration = 1000, anchor = 'start', collide = 'moved' } = O(opts);
   const info = selInfo(script, sel);
@@ -68,9 +69,11 @@ export function rippleDelete(script, sel, opts) {
   return { script: out, ats: [] };
 }
 
-/** Snap times to the frame grid (frameMs, origin) or, for VFR, to the nearest of `times` (sorted ms). Collisions: moved wins, later wins. */
+/** Snap times to the frame grid (frameMs, origin), to the nearest frame start of a player clock (`grid`, lane.js), or to the
+ *  nearest of `times` (sorted ms). Collisions: moved wins, later wins. */
 export function quantize(script, sel, opts) {
-  const { frameMs = 1000 / 30, origin = 0, times } = O(opts);
+  const { frameMs = 1000 / 30, origin = 0, times, grid } = O(opts);
+  if (grid) return retime(script, sel, (a) => nearestFrameTime(a.at, grid));
   if (Array.isArray(times) && times.length) return snapToTimes(script, sel, { times });
   return retime(script, sel, (a) => frameSnap(a.at, frameMs, origin));
 }
@@ -89,7 +92,7 @@ export function snapToTimes(script, sel, opts) {
 }
 
 /** Evenly space the selected actions between the first and last selected one (those two stay put). */
-export function equaliseSpacing(script, sel, opts) {
+export function equalizeSpacing(script, sel, opts) {
   const { collide = 'moved' } = O(opts);
   const inf = selInfo(script, sel);
   const first = inf.n ? script[inf.idx[0]].at : 0, last = inf.n ? script[inf.idx[inf.n - 1]].at : 0;

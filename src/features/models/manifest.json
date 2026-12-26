@@ -1,15 +1,15 @@
 {
   "kind": "pawscript.models/1",
   "version": 1,
-  "generated": "2026-11-19",
+  "generated": "2026-12-25",
   "models": [
     {
       "id": "sam2.1-tiny",
       "title": "SAM 2.1 tiny",
       "for": "Finds the parts you point at (Groups, part finder)",
       "required": true,
-      "licence": "Apache-2.0",
-      "licenceUrl": "https://github.com/facebookresearch/sam2/blob/main/LICENSE",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/facebookresearch/sam2/blob/main/LICENSE",
       "notice": "SAM2.1-weights-and-code-Apache-2.0.txt",
       "vramGb": 1,
       "files": [
@@ -26,8 +26,8 @@
       "title": "SAM 2.1 small",
       "for": "The mask tracker and the shaft, default size",
       "required": true,
-      "licence": "Apache-2.0",
-      "licenceUrl": "https://github.com/facebookresearch/sam2/blob/main/LICENSE",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/facebookresearch/sam2/blob/main/LICENSE",
       "notice": "SAM2.1-weights-and-code-Apache-2.0.txt",
       "vramGb": 2,
       "files": [
@@ -44,8 +44,8 @@
       "title": "SAM 2.1 base+",
       "for": "The mask tracker, a larger size you can pick",
       "required": false,
-      "licence": "Apache-2.0",
-      "licenceUrl": "https://github.com/facebookresearch/sam2/blob/main/LICENSE",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/facebookresearch/sam2/blob/main/LICENSE",
       "notice": "SAM2.1-weights-and-code-Apache-2.0.txt",
       "vramGb": 3,
       "files": [
@@ -62,8 +62,8 @@
       "title": "SAM 2.1 large",
       "for": "The mask tracker, the largest size you can pick",
       "required": false,
-      "licence": "Apache-2.0",
-      "licenceUrl": "https://github.com/facebookresearch/sam2/blob/main/LICENSE",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/facebookresearch/sam2/blob/main/LICENSE",
       "notice": "SAM2.1-weights-and-code-Apache-2.0.txt",
       "vramGb": 4,
       "files": [
@@ -78,10 +78,10 @@
     {
       "id": "tapnext-256",
       "title": "TAPNext++ 256",
-      "for": "The point tracker (Track, T)",
+      "for": "The point tracker (Fusion track, T)",
       "required": true,
-      "licence": "Apache-2.0",
-      "licenceUrl": "https://github.com/google-deepmind/tapnet/blob/main/LICENSE",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/google-deepmind/tapnet/blob/main/LICENSE",
       "notice": "TAPNext++-weights-and-code-Apache-2.0.txt",
       "vramGb": 4,
       "files": [
@@ -98,8 +98,8 @@
       "title": "TAPNext++ 512",
       "for": "The point tracker for small parts (Auto picks it)",
       "required": false,
-      "licence": "Apache-2.0",
-      "licenceUrl": "https://github.com/google-deepmind/tapnet/blob/main/LICENSE",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/google-deepmind/tapnet/blob/main/LICENSE",
       "notice": "TAPNext++-weights-and-code-Apache-2.0.txt",
       "vramGb": 9,
       "files": [
@@ -116,8 +116,8 @@
       "title": "Hydra 3.5 tagger",
       "for": "Scene tags and part suggestions (Describe, Suggest)",
       "required": false,
-      "licence": "Apache-2.0 (model card)",
-      "licenceUrl": "https://huggingface.co/RedRocket/Hydra",
+      "license": "Apache-2.0 (model card)",
+      "licenseUrl": "https://huggingface.co/RedRocket/Hydra",
       "notice": "Hydra-3.5-NOTE.txt",
       "vramGb": 3,
       "files": [
@@ -190,12 +190,30 @@
       ]
     },
     {
+      "id": "vjepa2.1-b",
+      "title": "V-JEPA 2.1 (picture model)",
+      "for": "Strokes and depth on live action, direction on 3D animation (Flow track)",
+      "required": false,
+      "license": "MIT",
+      "licenseUrl": "https://github.com/facebookresearch/vjepa2/blob/main/LICENSE",
+      "notice": "V-JEPA-2.1-weights-and-code-MIT.txt",
+      "vramGb": 1,
+      "files": [
+        {
+          "path": ".cache/vjepa21/vjepa2_1_vitb_encoder_fp16.safetensors",
+          "bytes": 172488248,
+          "sha256": "8101eda69b0295153e031185539761cc1a3ab3f2200a0fb8dc05a840a1cc3711",
+          "url": "vjepa21/vjepa2_1_vitb_encoder_fp16-8101eda6.safetensors"
+        }
+      ]
+    },
+    {
       "id": "taggerine",
       "title": "taggerine",
       "for": "Extra features for the learned seeder (optional)",
       "required": false,
-      "licence": "Apache-2.0 card, DINOv3 License base",
-      "licenceUrl": "https://ai.meta.com/resources/models-and-libraries/dinov3-license/",
+      "license": "Apache-2.0 card, DINOv3 License base",
+      "licenseUrl": "https://ai.meta.com/resources/models-and-libraries/dinov3-license/",
       "notice": "taggerine-NOTE.txt",
       "vramGb": 4,
       "source": "manual",
@@ -219,16 +237,16 @@
       "title": "Runtime (Python, PyTorch, ffmpeg)",
       "for": "Runs the trackers and reads your videos",
       "required": true,
-      "licence": "PSF / BSD / GPL-3.0 (ffmpeg) and more",
-      "licenceUrl": "https://github.com/openvalence/Pawscript/blob/main/dev/share/LICENSES-SUMMARY.txt",
+      "license": "PSF / BSD / GPL-3.0 (ffmpeg) and more",
+      "licenseUrl": "https://github.com/openvalence/Pawscript/blob/main/dev/share/LICENSES-SUMMARY.txt",
       "notice": "",
-      "version": "runtime 2026-11-18 python3.12.12 torch2.12.1+cu130 ffmpeg8.1.1",
+      "version": "runtime 2026-12-22 python3.12.16 torch2.15.0+cu132 ffmpeg8.1.1",
       "files": [
         {
           "path": "runtime.zip",
-          "bytes": 2287006433,
-          "sha256": "d9930152cb85ef054c9b388b479ea4ff1b31e9310da1e35572e5b616c1f71988",
-          "url": "runtime/runtime-2026-11-18-d9930152.zip"
+          "bytes": 2359883874,
+          "sha256": "079d5b088275b32d133e6196096f758aaeae1523460cfef3b3bf989c90e45d95",
+          "url": "runtime/runtime-2026-12-22-079d5b08.zip"
         }
       ]
     },
@@ -248,16 +266,16 @@
       "title": "Runtime for AMD (Python, PyTorch ROCm, ffmpeg)",
       "for": "Runs the trackers on an AMD Radeon RX 9000 or RX 7000 card",
       "required": true,
-      "licence": "PSF / BSD / Apache-2.0 / MIT (ROCm) / GPL-3.0 (ffmpeg) and more",
-      "licenceUrl": "https://github.com/openvalence/Pawscript/blob/main/dev/share/LICENSES-SUMMARY.txt",
+      "license": "PSF / BSD / Apache-2.0 / MIT (ROCm) / GPL-3.0 (ffmpeg) and more",
+      "licenseUrl": "https://github.com/openvalence/Pawscript/blob/main/dev/share/LICENSES-SUMMARY.txt",
       "notice": "",
-      "version": "runtime-rocm 2026-11-19 python3.12.16 torch2.15.0+rocm10.2.0 ffmpeg8.1.1",
+      "version": "runtime-rocm 2026-12-22 python3.12.16 torch2.15.0+rocm10.2.0 ffmpeg8.1.1",
       "files": [
         {
           "path": "runtime-rocm.zip",
-          "bytes": 3620971349,
-          "sha256": "8492bb446c92f47cf0cb703d8f904b7e98059dd31c69956d5cfe104a50fce99e",
-          "url": "runtime/runtime-rocm-2026-11-19-8492bb44.zip"
+          "bytes": 3609749076,
+          "sha256": "e83ff67806984599f0b6ba97231c445b0c0604a0acf1ed460b043891c5524c18",
+          "url": "runtime/runtime-rocm-2026-12-22-e83ff678.zip"
         }
       ]
     }

@@ -1,0 +1,52 @@
+runtime-2026-12-22.zip: the CUDA runtime for Pawscript 0.3.0, built from trackers/uv.lock by dev/share/make-runtime.ps1. New
+against runtime-2026-11-18.zip: torch 2.15.0+cu132, no pytest, shorter paths.
+Git-ignored; this file is its record. Manifest entry: runtime in src/features/models/manifest.json.
+
+  size     2359883874 bytes (2.20 GiB; in the full folder it goes as runtime.zip.001, 2000000000 bytes, and .002, 359883874)
+  sha256   079d5b088275b32d133e6196096f758aaeae1523460cfef3b3bf989c90e45d95
+  bucket   pawscript/v1/runtime/runtime-2026-12-22-079d5b08.zip
+
+Contents (zip root)
+  runtime.stamp   "runtime 2026-12-22 python3.12.16 torch2.15.0+cu132 ffmpeg8.1.1"
+  python\         12933 files, 3443115906 bytes unpacked
+  python\torch-licenses   the PyTorch wheel's license files (from torch-*.dist-info\licenses: the longest paths of the build)
+  ffmpeg.exe, ffprobe.exe   the files of runtime-2026-11-18.zip (454592000 bytes together, gyan.dev 8.1.1 full)
+  Left out: torch\include (9768 C++ headers, only for building extensions); python\Scripts (pip's launchers, which hold the path they were built in).
+  Left out because NVIDIA's license does not list them as distributable (CUDA Toolkit 13.2, section 2.6 "Attachment A";
+  dev/share/runtime-check.ps1 refuses an archive that holds one): triton-windows, whose wheel has ptxas.exe, so SAM runs
+  uncompiled; torch\lib\nvperf_host.dll, which only cupti's profiling opens (runtime-2026-11-18.zip still has it);
+  torch\lib\cusolverMg64_12.dll, which nothing imports (the list names cusolver.dll; whether that covers it is open).
+  Longest path inside: 125 characters, so the folder it is unpacked in may have 133 (Windows without long paths: 259).
+
+Torch build
+  torch 2.15.0+cu132, torchvision 0.29.2+cu132 (https://download.pytorch.org/whl/cu132), CUDA 13.2
+  torch.cuda.get_arch_list() = sm_75 sm_80 sm_86 sm_90 sm_100 sm_120: GTX 16xx / RTX 20xx to RTX 50xx, as before; not GTX 9xx,
+  GTX 10xx, Titan V
+  NVIDIA driver: R580 or newer (as before)
+
+Python
+  3.12.16, python-build-standalone BUILD 20261110 (the interpreter uv installs; copied as is)
+  python\Lib\site-packages\pawtrack.pth = "../../../trackers" (pawtrack and the shared build's sitecustomize.py)
+  Packages: trackers/uv.lock (hash-checked; without triton-windows), extras sam2 + describe + tapnext, no dev group, no cotracker, plus pip:
+    antlr4-python3-runtime==4.9.3  av==19.0.2  cffi==2.1.1  colorama==0.4.6  einops==0.8.2  filelock==4.4.1
+    fsspec==2026.9.0  hydra-core==1.3.8  iopath==0.1.10  jinja2==3.1.6  markupsafe==3.0.4  mpmath==1.3.0  networkx==3.7
+    numpy==2.5.5  omegaconf==2.3.1  opencv-python-headless==5.1.0.95  packaging==26.4  pillow==13.0.0  pip==26.3
+    portalocker==4.4.2  pycparser==3.12  pyvips==3.2.0  pyvips-binary==8.18.8  pyyaml==6.0.4  safetensors==0.8.0
+    sam-2==1.0 (git 2b90b9f5)  scipy==1.18.1  setuptools==84.2.1  sympy==1.14.0  tapnet==0.1.0 (git ceedd60b)
+    torch==2.15.0+cu132  torchvision==0.29.2+cu132  tqdm==4.70.1  typing-extensions==4.16.0
+  Against 2026-11-18: gone pytest, pluggy, iniconfig, pygments (nothing in pawtrack imports them; the
+  tracker's own tests on this runtime need pytest installed beside it); changed torch, torchvision, filelock, numpy,
+  opencv-python-headless, packaging, pip, pyvips-binary, pyyaml, setuptools.
+
+How it was made (2026-12-22)
+  pwsh -NoProfile -File dev/share/make-runtime.ps1 -Python <cpython-3.12.16 folder> -Ffmpeg <folder with the two exes>
+      -Date 2026-12-22
+
+Checked (RTX 4090; no other NVIDIA card was available), each request in its own process with nothing but Windows on PATH, on
+sample\Pawscript sample.mp4 (36 s, 1080 frames), unpacked with Windows' tar.exe:
+  start probe (list) 16 s, gpu ok; TAPNext++ 256 (512 points) 63 s; SAM 2.1 tiny on 13 s of video 21 s, then 14 s, no
+  compiling stage and no line about Triton; cuSOLVER (solve, svdvals) and cuFFT work; empty_cache gives the memory back.
+  On the build with Triton made the same day from the same lock (never shipped): flow field 9 s, Hydra 11 s; SAM in a read-only
+  folder of 125 characters with spaces and accents, by a python.exe that does not take long paths.
+  Not checked: any card but the 4090.
+Licenses: dev/share/LICENSES-SUMMARY.txt ("RUNTIME"), dev/share/LICENSES/NVIDIA-CUDA-NOTE.txt.

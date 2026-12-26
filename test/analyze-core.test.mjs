@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heatmap, colorAt, speedColor, colorize, SCALE_NAMES, SCALES, statistics, findProblems, summarize, compare, makeProfile, getProfile, listProfiles, GENERIC, BUILTIN_PROFILES } from '../src/lib/analyze/index.js';
+import { colorAt, SCALES, statistics, findProblems, compare, getProfile, listProfiles, GENERIC, BUILTIN_PROFILES } from '../src/lib/analyze/index.js';
 import { isValid } from '../src/lib/core/script.js';
 import * as density from '../src/lib/edit/density.js';
 import * as speed from '../src/lib/edit/speed.js';
@@ -15,42 +15,8 @@ const strokes = (n, period, t0 = 0, lo = 0, hi = 100) => {
 };
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} vs ${b}`);
 
-test('heatmap: constant speed, bins and rate', () => {
-  const s = strokes(20, 1000);                         // 100 units every 500 ms = 200 u/s
-  const h = heatmap(s, { width: 10 });
-  assert.equal(h.mean.length, 10);
-  for (let k = 0; k < 10; k++) { near(h.mean[k], 200, 0.01); near(h.peak[k], 200, 0.01); near(h.activity[k], 1, 1e-6); }
-  assert.equal(h.t0, 0); assert.equal(h.t1, 20000);
-  // 20 cycles in 20 s = 60 per minute; edge bins lose the unconfirmed first/last turn
-  const mid = Array.from(h.rate).slice(1, 9);
-  for (const r of mid) near(r, 60, 1e-3);
-});
-
-test('heatmap: window, zoom and idle', () => {
-  const s = [{ at: 0, pos: 0 }, { at: 1000, pos: 100 }, { at: 5000, pos: 100 }, { at: 6000, pos: 0 }];
-  const h = heatmap(s, { t0: 0, t1: 6000, width: 6 });
-  near(h.mean[0], 100, 1e-3); near(h.mean[2], 0); near(h.activity[2], 0); near(h.mean[5], 100, 1e-3);
-  const z = heatmap(s, { t0: 500, t1: 1500, width: 2 });   // zoomed: half moving at 100, half idle
-  near(z.mean[0], 100, 1e-3); near(z.mean[1], 0);
-  assert.equal(heatmap(s, { t0: 10, t1: 10, width: 5 }).mean.length, 5);
-  assert.equal(heatmap([], { width: 4 }).maxPeak, 0);
-  assert.equal(heatmap(s, { width: 0 }).mean.length, 0);
-  // far outside the script
-  assert.equal(heatmap(s, { t0: 1e6, t1: 2e6, width: 3 }).maxPeak, 0);
-});
-
-test('heatmap: bin integral equals total distance', () => {
-  const s = strokes(37, 733);
-  const h = heatmap(s, { width: 53 });
-  let dist = 0;
-  for (let i = 1; i < s.length; i++) dist += Math.abs(s[i].pos - s[i - 1].pos);
-  let sum = 0;
-  for (const m of h.mean) sum += (m * h.binMs) / 1000;
-  near(sum, dist, 0.05);
-});
-
-test('colour scales', () => {
-  for (const name of SCALE_NAMES) {
+test('color scales', () => {
+  for (const name of Object.keys(SCALES)) {
     for (const v of [-1, 0, 0.3, 0.5, 1, 2, NaN]) {
       const c = colorAt(name, v);
       assert.equal(c.length, 3);
@@ -59,10 +25,6 @@ test('colour scales', () => {
     assert.deepEqual(colorAt(name, 0), SCALES[name][0]);
     assert.deepEqual(colorAt(name, 1), SCALES[name][SCALES[name].length - 1]);
   }
-  assert.notDeepEqual(speedColor(0), speedColor(400));
-  assert.deepEqual(speedColor(800, { scale: 'viridis' }), colorAt('viridis', 1));
-  const rgba = colorize(Float32Array.from([0, 200, 400]), { scale: 'grey' });
-  assert.equal(rgba.length, 12); assert.equal(rgba[3], 255); assert.ok(rgba[8] > rgba[0]);
   assert.deepEqual(colorAt('nope', 0), SCALES.heat[0]);
 });
 
@@ -71,10 +33,11 @@ test('statistics: regular strokes', () => {
   const st = statistics(s);
   assert.equal(st.durationMs, 30000);
   assert.equal(st.actions, 61);
-  assert.equal(st.strokes.turns, 59);                   // first top and last top are endpoints
-  near(st.strokesPerMin, 58 / 2 / 30 * 60, 1e-9);       // (turns-1)/2 cycles over 30 s
+  assert.equal(st.strokes.turns, 59);                   // reversals: the first and last top are none
+  assert.deepEqual([st.strokes.moves, st.strokes.cycles], [60, 30], 'the half-strokes at both ends count');
+  near(st.strokesPerMin, 60, 1e-9);
   assert.equal(st.avgStrokeMs, 500); assert.equal(st.avgCycleMs, 1000); assert.equal(st.medianStrokeMs, 500);
-  assert.equal(st.amplitude.n, 58); near(st.amplitude.mean, 100); assert.equal(st.amplitude.hist[9], 58);
+  assert.equal(st.amplitude.n, 60); near(st.amplitude.mean, 100); assert.equal(st.amplitude.hist[9], 60);
   near(st.speed.mean, 200, 1e-6); near(st.speed.p50, 200); near(st.speed.max, 200);
   assert.equal(st.rest.ms, 0); assert.deepEqual(st.longestGap, { ms: 500, at: 0 });
   near(st.asymmetry.upShare, 0.5); near(st.asymmetry.speedRatio, 1);
@@ -157,16 +120,12 @@ test('problems: raw imported lists', () => {
   assert.ok(p.filter((x) => x.severity === 'error' && x.kind !== 'speed-limit').every((x) => x.fix.op === 'normalize'));
 });
 
-test('problems: cut jump, cut sync, chapters, ids and order', () => {
+test('problems: cut jump, cut sync, ids and order', () => {
   const s = [...strokes(8, 1000), ...strokes(8, 1000, 8000, 0, 100)];  // perfectly continuous at 8000
   const cont = findProblems(s, P, { cuts: [8000] });
   assert.ok(kinds(cont).includes('cut-sync'));
   const jump = findProblems([{ at: 0, pos: 0 }, { at: 3000, pos: 0 }, { at: 3200, pos: 100 }, { at: 5000, pos: 100 }], { ...P, maxSpeed: 1000 }, { cuts: [3100] });
   assert.ok(kinds(jump).includes('cut-jump'));
-  const chap = findProblems([{ at: 0, pos: 0 }, { at: 3000, pos: 0 }, { at: 3200, pos: 100 }], { ...P, maxSpeed: 1000 },
-    { chapters: [{ id: 'a', t0: 0, t1: 3000, name: 'intro' }, { id: 'b', t0: 3100, t1: 9000, name: 'rest' }] });
-  assert.ok(kinds(chap).includes('empty-chapter') && kinds(chap).includes('chapter-jump'));
-  assert.equal(chap.find((x) => x.kind === 'empty-chapter').id, 'empty-chapter@a');
   // ids are stable across edits elsewhere and unique
   const base = strokes(5, 120);                                         // fast: speed-limit + too-close
   const more = [...base, { at: 100000, pos: 0 }];
@@ -175,7 +134,6 @@ test('problems: cut jump, cut sync, chapters, ids and order', () => {
   assert.equal(new Set(ids1).size, ids1.length);
   const list = findProblems(base, P, {});
   for (let i = 1; i < list.length; i++) assert.ok(list[i - 1].t0 <= list[i].t0);
-  assert.deepEqual(summarize(list), { planner: 0, error: list.filter((x) => x.severity === 'error').length, warn: list.filter((x) => x.severity === 'warn').length, info: list.filter((x) => x.severity === 'info').length });
 });
 
 test('problems: every fix descriptor runs on the real edit lib and yields a valid script', () => {
@@ -202,13 +160,10 @@ test('problems: every fix descriptor runs on the real edit lib and yields a vali
 test('profiles', () => {
   assert.equal(getProfile('handy').id, 'handy'); assert.equal(getProfile('nope'), GENERIC);
   assert.ok(BUILTIN_PROFILES.filter((p) => p.id !== 'nucleus-capstan').every((p) => p.verified === false));
-  const mine = makeProfile({ id: 'mine', name: 'Mine', maxSpeed: 180, range: [5, 95] });
+  const mine = { ...GENERIC, id: 'mine', name: 'Mine', maxSpeed: 180, range: [5, 95] };
   assert.equal(listProfiles([mine]).at(-1), mine);
   assert.equal(getProfile('mine', [mine]).maxSpeed, 180);
   assert.equal(listProfiles([{ ...mine, id: 'handy' }]).filter((p) => p.id === 'handy').length, 1);
-  assert.throws(() => makeProfile({ id: 'x', maxSpeed: -3 }), /maxSpeed/);
-  assert.throws(() => makeProfile({ id: 'x', range: [50, 20] }), /range/);
-  assert.throws(() => makeProfile({ id: '' }), /id/);
 });
 
 test('compare: identical, shifted, flipped, noisy', () => {

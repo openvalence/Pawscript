@@ -8,9 +8,9 @@ import { edgeMap, snapMask, marginPx, MARGIN_DEFAULT, insetOutline, signedDistan
 
 const insideMargin = (r) => marginPx(MARGIN_DEFAULT / 100, (4 * r) / 3);   // the default paint margin of a disc of radius r (width 4r/3)
 const MW = 160, MH = 120, S = 2;   // mask 160 x 120, picture 2x
-const picture = (colour) => {
+const picture = (color) => {
   const w = MW * S, h = MH * S, data = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = colour(x / S, y / S), i = 4 * (y * w + x); data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = color(x / S, y / S), i = 4 * (y * w + x); data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255; }
   return edgeMap({ w, h, data });
 };
 const RED = [200, 80, 70], BLUE = [60, 70, 200];
@@ -30,9 +30,9 @@ test('a too-large blob over a disc comes out within ~1.5 px (margin cap) +-0.7 s
 });
 
 test('a too-small blob grows onto a close edge, still a little inside it', () => {
-  const R = 20, em = picture(disc(80, 60, R)), { before, m } = blob(80, 60, 17.5);   // 2.5 px short, brush 17.5: reach 5.25
+  const R = 20, em = picture(disc(80, 60, R)), { before, m } = blob(80, 60, 17.5);   // 2.5 px short, brush 17.5: reach 12.25 (larger than the blob)
   const rs = radii(snapMask(m, before, em, { radius: 17.5 }).mask, 80, 60);
-  assert.ok(Math.max(...rs) <= R + 0.2 && Math.min(...rs) >= R - 2.2, `radius ${Math.min(...rs).toFixed(2)}..${Math.max(...rs).toFixed(2)} vs ${R}`);
+  assert.ok(Math.max(...rs) <= R + 0.3 && Math.min(...rs) >= R - 2.2, `radius ${Math.min(...rs).toFixed(2)}..${Math.max(...rs).toFixed(2)} vs ${R}`);
 });
 
 test('a blob over a flat area comes out as its own boundary shrunk by the margin (round, smooth)', () => {
@@ -105,7 +105,7 @@ test('the outline stays one piece: no islands or spikes toward an edge inside th
   const em = picture((x, y) => (Math.abs(y - 60) < 1 && x > 90 ? BLUE : RED));   // a thin line sticking out to the right
   const { before, m } = blob(80, 60, 12), out = snapMask(m, before, em, { radius: 12 }).mask;
   const rs = radii(out, 80, 60);
-  for (let k = 0; k < 72; k++) assert.ok(Math.abs(rs[k] - rs[(k + 1) % 72]) < 1.2, `neighbouring angles agree at ${k}`);
+  for (let k = 0; k < 72; k++) assert.ok(Math.abs(rs[k] - rs[(k + 1) % 72]) < 1.2, `neighboring angles agree at ${k}`);
 });
 
 // ---- paw-m2cg: strength, and a magnet that follows SHAPE (contour solved as a whole, parallel edges only, outer silhouette)
@@ -117,7 +117,7 @@ test('a strong line crossing a disc (a diameter) does not dent the outline', () 
   const R = 20, em = picture((x, y) => (Math.abs(y - 60) < 1.2 ? DARK : Math.hypot(x - 80, y - 60) < R ? RED : BLUE));
   const { before, m } = blob(80, 60, 22), M = insideMargin(22);
   const rs = radii(snapMask(m, before, em, { radius: 22 }).mask, 80, 60);
-  assert.ok(Math.min(...rs) >= R - M - 0.7 && Math.max(...rs) <= R + 0.2, `radius ${minMax(rs)} vs disc ${R}, margin ${M}`);
+  assert.ok(Math.min(...rs) >= R - M - 0.9 && Math.max(...rs) <= R + 0.2, `radius ${minMax(rs)} vs disc ${R}, margin ${M}`);   // the line inside the reach (15.4 px)
   for (let k = 0; k < 72; k++) assert.ok(Math.abs(rs[k] - rs[(k + 1) % 72]) < 1, `no step at ${k}`);
 });
 

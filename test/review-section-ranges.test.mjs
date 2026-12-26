@@ -16,6 +16,6 @@ test('restoreSection: a range that grew past the section and was smaller inside 
   const out = H.restoreSection(now, then, { t0: 5000, t1: 8000 });
   const ids = out.runRanges.map((r) => r.id);
   assert.equal(new Set(ids).size, ids.length, JSON.stringify(out.runRanges));
-  // paw-rhrt: every piece kept, as normalised ranges (sorted, no overlap)
+  // paw-rhrt: every piece kept, as normalized ranges (sorted, no overlap)
   assert.deepEqual(out.runRanges.map((r) => [r.t0, r.t1]), [[0, 5000], [6000, 7000], [8000, 20000]]);
 });

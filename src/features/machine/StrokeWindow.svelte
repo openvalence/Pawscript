@@ -12,17 +12,30 @@
   as a second marker (an orange bar across the track) in "both".
   The hilt mark (the toy's usable length) moves with Alt+drag (the owner's correction: onhilt(fraction of the length),
   one write on release); Alt+double-click on it gives back the library's (onhilt(null)). Plain drags never move it.
+  The right-click menu swaps the bar for the Stroker's soft sleeve (StrokeSoft.svelte, setting machine.strokeView; the bar by default).
 -->
 <script>
   import { tooltip } from '../../ui/kit/tooltip.js';
   import { editorItem } from '../../ui/kit/editor-item.svelte.js';
+  import { contextMenu } from '../../ui/kit/contextmenu.js';
   import { SegmentedControl } from '../../ui/kit/index.js';
   import { radiusAt, maxRadius } from './toys.js';
+  import StrokeSoft from './StrokeSoft.svelte';
 
-  let { toy, knot = null, rig, d = NaN, dc = NaN, over = 40, onpreview, onchange, onreset, src = null, v = NaN, onsrc, onhilt } = $props();
-  const SRC = [{ value: 'script', label: 'S', tip: 'Depth from the script (what the device gets)' },
-    { value: 'video', label: 'V', tip: 'Depth from the video where trusted, else the script' },
-    { value: 'both', label: 'S+V', tip: 'The script drives, the video depth shows in orange' }];
+  let { toy, knot = null, rig, d = NaN, dc = NaN, over = 40, onpreview, onchange, onreset, src = null, v = NaN, onsrc, onhilt, hiltOwn = false, app = null } = $props();
+  const soft = $derived(!!app && (app.settings.values, app.settings.get('machine.strokeView', 'bar')) === 'soft');
+  // three short labels are what fits 84 px; the words are in the tips and in the right-click menu
+  const SRC = [{ value: 'script', label: 'S', name: 'Script', tip: 'Machine follows the script' },
+    { value: 'video', label: 'V', name: 'Video', tip: 'Machine follows the video depth where it is trusted' },
+    { value: 'both', label: 'S+V', name: 'Both', tip: 'Machine follows the script; video depth shows in orange' }];
+  // right click: the double-click and Alt+double-click gestures by name, and the depth source
+  const help = 'playback#the-menu-of-the-machine-panel/reset-the-window-reset-the-hilt-show';   // the entries' place in the guide (F1)
+  const menu = () => [
+    { label: 'Reset the window', help, run: () => onreset?.() },
+    { label: 'Reset the hilt', help, disabled: !hiltOwn, tip: hiltOwn ? undefined : 'This toy has its library hilt already', run: () => onhilt?.(null) },
+    ...(src ? [{ separator: true }, { label: 'Depth from', help: 'playback#the-machine-panel/depth-from', items: SRC.map((o) => ({ label: o.name, help: 'playback#the-machine-panel/depth-from', type: 'radio', checked: src === o.value, tip: o.tip, run: () => onsrc?.(o.value) })) }] : []),
+    ...(app ? [{ separator: true }, { label: 'Show', help, items: [['bar', 'Bar'], ['soft', 'Soft sleeve']].map(([k, label]) => ({ label, help: k === 'soft' ? 'playback#the-machine-panel/soft-sleeve-in-the-strip' : 'playback#the-machine-panel/stroke-window', type: 'radio', checked: soft === (k === 'soft'), run: () => app.settings.set('machine.strokeView', k) })) }] : []),
+  ];
   let cv = $state(), box = $state(), h = $state(0), w = $state(0), drag = null, live = $state(null), focusGrip = $state('');
   let liveHilt = $state(null);
   const hilt0 = $derived(Math.min(toy.length_mm, toy.usable_mm || toy.length_mm)), hilt = $derived(liveHilt ?? hilt0);
@@ -137,14 +150,16 @@
 
 <div class="sw" bind:this={box}>
   {#if src}<div class="src"><SegmentedControl size="sm" full label="Depth from" options={SRC} value={src} onchange={(x) => onsrc?.(x)} /></div>{/if}
+  {#if soft}<StrokeSoft {app} {menu} />{:else}
   <div class="track" {@attach sized}>
     <canvas bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} ondblclick={dbl}
-      aria-label="Stroke window" {@attach tooltip('Stroke window: drag an end or the middle (Shift: no snap)')}></canvas>
+      aria-label="Stroke window" {@attach contextMenu(menu)} {@attach tooltip('Stroke window: drag an end or the middle (Shift: no snap)')}></canvas>
     {#each [['deep', win.deep, 'Deepest: mm of the toy inside at pos 0'], ['out', win.out, 'Fully out: mm of the toy inside at pos 100']] as [part, mm, label] (part)}
       <div class="grip" role="slider" tabindex="0" data-part={part} aria-label={label} aria-valuenow={mm} aria-valuemin={part === 'out' ? -toy.length_mm : win.out + 10} aria-valuemax={part === 'deep' ? hilt + over : win.deep - 10}
         style:top="{yOf(mm) - 6}px" onfocus={() => (focusGrip = part)} onblur={() => (focusGrip = '')} {@attach editorItem(gripItem(part))} onpointerdown={down} onpointermove={move} onpointerup={up}></div>
     {/each}
   </div>
+  {/if}
   <div class="swro k-num">
     <span>out</span><span>{win.out}</span>
     <span>deep</span><span {@attach tooltip(win.deep > hilt ? `Deepest: ${Math.round(win.deep - hilt)} mm past the hilt, base pressing in` : 'Deepest: mm of the toy inside')}>{win.deep > hilt ? `H+${Math.round(win.deep - hilt)}` : win.deep}</span>
@@ -158,6 +173,7 @@
   .src { flex: none; padding: var(--space-1); }
   .src :global(.kit-segmented-control-seg) { flex: 1; min-width: 0; padding-inline: 0; justify-content: center; }   /* three short labels in 84 px */
   .track { flex: 1; position: relative; min-height: 90px; }   /* 120 cut the readout's last line ("mm in") in the 180 px view row */
+  .src ~ .track { min-height: 72px; }   /* the same under the Depth from buttons */
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .grip { position: absolute; left: 2px; width: 40px; height: 12px; cursor: ns-resize; }
   .grip:focus-visible { outline: var(--ring-w, 2px) solid var(--focus); outline-offset: 1px; border-radius: var(--radius); }

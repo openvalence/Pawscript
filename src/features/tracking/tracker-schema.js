@@ -8,7 +8,7 @@ import { groupParams, paramSchema, isShapePipe } from '../../lib/protocol.js';
 import { AXIS_KEYS } from './axis.js';
 
 export const COVERED = ['primary', 'pipe_invert'], SCENE_KEYS = ['loop_min_confidence'];
-export const RETRACK = '↻ Needs a re-track: applies at the next Track (the camera handling, stroke axis, direction and signal of a finished run adjust live in Runs → Adjust).';
+export const RETRACK = '↻ Applies at the next track\nA finished run: camera, stroke axis, direction and signal\nchange live in the Inspector, under Adjust';
 
 /** tracker t ({params}) -> the ParamForm schema; hasAxis: the stroke axis keys are drawn elsewhere. */
 export function trackerSchemaOf(t, hasAxis = false) {

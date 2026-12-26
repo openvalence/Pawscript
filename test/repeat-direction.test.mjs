@@ -22,7 +22,7 @@ test('valueAt: linear inside, NaN outside or across a gap wider than near', () =
   assert.equal(valueAt(at, pos, 50), 50);
   assert.equal(valueAt(at, pos, 100), 100);
   assert.ok(Number.isNaN(valueAt(at, pos, -1)));
-  assert.ok(Number.isNaN(valueAt(at, pos, 2500, 1500)));   // 2.4 s from both neighbours
+  assert.ok(Number.isNaN(valueAt(at, pos, 2500, 1500)));   // 2.4 s from both neighbors
   assert.ok(Number.isNaN(valueAt(at, pos, 6000)));
 });
 

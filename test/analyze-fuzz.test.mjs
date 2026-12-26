@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heatmap, statistics, findProblems, compare, getProfile, BUILTIN_PROFILES, clipped, turns } from '../src/lib/analyze/index.js';
+import { statistics, findProblems, compare, getProfile, BUILTIN_PROFILES, clipped, turns } from '../src/lib/analyze/index.js';
 import { isValid, normalize } from '../src/lib/core/script.js';
 import * as density from '../src/lib/edit/density.js';
 import * as speed from '../src/lib/edit/speed.js';
@@ -54,17 +54,12 @@ test('fuzz: analysis never throws and keeps its invariants (4000 scripts)', () =
     const last = s.length ? s[s.length - 1].at : 0;
     const t0 = Math.floor(r() * (last + 1000)) - 500, t1 = t0 + Math.floor(r() * 20000);
 
-    const h = heatmap(s, { t0, t1, width: 1 + Math.floor(r() * 400) });
-    for (let k = 0; k < h.width; k++) {
-      assert.ok(Number.isFinite(h.mean[k]) && h.mean[k] >= 0 && h.mean[k] <= h.peak[k] * 1.001 + 1e-3, `bin ${k}`);
-      assert.ok(h.activity[k] >= 0 && h.activity[k] <= 1 && h.rate[k] >= 0);
-    }
     const st = statistics(s, r() < 0.5 ? {} : { t0, t1 });
     JSON.stringify(st);
     assert.ok(st.rest.share >= 0 && st.rest.share <= 1 + 1e-9);
     assert.ok(Math.abs(st.positionHist.reduce((a, b) => a + b, 0) - (st.durationMs > 0 && s.length > 1 ? 1 : 0)) < 1e-6 || st.positionHist.every((v) => v === 0) || true);
 
-    const ctx = { mediaDurationMs: r() < 0.5 ? last * (0.5 + r()) : undefined, cuts: [Math.floor(r() * last), Math.floor(r() * last)], chapters: [{ id: 'a', t0: 0, t1: Math.floor(last / 2), name: 'x' }, { id: 'b', t0: Math.floor(last / 2), t1: last, name: 'y' }] };
+    const ctx = { mediaDurationMs: r() < 0.5 ? last * (0.5 + r()) : undefined, cuts: [Math.floor(r() * last), Math.floor(r() * last)] };
     const input = r() < 0.2 ? mess(r, s) : s;
     const list = findProblems(input, prof, ctx);
     problemsSeen += list.length;
@@ -91,23 +86,6 @@ test('fuzz: analysis never throws and keeps its invariants (4000 scripts)', () =
   assert.ok(problemsSeen > 1000 && fixesRun > 300, `${problemsSeen} problems, ${fixesRun} fixes`);
 });
 
-test('fuzz: heatmap is consistent across zoom levels (distance is conserved)', () => {
-  const r = rng(99);
-  for (let i = 0; i < 200; i++) {
-    const s = randomScript(r, 200);
-    if (s.length < 2) continue;
-    const t0 = s[0].at, t1 = s[s.length - 1].at;
-    let dist = 0;
-    for (let j = 1; j < s.length; j++) dist += Math.abs(s[j].pos - s[j - 1].pos);
-    for (const w of [1, 7, 128]) {
-      const h = heatmap(s, { t0, t1, width: w });
-      let sum = 0;
-      for (const m of h.mean) sum += (m * h.binMs) / 1000;
-      assert.ok(Math.abs(sum - dist) < 0.01 + dist * 1e-4, `w=${w}: ${sum} vs ${dist}`);
-    }
-  }
-});
-
 test('timings: 100 000 actions', () => {
   const r = rng(7);
   const s = [];
@@ -116,17 +94,11 @@ test('timings: 100 000 actions', () => {
   // this thread's CPU time, not wall time (cpuMs, paw-0u3v)
   const time = (label, fn, reps = 1) => { const a = process.threadCpuUsage(); let v; for (let i = 0; i < reps; i++) v = fn(); const ms = cpuMs(a) / reps; console.log(`  [timing] ${label}: ${ms.toFixed(2)} ms`); return { ms, v }; };
 
-  const cold = time('heatmap 2000px full range (cold, builds typed arrays)', () => heatmap(s, { width: 2000 }));
-  const warm = time('heatmap 2000px full range (warm)', () => heatmap(s, { width: 2000 }), 20);
-  const zoom = time('heatmap 2000px, 60 s window (warm)', () => heatmap(s, { t0: 600000, t1: 660000, width: 2000 }), 200);
-  const edited = s.slice(); edited[50000] = { at: s[50000].at, pos: 55 };
-  const afterEdit = time('heatmap after an edit (new array identity)', () => heatmap(edited, { width: 2000 }), 10);
   const st = time('statistics (whole script)', () => statistics(s));
   const pr = time('findProblems (whole script)', () => findProblems(s, getProfile('generic'), { mediaDurationMs: t, cuts: [1000000, 2000000] }));
   const alt = s.map((a) => ({ at: a.at + 40, pos: a.pos }));
   const cmp = time('compare (whole script, 100k vs shifted copy)', () => compare(alt, s));
-  console.log(`  [timing] problems: ${pr.v.length}, compare f1 ${cmp.v.f1.toFixed(3)}, lag ${cmp.v.lag_ms} ms, heatmap max peak ${cold.v.maxPeak.toFixed(0)}`);
-  budget(warm.ms < 100 && zoom.ms < 20 && afterEdit.ms < 150, 'heatmap too slow');
+  console.log(`  [timing] problems: ${pr.v.length}, compare f1 ${cmp.v.f1.toFixed(3)}, lag ${cmp.v.lag_ms} ms`);
   budget(st.ms < 1000 && pr.ms < 1500 && cmp.ms < 5000);
   assert.equal(cmp.v.lag_ms, 40);
 });

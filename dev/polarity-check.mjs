@@ -5,7 +5,7 @@
 //      release, frame-snapped, kept on the shot; the lane trace (painted pixels) and the ghost points change inside only;
 //   2. Ctrl+Z takes it back in one step; redo; an end dragged trims it; double-click an end = to the shot's edge;
 //      click selects, Delete removes; right-click > Remove;
-//   3. a plain click on the strip still flips the whole scene; the command "flip from the playhead to the end of the shot".
+//   3. a plain click on the strip still flips the whole scene.
 //   node dev/polarity-check.mjs
 import { connectTestApp } from './cdp-connect.mjs';
 
@@ -24,7 +24,7 @@ try {
     // row since 0d4d3ae / d9fdc1e (a range's ± and its stretches on the run strip: dev/runranges-check.mjs)
     app.setMode('refine'); app.layout.setRow('tracking', { collapsed: false });   // hidden there by default (tracking/lane.js)
     app.doc.media = { ...app.doc.media, width: 1920, height: 1080 };
-    app.doc.scenes = [{ start_ms: 0, end_ms: 4000 }, { start_ms: 4000, end_ms: 8000 }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: 4000 }, { start_ms: 4000, end_ms: 8000 }]);
     const T = Array.from({ length: 240 }, (_, i) => Math.round((i * 1000) / 30)), flop = (t) => (t < 6000 ? 1 : -1) * Math.sin((2 * Math.PI * t) / 800);
     const run = D.makeRun({ n: 3, tracker: { id: 'lk_box', name: 'LK box' }, params: {}, range: { start: 0, end: 8000 }, roi: null,
       result: { samples: T.map((t) => [t, 0.5 + 0.5 * flop(t)]), points: [{ at: 100, pos: 0 }, { at: 7900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 4000, sign: 1 }, { start_ms: 4000, end_ms: 8000, sign: 1 }], channels: { sig: T.map((t) => [t, flop(t)]) }, notes: [] },
@@ -52,7 +52,7 @@ try {
   const fm = await page.evaluate(() => app.player.frameMs);
   const same = (p, q) => JSON.stringify(p) === JSON.stringify(q);
   const base = await page.evaluate(() => sig()), baseLane = await page.evaluate(() => lane()), W = await page.evaluate(() => snap());
-  const pol = () => page.evaluate(() => app.doc.scenes.map((s) => s.polarity?.[RID] || null));
+  const pol = () => page.evaluate(() => app.doc.shots.map((s) => s.polarity?.[RID] || null));
 
   // ---- 1. a drag along shot 2 ----
   const h0 = await page.evaluate(() => hist());
@@ -72,7 +72,10 @@ try {
   ok((await page.evaluate(() => TR.run(RID).flips.length)) === 0, 'a drag did not flip the scene');
   const [a, b] = f1[0], s1 = await page.evaluate(() => sig()), l1 = await page.evaluate(() => lane());
   const out = (p) => p.filter(([t]) => t < a - 700 || t >= b + 700);
-  ok(same(out(s1), out(base)), 'ghost points: the same outside the stretch (+ its joins)');
+  // d22fffc3 (paw-f498): the strokes step reads its scene's range with the stretch in it, so outside it the same turns, their depth
+  // within a few pos (test/polarity-store.test.mjs)
+  const o1 = out(s1), o0 = out(base);
+  ok(o1.length === o0.length && o1.every(([t, v], k) => t === o0[k][0] && Math.abs(v - o0[k][1]) <= 4), 'ghost points: the same turns outside the stretch (+ its joins), depth within 4 pos');
   ok(!same(s1.filter(([t]) => t >= a + 300 && t < b - 300), base.filter(([t]) => t >= a + 300 && t < b - 300)), 'ghost points: flipped inside');
   ok(same(l1.filter(([t]) => t < a), baseLane.filter(([t]) => t < a)) && same(l1.filter(([t]) => t >= b), baseLane.filter(([t]) => t >= b)), 'lane trace data: unchanged outside');
   const c1 = await page.evaluate(() => changedCols()), px = (ms) => Math.round((ms / 8000) * W);
@@ -123,16 +126,11 @@ try {
   ok((await page.evaluate(() => flips())).length === 0 && (await page.locator('[data-testid="flip-stretch"]').count()) === 0, 'right-click > Remove: none left');
   ok(same(await page.evaluate(() => sig()), base), 'the points are the original again');
 
-  // ---- 3. a plain click still flips the scene; the to-the-end command ----
+  // ---- 3. a plain click still flips the scene ----
   await page.mouse.click(X(2000), Y); await page.waitForTimeout(400);
   ok(same(await page.evaluate(() => TR.run(RID).flips), [0]) && (await page.evaluate(() => flips())).length === 0, 'a click (no drag) flips the whole scene, as before');
   await page.mouse.click(X(2000), Y); await page.waitForTimeout(300);
   ok((await page.evaluate(() => TR.run(RID).flips.length)) === 0, 'click again: back');
-  await page.evaluate(() => app.player.seek(6000)); await page.waitForTimeout(200);
-  const h2 = await page.evaluate(() => hist());
-  await page.evaluate(() => app.commands.run('track.flipToEnd')); await page.waitForTimeout(500);
-  const f6 = await page.evaluate(() => flips());
-  ok(f6.length === 1 && Math.abs(f6[0][0] - 6000) <= fm && f6[0][1] === 8000 && (await page.evaluate(() => hist())) - h2 === 1, `"flip from the playhead to the end of the shot": ${JSON.stringify(f6)}, one undo step`);
   await page.mouse.move(X(2000), strip.y - 60); await page.waitForTimeout(400);
   await page.mouse.move(X(2000), Y, { steps: 3 }); await page.waitForTimeout(1500);
   const tipText = await page.evaluate(() => [...document.querySelectorAll('[role=tooltip]')].map((e) => e.textContent).join(' | '));

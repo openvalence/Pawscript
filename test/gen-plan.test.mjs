@@ -1,10 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isValid, lowerBound } from '../src/lib/core/script.js';
-import { compilePlan, recompileSegment, validatePlan, applyPlan, KINDS, RECIPES, tile, extractCycle, mulberry32 } from '../src/lib/gen/index.js';
+import { compilePlan, applyPlan, KINDS, RECIPES, tile, extractCycle, mulberry32 } from '../src/lib/gen/index.js';
 import { budget } from './perf.mjs';
-
-const W = 300 + 10; // blend window + min gap (the auto-widened window is smaller at 450 pos/s)
 
 function trackerTurns(t0, t1, seed = 3) {
   const rng = mulberry32(seed), out = [];
@@ -98,7 +96,7 @@ test('validation: overlap, duplicate, bad span, unknown kind/recipe are reported
     { t0: 1, t1: 2, kind: 'oral' },
     { id: 'p', t0: 400000, t1: 401000, kind: 'oral', params: { bogus: 1 } },
   ];
-  const issues = validatePlan(bad);
+  const issues = compilePlan(bad).issues;
   const errs = issues.filter((x) => x.level === 'error').map((x) => x.id);
   assert.deepEqual(errs.sort(), ['c', 'k', 'neg', 'ov', 'r', null].sort());
   assert.ok(issues.some((x) => x.id === 'p' && x.level === 'warn' && /bogus/.test(x.msg)));
@@ -114,28 +112,6 @@ test('touching boundaries (t0 == previous t1) are not overlaps; the later segmen
   assert.equal(res.script.filter((a) => a.at === 8000).length <= 1, true);
   const b = res.segments.find((g) => g.id === 'b');
   assert.equal(b.count, lowerBound(res.script, 20000) - lowerBound(res.script, 8000));
-});
-
-test('recompileSegment: same as a full compile; others byte-identical outside the edited span and its join windows', () => {
-  const prev = compilePlan(PLAN, CTX);
-  const edited = PLAN.map((s) => (s.id === 'c' ? { ...s, params: { intensity: 0.4, shape: 'sine' } } : s));
-  const next = recompileSegment(prev, edited, 'c', CTX);
-  assert.deepEqual(next.script, compilePlan(edited, CTX).script);
-  assert.notDeepEqual(next.script, prev.script);
-  for (const id of ['a', 'b', 'd', 'e', 'f', 'g']) assert.equal(next.raw[id], prev.raw[id], `${id} not regenerated`);
-  assert.notEqual(next.raw.c, prev.raw.c);
-  const outside = (s) => s.filter((x) => x.at < 20000 - W || x.at > 60000 + W);
-  assert.deepEqual(outside(next.script), outside(prev.script));
-  // moving a shared boundary regenerates both neighbours, still equal to a full compile
-  const moved = PLAN.map((s) => (s.id === 'c' ? { ...s, t1: 55000 } : s.id === 'd' ? { ...s, t0: 55000 } : s));
-  const m = recompileSegment(prev, moved, 'c', CTX);
-  assert.deepEqual(m.script, compilePlan(moved, CTX).script);
-  assert.notEqual(m.raw.d, prev.raw.d);
-  assert.equal(m.raw.b, prev.raw.b);
-  // deleting a segment leaves its span empty
-  const del = recompileSegment(prev, PLAN.filter((s) => s.id !== 'e'), 'e', CTX);
-  assert.equal(between(del.script, 90000, 110000).length, 0);
-  assert.deepEqual(del.script, compilePlan(PLAN.filter((s) => s.id !== 'e'), CTX).script);
 });
 
 test('per-segment intensity, invert and start', () => {
@@ -188,7 +164,7 @@ test('fuzz: random plans of every kind stay valid, under the cap, inside their s
   }
 });
 
-test('performance: compile a 10-minute plan, recompile one segment, tile 2000 cycles', () => {
+test('performance: compile a 10-minute plan, tile 2000 cycles', () => {
   const kinds = ['idle', 'fade-in', 'foreplay', 'oral', 'penetration', 'offscreen', 'penetration', 'knotting', 'climax', 'orgasm', 'afterglow'];
   const plan = [];
   for (let i = 0, t = 0; t < 600000; i++) { const len = 15000 + (i * 7919) % 30000; plan.push({ id: `p${i}`, t0: t, t1: Math.min(600000, t + len), kind: kinds[i % kinds.length] }); t += len; }
@@ -196,22 +172,17 @@ test('performance: compile a 10-minute plan, recompile one segment, tile 2000 cy
   let t = performance.now();
   const res = compilePlan(plan, ctx);
   const compileMs = performance.now() - t;
-  t = performance.now();
-  const id = plan[10].id;
-  const re = recompileSegment(res, plan.map((s) => (s.id === id ? { ...s, params: { intensity: 0.5 } } : s)), id, ctx);
-  const recompileMs = performance.now() - t;
   checkCompiled(plan, ctx, res);
-  assert.ok(isValid(re.script));
   const cyc = extractCycle(res.script, 300000, 2766.67);
   t = performance.now();
   const tl = tile(cyc, 300000, 2766.67, 0, 2000 * 2766.67);
   const tileMs = performance.now() - t;
   assert.ok(isValid(tl.script) && tl.tiles.length >= 2000);
-  console.log(`perf: compile 10-min plan (${plan.length} segments, ${res.script.length} points) ${compileMs.toFixed(1)} ms; recompile one segment ${recompileMs.toFixed(1)} ms; tile 2000 cycles (${tl.script.length} points) ${tileMs.toFixed(1)} ms`);
+  console.log(`perf: compile 10-min plan (${plan.length} segments, ${res.script.length} points) ${compileMs.toFixed(1)} ms; tile 2000 cycles (${tl.script.length} points) ${tileMs.toFixed(1)} ms`);
   budget(compileMs < 2000 && tileMs < 500);
 });
 
-test('regression: adjacent follow segments whose boundary points land 10 ms apart honour minGapMs across the seam', () => {
+test('regression: adjacent follow segments whose boundary points land 10 ms apart honor minGapMs across the seam', () => {
   // tracker turns 400 ms apart, with a turn 10 ms before and 10 ms after the shared boundary at 10 s
   const turns = [];
   for (let t = 390; t < 9990; t += 400) turns.push(t);
@@ -232,9 +203,6 @@ test('regression: adjacent follow segments whose boundary points land 10 ms apar
     assert.ok(Math.min(...gaps(res.script)) >= want, `min gap ${Math.min(...gaps(res.script))} < ${want}`);
     assert.ok(maxSpeed(res.script) <= cap, `seam speed ${maxSpeed(res.script)}`);
     assert.deepEqual(res.issues, []);
-    // recompile with the same opts reuses; with different opts it recompiles from scratch
-    assert.deepEqual(recompileSegment(res, plan, 'a', ctx, opts).script, res.script);
-    assert.deepEqual(recompileSegment(res, plan, 'a', ctx, { minGapMs: 50 }).script, compilePlan(plan, ctx, { minGapMs: 50 }).script);
   }
   // applyPlan takes the same opts
   const base = [{ at: 0, pos: 50 }, { at: 25000, pos: 50 }];

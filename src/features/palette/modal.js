@@ -7,5 +7,5 @@ export default [
   { id: 'palette', component: Palette },
   { id: 'palette.help', component: Help },
   { id: 'palette.keys', component: KeysModal },
-  { id: 'palette.quick', component: QuickHost },   // the Quick menu's right-click entries (quick.js)
+  { id: 'palette.quick', component: QuickHost },   // the right-click entries of every [data-command] element: Assign shortcut… (quick.js)
 ];

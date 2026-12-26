@@ -1,87 +1,99 @@
 <script>
-  // A character's parts as a rig picker (paw-h8c): the front-facing figure (figure.js; paw-5r1: L / R = the character's own, so their L is on your right), the
-  // genitals as a chip row under it, body / other after them. Every target is coloured in its part's overlay colour
-  // (groupColor of who_part_side): outlined while free, filled once `has` it (assigned in this shot); body / other sit
-  // in the top-left corner, the `extra` snippet in the top-right one. Reusable: no state of its own. Props: who ('c1' | 'c2' | 'x': Bottom, Top, Extra), has (Set of keyOf), cur (the key the group already is), hi (the
-  // keyboard's key), dim (Set of keys the filter hides, or null), onpick({part, side}, event), onhover(key | ''),
-  // ongrab(pointerdown event, {part, side}) (dragging a part off the figure), extra (a snippet).
-  import { VIEW, LIMBS, figureRegions, GENITALS, EXTRA, FEATURES, SIDE_CAPTION, keyOf } from './figure.js';
-  import { partWord, whoName } from './groups.js';
-  import { partShown, partNote } from '../../lib/content.js';
+  // A character's parts as a rig picker (paw-h8c): its drawn body (figure.js: one front figure; from behind the card's pose, legs, hooves; tail, wings; the genital inset
+  // beside it; every secondary on its owner), body / other / tentacle as chips under it with the `extra` snippet. Every zone is colored in its
+  // part's overlay color (groupColor of who_part_side, the picture's colors and side tags): outlined while free, filled once painted; a zone
+  // that is `off` is ghosted, its reason the tip, its click inert. No state of its own. Props: who, offers (figure.js offersFor), fig
+  // (figure.js figureOf), cur (the name the group already is), hi (the keyboard's key), dim (Set of keys the filter hides, or null),
+  // onpick(offer, event), onhover(key | ''), ongrab(pointerdown event, offer) (dragging a part off the figure), extra (a snippet),
+  // onview(view) (the front / rear control; none: no control).
+  import { VIEW, SCALE, EXTRA, keyOf, figureOf, figureZones, offersFor, zoneTip, zoneName } from './figure.js';
+  import SegmentedControl from '../../ui/kit/SegmentedControl.svelte';
+  import { whoName, partWord } from './groups.js';
+  import { shortTag } from './group-labels.js';
   import { groupColor } from './colors.js';
   import { tooltip } from '../../ui/kit/tooltip.js';
 
-  let { who = 'c1', has = new Set(), cur = '', hi = '', dim = null, onpick, onhover, ongrab, extra } = $props();
-  const SIDE = { l: 'the character’s own left (on your right: the figure faces you)', r: 'the character’s own right (on your left: the figure faces you)' };
-  const NOTE = { body: ': the whole character, not pinned (its points join the motion groups)', head: ' (muzzle, mouth)', torso: ' (chest, belly)', paws: ' (feet)', shoulder: ' (the upper arm)', shin: ' (the lower leg)' };
-  const label = (part, side) => `${side ? side.toUpperCase() + ' ' : ''}${partWord(part)}`;
-  const tip = (part, side) => `${whoName(who)} ${label(part, side)}${partNote(part, NOTE[part] || '')}${side ? ', ' + SIDE[side] : ''}${has.has(keyOf(part, side)) ? ' · assigned in this shot' : ''} · click assigns · drag onto a group`;
-  const cls = (base, part, side) => { const k = keyOf(part, side); return [base, { has: has.has(k), cur: k === cur, hi: k === hi, dim: !!dim?.has(k) }]; };
-  const on = (part, side) => ({
-    'data-drop-part': part, 'data-drop-side': side || undefined, 'aria-label': `${whoName(who)} ${label(part, side)}`,
-    style: `--c: ${groupColor(`${who}_${part}${side ? '_' + side : ''}`)}`,
-    onclick: (e) => onpick?.({ part, side: side || null }, e),
-    onpointerenter: () => onhover?.(keyOf(part, side)), onpointerleave: () => onhover?.(''),
-    onpointerdown: (e) => ongrab?.(e, { part, side: side || null }),
+  let { who = 'c1', offers = null, fig = null, cur = '', hi = '', dim = null, onpick, onhover, ongrab, extra, onview } = $props();
+  const list = $derived(offers || offersFor({ who }));
+  const byKey = $derived(new Map(list.map((o) => [o.key, o])));
+  const F = $derived(fig || figureOf(who)), Z = $derived(figureZones(F));
+  const cls = (base, o, z) => [base, { has: o.has, cur: o.name === cur, hi: o.key === hi, dim: !!dim?.has(o.key), off: !!o.off, sec: !!z?.sec, far: !!z?.far }];
+  const VIEW_OPTS = [{ value: 'front', label: 'front', tip: 'Seen from the front', shortcut: '`' }, { value: 'rear', label: 'rear', tip: 'Seen from behind', shortcut: '`' }];
+  const on = (o) => ({
+    'data-drop-part': o.part, 'data-drop-side': o.side || undefined, 'aria-label': zoneName(o), 'aria-disabled': o.off ? 'true' : undefined,
+    style: `--c: ${groupColor(o.name)}`,
+    onclick: (e) => { if (!o.off) onpick?.(o, e); },
+    onpointerenter: () => onhover?.(o.off ? '' : o.key), onpointerleave: () => onhover?.(''),
+    onpointerdown: (e) => { if (!o.off) ongrab?.(e, o); },
   });
 </script>
 
+{#snippet zone(z)}
+  {@const o = byKey.get(keyOf(z.part, z.side))}
+  {#if o}
+    <g role="button" tabindex="-1" class={cls('rg', o, z)} {...on(o)} {@attach tooltip(zoneTip(o, who))}>
+      {#if !z.exact}<rect class="hit" x={z.hit[0]} y={z.hit[1]} width={z.hit[2]} height={z.hit[3]} rx="4" />{/if}
+      {#each z.d as d (d)}<path class="sh" {d} />{/each}
+      {#each z.deco as x (x.d)}<path class={x.k} d={x.d} />{/each}
+      {#if z.t && o.side}<text class="tag" aria-hidden="true" x={z.t[0]} y={z.t[1]}>{shortTag(o.name)}</text>{/if}
+    </g>
+  {/if}
+{/snippet}
+
 <div class="fig" data-testid="body-figure">
-  <div class="chips extra">
-    {#each EXTRA as p (p)}<button type="button" class={cls('chip', p)} {...on(p)} {@attach tooltip(tip(p))}>{p}{has.has(p) ? ' ✓' : ''}</button>{/each}
-  </div>
-  {#if extra}<div class="corner">{@render extra()}</div>{/if}
-  <svg viewBox="0 0 {VIEW[0]} {VIEW[1]}" width={VIEW[0]} height={VIEW[1]} role="group" aria-label="{whoName(who)}'s body">
-    <g class="limbs" aria-hidden="true">{#each LIMBS as d (d)}<path {d} />{/each}</g>
-    {#each figureRegions() as r (keyOf(r.part, r.side))}
-      <g role="button" tabindex="-1" class={cls('rg', r.part, r.side)} {...on(r.part, r.side)} {@attach tooltip(tip(r.part, r.side))}>
-        <rect class="hit" x={r.hit[0]} y={r.hit[1]} width={r.hit[2]} height={r.hit[3]} rx="5" />
-        {#each r.d as d (d)}<path class="sh" {d} />{/each}
-        {#each r.deco || [] as x (x.d)}<path class={x.k} d={x.d} />{/each}
-        {#if r.lbl}<text x={r.lbl[0]} y={r.lbl[1]}>{r.side.toUpperCase()}</text>{/if}
-        <text class="nm" x={r.hit[0] + r.hit[2] / 2} y={r.hit[1] + 9}>{label(r.part, r.side)}</text>
-      </g>
-    {/each}
-    {#each SIDE_CAPTION as c (c.side)}<text class="cap" x={c.x} y={c.y} {@attach tooltip(SIDE[c.side])}>{c.text}</text>{/each}
+  <svg viewBox="0 0 {VIEW[0]} {VIEW[1]}" width={VIEW[0] * SCALE} height={VIEW[1] * SCALE} role="group" aria-label="{whoName(who)}'s body">
+    <g class="guide" aria-hidden="true">
+      {#each Z.wings as d (d)}<path class="wing" {d} />{/each}
+      {#each Z.guides.body as d (d)}<path {d} />{/each}
+    </g>
+    {#each Z.body as z (z.id)}{@render zone(z)}{/each}
+    {#each Z.captions as c (c.side)}<text class="cap" x={c.x} y={c.y}>{c.text}</text>{/each}
+    <g transform="translate({Z.insetX} 0) scale({Z.insetScale})" role="group" aria-label="Genitals">
+      {#each Z.guides.inset as d (d)}<path class="frame" {d} />{/each}
+      {#each Z.inset as z (z.id)}{@render zone(z)}{/each}
+    </g>
   </svg>
-  <div class="chips gen" role="group" aria-label="Genitals">
-    {#each GENITALS.filter(partShown) as p (p)}<button type="button" class={cls('chip', p)} {...on(p)} {@attach tooltip(tip(p))}>{partWord(p)}{has.has(p) ? ' ✓' : ''}</button>{/each}
-  </div>
-  <div class="chips gen" role="group" aria-label="Other features">
-    {#each FEATURES as p (p)}<button type="button" class={cls('chip', p)} {...on(p)} {@attach tooltip(tip(p))}>{partWord(p)}{has.has(p) ? ' ✓' : ''}</button>{/each}
+  <div class="row">
+    {#each EXTRA.map((p) => byKey.get(p)).filter(Boolean) as o (o.key)}
+      <button type="button" class={cls('chip', o)} {...on(o)} {@attach tooltip(zoneTip(o, who))}>{partWord(o.part)}</button>
+    {/each}
+    {#if onview && F.kind === 'body'}<SegmentedControl size="sm" label="View" options={VIEW_OPTS} value={F.view} onchange={(v) => onview(v)} data-testid="body-figure-view" />{/if}
+    {#if extra}<span class="corner">{@render extra()}</span>{/if}
   </div>
 </div>
 
 <style>
-  .fig { position: relative; display: flex; flex-direction: column; gap: 6px; }
-  .chips.extra { position: absolute; left: 0; top: 0; flex-direction: column; align-items: stretch; }
-  .corner { position: absolute; right: 0; top: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-  svg { display: block; margin: 0 auto; overflow: visible; }
-  .limbs path { fill: color-mix(in srgb, var(--tx) 13%, var(--bg-card)); stroke: color-mix(in srgb, var(--tx) 30%, var(--bg-card)); stroke-width: 1; stroke-linejoin: round; pointer-events: none; }
+  .fig { display: flex; flex-direction: column; gap: 6px; }
+  svg { display: block; overflow: visible; width: 100%; height: auto; }
+  .guide path { fill: color-mix(in srgb, var(--tx) 10%, var(--bg-card)); stroke: color-mix(in srgb, var(--tx) 26%, var(--bg-card)); stroke-width: 1; stroke-linejoin: round; pointer-events: none; }
+  .guide path.wing { fill: color-mix(in srgb, var(--tx) 6%, var(--bg-card)); stroke-dasharray: 3 2; }
+  .frame { fill: none; stroke: color-mix(in srgb, var(--tx) 22%, var(--bg-card)); stroke-width: 1; pointer-events: none; }
   .rg { cursor: pointer; outline: none; }
   .rg .hit { fill: transparent; stroke: none; pointer-events: all; }
-  .rg:hover .hit, .rg.hi .hit { fill: color-mix(in srgb, var(--c) 16%, transparent); stroke: var(--tx-hi); stroke-width: 1; stroke-dasharray: 3 2; }
-  .rg .nm { display: none; font: 600 8.5px/1 var(--font-ui, sans-serif); fill: var(--tx-hi); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--bg-card); stroke-width: 2.5px; }
-  .rg:hover .nm, .rg.hi .nm { display: block; }
-  .rg .sh { fill: color-mix(in srgb, var(--c) 14%, var(--bg-card)); stroke: color-mix(in srgb, var(--c) 72%, var(--tx)); stroke-width: 1.2; stroke-linejoin: round; transition: fill var(--t-quick); }
-  .rg .muz { fill: color-mix(in srgb, var(--c) 30%, var(--bg-card)); stroke: none; pointer-events: none; }
+  .rg:hover .hit, .rg.hi .hit, .rg:focus-visible .hit { fill: color-mix(in srgb, var(--c) 14%, transparent); stroke: var(--tx-hi); stroke-width: 1; stroke-dasharray: 3 2; }
+  .rg .sh { fill: color-mix(in srgb, var(--c) 16%, var(--bg-card)); stroke: color-mix(in srgb, var(--c) 75%, var(--tx)); stroke-width: 1.2; stroke-linejoin: round; transition: fill var(--t-quick); }
+  .rg.far .sh { fill: color-mix(in srgb, var(--c) 8%, transparent); stroke-dasharray: 2.5 2; stroke-width: .9; }
+  .rg.sec:not([data-drop-part='knot']) .sh { fill: color-mix(in srgb, var(--c) 30%, var(--bg-card)); stroke-width: 1; stroke-dasharray: 2 1.5; }
+  .rg[data-drop-part='knot'] .sh { fill: color-mix(in srgb, var(--c) 30%, var(--bg-card)); stroke-width: 1.4; }
+  .rg .muz { fill: color-mix(in srgb, var(--c) 32%, var(--bg-card)); stroke: none; pointer-events: none; }
   .rg .dot { fill: var(--tx-hi); stroke: none; opacity: .75; pointer-events: none; }
-  .rg .line { fill: none; stroke: var(--c); stroke-width: .8; opacity: .45; pointer-events: none; }
-  .rg text { font: 600 9px/1 var(--font-ui, sans-serif); fill: var(--tx-hi); text-anchor: middle; pointer-events: none; }
+  .rg .line { fill: none; stroke: color-mix(in srgb, var(--c) 75%, var(--tx)); stroke-width: .9; opacity: .6; pointer-events: none; }
+  .rg .tag { font: 700 8.5px/1 var(--font-ui, sans-serif); fill: var(--tx-hi); text-anchor: middle; dominant-baseline: central; pointer-events: none; paint-order: stroke; stroke: color-mix(in srgb, var(--c) 16%, var(--bg-card)); stroke-width: 2.5px; }
   .cap { font: 600 9px/1 var(--font-ui, sans-serif); fill: var(--tx-mut); text-anchor: middle; }
   .rg.has .sh { fill: color-mix(in srgb, var(--c) 72%, var(--bg-card)); }
-  .rg.has .muz { fill: color-mix(in srgb, var(--c) 45%, white); }
-  .rg.has .dot, .rg.has text { fill: var(--bg-card); }
-  .rg:hover .sh, .rg.hi .sh { fill: color-mix(in srgb, var(--c) 45%, var(--bg-card)); stroke: var(--tx-hi); stroke-width: 1.8; }
-  .rg.has:hover .sh, .rg.has.hi .sh { fill: color-mix(in srgb, var(--c) 85%, white); }
+  .rg.has .muz { fill: color-mix(in srgb, var(--c) 45%, var(--bg-card)); }
+  .rg.has .tag { fill: var(--bg-card); stroke: color-mix(in srgb, var(--c) 72%, var(--bg-card)); }
+  .rg:hover .sh, .rg.hi .sh, .rg:focus-visible .sh { fill: color-mix(in srgb, var(--c) 45%, var(--bg-card)); stroke: var(--tx-hi); stroke-width: 1.8; }
+  .rg.has:hover .sh, .rg.has.hi .sh { fill: color-mix(in srgb, var(--c) 88%, var(--tx-hi)); }
   .rg.cur .sh { stroke: var(--tx-hi); stroke-width: 1.8; stroke-dasharray: 3 2; }
   .rg.dim, .chip.dim { opacity: .22; }
-  .chips { display: flex; gap: 3px; align-items: center; }
-  .chips.gen { justify-content: center; }
-  .chip { font: inherit; color: var(--tx); background: color-mix(in srgb, var(--c) 10%, transparent); border: 1px solid color-mix(in srgb, var(--c) 72%, var(--tx)); border-radius: var(--radius-pill); padding: 2px 8px; min-height: 26px; cursor: pointer; white-space: nowrap; }
-  .chips.gen .chip { flex: 1 1 auto; padding: 4px 4px; min-height: 28px; }
+  .rg.off, .chip.off { opacity: .45; cursor: not-allowed; }
+  .rg.off .sh { fill: none; stroke: var(--tx-ghost); stroke-dasharray: 2 2; pointer-events: all; }
+  .rg.off:hover .hit { fill: none; stroke: none; }
+  .row { display: flex; align-items: center; gap: 4px; height: 26px; white-space: nowrap; }
+  .corner { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .chip { font: inherit; color: var(--tx); background: color-mix(in srgb, var(--c) 10%, transparent); border: 1px solid color-mix(in srgb, var(--c) 72%, var(--tx)); border-radius: var(--radius-pill); padding: 2px 9px; min-height: 24px; cursor: pointer; }
   .chip.has { background: color-mix(in srgb, var(--c) 72%, var(--bg-card)); color: var(--bg-card); font-weight: 600; }
   .chip:hover, .chip.hi { background: color-mix(in srgb, var(--c) 40%, transparent); color: var(--tx-hi); }
-  .chip.has:hover, .chip.has.hi { background: color-mix(in srgb, var(--c) 85%, white); color: var(--bg-card); }
   .chip.cur { outline: 1px dashed var(--tx-hi); outline-offset: 1px; }
 </style>

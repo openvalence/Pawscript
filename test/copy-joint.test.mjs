@@ -2,6 +2,7 @@
 // bestPairs, regionOf / regionNcc / jointFit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { budget, cpuNow, cpuMs } from './perf.mjs';
 import { bestPairs, tierOf, regionOf, regionNcc, jointFit, alignRegion, IDENTITY, moveGroups } from '../src/features/tracking/copy-from.js';
 import { maskSize, newMask, fitPoly, encodeMask, maskOf } from '../src/features/tracking/groups.js';
 
@@ -24,7 +25,7 @@ test('ranking: a source in a linked shot first, then painted frames, then runs\'
 });
 
 // a textured ground with two bright blobs (the characters); the target is the same picture with the blobs (and the
-// ground) moved by (dx, dy) and zoomed by s about the centre
+// ground) moved by (dx, dy) and zoomed by s about the center
 const W = 128, H = 72;
 const tex = (x, y) => 0.35 + 0.15 * Math.sin(17 * x + 3 * Math.sin(9 * y)) * Math.cos(13 * y);
 const blobs = [[0.4, 0.5, 0.08, 0.16], [0.62, 0.55, 0.06, 0.12]];
@@ -92,9 +93,9 @@ function turned(m) {
 test('alignRegion: finds a big shift + zoom + turn the local fit cannot reach, and the groups land on the blobs', () => {
   const gs = blobs.map((b, k) => groupOf('g' + k, b)), mf = (g) => maskOf(g, SIZE), S = picture(), R = regionOf(gs, W, H, mf);
   const truth = { s: 1.2, rot: 0.25, dx: 0.14, dy: -0.09 }, T = turned(truth);
-  const t0 = performance.now(), xf = alignRegion(S, T, R), ms = performance.now() - t0;
+  const t0 = cpuNow(), xf = alignRegion(S, T, R), ms = cpuMs(t0);   // paw-sh6u: CPU time, a budget
   assert.ok(xf.joint && Math.abs(xf.dx - truth.dx) < 0.015 && Math.abs(xf.dy - truth.dy) < 0.015 && Math.abs(xf.s - truth.s) < 0.04 && Math.abs(xf.rot - truth.rot) < 0.03, JSON.stringify(xf));
-  assert.ok(ms < 1500, `search took ${ms.toFixed(0)} ms`);
+  budget(ms < 1500, `search took ${ms.toFixed(0)} ms CPU`);
   const A = W / H, moved = moveGroups(gs, xf, 0, mf);
   for (const [k, [bx, by]] of blobs.entries()) {
     const m = maskOf(moved[k], SIZE);

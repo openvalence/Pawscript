@@ -2,14 +2,32 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { groupByMenu, splitMode, parseTime, resolveTime, nextKeys, conflictsById, describeConflict, previewConflicts } from '../src/features/palette/logic.js';
 
-test('groupByMenu: menu order, groups kept together, Other last', () => {
+test('groupByMenu: the top bar\'s menu order, sections in its order (Undo and Open first), Other last', () => {
   const list = [
     { id: 'x', menu: 'View', group: 'zoom' }, { id: 'n' }, { id: 'a', menu: 'Edit', group: 'h' },
     { id: 'b', menu: 'Edit', group: 'clip' }, { id: 'c', menu: 'Edit', group: 'h' }, { id: 'z', menu: 'Custom' },
+    { id: 'u', menu: 'Edit', group: 'history' }, { id: 'm', source: 'models' },
   ];
   const g = groupByMenu(list);
-  assert.deepEqual(g.map((x) => x.menu), ['Edit', 'View', 'Custom', 'Other']);
-  assert.deepEqual(g[0].items.map((c) => c.id), ['a', 'c', 'b']);
+  assert.deepEqual(g.map((x) => x.menu), ['Edit', 'View', 'Custom', 'Models', 'Other']);
+  assert.deepEqual(g[0].items.map((c) => c.id), ['u', 'b', 'a', 'c'], 'history, clipboard, then the unlisted section, items of one section kept together');
+});
+
+test('the palette lists its menus in MENU_ORDER', async () => {
+  const { MENU_ORDER } = await import('../src/app/menus.js');
+  const { MENUS } = await import('../src/features/palette/logic.js');
+  assert.deepEqual(MENUS, MENU_ORDER);
+  const g = groupByMenu(MENU_ORDER.slice().reverse().map((m) => ({ id: m, menu: m })));
+  assert.deepEqual(g.map((x) => x.menu), MENU_ORDER);
+});
+
+test('the palette finds a command by the words people type (synonyms), and Here lists name the Groups tool and the rows', async () => {
+  const { commandFields, SYNONYMS } = await import('../src/features/palette/logic.js');
+  assert.match(commandFields({ id: 'tracking.bake', title: 'Bake' })[3], /permanent/);
+  assert.ok(SYNONYMS['file.save'].includes('save'));
+  const { HERE } = await import('../src/features/palette/here.js');
+  assert.ok(HERE.groups.length > 8 && HERE.track.some(([ids]) => ids === 'timeline.add'));
+  assert.equal(HERE.track[0][0], 'track.gridFrame', 'the Track list names T first, as the menu does');
 });
 
 test('splitMode reads the prefix', () => {

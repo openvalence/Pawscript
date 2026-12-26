@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { strokes, savgol, peaks } from '../src/lib/strokes.js';
+import { simplifyScript } from '../src/lib/detail.js';
+import { shapeAt } from '../src/lib/stroke-shape.js';
 
 const FPS = 30, N = 600;
 const T = Array.from({ length: N }, (_, i) => Math.round((i * 1000) / FPS));
@@ -30,7 +32,7 @@ test('turns within a frame of the truth; jitter never becomes a stroke; the doub
   assert.ok(alt);
 });
 
-test('the shallow section stays shallow (scene range, never renormalised per stroke); local renormalises it', () => {
+test('the shallow section stays shallow (scene range, never renormalized per stroke); local renormalizes it', () => {
   const amp = (pts, a, b) => { const q = pts.filter((p) => p.at >= a && p.at < b).map((p) => p.pos); return Math.max(...q) - Math.min(...q); };
   const sc = strokes(T, V).points, loc = strokes(T, V, { range: 'local' }).points;
   const r = amp(sc, 12500, 14500) / amp(sc, 1300, 5700);
@@ -126,4 +128,43 @@ test('compress: a few big strokes and a drift do not set the scale, the order of
   strokes(tt.slice(0, 1800), U, { range: 'compress', maxSpeed: 0, trace: tr });
   const tu = signalTurns(tt.slice(0, 1800), U), r = tu.turns.slice(2, -2).map(([b], q) => Math.abs(tr[0].pos[b] - tr[0].pos[tu.turns[q + 1][0]]) / Math.abs(tu.y[b] - tu.y[tu.turns[q + 1][0]]));
   assert.ok(Math.max(...r) / Math.min(...r) < 1 + 1e-9, 'one gain for every stroke');
+});
+
+test('paw-pu2a: a shelf on a stroke that the drift tilts into a tiny reversal is no stroke once the drift is out (never an inverted pair)', () => {
+  // 1 s strokes; every other one pauses on the way down for 300 ms (a shelf that still sinks a little); the whole rises 1 / s
+  const t = [], v = [];
+  for (let i = 0; i * 1000 / FPS < 8000; i++) {
+    const ms = (i * 1000) / FPS, q = Math.floor(ms / 1000), u = ms / 1000 - q;
+    let s = u < 0.5 ? 1 - 2 * u : 2 * u - 1;
+    if (q % 2 && u >= 0.1 && u < 0.4) s = 0.8 - (0.06 * (u - 0.1)) / 0.3;
+    else if (q % 2 && u >= 0.4 && u < 0.5) s = 0.74 * (1 - (u - 0.4) / 0.1);
+    t.push(ms); v.push(s + ms / 1000);
+  }
+  const P = strokes(t, v, { undrift: true, shape: 'turns' }).points;
+  for (let k = 1; k + 1 < P.length; k++) {
+    const [a, b, c] = [P[k - 1], P[k], P[k + 1]];
+    assert.ok((b.pos - a.pos) * (c.pos - b.pos) < 0, `${b.at}: a turn the line runs through (${a.pos} -> ${b.pos} -> ${c.pos})`);
+  }
+  assert.equal(P.filter((p) => p.why === 'turn').length, 15, 'one turn per half-stroke');
+});
+
+// The owner, shot 8 of a Dec 18 project ("this section here is flawless, but I can't seem to get it to follow it"): strokes, then
+// out held 4 s, a quick move in, held in to the scene's end. Nothing reverses after the move, so the end was no half-stroke and
+// no Detail dressed it: every shape played one 5.6 s ramp from the last top to the end, 70 pos off the trace.
+test('a move that ends held to the scene end: its arrival is a turn, so the Detail follows it like any stroke', () => {
+  const t = Array.from({ length: 271 }, (_, i) => Math.round((i * 1000) / FPS));
+  const v = t.map((ms) => { const s = ms / 1000; return s < 3.25 ? Math.sin(2 * Math.PI * s) : s < 7.4 ? 1 : s < 8.2 ? 1 - (2 * (s - 7.4)) / 0.8 : -1; });
+  for (const shape of ['hold', 'render', 'free', 'mid', 'turns']) {
+    const trace = [], { points } = strokes(t, v, { shape, trace }), { t: tt, pos } = trace[0];
+    const arr = points.filter((p) => p.why === 'turn').at(-1);
+    assert.ok(Math.abs(arr.at - 8200) <= 100 && arr.pos <= 10, `${shape}: the move's arrival is the last turn (${arr.at}: ${arr.pos})`);
+    assert.ok(points.at(-1).at === 9000 && points.at(-1).pos <= 10, `${shape}: held in to the end`);
+    const mine = points.map(({ at, pos }) => ({ at, pos }));
+    assert.ok(simplifyScript(mine, 0, 1e9, shapeAt({ shape: shape === 'free' ? 'hold' : shape, sens: 50 })).some((p) => p.at === arr.at), `${shape}: Simplify keeps the arrival`);
+    if (shape === 'mid' || shape === 'turns') continue;   // (no hold point in a half-stroke with these: his choice, as anywhere)
+    const at = (x) => { const k = points.findIndex((p) => p.at >= x); if (k <= 0) return points[Math.max(0, k)].pos; const a = points[k - 1], b = points[k]; return a.pos + ((b.pos - a.pos) * (x - a.at)) / (b.at - a.at); };
+    let worst = 0;
+    for (let i = 0; i < tt.length; i++) if (tt[i] > 3500) worst = Math.max(worst, Math.abs(at(tt[i]) - pos[i]));
+    assert.ok(worst <= 10, `${shape}: the line over the hold, the move and the end within 10 pos of the signal (${worst.toFixed(0)} off)`);
+  }
 });

@@ -4,18 +4,22 @@
   <RangeSlider bind:value={range} min={0} max={100} label="Range" showValue />
 -->
 <script>
+  import { tooltip } from './tooltip.js';
   import SliderTrack from './SliderTrack.svelte';
   import { formatNumber } from './math.js';
-  import { numberChars } from './fields.js';
+  import { numberChars, valueParts, valueTip } from './fields.js';
   import { nextId } from './focus.js';
 
   let {
-    value = $bindable([0, 100]), min = 0, max = 100, step = 1, minGap = 0, ticks, label = '', format, showValue = false,
+    tip, value = $bindable([0, 100]), min = 0, max = 100, step = 1, minGap = 0, ticks, label = '', format, showValue = false,
     disabled = false, size = 'md', full = false, onchange, oncommit, class: cls = '', id, ...rest
   } = $props();
 
   const fmt = $derived(format || ((v) => formatNumber(v, { step })));
   const chars = $derived(numberChars({ min, max, step, format: fmt }));
+  // one unit for both ends when they share it: 20 – 80 %
+  const ends = $derived.by(() => { const [a, b] = value.map((v) => valueParts(fmt(v))); return a[1] === b[1] ? [[a[0], ''], b] : [a, b]; });
+  const selfTip = () => valueTip({ label, value: `${ends[0].join('')} – ${ends[1].join('')}`, min, max, format: fmt });
   // `id` goes to the low thumb (a Field's label points at it); aria-labelledby / -describedby to both thumbs
   // (each adds its own "minimum" / "maximum"); everything else to the root.
   const uid = $derived(id || nextId('k-range'));
@@ -25,7 +29,7 @@
     : { 'aria-label': label ? `${label} ${end}` : end, 'aria-describedby': describedby, ...extra };
 </script>
 
-<div class="k-range-slider {cls}" data-size={size} class:kit-range-slider-full={full} {...rootRest}>
+<div class="k-range-slider {cls}" data-size={size} class:kit-range-slider-full={full} {...rootRest} {@attach tooltip(tip || { text: selfTip, quiet: true })}>
   <SliderTrack
     bind:values={() => value, (vs) => (value = vs)}
     {min} {max} {step} {minGap} {ticks} {disabled} {size}
@@ -36,7 +40,7 @@
   />
   {#if labelledby}<span class="k-sr" id="{uid}-minimum">minimum</span><span class="k-sr" id="{uid}-maximum">maximum</span>{/if}
   {#if showValue}
-    <output class="k-num kit-range-slider-value" class:kit-range-slider-disabled={disabled} style:--chars={chars * 2 + 3}>{fmt(value[0])} – {fmt(value[1])}</output>
+    <output class="k-num kit-range-slider-value" class:kit-range-slider-disabled={disabled} style:--chars={chars * 2 + 3}>{ends[0][0]}{#if ends[0][1]}<span class="k-unit">{ends[0][1]}</span>{/if} – {ends[1][0]}{#if ends[1][1]}<span class="k-unit">{ends[1][1]}</span>{/if}</output>
   {/if}
 </div>
 

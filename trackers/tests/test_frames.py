@@ -1,7 +1,4 @@
-"""frames: exact frames by time, contact sheets, gold guard."""
-import base64
-
-import cv2
+"""frames: exact frames by time."""
 import numpy as np
 import pytest
 
@@ -26,26 +23,49 @@ def test_grab_nearest_at_or_before(video):
         assert np.abs(img.astype(int) - exp.astype(int)).mean() < 1.0, t
 
 
-def test_sheet_dest_and_b64(video, tmp_path):
-    dest = tmp_path / "req" / "a" / "sheet.jpg"
-    res = frames.cmd_frames({"video": video, "jobs": [
-        {"dest": str(dest), "t0": 0, "t1": 3000, "step_ms": 500, "cols": 3, "height": 100, "grid": 0.1,
-         "labels": "time+pos", "pos": [0, 10, 20, 30, 40, 50],
-         "overlay": [{"t_ms": 500, "points": [[0.5, 0.5]], "boxes": [[0.4, 0.4, 0.2, 0.2]]}]},
-        {"dest": None, "times_ms": [1000, 4000], "labels": "AB", "crop": {"x": 0.25, "y": 0.25, "w": 0.5, "h": 0.5},
-         "height": 120}]}, lambda e: None)
-    a, b = res["images"]
-    assert dest.exists() and not dest.with_name("sheet.jpg.tmp").exists() and a["b64"] is None
-    img = cv2.imread(str(dest))
-    assert img.shape[:2] == (a["h"], a["w"]) and len(a["tiles"]) == 6
-    assert a["tiles"][4]["x"] == a["tiles"][1]["x"] and a["tiles"][3]["y"] == a["tiles"][0]["y"] + 102
-    assert a["tiles"][1]["label"] == "0:00.5 pos 10"
-    assert [t["label"] for t in b["tiles"]] == ["A", "B"] and b["dest"] is None
-    im = cv2.imdecode(np.frombuffer(base64.b64decode(b["b64"]), np.uint8), cv2.IMREAD_COLOR)
-    assert im.shape[:2] == (b["h"], b["w"]) and b["tiles"][0]["w"] == round(120 * (0.5 * 640) / (0.5 * 360))
+
+def test_two_sizes_are_the_same_pixels_from_one_converter_each(video, monkeypatch):
+    """A Track reads each frame at two sizes: every size keeps its own converter for the file (a frame's own one was rebuilt at
+    each change of size: 6 ms a 1080p frame in place of 1), and the pixels are those of a decode at that size alone."""
+    import av
+    made, real = [], av.video.reformatter.VideoReformatter
+    monkeypatch.setattr(av.video.reformatter, "VideoReformatter", lambda: made.append(1) or real())
+    both = list(open_frames(video, 0, 1000, width=[None, 64])[1])
+    assert len(made) == 2 and len(both) > 10
+    for k, w in enumerate((None, 64)):
+        for (t, pair), (u, one) in zip(both, open_frames(video, 0, 1000, width=w)[1], strict=True):
+            assert t == u and np.array_equal(pair[k], one)
 
 
-def test_gold_guard():
-    with pytest.raises(ValueError, match="gold-set video"):
-        frames.cmd_frames({"video": r"C:\x\Reference\set\a.mp4", "jobs": [{"times_ms": [0]}]}, lambda e: None)
-    assert frames.is_gold("C:/a/reference/b.mp4") and not frames.is_gold("C:/a/References/b.mp4")
+@pytest.mark.parametrize("deg", [90, 180, -90])
+def test_a_turned_file_reads_as_the_player_shows_it(video, tmp_path, deg):
+    """A phone's portrait video is stored sideways with a display matrix, which PyAV does not apply: the tracker saw it lying down
+    (Flow upside down, boxes and masks on the wrong place)."""
+    import av
+
+    from pawtrack.video import frames_at, probe
+    path, k = str(tmp_path / "phone.mp4"), deg // 90 % 4
+    with av.open(video) as a, av.open(path, "w") as b:
+        src = a.streams.video[0]
+        dst = b.add_stream_from_template(src)
+        dst.set_display_rotation(deg)
+        for p in a.demux(src):
+            if p.dts is not None:
+                p.stream = dst
+                b.mux(p)
+    lying, up = list(open_frames(video, 0, 1000)[1]), list(open_frames(path, 0, 1000)[1])
+    assert len(up) == len(lying) > 10
+    for (t, x), (u, y) in zip(lying, up, strict=True):
+        assert t == u and np.array_equal(np.rot90(x, k), y)
+    h, w = up[0][1].shape[:2]
+    m = probe(path)
+    assert (m["width"], m["height"]) == (w, h)
+    small = next(open_frames(path, 0, 1000, width=[None, 64])[1])[1][1]   # the width as shown
+    assert small.shape == (round(h * 64 / w / 2) * 2, 64, 3)
+    assert np.array_equal(frames_at(path, [500], 1000)[0][1], dict(up)[500])
+    # the reader the painted frames, SAM and the suggestions use: the same picture, full size and scaled to the width as shown
+    ts = [t for t, _ in up][3:9:2]
+    for t, img in zip(ts, frames.grab(path, ts)):
+        assert np.array_equal(img, dict(up)[t])
+    assert frames.grab(path, ts[:1], width=64)[0].shape == small.shape
+    assert frames.grab(path, ts[:1], width=w + 500)[0].shape == (h, w, 3)   # never scaled up

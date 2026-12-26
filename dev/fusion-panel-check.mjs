@@ -3,10 +3,8 @@
 // linked to 'fused'. It asserts
 //   1. the panel says the handjob tag is ignored here; the act chips turn a tag off for this shot (fuse.actsOff), one step;
 //   2. the standing pad in the panel: a drag re-fuses live (no history while dragging), the release is one undo step, the
-//      chip on the Tracker row reads the same value; arrows nudge; double-click = centre;
+//      chip on the Tracker row reads the same value; arrows nudge; double-click = center;
 //   3. the floating pad pinned from the chip: the same value, its drag writes the same setting; unpin closes it;
-//   4. inside a range override every panel control edits the override (header "range a–b", × clear), the shot's derive
-//      untouched; the pad chip and the panel's pad agree;
 //   5. the reference strip: Tracker row right-click › Use as a reference…, a drag strikes a region out, Enter saves a record
 //      to the instance's data folder references/, it is listed, removable; Esc cancels.
 //   6. paw-0yfp: a fisting shot: the giver's forearm leads; its pinned weight dragged to 0 keeps the panel (the row "out", a note),
@@ -25,9 +23,10 @@ const ok = (c, msg) => { if (!c) fails++; console.log((c ? 'ok   ' : 'FAIL ') + 
 page.on('pageerror', (e) => { fails++; console.log('[pageerror]', String(e.message).slice(0, 300)); });
 const shot = async (name, loc) => { if (shots) await (loc || page).screenshot({ path: `${shots}/${name}.png` }); };
 try {
-  // paw-k8pe: the run's row is the lane toolbar's on the Track tab; a window wide enough for all of it in the row (the pad chip is
+  // paw-168y.4: the run's row is the tray on its box in the Track lane; a window wide enough for all of it in the row (the pad chip is
   // read while a drag holds the pointer elsewhere, where its … popover would close)
   await page.setViewportSize({ width: 2560, height: 1100 });
+  await page.evaluate(() => app.project.close({ anyway: true })).catch(() => {});   // a reload reopens the last document (an earlier check's video): start empty
   await page.reload();
   await page.waitForFunction(() => window.app?.doc && window.__pawDev, null, { timeout: 30000 });
   await page.evaluate(() => app.settings.set('tracking.panel.open', { fusion: true, camera: true, strokes: true, run: true }));   // paw-r73w: the folds this check reads, open
@@ -38,7 +37,7 @@ try {
     app.setMode('track');
     app.doc.media = { ...app.doc.media, width: 1920, height: 1080, hash: { algo: 'q1', value: 'fusioncheck01' } };
     app.doc.project = { ...(app.doc.project || {}), path: 'C:\\pawtest\\fusion-check.pawproj' };
-    app.doc.scenes = [{ start_ms: 0, end_ms: 20000, tags: ['handjob'] }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: 20000, tags: ['handjob'] }]);
     const T = chans.who_pair_proj.map(([t]) => t);
     const run = D.makeRun({ n: 7, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: 20000 }, roi: null,
       result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: 19900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: chans, notes: [] },
@@ -50,13 +49,14 @@ try {
     app.setView({ start: 0, span: 20000 });
     window.sig = () => JSON.stringify((TR.ghost(RID).script || []).map((p) => [p.at, p.pos]));
     window.hist = () => app._history.index;
-    window.fuseOf = () => (app.doc.scenes[0].derives?.[RID] ?? app.doc.scenes[0].derive)?.fuse || null;
+    window.fuseOf = () => (app.doc.shots[0].derives?.[RID] ?? app.doc.shots[0].derive)?.fuse || null;
     tr.linkScene(0, run.id, 'fused');
   }, chans);
   await page.evaluate(() => app.player.seek(5000));
   // 145370e (paw-p8o2): the Adjust strip (and its fusion panel) lives only in the band under the stroke lane: unfold it (its ▾)
-  await page.waitForSelector('[data-testid="inspector-more"]:not([disabled])', { timeout: 10000 });
-  await page.evaluate(() => { if (!document.querySelector('[data-testid="derive-strip"]')) document.querySelector('[data-testid="inspector-more"]')?.click(); });
+  await page.waitForSelector('[data-testid="run-range"]', { timeout: 10000 });
+  await page.evaluate(() => { if (!document.querySelector('[data-testid="derive-strip"]')) document.querySelector('[data-testid="run-range"] .body')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); });
+  // c15e29a3 / paw-igadz: the Inspector's run piece draws the run's controls too; "the row chip" is the row's under the run strip (run-controls)
   const panel = page.locator('[data-testid="fuse-panel"]');
   await panel.waitFor({ timeout: 10000 });
   await panel.scrollIntoViewIfNeeded();
@@ -79,30 +79,31 @@ try {
   const b = await sp.boundingBox(), s0 = await page.evaluate(() => sig()), h1 = await page.evaluate(() => hist());
   ok(!!b && b.width >= 100 && Math.abs(b.width - b.height) < 2, `a square pad in the panel (${b?.width}x${b?.height})`);
   ok((await panel.locator('[data-testid="fuse-standing-pad"] .auto').count()) === 1, 'the automatic choice is marked');
-  ok(/extremities/.test(await panel.locator('[data-testid="fuse-standing-pad"]').innerText()) && /absolute/.test(await panel.locator('[data-testid="fuse-standing-pad"]').innerText()), 'its edges are labelled');
+  ok(/extremities/.test(await panel.locator('[data-testid="fuse-standing-pad"]').innerText()) && /absolute/.test(await panel.locator('[data-testid="fuse-standing-pad"]').innerText()), 'its edges are labeled');
   await page.waitForTimeout(500); await sp.scrollIntoViewIfNeeded();
   const bb = await sp.boundingBox();   // (measured again: the panel's text above it settles after the re-fuse)
-  ok(await page.evaluate(() => !!document.querySelector('[data-testid="run-bar"] > .g [data-testid="fuse-pad"]')), 'at 2560 px the pad chip is in the toolbar row');
+  await runCtl(page);   // paw-168y.4: the run's controls are the tray on its box (the handle clicked; nothing folds at this width)
+  ok(await page.evaluate(() => !!document.querySelector('[data-testid="run-controls"] > .g [data-testid="fuse-pad"]')), "at 2560 px the pad chip is in the run tray's row");
   await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down();
   for (let k = 1; k <= 8; k++) { await page.mouse.move(bb.x + bb.width / 2 + k * 6, bb.y + bb.height / 2 - k * 5); await page.waitForTimeout(40); }
   await page.waitForTimeout(250);
   const mid = await page.evaluate(() => ({ sig: sig(), hist: hist(), pv: TR.derivePreview?.derive?.fuse?.pad || null }));
   ok(mid.hist === h1 && !!mid.pv && mid.sig !== s0, `live while dragging: no history, preview pad ${JSON.stringify(mid.pv)}, the trace changed`);
-  ok(/absolute/.test(await page.locator('[data-testid="fuse-pad"]').getAttribute('aria-label')) || /abs/.test(await page.locator('[data-testid="fuse-pad"]').innerText()), 'the chip follows the drag');
+  ok(/absolute/.test(await page.locator('[data-testid="run-controls"] [data-testid="fuse-pad"]').getAttribute('aria-label')) || /abs/.test(await page.locator('[data-testid="run-controls"] [data-testid="fuse-pad"]').innerText()), 'the chip follows the drag');
   await shot('panel-pad-drag', panel);
   await page.mouse.up(); await page.waitForTimeout(400);
   const p1 = (await page.evaluate(() => fuseOf()))?.pad;
   ok((await page.evaluate(() => hist())) - h1 === 1 && p1 && p1.x > 0.3 && p1.y > 0.3, `one undo step, stored ${JSON.stringify(p1)}`);
-  ok(/abs 0\.\d · ext 0\.\d/.test(await page.locator('[data-testid="fuse-pad"]').innerText()), `the chip reads the same value: "${await page.locator('[data-testid="fuse-pad"]').innerText()}"`);
+  ok(/abs 0\.\d · ext 0\.\d/.test(await page.locator('[data-testid="run-controls"] [data-testid="fuse-pad"]').innerText()), `the chip reads the same value: "${await page.locator('[data-testid="run-controls"] [data-testid="fuse-pad"]').innerText()}"`);
   // paw-oben: since b0876ef the arrows reach the pad through the key map (the pad pressed / focused is the editor selection)
   await sp.focus(); await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(300);
   const p2 = (await page.evaluate(() => fuseOf()))?.pad;
   ok(p2 && Math.abs(p2.x - (p1.x - 0.1)) < 0.011, `arrow nudges by 0.1 (${p1.x} -> ${p2?.x})`);
   await sp.dblclick(); await page.waitForTimeout(400);
-  ok((await page.evaluate(() => fuseOf())) === null && (await page.evaluate(() => sig())) === s0, 'double-click = centre: the automatic trace again');
+  ok((await page.evaluate(() => fuseOf())) === null && (await page.evaluate(() => sig())) === s0, 'double-click = center: the automatic trace again');
 
   // ---- 3. the floating pad from the chip ----
-  await runCtl(page); await page.locator('[data-testid="fuse-pad-pin"]').click(); await page.waitForTimeout(300);
+  await runCtl(page); await page.locator('[data-testid="run-controls"] [data-testid="fuse-pad-pin"]').click(); await page.waitForTimeout(300);
   const fl = page.locator('[data-testid="fuse-pad-float"]');
   ok((await fl.count()) === 1, 'the chip pins a floating pad');
   const fb = await fl.locator('.box').boundingBox(), h2 = await page.evaluate(() => hist());
@@ -113,32 +114,11 @@ try {
   ok(p3 && p3.x < -0.2 && p3.y < -0.2 && (await page.evaluate(() => hist())) - h2 === 1, `the floating pad wrote the same setting: ${JSON.stringify(p3)}, one step`);
   ok(Math.abs(parseFloat(pdot[0]) - ((p3.x + 1) / 2) * 100) < 0.01, `the panel's pad shows it too (${pdot})`);
   await shot('floating-pad');
-  await runCtl(page); await page.locator('[data-testid="fuse-pad-pin"]').click(); await page.waitForTimeout(200);
+  await runCtl(page); await page.locator('[data-testid="run-controls"] [data-testid="fuse-pad-pin"]').click(); await page.waitForTimeout(200);
   ok((await fl.count()) === 0, 'unpin closes it');
   await page.evaluate(() => TR.setFuse(0, { pad: null }, { run: RID })); await page.waitForTimeout(300);
 
-  // ---- 4. inside a range override ----
-  await page.evaluate(() => { TR.addSignalSpan(8000, 14000); app.player.seek(10000); }); await page.waitForTimeout(500);
-  const where = await page.locator('[data-testid="fuse-where"]').innerText();
-  ok(/range 0?:?0?8\.0?.*14\.0/.test(where) || /range/.test(where), `the panel header says the range: "${where}"`);
-  ok((await panel.locator('[data-testid="fuse-clear"]').count()) === 1, 'with the same × clear');
-  await panel.locator('[data-testid="fuse-acts"] button', { hasText: 'handjob' }).click(); await page.waitForTimeout(400);
-  const rel = panel.locator('[data-testid="fuse-rel"]').first();
-  await rel.scrollIntoViewIfNeeded();
-  await rel.locator('button', { hasText: 'pin' }).click(); await page.waitForTimeout(400);
-  const ov = await page.evaluate(() => ({ spans: TR.signalSpans.map((s) => s.fuse || null), shot: fuseOf() }));
-  ok(ov.shot === null && ov.spans[0]?.actsOff?.[0] === 'handjob' && ov.spans[0]?.pin?.length === 1, `the act chip and pin went to the override, not the shot: ${JSON.stringify(ov)}`);
-  await panel.locator('[data-testid="fuse-standing-pad"] .box').scrollIntoViewIfNeeded();
-  const ib = await panel.locator('[data-testid="fuse-standing-pad"] .box').boundingBox();
-  await page.mouse.click(ib.x + ib.width * 0.85, ib.y + ib.height * 0.5); await page.waitForTimeout(400);
-  const ov2 = await page.evaluate(() => ({ pad: TR.signalSpans[0]?.fuse?.pad || null, shot: fuseOf() }));
-  ok(ov2.pad?.x > 0.5 && ov2.shot === null, `the panel's pad edits the override: ${JSON.stringify(ov2)}`);
-  await runCtl(page); ok(/abs/.test(await page.locator('[data-testid="fuse-pad"]').innerText()), 'and the row chip (also on the override) reads it');
-  await shot('panel-in-override', panel);
-  if (shots) await page.locator('.stack').first().screenshot({ path: `${shots}/row-in-override.png` });   // paw-k8pe: the run's row is the lane toolbar's
-  await panel.locator('[data-testid="fuse-clear"]').click(); await page.waitForTimeout(400);
-  ok((await page.evaluate(() => TR.signalSpans.length)) === 0 && /shot/.test(await page.locator('[data-testid="fuse-where"]').innerText()), '× clear removes the override; the panel edits the shot again');
-  await page.evaluate(() => app.player.seek(5000)); await page.waitForTimeout(300);
+  // ---- 4. (range overrides are gone, paw-o3o6t: a split does it) ----
 
   // ---- 5. the reference strip ----
   const cv = page.locator('canvas[aria-label="Tracker signals"]'), cb = await cv.boundingBox();
@@ -180,7 +160,7 @@ try {
   const fch = Object.fromEntries(Object.entries(fist.run.channels).map(([k, c]) => [k, Array.from(c.t, (t, i) => [t, c.v[i] === c.v[i] ? c.v[i] : null])]));
   await page.evaluate((chans) => {
     const D = window.__pawDev, T = chans.who_pair_proj.map(([t]) => t);
-    app.doc.scenes = [{ start_ms: 0, end_ms: 20000, tags: ['anal', 'fisting'] }];
+    window.__pawDev.setScenes([{ start_ms: 0, end_ms: 20000, tags: ['anal', 'fisting'] }]);
     const run = D.makeRun({ n: 8, tracker: { id: 'tapnext_points', name: 'TAPNext++' }, params: { axis: 'auto' }, range: { start: 0, end: 20000 }, roi: null,
       result: { samples: T.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: 19900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: chans, notes: [] }, frames: D.newFrames(), runs: [] });
     TR.runs = [run]; app.doc.ghosts = [TR.ghostOf(run)]; TR.select(run.id); window.RID = run.id;

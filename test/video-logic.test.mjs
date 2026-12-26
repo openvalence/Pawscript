@@ -1,19 +1,17 @@
 // Pure logic of the video feature: frame clock (CFR rational + VFR table), probing steps, seek coalescing,
-// view transform maths, loop boundaries, the interpolated clock, simulator maths, LRU, waveform pyramid.
+// view transform math, loop boundaries, the interpolated clock, LRU, waveform pyramid.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rational, snapFps, makeClock, seekTimeOf, probeForward, probeBack, loopShouldWrap, stopLookahead, loopStart, interpolate,
   fmtMs, fmtTimecode, parseTime, fmtTime, TOL_MS } from '../src/features/video/frames.js';
 import { SeekQueue } from '../src/features/video/seek.js';
 import { DEFAULT_VIEW, viewMatrix, apply, invert, toNorm, fromNorm, zoomAround, panView, rotateView, zoomPercent, scaleOf } from '../src/features/video/view.js';
-import { simAt, speedColor, windowRange, SPEED_RAMP, SPEED_OVER } from '../src/features/video/sim.js';
 import { LRU } from '../src/features/video/preview.js';
 import { buildPyramid, peaks, pyramidFrom } from '../src/features/video/waveform.js';
-import { posAt } from '../src/lib/core/script.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} != ${b}`);
 
-test('rational recognises NTSC rates and integers', () => {
+test('rational recognizes NTSC rates and integers', () => {
   assert.deepEqual(rational(29.97002997), { num: 30000, den: 1001 });
   assert.deepEqual(rational(29.97), { num: 30000, den: 1001 });
   assert.deepEqual(rational(23.976), { num: 24000, den: 1001 });
@@ -115,7 +113,7 @@ test('seek queue coalesces to the latest request', () => {
   assert.equal(q.busy, false);
 });
 
-test('view: fit centres, 100% is device-pixel exact, inverse round-trips', () => {
+test('view: fit centers, 100% is device-pixel exact, inverse round-trips', () => {
   const m = viewMatrix(DEFAULT_VIEW, 1000, 500, 640, 360, 1);
   close(m.s, 500 / 360);
   const [x0, y0] = apply(m, 0, 0), [x1, y1] = apply(m, 640, 360);
@@ -239,21 +237,6 @@ test('timecode formatting and parsing', () => {
   assert.equal(fmtTime('frames', 1000, c), '25');
   assert.equal(fmtTime('tc', 1000, c), '00:00:01:00');
   assert.equal(fmtTime('ms', 1000, c), '0:01.000');
-});
-
-test('simulator: position is exactly posAt, speed per segment, colour ramp', () => {
-  const s = [{ at: 0, pos: 0 }, { at: 500, pos: 100 }, { at: 1000, pos: 20 }, { at: 1200, pos: 20 }];
-  for (const t of [-10, 0, 1, 250, 499, 500, 777, 1100, 5000]) close(simAt(s, t).pos, posAt(s, t));
-  assert.equal(simAt(s, 250).speed, 200); assert.equal(simAt(s, 250).dir, 1);
-  assert.equal(simAt(s, 750).speed, 160); assert.equal(simAt(s, 750).dir, -1);
-  assert.equal(simAt(s, 1100).speed, 0);
-  assert.equal(simAt(s, 5000).speed, 0);
-  assert.ok(Number.isNaN(simAt([], 5).pos));
-  assert.equal(speedColor(0), SPEED_RAMP[0]);
-  assert.equal(speedColor(399, 400), SPEED_RAMP[8]);
-  assert.equal(speedColor(401, 400), SPEED_OVER);
-  assert.deepEqual(windowRange(s, 600, 900), [1, 3]);
-  assert.deepEqual(windowRange(s, -100, 5000), [0, 4]);
 });
 
 test('LRU evicts least recently used', () => {

@@ -15,16 +15,16 @@ try {
   await page.waitForFunction(() => window.app?.commands, null, { timeout: 60000 });
   // (and the start-up tab restore done: a tab it reopens shows when it lands, window.app with it; check-all.mjs ready())
   await page.reload(); await page.waitForFunction(() => window.app?.commands && (!window.appTabs || window.appTabs.restored || !!window.app.dialog), null, { timeout: 60000 });
-  await ev((f) => app.commands.run('labelling.open', { folder: f }), folder);
-  await page.waitForFunction(() => app.labelling?.on && app.labelling.ready, null, { timeout: 20000 });
-  await ev(() => { const G = app.labelling.G; for (let k = G.groups.length - 1; k >= 0; k--) G.remove(k); app.settings.set('tracking.groups.snap', false); app.settings.set('tracking.groups.brush', 0.05); app.settings.set('tracking.groups.compact', true); app.settings.set('tracking.groups.corner', 'tr'); });
+  await ev((f) => app.commands.run('labeling.open', { folder: f }), folder);
+  await page.waitForFunction(() => app.labeling?.on && app.labeling.ready, null, { timeout: 20000 });
+  await ev(() => { const G = app.labeling.G; for (let k = G.groups.length - 1; k >= 0; k--) G.remove(k); app.settings.set('tracking.groups.snap', false); app.settings.set('tracking.groups.brush', 0.05); app.settings.set('tracking.groups.compact', true); app.settings.set('tracking.groups.corner', 'tr'); });
   await wait(500);
-  const rect = () => ev(() => { const r = document.querySelector('[data-testid="label-stage"]').getBoundingClientRect(), b = app.labelling.player.bmp; return { x: r.x, y: r.y, w: r.width, h: r.height, iw: b?.width, ih: b?.height }; });
+  const rect = () => ev(() => { const r = document.querySelector('[data-testid="label-stage"]').getBoundingClientRect(), b = app.labeling.player.bmp; return { x: r.x, y: r.y, w: r.width, h: r.height, iw: b?.width, ih: b?.height }; });
   const at = async (fx, fy) => { const r = await rect(), s = Math.min(r.w / r.iw, r.h / r.ih), ox = r.x + (r.w - r.iw * s) / 2, oy = r.y + (r.h - r.ih * s) / 2; return [ox + fx * r.iw * s, oy + fy * r.ih * s]; };
   const stroke = async (a, b) => { const [x0, y0] = await at(...a), [x1, y1] = await at(...b); await page.mouse.move(x0, y0); await page.mouse.down(); for (let k = 1; k <= 6; k++) await page.mouse.move(x0 + ((x1 - x0) * k) / 6, y0 + ((y1 - y0) * k) / 6); await page.mouse.up(); await wait(100); };
   await page.keyboard.press('1');
   for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) await stroke([(c + 0.43) / 4, (r + 0.5) / 3], [(c + 0.57) / 4, (r + 0.5) / 3]);
-  ok((await ev(() => app.labelling.G.groups.length)) === 12, '12 groups painted');
+  ok((await ev(() => app.labeling.G.groups.length)) === 12, '12 groups painted');
   // instrumentation: live rAF callbacks / timers, script time inside rAF callbacks, long tasks, frame deltas
   await ev(() => {
     const T = (window.__perf = { liveRaf: new Set(), maxRaf: 0, script: 0, frames: [], long: [], timers: new Set(), maxTimers: 0, last: 0 });
@@ -47,22 +47,22 @@ try {
   const h0 = await heap();
   for (let round = 0; round < 5; round++) {   // 60 selections / picker passes
     for (let k = 0; k < 12; k++) {
-      await ev((k) => { const G = app.labelling.G; G.pick(k); G.openPicker(k, null, false); }, k);
+      await ev((k) => { const G = app.labeling.G; G.pick(k); G.openPicker(k, null, false); }, k);
       await wait(40);
-      await ev(() => app.labelling.G.closePicker());
+      await ev(() => app.labeling.G.closePicker());
     }
   }
-  await ev(() => app.labelling.G.openPicker(3, null, false)); await wait(300);   // leave one open: the heaviest state
+  await ev(() => app.labeling.G.openPicker(3, null, false)); await wait(300);   // leave one open: the heaviest state
   await mark(); await wait(5000);
   const idle = await read();
   console.log('assigning, idle 5 s:', JSON.stringify(idle));
   ok(idle.liveRaf <= 1 && idle.timers <= 1, `live rAF callbacks ${idle.liveRaf} (max seen ${idle.maxRaf}), timers ${idle.timers}`);
   ok(idle.scriptPerFrameMs < 4, `script per frame ${idle.scriptPerFrameMs} ms while idle`);
   ok(idle.medianMs < 20, `frame time ${idle.medianMs} ms (p95 ${idle.p95Ms})`);
-  await ev(() => app.labelling.G.closePicker()); await mark(); await wait(2000);
+  await ev(() => app.labeling.G.closePicker()); await mark(); await wait(2000);
   console.log('selected, idle 2 s:', JSON.stringify(await read()));
   // painting with a highlighted group
-  await ev(() => app.labelling.G.pick(5)); await mark();
+  await ev(() => app.labeling.G.pick(5)); await mark();
   await stroke([0.2, 0.2], [0.35, 0.3]); await stroke([0.55, 0.5], [0.7, 0.55]);
   console.log('after two strokes:', JSON.stringify(await read()));
   await wait(500);
@@ -71,7 +71,7 @@ try {
   const r = await read();
   ok(r.long.every((d) => d <= 50), `long tasks: ${JSON.stringify(r.long)}`);
   ok(h1 - h0 < 20, `heap growth ${(h1 - h0).toFixed(1)} MB over 60 selections`);
-  await ev(() => app.labelling.leave());
+  await ev(() => app.labeling.leave());
 } finally { await browser.close(); }
 console.log(fails ? `${fails} FAILED` : 'all ok');
 process.exit(fails ? 1 : 0);

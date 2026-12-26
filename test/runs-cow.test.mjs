@@ -210,6 +210,18 @@ test('paw-s49h: a discarded run stays in the file while a history entry keeps it
   assert.equal(v1(open(be).runs), v1(decodeRuns(encodeRuns(fx.slice(1)))));
 });
 
+test('paw-49la: keep null (the history could not be read) keeps every record the file holds, even through a compaction', async () => {
+  const fx = fixture(3, 40), { be } = shell();
+  let st = await writeRunsCow(be, P, fx, null);
+  const gone = st.runs[0];
+  st = await writeRunsCow(be, P, fx.slice(1), st, { keep: null });
+  assert.equal((await decodeRecords(be.files.get(P), [gone])).length, 1);
+  st = await writeRunsCow(be, P, fx.slice(1), st, { keep: null, compact: true });
+  const [back] = await decodeRecords(be.files.get(P), [gone]);
+  assert.equal(v1([back]), v1(decodeRuns(encodeRuns([fx[0]]))), 'frames and all');
+  assert.equal(v1(open(be).runs), v1(decodeRuns(encodeRuns(fx.slice(1)))));
+});
+
 test('garbage triggers a compaction by itself: many record versions later the file is about its live size', async () => {
   const fx = fixture(2, 30), { be, log } = shell();
   let st = await writeRunsCow(be, P, fx, null), runs = fx;

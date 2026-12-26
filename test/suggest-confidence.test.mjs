@@ -1,7 +1,7 @@
 // paw-r6t0: Suggest returns every candidate with its score; the app shows only those at or above the confidence the owner sets, live.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normScenes } from '../src/features/timeline/shots.js';
+import { normShots } from '../src/features/timeline/shotlist.js';
 import { takeGroups, setTakeGroups, splitByConfidence, shownAt, shownLine, youngNote, isSuggested, SUGGEST_CONF, YOUNG_PICTURES } from '../src/features/tracking/groups.js';
 
 const sq = [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]];
@@ -31,7 +31,7 @@ async function tool() {
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
   const M = await server.ssrLoadModule('/dev/mock-app.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js');
   const T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
-  const doc = { ...M.sampleDoc(), scenes: normScenes([{ start_ms: 0, end_ms: 10000 }]), ghosts: [] };
+  const doc = { ...M.sampleDoc(), shots: normShots([{ start_ms: 0, end_ms: 10000 }]), ghosts: [] };
   const app = M.createMockApp({ doc, keys: false, backend: M.mockBackend() });
   app.tracking = T.trackingFor(app); app.mode = 'track';
   const G = GS.groupsFor(app);
@@ -46,8 +46,8 @@ test('the live filter in the store: lowering the confidence shows held ones, rai
     const { shown, hidden } = splitByConfidence(all, G.suggestConf);
     assert.equal(G.suggestConf, 0.8);
     G.holdSuggestions(hidden);
-    app.doc.scenes = setTakeGroups(app.doc.scenes, 0, shown);
-    const names = () => takeGroups(app.doc.scenes, 0).map((g) => g.name);
+    app.doc.shots = setTakeGroups(app.doc.shots, 0, shown);
+    const names = () => takeGroups(app.doc.timeline, 0).map((g) => g.name);
     assert.deepEqual(names(), ['c1_hips', 'c1_penis']); assert.equal(G.heldCount, 3);
     G.setSuggestConf(0.65);
     assert.deepEqual(names(), ['c1_hips', 'c1_penis', 'c1_hand_l']); assert.equal(G.heldCount, 2);
@@ -62,15 +62,15 @@ test('the live filter in the store: lowering the confidence shows held ones, rai
     assert.deepEqual(names(), ['c1_penis'], 'the deleted one is not resurrected');
     // Accept all: only what is shown becomes painted; the held ones stay held (not painted)
     G.accept();
-    const g = takeGroups(app.doc.scenes, 0);
+    const g = takeGroups(app.doc.timeline, 0);
     assert.deepEqual(g.map((x) => [x.name, x.source]), [['c1_penis', 'user']]);
     assert.equal(G.heldCount, 3);
     G.setSuggestConf(0.3);
-    assert.equal(takeGroups(app.doc.scenes, 0).filter(isSuggested).length, 3, 'the lowered control shows the held ones as suggestions; the accepted one stays painted');
+    assert.equal(takeGroups(app.doc.timeline, 0).filter(isSuggested).length, 3, 'the lowered control shows the held ones as suggestions; the accepted one stays painted');
     // Decline all clears what is held too
     G.declineAll();
     assert.equal(G.heldCount, 0); G.setSuggestConf(0.3);
-    assert.deepEqual(takeGroups(app.doc.scenes, 0).map((x) => x.name), ['c1_penis']);
+    assert.deepEqual(takeGroups(app.doc.timeline, 0).map((x) => x.name), ['c1_penis']);
   } finally { await server.close(); }
 });
 
@@ -78,8 +78,8 @@ test('a name taken meanwhile does not collide when a held one is shown', async (
   const { server, app, G } = await tool();
   try {
     G.holdSuggestions([sug('c1_hips', 0.5)]);
-    app.doc.scenes = setTakeGroups(app.doc.scenes, 0, [{ name: 'c1_hips', poly: sq, t_ms: 0, source: 'user' }]);
+    app.doc.shots = setTakeGroups(app.doc.shots, 0, [{ name: 'c1_hips', poly: sq, t_ms: 0, source: 'user' }]);
     G.setSuggestConf(0.4);
-    assert.deepEqual(takeGroups(app.doc.scenes, 0).map((g) => g.name), ['c1_hips', 'c1_hips2']);
+    assert.deepEqual(takeGroups(app.doc.timeline, 0).map((g) => g.name), ['c1_hips', 'c1_hips2']);
   } finally { await server.close(); }
 });

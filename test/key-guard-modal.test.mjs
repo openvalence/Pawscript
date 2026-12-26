@@ -1,6 +1,6 @@
 // paw-pj8l: an open modal dialog holds the keyboard. The key guard (commands.js guardKey, document capture) ran the key map
 // before the dialog's own fence, so with a confirm open Space played the video behind it, Ctrl+Tab switched the document
-// tab and Ctrl+Shift+Space moved the device. The panic stop (Shift+Esc / Pause) still runs from anywhere.
+// tab and Ctrl+Shift+Space moved the device. The panic stop (Shift+Esc / Pause) still runs from anywhere (stopKey).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Registry } from '../src/app/commands.js';
@@ -10,7 +10,7 @@ const el = (tokens, doc = null) => ({ closest: (sel) => (sel.split(',').some((s)
 const docWith = (modal) => ({ querySelector: () => (modal ? {} : null) });
 const ev = (key, target, mods = {}) => ({ key, code: key === ' ' ? 'Space' : key === 'Pause' ? 'Pause' : key, target, timeStamp: 0,
   ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift, altKey: false, metaKey: false,
-  defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; } });
+  defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; }, stopImmediatePropagation() { this.stopped = true; } });
 
 function setup({ scopeOff = false } = {}) {
   const ran = [];
@@ -25,6 +25,7 @@ function setup({ scopeOff = false } = {}) {
   if (scopeOff) r.scope = () => false;   // the project page: the editor's commands are off
   // what the window sees after the document-capture guard: the dialog's fence stops a key from inside a modal
   const press = (e, fenced = false) => {
+    if (r.stopKey(e)) return;   // the window's first listener (boot.js)
     r.guardKey(e);
     if (!e.stopped && !fenced) r.handleKey(e);
     r.handleKeyUp({ code: e.code, preventDefault() {} });
@@ -72,11 +73,11 @@ test('paw-pj8l: with a modal open and focus lost to the page, a key acts on noth
   assert.deepEqual(ran, ['player.toggle']);
 });
 
-test('paw-pj8l: a passKeys dialog (assist) is not a fence: its Space is a command', () => {
+test('paw-pj8l: a passKeys dialog is not a fence: its Space is a command', () => {
   const { r, ran } = setup();
-  // the assist dialog carries data-pass-keys: it matches no part of the guard's modal selector
-  const inAssist = { closest: (sel) => (sel.includes('button') && !sel.startsWith('input') && !sel.includes(':modal') ? {} : null), ownerDocument: docWith(false) };
-  assert.equal(r.guardKey(ev(' ', inAssist)), true);
+  // a passKeys dialog carries data-pass-keys: it matches no part of the guard's modal selector
+  const inPassKeys = { closest: (sel) => (sel.includes('button') && !sel.startsWith('input') && !sel.includes(':modal') ? {} : null), ownerDocument: docWith(false) };
+  assert.equal(r.guardKey(ev(' ', inPassKeys)), true);
   r.handleKeyUp({ code: 'Space', preventDefault() {} });
   assert.deepEqual(ran, ['player.toggle']);
 });
@@ -91,7 +92,7 @@ test('paw-pj8l: the panic stop runs from anywhere: a modal, a text field, the pr
     for (const [key, mods] of [['Escape', { shift: true }], ['Pause', {}]]) {
       const { r, ran } = setup(opts);
       const e = ev(key, target, mods);
-      assert.equal(r.guardKey(e), true, `${key} in ${what}`);
+      assert.equal(r.stopKey(e), true, `${key} in ${what}`);
       assert.equal(e.stopped && e.defaultPrevented, true, `${key} in ${what}: the dialog does not also close`);
       assert.deepEqual(ran, ['playback.panic'], `${key} in ${what}`);
     }

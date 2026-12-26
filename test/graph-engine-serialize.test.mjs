@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRegistry, emptyGraph, addNode, connect, addFrame } from '../src/lib/graph/model.js';
 import { compile } from '../src/lib/graph/eval.js';
 import {
-  GRAPH_VERSION, MIGRATIONS, parseGraph, serializeGraph, parseGraphs, serializeGraphs, stringifyGraphFile, parseGraphFile,
+  GRAPH_VERSION, MIGRATIONS, parseGraph, serializeGraph, parseGraphs, serializeGraphs, stringifyGraphFile,
 } from '../src/lib/graph/serialize.js';
 
 const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
@@ -106,7 +106,7 @@ test('format migrations run from MIGRATIONS', () => {
   assert.ok(diags.some((d) => /newer version/.test(d.message)));
 });
 
-test('frames and lastBake are sanitised and preserved', () => {
+test('frames and lastBake are sanitized and preserved', () => {
   const { graph } = parseGraph({ id: 'g', frames: [{ title: 5, x: 1 }, 'junk'], lastBake: { n1: { axis: 'stroke', key: 'k', hash: 'h', time: 1 } } }, reg);
   assert.equal(graph.frames.length, 1);
   assert.equal(graph.frames[0].title, '');
@@ -149,13 +149,10 @@ test('.pawgraph files', () => {
   const obj = JSON.parse(text);
   assert.equal(obj.format, 'pawgraph');
   assert.equal(obj.version, 1);
-  assert.deepEqual(parseGraphFile(text, reg).graph, g);
-  assert.throws(() => parseGraphFile('{nope', reg), /^Error: not a \.pawgraph file: /);
-  assert.throws(() => parseGraphFile('{"format":"x"}', reg), /not a \.pawgraph file/);
-  assert.throws(() => parseGraphFile('{"format":"pawgraph"}', reg), /not a \.pawgraph file/);
+  assert.deepEqual(parseGraph(obj.graph, reg).graph, g);
   // a preset written as a file loads as a graph (preset-local ids, link ids filled)
   const preset = { id: 'my-preset', name: 'P', description: 'd', tags: [], nodes: [{ id: 'a', type: 't.src', x: 0, y: 0 }, { id: 'b', type: 't.gain', x: 0, y: 0 }], links: [{ from: 'a', out: 'script', to: 'b', in: 'script' }] };
-  const back = parseGraphFile(stringifyGraphFile(preset), reg).graph;
+  const back = parseGraph(JSON.parse(stringifyGraphFile(preset)).graph, reg).graph;
   assert.equal(back.description, 'd');
   assert.equal(back.links.length, 1);
   assert.match(back.links[0].id, /^l/);

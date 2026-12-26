@@ -2,26 +2,25 @@
   TrackerDock: the slim column on the video's left edge (paw-ufv; replaces the corner HUD as the first thing a scripter
   sees). Mounted by TrackingOverlay inside the video stage while the blobs view shows a run's frame.
   - Channels: one row per channel of the run scene on show (pinned parts "Bottom penis", motion groups, still, unassigned),
-    its overlay colour, and the facts to weigh it by (dock.js channelStats): a bar for how much it moves on the stroke
+    its overlay color, and the facts to weigh it by (dock.js channelStats): a bar for how much it moves on the stroke
     axis (against the most moving one), how closely it follows the run's stroke (r), and its share of points lost when
     that is high. Click: hide / show its points on the video (settings tracking.dock.hidden); Ctrl+click: only this one
     (again: all); hover: it is highlighted on the video. With pinned parts, the motion groups (g1..g4, retired from the
     primary UI by paw-9qm) fold into one "Motion groups" row, closed by default; a run without parts lists them as rows.
   - View toggles: points, paths, part outlines, heatmap, labels, camera, axis, fusion view, info card, each a
-    tracking.blobs.* setting (the options popover keeps every one of them with the opacities and the rare ones).
+    tracking.blobs.* setting; skeleton (tracking.skeleton) (the options popover keeps every one of them with the opacities and the rare ones).
   - Pick a pair: two clicks on the video make a moving part / the part it moves against the shot's signal (the store's
     pair flow, paw-9qm: tr.pairPick / tr.pickPairPart; the button shows only when the store has it).
   Collapses to icons (settings tracking.dock.collapsed).
 -->
 <script>
-  import { Icon, IconButton, Popover, ParamForm, tooltip } from '../../ui/kit/index.js';
+  import { Icon, IconButton, Popover, ParamForm, tooltip, contextMenu } from '../../ui/kit/index.js';
   import { dockChannels, channelStats } from './dock.js';
 
   let { app, view, schema, values, onchange, onhover = () => {}, colorOf, pick = null, onpick = null } = $props();
 
   const collapsed = $derived(!!app.settings.get('tracking.dock.collapsed', false));
   const hidden = $derived(app.settings.get('tracking.dock.hidden', []) || []);
-  const get = (k, d) => app.settings.get('tracking.blobs.' + k, d);
   // the list and its facts change with the run scene on show, not with every frame (each part a derived of its own:
   // equal values stop the update, so rows and their tooltips stay put during playback)
   const run = $derived(view?.run ?? null), fr = $derived(view?.fr ?? null), tMin = $derived(view?.tMin ?? -Infinity), tMax = $derived(view?.tMax ?? Infinity), aspect = $derived(view?.aspect ?? 16 / 9);
@@ -54,27 +53,35 @@
     } else next = hidden.includes(c.key) ? hidden.filter((k) => k !== c.key) : [...hidden, c.key];
     app.settings.set('tracking.dock.hidden', next);
   }
+  // H13: a row's right-click: what its click and Ctrl+click do, and Show all
+  const rowItems = (c) => [
+    { label: hidden.includes(c.key) ? 'Show this channel' : 'Hide this channel', run: () => toggle(c, {}) },
+    { label: 'Show only this channel', tip: 'Ctrl+click on the row', run: () => toggle(c, { ctrlKey: true }) },
+    { label: 'Show all channels', disabled: !hidden.length, run: () => app.settings.set('tracking.dock.hidden', []) },
+  ];
   const VIEW = [
     { k: 'points', icon: 'dot', label: 'Points' },
-    { k: 'trails', icon: 'history', label: 'Centre paths' },
+    { k: 'trails', icon: 'history', label: 'Center paths' },
     { k: 'seeded', icon: 'target', label: 'Part outlines' },
     { k: 'heat', icon: 'heatmap', label: 'Heatmap' },
     { k: 'labels', icon: 'flag', label: 'Labels', on: (v) => v !== 'off', set: (v) => (v === 'off' ? 'short' : 'off') },
     { k: 'camera', icon: 'film', label: 'Camera motion' },
     { k: 'axis', icon: 'axis', label: 'Stroke axis + pair' },
     { k: 'fusion', icon: 'layers', label: 'Fusion view: how each part feeds the fused stroke (when the shot uses Fused)' },
-    { k: 'hud', icon: 'info', label: 'Info card: the run\'s numbers, the sidecar\'s pick and why, a sparkline' },
+    { k: 'hud', icon: 'info', label: 'Info card: the run\'s numbers, the tracker\'s pick and why, a sparkline' },
+    { k: 'skeleton', key: 'tracking.skeleton', icon: 'bezier', label: 'Skeleton' },
   ];
-  const isOn = (o) => { const v = get(o.k, undefined); return o.on ? o.on(v) : !!v; };
-  const flip = (o) => { const v = get(o.k, undefined); app.settings.set('tracking.blobs.' + o.k, o.set ? o.set(v) : !v); };
+  const keyOf = (o) => o.key || 'tracking.blobs.' + o.k;
+  const isOn = (o) => { const v = app.settings.get(keyOf(o), undefined); return o.on ? o.on(v) : !!v; };
+  const flip = (o) => { const v = app.settings.get(keyOf(o), undefined); app.settings.set(keyOf(o), o.set ? o.set(v) : !v); };
 </script>
 
 <div class="tdock" class:col={collapsed} data-testid="tracker-dock">
   <div class="head">
     <IconButton icon={collapsed ? 'chevron-right' : 'chevron-left'} size="sm" label={collapsed ? 'Expand the tracker dock' : 'Collapse the tracker dock to icons'} onclick={() => app.settings.set('tracking.dock.collapsed', !collapsed)} />
-    {#if !collapsed}<span class="k-caps grow">Trackers</span>{/if}
+    {#if !collapsed}<span class="k-caps grow" {@attach tooltip('Parts of this run: click to hide or show their points\nCtrl+click shows only that one')}>Parts</span>{/if}
     <Popover title="Tracker view options" placement="right-start">
-      {#snippet trigger({ props })}<IconButton {...props} icon="sliders" size="sm" label="Tracker view options: opacity, heat, smoothing, ..." />{/snippet}
+      {#snippet trigger({ props })}<IconButton {...props} icon="sliders" size="sm" label="Tracker view options" />{/snippet}
       <div class="opts"><ParamForm {schema} {values} {onchange} collapsible={false} /></div>
     </Popover>
   </div>
@@ -91,7 +98,7 @@
       {/if}
       {#if !(fold && isG(c) && !gOpen)}
       <button class="row" class:off style:--c={colorOf(c)} data-key={c.key} aria-pressed={!off}
-        onclick={(e) => toggle(c, e)} onpointerenter={() => onhover(c)} onpointerleave={() => onhover(null)} {@attach tooltip(tip(c, f))}>
+        onclick={(e) => toggle(c, e)} onpointerenter={() => onhover(c)} onpointerleave={() => onhover(null)} {@attach tooltip(tip(c, f))} {@attach contextMenu(() => rowItems(c))}>
         <span class="sw"></span>
         {#if !collapsed}
           <span class="nm">{c.label}</span>

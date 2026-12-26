@@ -8,7 +8,7 @@
 //    the 1024 (ICO: 16 from -16.svg, 24/32 from -small.svg, 48/64/256 from -app.svg, each with a 1 px clear edge).
 // Construction, carried over from OpenValence's Valence/assets/icons (the Phosphor icon): the #111318 chassis
 // square, corner radius 22 % (225 of 1024), artwork group translate(512 512) scale(1.17) reaching ~80 % of the
-// tile, flat colour (Valence's violet #A78BFA ring arcs, blue #4DA6FF dots, and one per-app accent: Pawscript's
+// tile, flat color (Valence's violet #A78BFA ring arcs, blue #4DA6FF dots, and one per-app accent: Pawscript's
 // highlight pink #FF5CB3 on the core / pad), no glow or gradient; 16 px drawn on a 14 grid with heavier strokes.
 // The mark (r1, the owner's pick): Valence's ring and core with the paw worked in: four blue toes sit in the ring's
 // gaps, fanned over the pink core (the pad), the rest of the ring two arcs below. At 24-32 and 16 px the toes are a

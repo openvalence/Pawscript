@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Filled by tools/msix/pack.mjs. Windows keeps this file's address for the installed app; src-tauri/src/msix.rs reads
+     MainPackage from it. No update settings element: with one, Windows installs a new version of a desktop app without asking.
+     The app looks here itself (src/features/updates/boot.js) and offers the update. -->
+<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2018" Version="{{VERSION}}" Uri="{{SELF}}">
+  <MainPackage Name="{{NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="x64" Uri="{{MSIX}}" />
+</AppInstaller>

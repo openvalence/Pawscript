@@ -10,28 +10,41 @@
 // Valence (playback.valence.host / .port, .instanceId = this install's 8-byte identity, .tokens = {host:port: hex}
 // paired tokens): a LIVE link with a granted segments stream is the output, ahead of a buttplug device. The hub plans
 // and limits (SPEC §9.6): no client speed clamp, one command per grant slot, lead = the link's latencyMs (its stamp
-// lead + the grant's schedule_latency_us), the user offset trims on top. A link that drops turns playback off; a
-// reconnect never resumes motion (SPEC §6.8). Panic also latches the hub's PAUSE (role-exempt); resume is the user's.
+// lead + the grant's schedule_latency_us), the user offset trims on top. Any change of output (the hub up or down,
+// another device, a device gone or back) turns playback off and forgets the position, so nothing moves by itself: a
+// dropped hub never fails over to a stroker and a reconnect never resumes motion (SPEC §6.8). Panic also latches the
+// hub's PAUSE (role-exempt); resume is the user's.
 // Not persisted on purpose: connected and enabled. A launch never moves a toy until the user connects and turns
 // playback on.
 // Safety: every position goes through scheduler.js toDevice (clamped) and bridge.js toSteps (clamped to the
-// feature's range); disable / pause / panic send a stop segment and StopAll; a device that disappears turns
-// playback off; window unload sends StopAll (Rust also stops every device when the window is destroyed).
+// feature's range); a pause sends a stop segment; off / panic stop a toy with StopAll (Rust holds a stroker where it is)
+// and a hub with a stop segment, and forget the position, so the next start is eased; a device that disappears or refuses
+// a command turns playback off; the app's close (writing.svelte.js closeApp) and the page's unload turn it off (Rust also
+// stops every toy when the window is destroyed). What runs when this page dies: a toy, buttplug/src/lib.rs; a hub ends the
+// one segment it has and rests (SPEC §11.3).
+// Late (paw-wjpsx): moves are only as fresh as the 5 ms timer. A tick that comes more than LATE_MS after the one before (the
+// page hung, its timers were slowed) stops the device, and nothing is sent until the ticks have been on time for LATE_MS; the
+// video's clock standing still that long while it plays (or 1.5 frames, when stepped play is slower) is a pause. Reverse play is followed as a paused scrub. While no tick comes at all Rust stops a toy: it is told
+// every BEAT_MS that the page is alive, and answers whether it had to stop. (Measured Dec 2026: WebView2 does not slow the timer of a minimized Pawscript.)
 
 import { rooted } from '../../lib/rooted.svelte.js';
 import { createScheduler } from './scheduler.js';
 import { tauriBridge, noBridge, toSteps } from './bridge.js';
 import { configFor } from './config.js';
 import { activeProfile } from '../review/logic/profiles.js';
-import { listProfiles } from '../../lib/analyze/profiles.js';
+import { listProfiles, limitsMode } from '../../lib/analyze/profiles.js';
+import { playScript, interpolationOf, feedStepMs } from '../../lib/analyze/device-model.js';
 import { createValenceLink, toHex, fromHex } from '../../lib/valence/link.js';
 import { finalOf } from '../../lib/finish.js';
-import { scriptOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
+import { playedAxis } from '../../lib/script-of.js';   // paw-x7w7: baked + live
+import { playheadFrameStart } from '../../lib/lane.js';
 
 export { rangeOf } from './config.js';
 
 const instances = new WeakMap();
 const TICK_MS = 5, READOUT_MS = 33, METER_MS = 2000;
+const LATE_MS = 900, BEAT_MS = 200;   // buttplug/src/lib.rs LATE is longer than both together
+const STOP_WAIT_MS = 1500;   // a stop with no answer by then counts as not sent
 
 /** opts.bridge: a fakeBridge() for harnesses; otherwise the embedded server in Tauri, else noBridge(). opts.WebSocketImpl:
  *  the Valence link's socket (tests). */
@@ -54,13 +67,19 @@ class Playback {
   scanning = $state(false);
   devices = $state.raw([]);
   deviceIndex = $state(null);
-  enabled = $state(false);
+  #on = $state(false);
+  get enabled() { return this.#on; }
+  set enabled(on) { if (on !== this.#on) { this.#on = on; this.#stopKey(on); } }
   previewing = $state(false);
   pos = $state(null);             // commanded position now, 0..1 (the live readout)
   meter = $state.raw([null, null]);   // [min, max] commanded over the last 2 s
   valence = $state.raw(null);         // the Valence link's status (link.js), null with no link
   sent = 0;
   #root; #bridge; #sched; #timer = 0; #lastReadout = 0; #samples = []; #preview = null; #off = []; #link = null; #ws;
+  #flying = null;   // the last position command a toy has not answered yet
+  #tickAt = 0; #beatAt = 0; #holdTo = 0; #media = null; #mediaAt = 0;   // when the timer last ran, the last beat, nothing is sent before; the video's clock and when it last moved
+  #out = '';   // the output the scheduler's position belongs to (#syncOutput)
+  #of = null; #loads = 0;   // the app and which of its documents the switch was turned on for (#syncOutput)
 
   /** The app it plays: the shown tab's (paw-shgb). */
   get #app() { return this.#root.tabs?.current ?? this.#root; }
@@ -71,10 +90,11 @@ class Playback {
     this.#bridge = bridge || (app.backend?.isTauri ? tauriBridge() : noBridge());
     this.#sched = createScheduler({ send: (c) => this.#send(c) });
     this.#off.push(this.#bridge.onDevices((l) => this.#setDevices(l)), this.#bridge.onScanning((s) => (this.scanning = !!s)));
-    if (typeof window !== 'undefined') window.addEventListener('beforeunload', () => this.#bridge.stopAll().catch(() => null));
+    this.#bridge.onStopKey?.(() => this.panic());
+    this.#bridge.stopKey?.(false)?.catch(() => null);   // a page that crashed while playback was on left it held
+    if (typeof window !== 'undefined') window.addEventListener('beforeunload', () => { this.setEnabled(false); this.#bridge.stopAll().catch(() => null); });
   }
 
-  get bridgeKind() { return this.#bridge.kind; }
   get settings() { return this.#app.settings; }
   get profile() { return activeProfile(this.#app.settings); }
   get profiles() { return listProfiles(this.#app.settings.get('review.profiles', [])); }
@@ -84,7 +104,7 @@ class Playback {
   get connected() { return this.status === 'on'; }
   get valenceReady() { return !!this.valence?.canPlay; }
   get ready() { return this.valenceReady || (this.connected && !!this.device?.linear.length); }
-  get active() { return this.ready && (this.enabled || this.previewing); }
+  get active() { return this.ready && this.enabled; }   // the switch alone: nothing else moves the device (paw-wjpsx)
   get outputName() { return this.valenceReady ? this.valence.hubName || 'Valence hub' : this.device?.name || ''; }
   get config() {
     const c = configFor(this.#app.settings, this.profile, this.device), v = this.valence;
@@ -117,10 +137,11 @@ class Playback {
   }
   async disconnect() {
     await this.stop(false);
-    this.status = 'off'; this.scanning = false; this.lost = '';
+    this.status = 'off'; this.scanning = false;
     if (!this.valenceReady) { this.enabled = false; this.previewing = false; }
     this.#runTimer();
     this.#setDevices([]);
+    this.lost = '';   // paw-5vp4: after #setDevices, which takes the device going as lost: the user's own Disconnect is not a fault
     await this.#bridge.shutdown().catch(() => null);
   }
   toggleConnection() { return this.status === 'off' ? this.connect() : this.disconnect(); }
@@ -149,12 +170,11 @@ class Playback {
   disconnectValence() {
     const l = this.#link;
     if (!l) return;
-    if (this.valenceReady && this.active) this.#sched.tick(performance.now(), { script: this.#script(), playing: false, rate: 1, mediaMs: this.#app.player.timeMs });
+    if (this.valenceReady && this.active) this.#stopOutput();
     this.#link = null;
     l.close();
     this.valence = null;
-    if (!this.ready) { this.enabled = false; this.previewing = false; this.#preview = null; }
-    this.#sched.reset(true);
+    this.#syncOutput();
     this.#runTimer();
   }
   toggleValence() { return this.#link ? this.disconnectValence() : this.connectValence(); }
@@ -179,29 +199,53 @@ class Playback {
     this.set('device', d.name);
   }
   setEnabled(on) {
+    this.#syncOutput();
     if (on && !this.ready) { this.#app.toast?.(this.connected ? 'Pick a device with a position axis' : 'Connect a device first', 'warn'); return; }
-    if (!on && this.enabled) this.stop(false);
+    if (!on && this.enabled) this.stop(false).then((why) => { if (why) this.#notStopped(why); });
     this.enabled = !!on;
   }
   toggle() { this.setEnabled(!this.enabled); }
 
-  /** Stop the device: a stop segment, then StopAll; ends a preview. pausePlayer: also pause the video (panic). */
-  async stop(pausePlayer = true) {
-    const was = this.#preview;
+  /** Stop the device; ends a preview. pausePlayer: also pause the video (panic). Resolves to '' or why no stop reached it. */
+  stop(pausePlayer = true) {
     this.#preview = null; this.previewing = false;
     if (pausePlayer) this.#app.player.pause?.();
-    if (this.#timer && (this.device || this.valenceReady)) this.#sched.tick(performance.now(), { script: this.#script(), playing: false, rate: 1, mediaMs: this.#app.player.timeMs });
-    this.#sched.reset();
-    if (was?.restore != null) this.enabled = was.restore;
-    await this.#bridge.stopAll().catch(() => null);
+    return this.#stopOutput();
   }
-  /** Panic: playback off, video paused, device stopped. Works whatever the state. */
-  panic() {
+  /** The stop itself, at once (the hub's segment goes out before this returns). The position is unknown after it: the next
+   *  move is eased. */
+  async #stopOutput() {
+    // the scheduler's position is the output's it was sent to: a hub that has only just become ready gets no stop meant for a toy
+    if (this.#out === 'valence' && this.valenceReady) this.#sched.stop(performance.now(), { script: this.#script(), rate: 1, mediaMs: this.#app.player.timeMs });
+    const n = this.sent, flying = this.#flying;
+    this.#sched.reset(true);
+    try {
+      await this.#bridge.stopAll();
+      // a command still on its way may land after the stop: stopped once more, unless playback has moved on
+      if (flying && (await flying, this.sent === n)) await this.#bridge.stopAll();
+      return '';
+    } catch (e) { return e?.message || String(e); }
+  }
+  /** Pause stops the device whatever window is in front, while playback is on (paw-wjpsx); not when the user took the key off it. */
+  #stopKey(on) {
+    const mine = this.#app.commands?.keysFor('playback.panic')?.includes('Pause');
+    this.#bridge.stopKey?.(on && !!mine)?.then((held) => {
+      if (mine && on && !held && this.enabled) this.#app.toast?.('Another program holds the Pause key: here it stops the device only inside Pawscript', 'warn');
+    }).catch(() => null);
+  }
+  #notStopped(why) { this.#app.toast?.(`Could not stop the device: ${why}. Turn it off`, 'error'); }
+  /** Panic: playback off, video paused, device stopped. Works whatever the state, and says what came of it (paw-wjpsx). */
+  async panic() {
+    const link = this.#link, had = link || this.lost || this.devices.length;
+    const stopped = this.stop(true);
     this.enabled = false;
-    if (this.valence?.phase === 'live') this.valenceOp('pause');
-    const r = this.stop(true);
-    this.#app.toast?.('Device stopped', 'warn');
-    return r;
+    const hub = !link ? '' : this.valence?.phase !== 'live' ? 'the hub is not connected' : Promise.resolve().then(() => link.pause()).then(() => '', (e) => e?.message || String(e));
+    let timer;
+    const late = new Promise((r) => { timer = setTimeout(() => r('no answer'), STOP_WAIT_MS); });
+    const why = await Promise.race([late, Promise.all([stopped, hub]).then((all) => (this.lost && !this.device ? this.lost + ' left' : all.find(Boolean) || ''))]);
+    clearTimeout(timer);
+    if (why) this.#notStopped(why);
+    else this.#app.toast?.(had ? 'Device stopped' : 'No device is connected', 'warn');
   }
 
   /** The span to preview: the I/O range, else the selected points' span; null when neither has length. */
@@ -214,32 +258,65 @@ class Playback {
     for (const t of ats) { if (t < t0) t0 = t; if (t > t1) t1 = t; }
     return t1 > t0 ? { t0, t1 } : null;
   }
-  /** Play the span once on the device (playback forced on for it), then park the playhead where it was. */
+  /** Play the span once on the device, which is on, then park the playhead where it was. */
   preview() {
     const s = this.previewSpan();
-    if (!s || !this.ready) return false;
-    const p = this.#app.player, back = p.timeMs;
+    this.#syncOutput();
+    if (!s || !this.active) return false;
+    const p = this.#app.player, back = playheadFrameStart(p);
     const native = typeof p.playRange === 'function' && !!p.el;
-    this.#preview = { ...s, back, native, started: false, restore: this.enabled };
+    const T = (this.#preview = { ...s, back, native, started: false });
     this.previewing = true;
-    if (native) p.playRange(s.t0, s.t1, back);
+    if (native) p.playRange(s.t0, s.t1, back).then((went) => { if (!went && this.#preview === T) this.#endPreview(); });   // a click won the seek: nothing plays, the preview is over
     else Promise.resolve(p.seek(s.t0)).then(() => p.play());
     return true;
   }
 
-  #script() { const app = this.#app, d = app.doc; return finalOf(app, 'stroke' in d.axes || scriptOf(app, 'stroke').length ? 'stroke' : d.activeAxis); }   // the final (lib/finish.js over lib/script-of.js: baked + live, paw-x7w7): what exports
+  #endPreview() { this.#preview = null; this.previewing = false; }
+
+  /** The speed the video runs at: the stepped play's own (L doubles it, below 0.1x), else the player's. */
+  get #rate() { const p = this.#app.player; return p.shuttle > 0 ? p.shuttle : p.rate || 1; }
+  #script() { const app = this.#app; return this.#fed(finalOf(app, playedAxis(app))); }   // the final (lib/finish.js over lib/script-of.js: baked + live, paw-x7w7): what exports
+  #feed = { s: null, key: '', out: null };
+  /** paw-fdryc: what the device is sent: the profile's command script (PCHIP sub-steps at its command interval, longer at rates over 1x, as the lanes draw
+   *  it; device-model.js playScript); the script itself for a planner profile (the Capstan) and for the Valence hub, which plan. */
+  #fed(s) {
+    const p = this.profile;
+    if (this.valenceReady || limitsMode(p) === 'planner' || !s?.length) return s;
+    const gap = this.device?.gap_ms || 0, rate = this.#rate, key = `${interpolationOf(p)}|${feedStepMs(p, gap, rate)}`, F = this.#feed;
+    if (F.s !== s || F.key !== key) { F.s = s; F.key = key; F.out = playScript(s, p, gap, rate); }
+    return F.out;
+  }
   #setDevices(list) {
     const was = this.device;
     this.devices = Array.isArray(list) ? list : [];
-    if (was && !this.device) {   // the device left: never resume by itself when it comes back
-      if (!this.valenceReady) { this.enabled = false; this.previewing = false; this.#preview = null; this.#sched.reset(true); }
-      this.deviceIndex = null; this.lost = was.name || 'device';
-    }
+    if (was && !this.device) { this.deviceIndex = null; this.lost = was.name || 'device'; }   // the device left
     if (this.deviceIndex == null) {   // the last device picked, else the first with a position axis
       const name = this.#app.settings.get('playback.device', '');
       const d = this.devices.find((x) => x.linear.length && x.name === name) || this.devices.find((x) => x.linear.length);
       if (d) { this.deviceIndex = d.index; this.lost = ''; }
     }
+    this.#syncOutput();
+  }
+  /** The output changed (the hub up or down, another device, the device gone or back): playback off and the position
+   *  forgotten, so nothing moves until the user turns it on again, and then from a slow first move (scheduler.js). */
+  #syncOutput(msg = 'Device playback off: the output changed') {
+    const d = this.device, app = this.#app;
+    // the project closed, another tab or another document shown: its script and playhead are not what the user turned this on for
+    if (this.#of?.deref() !== app || this.#loads !== app.loads) {
+      this.#of = new WeakRef(app); this.#loads = app.loads;
+      this.#halt('Device playback off: the project changed');
+    }
+    const k = this.valenceReady ? 'valence' : this.connected && d?.linear.length ? `bp:${d.index}:${d.name}` : '';
+    if (k === this.#out) return;
+    this.#halt(msg);   // while #out is still the output it leaves
+    this.#out = k;
+  }
+  /** Playback off, the preview ended, the position forgotten; msg is toasted when something was playing. */
+  #halt(msg) {
+    if (msg && (this.enabled || this.previewing)) this.#app.toast?.(msg, 'warn');
+    if (this.enabled) this.#stopOutput().then((why) => { if (why) this.#notStopped(why); });   // the output it leaves, or a device that refused a command, may still be moving
+    this.enabled = false; this.previewing = false; this.#preview = null; this.#sched.reset(true);
   }
   #send({ pos, durMs, endVel }) {
     if (this.valenceReady) {
@@ -253,20 +330,35 @@ class Playback {
     if (!lin || !this.connected) return;
     const { position, ms } = toSteps(lin, pos, durMs);
     this.sent++;
-    this.#bridge.linear(d.index, lin.feature, position, ms).then(() => { if (this.lost && this.deviceIndex === d.index) this.lost = ''; }).catch((e) => { this.error = this.lost = e?.message || String(e); });
+    // refused (a BLE write timing out, the device not answering): it may or may not have run, so the position is unknown;
+    // playback goes off as for a device that left, so a device that answers again never moves by itself
+    const sent = this.#bridge.linear(d.index, lin.feature, position, ms).then(() => { if (this.lost && this.deviceIndex === d.index) this.lost = ''; }).catch((e) => {
+      this.error = this.lost = e?.message || String(e);
+      if (this.deviceIndex === d.index && !this.valenceReady) this.#halt(`Device not responding: ${d.name}. Playback off`);
+    });
+    this.#flying = sent;
+    sent.then(() => { if (this.#flying === sent) this.#flying = null; });
   }
+  #late() { this.#holdTo = performance.now() + LATE_MS; this.#stopOutput(); this.#sched.reset(true, true); }
   #tick() {
     const app = this.#app, p = app.player, now = performance.now();
+    this.#syncOutput();   // catches an output change no event reported (a device picked, the link's status read below)
+    const late = now - this.#tickAt > LATE_MS;
+    this.#tickAt = now;
     if (this.active) {   // first, so the tick that sees the pause still sends the stop segment
       this.#sched.configure(this.config);
+      if (late) this.#late();
+      if (!this.valenceReady && now - this.#beatAt >= BEAT_MS) { this.#beatAt = now; this.#bridge.beat?.()?.then((cut) => { if (cut) this.#late(); }).catch(() => null); }
       const mediaMs = typeof p.now === 'function' ? p.now() : p.timeMs;
-      this.#sched.tick(now, { script: this.#script(), playing: !!p.playing, rate: p.rate || 1, mediaMs });
+      if (mediaMs !== this.#media) { this.#media = mediaMs; this.#mediaAt = now; }
+      const rate = this.#rate, back = !!p.playing && p.shuttle < 0, still = Math.max(LATE_MS, 1.5 * (p.frameMs || 0) / rate);   // at 0.025x a frame stands for 1.3 s
+      if (now >= this.#holdTo) this.#sched.tick(now, { script: this.#script(), playing: !!p.playing && !back && now - this.#mediaAt <= still, back, rate, mediaMs, loop: p.loop });
     }
     const T = this.#preview;
     if (T) {   // the preview ends when its span has played (or the user stopped it)
       if (!T.started) T.started = !!p.playing;
       else if (!T.native && p.playing && p.timeMs >= T.t1) { p.pause(); p.seek(T.back); }
-      else if (!p.playing) { this.#preview = null; this.previewing = false; this.enabled = T.restore; if (!T.restore) this.#sched.reset(); }
+      else if (!p.playing) this.#endPreview();
     }
     if (now - this.#lastReadout >= READOUT_MS) {
       this.#lastReadout = now;
@@ -285,14 +377,12 @@ class Playback {
   #valenceChanged(st) {
     const was = this.valence;
     this.valence = st;
-    if (was?.canPlay && st.phase !== 'live' && this.enabled && !this.ready) {   // the hub went away: never resume by itself
-      this.enabled = false; this.previewing = false; this.#preview = null; this.#sched.reset(true);
-      this.#app.toast?.(`Valence hub disconnected: ${was.hubName || 'hub'}`, 'warn');
-    }
+    const gone = was?.canPlay && !st.canPlay;
+    this.#syncOutput(gone ? (st.phase !== 'live' ? `Valence hub disconnected: ${was.hubName || 'hub'}` : `Valence: ${st.why}. Playback off`) : undefined);
   }
   #runTimer() {
     const want = this.status === 'on' || !!this.#link;
-    if (want && !this.#timer) this.#timer = setInterval(() => this.#tick(), TICK_MS);
+    if (want && !this.#timer) { this.#tickAt = performance.now(); this.#timer = setInterval(() => this.#tick(), TICK_MS); }
     if (!want && this.#timer) { clearInterval(this.#timer); this.#timer = 0; }
   }
   destroy() { clearInterval(this.#timer); this.#link?.close(); for (const f of this.#off) f(); }

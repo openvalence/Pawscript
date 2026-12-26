@@ -1,4 +1,4 @@
-// view.js -- pure transform maths for the video stage: fit / fill / 100 % / custom zoom, pan, quarter-turn
+// view.js -- pure transform math for the video stage: fit / fill / 100 % / custom zoom, pan, quarter-turn
 // rotation and flips, as one affine matrix from video pixels to stage CSS pixels. The <video> element (sized to
 // its intrinsic pixels, transform-origin 0 0) and the overlay canvas use the same matrix, so overlays stay glued.
 // 100 % means one video pixel per device pixel (the only pixel-crisp scale on a HiDPI screen).
@@ -38,20 +38,6 @@ export function viewMatrix(view, cw, ch, vw, vh, dpr = 1) {
   return { a, b, c, d, e: cx - (a * vw + c * vh) / 2 + sx, f: cy - (b * vw + d * vh) / 2 + sy, s };
 }
 
-/** m with the picture moved by (dx, dy) video px first (the stabilised preview): the overlays follow, they map through m. */
-export const shifted = (m, dx, dy) => (dx || dy ? { ...m, e: m.e + m.a * dx + m.c * dy, f: m.f + m.b * dx + m.d * dy } : m);
-/** m with the camera taken out of the picture first (the stabilised preview, paw-a3n): st = {x, y (frame widths / heights),
- *  s (zoom), th (rotation, radians)} of the camera, removed about the frame centre: P -> c + R(-th) (P - c - d) / s.
- *  Translation only (s 1, th 0) = shifted(m, -x * vw, -y * vh). */
-export function stabilised(m, st, vw, vh) {
-  if (!st) return m;
-  const s = st.s || 1, th = st.th || 0;
-  if (s === 1 && !th) return shifted(m, -st.x * vw, -st.y * vh);
-  const co = Math.cos(th) / s, si = Math.sin(th) / s, cx = vw / 2, cy = vh / 2, px = cx + st.x * vw, py = cy + st.y * vh;
-  const A = [co, -si, si, co], bx = cx - (co * px + si * py), by = cy - (-si * px + co * py);   // A = [[co, si], [-si, co]] column-major as a, b, c, d
-  return { ...m, a: m.a * A[0] + m.c * A[1], b: m.b * A[0] + m.d * A[1], c: m.a * A[2] + m.c * A[3], d: m.b * A[2] + m.d * A[3], e: m.e + m.a * bx + m.c * by, f: m.f + m.b * bx + m.d * by };
-}
-
 export const apply = (m, x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
 
 /** Stage CSS px -> video px. */
@@ -60,9 +46,9 @@ export function invert(m, X, Y) {
   return [(m.d * x - m.c * y) / det, (-m.b * x + m.a * y) / det];
 }
 
-/** Stage CSS px -> normalised 0..1 video coordinates (unclamped). */
+/** Stage CSS px -> normalized 0..1 video coordinates (unclamped). */
 export function toNorm(m, vw, vh, X, Y) { const [x, y] = invert(m, X, Y); return [x / vw, y / vh]; }
-/** Normalised 0..1 video coordinates -> stage CSS px. */
+/** Normalized 0..1 video coordinates -> stage CSS px. */
 export const fromNorm = (m, vw, vh, nx, ny) => apply(m, nx * vw, ny * vh);
 
 /** Zoom % as shown to the user (100 = one video px per device px). */
