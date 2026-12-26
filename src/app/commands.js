@@ -221,7 +221,10 @@ export class Registry {
   }
   resetAll() { this.setOverrides({}); this.rebuild(); }
 
-  rebuild() { this.built = this.preset; this.matcher.set(this.bindings()); this.onChange(); }
+  /** What the bindings in the matcher were made from: the preset and the overrides, by content (a settings write makes new objects,
+   *  and a rebuild between the keys of a sequence would drop it). */
+  get #from() { return this.preset + JSON.stringify(this.getOverrides()); }
+  rebuild() { this.built = this.#from; this.matcher.set(this.bindings()); this.onChange(); }
 
   // ---- dispatch ----
   /** Call from a capture-phase pointerdown: Space/Enter on a button the mouse just clicked goes to the app, not the button.
@@ -306,7 +309,7 @@ export class Registry {
     if (isButton(t) && chord === 'Enter' && t.closest('button, [role=button], summary, a[href]') !== this.pointerTarget) return false;
     if (this.held && e.code === this.held.code) { e.preventDefault(); return true; }   // auto-repeat of a key-up command
     clearTimeout(this.pendingTimer);
-    if (this.built !== this.preset) this.rebuild();   // the preset changed (Settings, a Prop): its defaults are the bindings now
+    if (this.built !== this.#from) this.rebuild();   // the preset or the overrides changed elsewhere (Settings, an imported file, another tab's editor)
     // paw-5zpf: a NumPad digit reaches a binding on its own chord ('Num5') first, else the number row's digit as before
     const np = numpadChord(e), mn = np && this.matcher.feed(np, e.timeStamp || Date.now());
     if (mn && !mn.pending && mn.ids.some((id) => this.enabled(id) && this.keyOk(id) && (!typing || this.typingOk(id)))) return this.#first(mn.ids, e);
