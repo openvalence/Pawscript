@@ -142,7 +142,7 @@
   .r { text-align: right; color: var(--tx-mut); }
   .r.low { color: var(--warn-ink); }
   .row.off .sw { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
-  .row.off .nm, .row.off .r { color: var(--tx-faint); text-decoration: line-through; }
+  .row.off .nm, .row.off .r { color: var(--tx-mut); text-decoration: line-through; }
   .row.off .bar { opacity: .35; }
   .views { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; border-top: 1px solid var(--line-1); padding-top: var(--space-2); }
   .col .views { grid-template-columns: 1fr; }

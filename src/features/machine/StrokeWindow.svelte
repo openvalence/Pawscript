@@ -180,5 +180,5 @@
   /* a two-column table: label left, value right, one line each */
   .swro { flex: none; display: grid; grid-template-columns: auto 1fr; gap: 1px var(--space-1); padding: var(--space-2) var(--space-2) var(--space-3); font-size: var(--fs-1); color: var(--tx-mut); white-space: nowrap; }
   .swro > span:nth-child(2n) { text-align: right; color: var(--tx-val); }
-  .swro .u { grid-column: 1 / -1; color: var(--tx-faint); text-align: left; }
+  .swro .u { grid-column: 1 / -1; color: var(--tx-mut); text-align: left; }
 </style>

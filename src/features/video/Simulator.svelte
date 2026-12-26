@@ -318,7 +318,7 @@
   .spd { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; white-space: nowrap; overflow: hidden; padding-left: var(--space-3); border-left: 2px solid var(--sim-speed); }
   .spd .v { font-size: var(--fs-4); line-height: 1.2; color: var(--tx-hi); }
   .u { font-size: var(--fs-1); color: var(--tx-mut); }
-  .lim { font-size: var(--fs-1); color: var(--tx-ghost); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .lim { font-size: var(--fs-1); color: var(--tx-mut); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   /* one line, so playback never changes its height (the graph above would jump); a narrow column drops cmd (the hollow
      marker on the rail still shows it) */
   .ro { container-type: inline-size; }

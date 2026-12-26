@@ -1095,11 +1095,11 @@
   .bandmore :global([data-testid='derive-strip']) { align-self: stretch; border: 0; padding: 0; background: none; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; outline: none; }
   canvas:focus-visible { box-shadow: inset 0 0 0 var(--ring-w, 2px) var(--focus); }
-  .empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--tx-ghost); font: var(--fs-1) var(--mono); }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--tx-mut); font: var(--fs-1) var(--mono); }
   .whytip { position: absolute; z-index: 2; max-width: 260px; padding: 2px 6px; pointer-events: none; font-size: var(--fs-1); line-height: 1.3; color: var(--tx-hi); background: var(--bg-card); border: 1px solid var(--line-2); border-radius: var(--radius); }
   .pick { display: flex; align-items: stretch; gap: 2px; padding: 0 4px; overflow: hidden; white-space: nowrap; background: var(--bg); font: 500 var(--fs-1) / 16px var(--font); }
   .tl:not(.emb) > .pick { --ctl-h-sm: 16px; --fs-2: var(--fs-1); align-items: center; }   /* the Tracker row (Refine, Review): the same chips at its 16 px, whole */
-  .pick .lbl { color: var(--tx-ghost); padding-right: 2px; overflow: hidden; text-overflow: ellipsis; }
+  .pick .lbl { color: var(--tx-mut); padding-right: 2px; overflow: hidden; text-overflow: ellipsis; }
   :global(.k-chip.src) { max-width: 24ch; }   /* the label ellipsized ("Tracker's choice · hips") */
   .sdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--chip); }
   .shint { margin-left: -3px; padding: 0 2px; color: var(--warn-ink); font-size: var(--fs-1); cursor: default; }   /* paw-4c48.10: the shaft reads this shot differently */

@@ -51,3 +51,16 @@ test('words never take the fill colors: --warn is 1.8:1 and --ok 3.4:1 on the li
   for (const { f, src } of all) if (!f.startsWith('features/labeling/'))   /* its marks stand on pictures */ for (const m of src.matchAll(/(?<![-\w])color:\s*var\(--(warn|ok|bad)[,)]/g)) bad.push(`${f}: ${m[0]}`);
   assert.deepEqual(bad, []);
 });
+
+test('words a person has to read are not in the inks for disabled and decorative things (--tx-ghost is about 3:1, --tx-faint under 2:1)', () => {
+  const WORDS = {
+    'app/LibraryMany.svelte': ['.n '], 'features/graph/Palette.svelte': ['.gpal-types b '], 'features/machine/StrokeWindow.svelte': ['.swro .u '],
+    'features/tracking/ScenesPanel.svelte': ['.st '], 'features/tracking/TrackerDock.svelte': ['.row.off .nm, .row.off .r '],
+    'features/tracking/TrackingLane.svelte': ['.empty ', '.pick .lbl '], 'features/video/Simulator.svelte': ['.lim '],
+  };
+  for (const [f, sels] of Object.entries(WORDS)) for (const sel of sels) {
+    const { src } = all.find((x) => x.f === f), i = src.indexOf(`  ${sel}{`);
+    assert.ok(i > 0, `${f}: no rule ${sel}`);
+    assert.doesNotMatch(src.slice(i, src.indexOf('}', i)), /[^-]color:\s*var\(--tx-(ghost|faint)/, `${f} ${sel}`);
+  }
+});

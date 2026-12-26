@@ -192,7 +192,7 @@
   .gpal-types { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; }
   .gpal-label + .gpal-types { margin-left: auto; }
   .gpal-types i, .gpal-port i { width: 6px; height: 6px; border-radius: 50%; background: var(--tc); display: inline-block; }
-  .gpal-types b { color: var(--tx-ghost); font-weight: 400; font-size: var(--fs-1); }
+  .gpal-types b { color: var(--tx-mut); font-weight: 400; font-size: var(--fs-1); }
   .gpal-fav { flex: none; width: 18px; height: 18px; padding: 0; border: 0; background: none; color: var(--tx-ghost); cursor: pointer; font-size: var(--fs-2); line-height: 1; }
   .gpal-fav[aria-pressed='true'] { color: var(--series-yellow); }
   .gpal-item:not([data-cur]) .gpal-fav[aria-pressed='false'] { visibility: hidden; }
