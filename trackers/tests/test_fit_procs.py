@@ -87,9 +87,13 @@ def alive(pid):
     if os.name != "nt":
         try:
             os.kill(pid, 0)
-            return True
         except OSError:
             return False
+        try:   # Linux: ended, but nobody has collected it (a container without an init)
+            with open(f"/proc/{pid}/stat") as f:
+                return f.read().rpartition(")")[2].split()[0] != "Z"
+        except OSError:
+            return os.name == "posix" and not os.path.isdir("/proc/self")
     import ctypes
     k = ctypes.windll.kernel32
     k.OpenProcess.restype = ctypes.c_void_p
