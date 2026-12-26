@@ -1718,7 +1718,7 @@ class Project {
   }
 
   /** Where a document that never had a place can go: <stem>.pawproj beside its video / funscript (unless that name is
-   *  taken, or the setting project.newIn says the projects folder), then <data_dir>/projects/<name>-<id>.pawproj. */
+   *  taken, or project.newIn is the library and it could not go there), then <data_dir>/projects/<name>-<id>.pawproj. */
   async #places() {
     const out = [], base = this.base, be = this.app.backend;
     // paw-tghb8: bound for the library: <library>/<oshash>/<stem>.pawproj only (the clash folder when that one holds another
@@ -1739,7 +1739,8 @@ class Project {
         throw new Error(`the library folders for ${L.fileName(video)} already hold another video's project`);
       }
     }
-    if (base && this.app.settings.get('project.newIn') !== 'appData' && !(await this.#exists(L.stem(base) + '.pawproj'))) out.push(L.stem(base) + '.pawproj');
+    // scripts with no video cannot be in the library (its folders are named by the video): beside them, whatever the setting
+    if (base && (!this.app.doc.media?.path || this.app.settings.get('project.newIn') !== 'appData') && !(await this.#exists(L.stem(base) + '.pawproj'))) out.push(L.stem(base) + '.pawproj');
     try {
       const dir = await this.#projectsDir();
       await be.makeDir?.(dir);

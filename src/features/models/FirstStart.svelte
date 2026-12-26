@@ -1,14 +1,17 @@
 <!-- FirstStart (paw-cdot): the first-start page: what Pawscript is, the graphics card found and what runs on it, one recommended
      download with its size (the full list is one click away), its progress, the runtime's unpack, and how the work goes in five short
-     films. Up before the app when the runtime is not there yet (a release without runtime.zip), or the needed models are missing on a
+     films. A new profile answers the setup's questions beside it (onboard/Questions.svelte) while it downloads, each answer kept at once;
+     the films are one press away, and at the end the page waits for a press, for he may be in the middle of one. Up before the app when the runtime is not there yet (a release without runtime.zip), or the needed models are missing on a
      first start (first-start.js: `app`), and for the unpack alone when a start finds a zip to unpack (setup-screen.js: `status`,
      `first`, `free`). Every state has its own words in the same places: nothing on the page moves when one follows another.
      "Not now" when the app can run without it: the runtime is there (Settings > Models downloads later), or the one of the
-     version before or for the other make of card is (the next start asks again). ondone(true): the app may start; ondone(false): the setup was refused. -->
+     version before or for the other make of card is (the next start asks again). ondone(true): the app may start, ondone(a command's id): and run this then; ondone(false): the setup was refused. -->
 <script>
   import { Button, Icon, ProgressBar } from '../../ui/kit/index.js';
   import ModelsList from './ModelsList.svelte';
   import Films from '../onboard/Films.svelte';
+  import Questions from '../onboard/Questions.svelte';
+  import { QUESTIONS, isNew, answered } from '../onboard/questions.svelte.js';
   import { models, choice, cardFor, download, cancel, plan, pickedIds, needsRuntime, olderRuntime, canGoOn, refresh, LATER, EMBEDDED, RECOMMENDED } from './store.svelte.js';
   import { fmtBytes, isRuntime } from './logic.js';
   import { cardWords, overall, unpackMeter } from './setup.js';
@@ -16,7 +19,7 @@
   import { dropped } from '../../app/sources.js';
   import { dropOnModels } from './drop.js';
   import { getCurrentWebview } from '@tauri-apps/api/webview';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
 
   let { app = null, status = null, free = null, first = null, ondone } = $props();
 
@@ -34,8 +37,11 @@
   // the runtime's own folder may be on another drive than a models folder he chose: then no word on the room
   const tight = $derived(p?.free != null && p.free < p.room && !(app.settings.get('models.dir') || '').trim());
 
-  let choosing = $state(false);
-  let phase = $state(first ? 'unpack' : 'pick');   // 'pick' | 'download' | 'unpack' | 'stop' (refused, failed) | 'open'
+  const asking = untrack(() => !!app && isNew(app.settings));
+  const home = asking ? 'setup' : 'films';
+  let view = $state(home);   // the right side: 'setup' (the questions) | 'films' | 'list' (what to download)
+  let phase = $state(first ? 'unpack' : 'pick');   // 'pick' | 'download' | 'unpack' | 'stop' (refused, failed) | 'ready' (asking: it waits for him) | 'open'
+  const choosing = $derived(view === 'list' && (phase === 'pick' || phase === 'download'));
   let total = $state(0), rate = 0, title = $state('Set up Pawscript');
   $effect.pre(() => { if (app && phase === 'pick') title = older ? 'This version of Pawscript needs a newer runtime' : runtime ? 'Set up Pawscript' : 'Download the tracker models'; });   // kept while it downloads
   let un = $state.raw(first), meter = $state.raw({ frac: null, words: '' });
@@ -67,14 +73,16 @@
     }
   }
   /** The app's turn. It is built in one go on this thread: the page says so and is painted first. */
-  async function open() {
+  async function open(run) {
     phase = 'open';
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    ondone?.(true);
+    ondone?.(run || true);
   }
-  function done(seen = true) {
-    if (seen) { app.settings.set('models.setupDone', true); app.settings.flush(); }
-    return open();
+  /** Leaves for the app: whatever is not answered keeps the pick it shows. run: a command for it to start with. */
+  function done(run) {
+    app.settings.set('models.setupDone', true);
+    if (asking) answered(app.settings); else app.settings.flush();
+    return open(run);
   }
   function notNow() {
     if (goOn) sessionStorage.setItem(LATER, '1');
@@ -92,11 +100,13 @@
       await refresh(app);
       if (why) models.error = why;
     }
-    if (models.error) phase = 'pick'; else done();
+    if (models.error) phase = 'pick';
+    else if (!asking) done();
+    else { phase = 'ready'; app.settings.set('models.setupDone', true); app.settings.flush(); }
   }
 </script>
 
-<div class="fs" data-testid="first-start" data-phase={phase} data-models-drop>
+<div class="fs" class:asking data-testid="first-start" data-phase={phase} data-models-drop>
   <div class="page">
     <section class="tell">
       <header>
@@ -127,7 +137,11 @@
           <div class="head"><b>{phase === 'open' ? 'Opening Pawscript' : setupText(un || { state: 'unpacking' })}</b>{#if phase === 'open' || meter.frac != null}<span class="k-num big">{phase === 'open' ? 100 : Math.floor(meter.frac * 100)}%</span>{/if}</div>
           <ProgressBar value={phase === 'open' ? 1 : meter.frac} aria-label="Setting up" data-testid="setup-bar" />
           <p class="k-num nums">{phase === 'open' ? 'Everything is in place' : meter.words || 'Reading the archive'}</p>
-          <p class="k-hint">This takes about a minute, one time. Pawscript opens by itself when it is done.</p>
+          <p class="k-hint">This takes about a minute, one time.{#if !asking}{' '}Pawscript opens by itself when it is done.{/if}</p>
+        {:else if phase === 'ready'}
+          <div class="head"><b>Everything is in place</b></div>
+          <p>The tour makes a script of a short sample video with you.</p>
+          <p class="k-hint">Your answers are kept as they are now.</p>
         {:else if phase === 'stop'}
           <div class="head"><b>The setup stopped</b></div>
           <p class="err" data-testid="setup-error">{setupText(un)}</p>
@@ -149,16 +163,29 @@
           {#if canSkip}<Button size="lg" disabled={!!models.job} onclick={notNow} tip={goOn ? 'Goes on with the runtime you have; the next start asks again' : ''} data-testid="first-start-later">Not now</Button>{/if}
         {:else if phase === 'download'}
           <Button size="lg" disabled={!models.job} onclick={stop} tip="The part that is here is kept" data-testid="first-start-cancel">Cancel</Button>
+        {:else if phase === 'ready'}
+          <Button variant="primary" size="lg" onclick={() => done()} data-testid="first-start-open">Open Pawscript</Button>
+          <Button size="lg" icon="play" onclick={() => done('help.tour')} data-testid="first-start-tour">Take the tour (5 minutes)</Button>
         {/if}
       </div>
-      {#if app && (phase === 'pick' || phase === 'download')}
-        <div><Button size="sm" variant="ghost" class="choose" icon={choosing ? 'film' : 'list'} aria-expanded={choosing} onclick={() => (choosing = !choosing)} data-testid="first-start-choose">{choosing ? 'Back to the films' : 'Choose what to download'}</Button></div>
+      {#if app}
+        <div class="views">
+          {#if view !== home && (choosing || view !== 'list')}<Button size="sm" variant="ghost" icon={asking ? 'settings' : 'film'} onclick={() => (view = home)} data-testid="first-start-back">{asking ? 'Back to the questions' : 'Back to the films'}</Button>{/if}
+          {#if !choosing && (phase === 'pick' || phase === 'download')}<Button size="sm" variant="ghost" icon="list" onclick={() => (view = 'list')} data-testid="first-start-choose">Choose what to download</Button>{/if}
+          {#if asking && view !== 'films'}<Button size="sm" variant="ghost" icon="film" onclick={() => (view = 'films')} data-testid="first-start-films">See how the work goes</Button>{/if}
+        </div>
       {/if}
     </section>
 
     <section class="show">
-      {#if choosing && app && (phase === 'pick' || phase === 'download')}
+      {#if choosing}
         <div class="box"><ModelsList {app} pick /></div>
+      {:else if asking && view !== 'films'}
+        <div class="box ask" data-testid="first-start-questions">
+          <h2>How do you like to work?</h2>
+          <Questions {app} list={QUESTIONS} />
+          <p class="k-hint">Each answer is kept as you pick it. All of them are in Settings later.</p>
+        </div>
       {:else}
         <Films />
       {/if}
@@ -189,7 +216,11 @@
   .err { color: var(--bad-ink); overflow-wrap: anywhere; }
   .tight { color: var(--warn-ink); }
   .go { display: flex; flex-wrap: wrap; gap: var(--space-4); min-height: var(--ctl-h-lg); }
-  .tell :global(.choose) { margin-left: calc(-1 * var(--pad-x)); color: var(--tx-mut); }
+  .views { display: flex; flex-wrap: wrap; margin-left: calc(-1 * var(--pad-x)); }
+  .views :global(button) { color: var(--tx-mut); }
+  .asking .page { height: min(640px, 100%); }
+  .ask { display: grid; align-content: start; gap: var(--space-5); padding: var(--space-6); }
+  h2 { margin: 0; font-size: var(--fs-5); font-weight: 500; line-height: var(--lh-tight); color: var(--tx-hi); }
   .box { height: 100%; box-sizing: border-box; overflow: auto; border: 1px solid var(--line-1); border-radius: var(--radius); background: var(--bg-raised); }
   .foot { text-align: center; }
   @media (max-height: 660px) { .fs { padding-top: var(--space-6); gap: var(--space-4); } .tell { gap: var(--space-5); } }

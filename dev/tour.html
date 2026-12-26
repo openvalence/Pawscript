@@ -78,7 +78,7 @@ window.__TAURI_INTERNALS__ = { convertFileSrc: (p) => be.mediaUrl(p) };   // the
 be.files.set(HOME + '\\Videos\\desktop.ini', '');   // so the Videos folder is there
 for (const p of q.getAll('there')) be.files.set(p, '');
 
-if (q.has('live')) localStorage.setItem('pawscript.settings', JSON.stringify({ 'onboard.scripts': 'live', 'onboard.welcome': false }));
+if (q.has('live')) localStorage.setItem('pawscript.settings', JSON.stringify({ 'onboard.scripts': 'live', 'onboard.asked': '99' }));
 const app = bootApp({ backend: be, storage: q.has('storage') ? localStorage : null });
 mount(Shell, { target: document.getElementById('app'), props: { app } });
 Object.defineProperty(window, 'app', { get: () => app.tabs.current, configurable: true });

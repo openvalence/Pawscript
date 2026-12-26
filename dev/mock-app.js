@@ -206,6 +206,7 @@ export function createMockApp({ doc = sampleDoc(), commands = [], core = true, v
   const app = createApp({ backend, storage, commands: core ? [commands, coreFor(lanes ? ['lanes'] : [])] : commands });
   // Task 2.4: the document stores shots and marks; an old-shape doc would load as an empty timeline and pass for the wrong reason
   for (const k of ['scenes', 'acts']) if (doc && k in doc) throw new Error(`createMockApp: doc.${k} no longer loads; pass shots / marks (test/timeline-fixtures.mjs fromScenes)`);
+  if (app.settings.values['project.newIn'] == null) app.settings.set('project.newIn', 'beside');   // beside the video, as its tests and pages were written; a new profile of the app itself: the library
   app.load(doc);
   if (video) app.player.attach(video);
   if (keys && typeof window !== 'undefined') {

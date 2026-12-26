@@ -18,9 +18,10 @@ if (window.__PAW_OS__ === 'linux') { (window.__PAW_POLL_FRAMES__ ? pollFrames : 
 // Settings live in the native settings blob (src-tauri API.md settings_get/settings_set); this adapter gives
 // the Settings store its Storage-like shape. A corrupt settings file is reported once it is mounted.
 async function nativeStorage(backend) {
+  const lost = { 'onboard.hints': false };   // settings that could not be read are no new profile: no setup, and projects stay where they were (questions.svelte.js initSetup)
   try {
     const { value, warning } = await backend.settingsGet();
-    let blob = value && typeof value === 'object' ? value : {};   // what the file holds: kept current by setItem (Settings.flush re-reads it)
+    let blob = value && typeof value === 'object' ? value : warning ? lost : {};   // what the file holds: kept current by setItem (Settings.flush re-reads it)
     // only the settings key is the native blob: the usage ring / counts (same storage object) stay in localStorage,
     // else every usage flush overwrote the settings file with its counters
     const native = (k) => k === 'pawscript.settings';
@@ -30,6 +31,7 @@ async function nativeStorage(backend) {
     }, warning };
   } catch (e) {
     console.warn('[settings] native settings unavailable, using localStorage:', e);
+    if (!localStorage.getItem('pawscript.settings')) localStorage.setItem('pawscript.settings', JSON.stringify(lost));
     return { storage: localStorage, warning: `Your settings could not be read: ${e?.message || e}\nThe defaults are used for now and your settings file is unchanged. Close what holds the file, then start Pawscript again` };
   }
 }
@@ -44,10 +46,12 @@ export async function start(settled) {
   const backend = inTauri ? tauriBackend() : (await import('../dev/mock-app.js')).mockBackend();
   const { storage, warning } = inTauri ? await nativeStorage(backend) : { storage: localStorage, warning: null };
   settled();
-  if (inTauri && !(await firstStartDone({ backend, storage }))) return;   // paw-cdot: the runtime / models to download first
+  const first = !inTauri || (await firstStartDone({ backend, storage }));   // paw-cdot: the runtime / models to download first
+  if (!first) return;
   const app = bootApp({ backend, storage });
   mount(App, { target: document.getElementById('app'), props: { app } });
   screenGone();   // the setup's or the first downloads' page, up until now
+  if (typeof first === 'string') app.commands.run(first);
   if (warning) app.toast(warning, 'warn');
   // Dev only: poke the state from the webview console / a CDP script.
   // paw-shgb: the shown tab's app (each tab is its own app); window.appTabs the tabs themselves

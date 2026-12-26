@@ -1,4 +1,4 @@
 import Tour from './tour/Tour.svelte';
-import Welcome from './Welcome.svelte';
+import Setup from './Setup.svelte';
 
-export default [{ id: 'onboard.tour', component: Tour }, { id: 'onboard.welcome', component: Welcome }];
+export default [{ id: 'onboard.tour', component: Tour }, { id: 'onboard.setup', component: Setup }];
