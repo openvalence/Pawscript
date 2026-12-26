@@ -225,4 +225,4 @@ Every dependency and model with its license: `THIRD-PARTY.md`, and the texts the
 
 ## About this copy
 
-This is the public source of Pawscript, exported from the working tree at `ca5258ec7ad0` on 2026-12-25 without its history. Prerequisites, the tracker sidecar, where each model comes from and what is not reproducible yet: [docs/BUILDING.md](docs/BUILDING.md).
+This is the public source of Pawscript. Prerequisites, the tracker sidecar, where each model comes from and what is not reproducible yet: [docs/BUILDING.md](docs/BUILDING.md).
