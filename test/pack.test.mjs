@@ -379,3 +379,10 @@ test('a script opened in the 2.0 layout (its points under channels.stroke), publ
   assert.match(app.toasts.at(-1).msg, /with the published v1/);
   assert.deepEqual(PW.parseBean(ofRole('bean')[0].text).documents[0].paw.channels.stroke, [[0, 0], [500, 1000], [1000, 200]]);
 });
+
+test('a bookmark note that names a folder: the pack goes out with the file name alone', async () => {
+  const { app, ofRole } = packing();
+  app.doc.bookmarks = [{ id: 'b1', at: 1000, note: 'like C:\\Users\\Ann\\refs\\loop.mp4' }];
+  assert.equal(await PK.packProject(app), true, JSON.stringify(app.toasts.at(-1)));
+  assert.equal(JSON.parse(ofRole('project')[0].text).bookmarks[0].note, 'like loop.mp4');
+});

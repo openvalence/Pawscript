@@ -253,6 +253,7 @@ export async function buildPack(app, { be, publish = null }) {
   const pd = projectDoc(d, { view: app.view, playheadMs: playheadFrameStart(app.player), blocks: app.saveBlocks?.(), blockKeys: [...(app.blocks?.keys() || [])] });
   if (pd.media) { const { relativePath: _, proxyOf: __, ...m } = pd.media; pd.media = { ...m, path: names.video || m.name || '' }; }
   pd.ghosts = scrubPaths(pd.ghosts, roots);
+  pd.bookmarks = scrubPaths(pd.bookmarks, roots);   // a note that names a folder: the file name, as in the funscript
   // paw-qf5o: the published version the pack carries (its scripts are the published ones): the unpacked project says so
   const pubRec = publish ? { version: publish.version, commit: publish.commit, at: Date.parse(publish.date), key: publishKey(finalAxes(app), d.bookmarks, detailsOf(app)) } : published?.length && P.published?.version ? P.published : null;
   if (pubRec) pd.extra = { ...(pd.extra || {}), published: { v: 1, ...pubRec } };
