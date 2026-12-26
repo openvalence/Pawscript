@@ -1,7 +1,7 @@
 // shot-acts.js -- a shot's own edits (its camera type, its cutaway, its ending, X-ray and its angle), one undo
 // step each on the stored shots: the Shots row's right-click (ScenesLane, scenes-menu.js shotMenu) and the Inspector (paw-igadz)
 // run the same ones.
-import { setShots, timelineOf, tl } from './state.svelte.js';
+import { setShots, timelineOf, durOf, tl } from './state.svelte.js';
 import { signalRows } from '../tracking/run-pickers.js';
 import { setShotType, setCutaway, setShotTag, setShotEnding, splitShotAt, SHOT_TYPES } from './shotlist.js';
 import { shotKind, endingGuessed, shotSkip, shotFill, shotCarried } from './read.js';
@@ -12,6 +12,7 @@ import { trackingOf } from './deps.js';
 import { sceneStatus } from './scenes.js';
 import { selShot, selHull, selText, shotLabel, contiguous } from './shots.js';
 import { applySel, structure } from './commands-scenes.js';
+import { endOf } from './transitions.js';
 import { fadesOfShot, addFade, canDissolve, addDissolve, removeFade, setFadeLength } from './transitions.svelte.js';
 import { modifierItems } from './add-menu.js';
 import { addCtx } from './commands-add.js';
@@ -147,7 +148,7 @@ export function fadeMenuItems(app, x, ask) {
   return (scenesRowMenu({ tab: app.mode, target: 'fade', fadeKind: { in: x.kind }, title: `${x.kind === 'dissolve' ? 'Dissolve' : 'Fade'} at ${tenths(x.ts)}`, can: { removeFade: true, setLength: !!ask } }, {
     removeFade: () => removeFade(app, x),
     setLength: () => ask({ title: 'Set the length of the fade', ok: 'Set', note: 'Frames like f9, or seconds like 0.3s.',
-      fields: [{ key: 'ms', label: 'Length', value: `f${Math.max(1, Math.round(((x.t1 ?? x.ts) - x.ts || 1) / fm))}`, kind: 'time', hint: 'f9 · 0.3s', parse: (v) => parseFadeLength(v, fm) }],
+      fields: [{ key: 'ms', label: 'Length', value: `f${Math.max(1, Math.round((endOf(x, durOf(app)) - x.ts) / fm))}`, kind: 'time', hint: 'f9 · 0.3s', parse: (v) => parseFadeLength(v, fm) }],
       onsubmit: ({ ms }) => { if (!(ms >= fm / 2)) return 'The fade needs at least one frame'; setFadeLength(app, x, ms); } }),
   }));
 }

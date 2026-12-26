@@ -5,7 +5,7 @@
 import { sceneIndexAt, MIN_SHOT_MS } from './scenes.js';
 import { runOf } from './read.js';
 import { fmtClock } from './ticks.js';
-import { untouchedCut, removeCutAt } from './shotlist.js';   // (shotlist.js imports trimTo from here: both are only called, never read at load)
+import { untouchedCut, removeCutAt, softEdges } from './shotlist.js';   // (shotlist.js imports trimTo from here: both are only called, never read at load)
 
 /** paw-o60v.6: the list's cut structure (each shot's start_ms / end_ms) as one object that keeps its identity
  *  while those stay the same, whatever else changed on the shots (painted groups, tags, who, a shot's settings). A memo of
@@ -149,7 +149,8 @@ const OWNER = ['cutaway', 'type', 'typeBeforeLive', 'ending', 'tags', 'nothing']
  * his fact stays on exactly its span; one it sees again within `tol` ms moves onto the new time. His cuts (added, moved, an old
  * project's unsigned ones) all stay; a detected cut within `tol` of a cut he merged (cutsGone) or of where Detect first put a cut
  * he moved (cutAuto), or within MIN_SHOT_MS of his cut, is not laid (no sliver beside his). Each piece keeps its shot's facts
- * (groups, tags, describe, type, cutaway, settings; cum clipped; loop only when the shot is not split) and takes the detected fields of the detected shot under its middle.
+ * (groups, tags, describe, type, cutaway, settings; cum clipped; loop only when the shot is not split) and takes the detected fields of the detected shot under its middle
+ * (its fades only at that shot's own start and end: none at a cut of his inside it).
  */
 export function applyDetected(old, det, { snap = null, tol = 20 } = {}) {
   if (!det?.length) return old;
@@ -175,11 +176,13 @@ export function applyDetected(old, det, { snap = null, tol = 20 } = {}) {
   const byHis = (t) => his.some((s) => Math.abs(s.start_ms - t) < Math.max(tol, MIN_SHOT_MS));
   for (const t of fresh) if (!near(cuts, t) && !near(gone, t) && !near(moved, t) && !byHis(t)) autoT.add(t);
   const bounds = [...new Set([a0, ...cuts, ...autoT, a1])].sort((x, y) => x - y);
-  const out = [];
+  const out = [], under = (k) => det[sceneIndexAt(det, (bounds[k] + bounds[k + 1]) / 2)];
   for (let k = 0; k + 1 < bounds.length; k++) {
-    const t0 = bounds[k], t1 = bounds[k + 1], m = (t0 + t1) / 2, o = list[sceneIndexAt(list, m)], d = det[sceneIndexAt(det, m)];
+    const t0 = bounds[k], t1 = bounds[k + 1], o = list[sceneIndexAt(list, (t0 + t1) / 2)], d = under(k);
     const { loop, ...rest } = o, s = { ...rest, start_ms: t0, end_ms: t1 };
     for (const f of DETECTED) { if (d && d[f] !== undefined) s[f] = d[f]; else delete s[f]; }
+    const more = [k > 0 && under(k - 1) === d, k + 2 < bounds.length && under(k + 1) === d];   // his cut inside d, before / after this piece
+    if (s.transition && more.some(Boolean)) s.transition = softEdges(more[0] ? null : s.transition, more[1] ? null : s.transition);
     if (o.start_ms === t0 && o.end_ms === t1 && loop !== undefined) s.loop = loop;
     if (k && autoT.has(t0)) s.cutAuto = t0; else if (!k || o.start_ms !== t0) delete s.cutAuto;   // his cut keeps its own
     out.push(trimTo(s));
