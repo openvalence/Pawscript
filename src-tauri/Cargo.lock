@@ -3489,6 +3489,7 @@ dependencies = [
  "crc32fast",
  "futures",
  "gio",
+ "libc",
  "paw-buttplug",
  "reqwest",
  "rustls",

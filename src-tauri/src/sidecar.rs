@@ -15,7 +15,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, LazyLock, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
@@ -116,7 +116,7 @@ impl Drop for Tree {
 pub fn reap_on_exit(child: &Child) {
   #[cfg(windows)]
   {
-    static JOB: LazyLock<usize> = LazyLock::new(|| Tree::job(true));
+    static JOB: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| Tree::job(true));
     if *JOB != 0 {
       Tree::adopt(*JOB, child);
     }
@@ -838,7 +838,10 @@ mod tests {
       let out = Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output().unwrap();
       String::from_utf8_lossy(&out.stdout).contains(&pid.to_string())
     }
-    #[cfg(not(windows))]
+    // one that has ended and that nobody has waited for yet (Z) still has its number
+    #[cfg(target_os = "linux")]
+    return std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| !s.rsplit(") ").next().unwrap_or("").starts_with('Z'));
+    #[cfg(not(any(windows, target_os = "linux")))]
     Command::new("kill").args(["-0", &pid.to_string()]).status().unwrap().success()
   }
 

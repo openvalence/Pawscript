@@ -136,7 +136,7 @@ fn a_video_opens_whatever_its_name_and_folder() {
     for n in ["100% #1 & more + [x] ; y {z}.mp4", "%41%03d.mp4", "Größe ß İı cafe\u{301}.mp4", "so close....mp4", "end .mp4", "-dash.MP4"] {
       files.push((dir.clone(), dir.join(n)));
     }
-    files.push((deep.clone(), deep.join(format!("{}.mp4", "夏".repeat(200)))));
+    files.push((deep.clone(), deep.join(format!("{}.mp4", "夏".repeat(if cfg!(windows) { 200 } else { 80 })))));
   }
   #[cfg(windows)]
   if let Some(r) = files[6].1.to_str().unwrap().strip_prefix(r"C:\").map(|r| PathBuf::from(format!(r"\\localhost\C$\{r}"))).filter(|p| p.parent().unwrap().is_dir()) {

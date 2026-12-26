@@ -171,6 +171,7 @@ fn running_exe(id: &str) -> Option<PathBuf> {
 }
 
 /// The words when `theirs` (the exe that runs) is not a start of this same copy, else None.
+#[cfg(windows)]
 fn other_copy(theirs: &Path, mine: &Path, version: &str) -> Option<String> {
   // an update of the portable copy renames the running exe into .setup\ (update.rs): still the same copy
   let home = |exe: &Path| {
@@ -275,6 +276,7 @@ pub struct SystemInfo {
 }
 
 fn quiet(exe: &str) -> std::process::Command {
+  #[cfg_attr(not(windows), allow(unused_mut))]
   let mut c = std::process::Command::new(exe);
   #[cfg(windows)]
   {

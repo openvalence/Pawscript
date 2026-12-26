@@ -30,6 +30,7 @@ impl Job {
   pub fn below_normal(&self) {
     self.below_normal.store(true, Ordering::SeqCst);
   }
+  #[cfg(any(windows, test))]
   pub fn is_below_normal(&self) -> bool {
     self.below_normal.load(Ordering::SeqCst)
   }

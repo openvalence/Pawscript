@@ -729,10 +729,19 @@ pub fn free_bytes(dir: &Path) -> Option<u64> {
     let mut avail = 0u64;
     // SAFETY: a NUL-terminated wide string that outlives the call; the other out-pointers may be null
     let ok = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, std::ptr::null_mut(), std::ptr::null_mut()) };
-    return (ok != 0).then_some(avail);
+    (ok != 0).then_some(avail)
   }
-  #[allow(unreachable_code)]
-  None
+  #[cfg(unix)]
+  {
+    let c = std::ffi::CString::new(std::os::unix::ffi::OsStrExt::as_bytes(dir.as_os_str())).ok()?;
+    // SAFETY: a NUL-terminated path that outlives the call; the struct is plain data and is read only when the call filled it
+    let s = unsafe {
+      let mut s: libc::statvfs = std::mem::zeroed();
+      (libc::statvfs(c.as_ptr(), &mut s) == 0).then_some(s)?
+    };
+    #[allow(clippy::unnecessary_cast)] // u32 on macOS
+    Some(s.f_bavail as u64 * s.f_frsize as u64)
+  }
 }
 
 /// Bytes under `p` (a file or a folder; links not followed; absent: 0).
