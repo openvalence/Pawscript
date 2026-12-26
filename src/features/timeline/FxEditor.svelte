@@ -17,7 +17,7 @@
   import { followPeek, followLabel } from './strength-follow.js';
   import { slotsOf, slotInfo, beatIdle, numberItems, canDrive, modMenuItems, ENV_OPTS, THROB_DIRS, BAND_OPTS, CHOICE_OPTS } from './mod-menu.js';
   import { fmtMs } from '../../lib/video.js';
-  import { fmtDuration } from '../../lib/time-format.js';
+  import { fmtDuration, fmtTime } from '../../lib/time-format.js';
   import { posAt } from '../../lib/core/script.js';
   import { tooltip } from '../../ui/kit/tooltip.js';
   import { FX_KINDS, fxParams, fxSchema, isPointFx, isPushFx, MARKER_KEYS, SPURT_PRESETS, orgasmOf, orgasmLo, PULSED, MOMENT_PARENTS, canOnly, drivable, orderOf, withPath, drawEnv, moveDot, addDot, removeDot } from '../../lib/fx.js';
@@ -223,6 +223,7 @@
           {#if dirs}<SegmentedControl size="sm" label="{fx.kind === 'winking' || fx.kind === 'wink' ? 'Wink' : 'Throb'} direction" options={THROB_DIRS} value={p.dir} onchange={(v) => cmd('timeline.fx.dir', { dir: v })} />{/if}
           {#each choices as c (c.key)}<SegmentedControl size="sm" label={c.label} options={CHOICE_OPTS[fx.kind]?.[c.key] ?? c.choices} value={c.value} onchange={(v) => once((e) => ({ ...e, params: { ...e.params, [c.key]: v } }))} />{/each}
           <span class="grow"></span>
+          {#if fx.kind === 'match'}<Button size="sm" variant="ghost" icon="copy" onclick={() => cmd('timeline.fx.fit')} tip="Now: {p.at == null ? 'the one in the middle of the span' : `the stroke at ${fmtTime(p.at)}`}">Copy the stroke at the playhead</Button>{/if}
           {#if fitTip}<Button size="sm" variant="ghost" icon="wand" onclick={() => cmd('timeline.fx.fit')} tip={fitTip}>Fit from motion</Button>{/if}
           {#if single}<Button size="sm" variant="ghost" onclick={fitMachine} disabled={!mkReady || fitting} tip={mkReady ? 'Fit the push so the Machine\'s knot goes in at the pop' : 'Needs the Machine panel open in Machine mode'}>Fit to the Machine</Button>{/if}
         </div>

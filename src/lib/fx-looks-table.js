@@ -94,6 +94,7 @@ export default [
   { id: 'spurt/throb', kind: 'spurt', name: 'Slow throb', tip: 'One slow deep kick', params: spurt('throb'), measured: 'SPURT_PRESETS (lib/fx.js)' },
   { id: 'spurt/dribble', kind: 'spurt', name: 'Dribble', tip: 'Two weak kicks', params: spurt('dribble'), measured: 'SPURT_PRESETS (lib/fx.js)' },
   { id: 'spurt/buzz', kind: 'spurt', name: 'Buzz', tip: 'A hard buzz, no fade', params: { amount: 18, swing: 25, count: 6, decay: 1 }, measured: 'one compilation\'s bursts: 20 in 17 ms, 3-8 kicks; 25 ms for the ceiling' },
+  { id: 'match/one', kind: 'match', name: 'Match strokes', tip: 'Every stroke takes the shape of one of them', params: {}, measured: 'the shape is the stroke\'s own (owner, Dec 26)' },
   { id: 'shape/fast-in', kind: 'shape', name: 'Fast in', tip: 'A quick push, a slow pull', params: { inFrac: 0.33 }, measured: 'the way in takes under 0.40 of the stroke on 37 % of the strokes, 24 scripters; median there 0.33 (0.26-0.39)' },
   { id: 'shape/punch', kind: 'shape', name: 'Punch', tip: 'Slow to leave, fast to arrive', params: { accelIn: 1, accelOut: -0.75 }, measured: 'slow start, fast end: 18 scripters use it, 9 % of the strokes in and 10 % out' },
   { id: 'shape/round', kind: 'shape', name: 'Rounded', tip: 'Soft turns at both ends', params: { accelIn: 0.8, accelOut: 0.8 }, measured: 'the best fit after straight lines: 5 % of the strokes in, 13 % out, 9-11 scripters' },

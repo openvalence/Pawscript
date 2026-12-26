@@ -13,6 +13,7 @@ import { rdp } from './edit/density.js';
 import { turnsIn } from './edit/strokes.js';
 import { paramsAt } from './fx-follow.js';
 import { drawOf } from './fx-keys.js';
+import { matchFx } from './match-strokes.js';
 
 const N = (key, label, dflt, min, max, step, unit) => ({ key, label, type: 'number', default: dflt, min, max, step, ...(unit ? { unit } : {}) });
 
@@ -240,6 +241,8 @@ export const resetParams = (kind, keys, ctx = {}) => { const f = freshParams(kin
 
 export const MORE_KINDS = {
   smooth: opKind('smooth', 'Smooth', 'shape', '#5fb3a8', [N('window', 'Smooths over', 200, 20, 2000, 10, 'ms')], { ease: true, drive: { window: 'Smooths over' }, fixed: { method: 'moving', refit: 'simplify', tolerance: 1 }, tip: 'Iron out the wobble inside each stroke' }),
+  // paw-ew28f: params.down / up (the shape) and at (the stroke it was taken from) are no numbers to type: timeline/match.js writes them
+  match: { label: 'Match strokes', group: 'shape', color: '#2fc4a0', schema: [{ key: 'timing', label: 'Small turns timed by', type: 'choice', default: 'own', choices: ['own', 'shape'] }], apply: matchFx, tip: 'Every stroke takes the shape of one of them' },
   speedLimit: opKind('capSpeed', 'Speed limit', 'shape', '#f5a733', [N('maxSpeed', 'Top speed', 400, 50, 1000, 5, 'pos/s')], { drive: { maxSpeed: 'Top speed' }, tip: 'Cap stroke speed; times stay, depth gives way' }),
   amplitude: opKind('scale', 'Amplitude', 'depth', '#4da6ff', [N('factor', 'Size of the strokes', 1.3, 0, 3, 0.01, 'x'), { key: 'pivot', label: 'Around', type: 'choice', default: 'mid', choices: ['mid', 'top', 'bottom', 'mean'] }], { ease: true, strength: { key: 'factor' }, drive: { factor: 'Size' }, tip: 'Scale the strokes up or down' }),
   offset: opKind('offset', 'Depth shift', 'depth', '#6e84f0', [N('amount', 'Moves the strokes by', -10, -60, 60, 1, 'pos')], { ease: true, strength: { key: 'amount' }, drive: { amount: 'Shift' }, tip: 'Move every stroke deeper or shallower' }),

@@ -6,6 +6,7 @@ import { NAMED, kindOfTag, MOD_TAGS } from './families.js';
 import { FX_KINDS } from '../../lib/fx.js';
 import { applyPick, addModifierOver, addTime } from './commands-add.js';
 import { lastMod, modSpan } from './mod-span.js';
+import { matchStrokes } from './match.js';
 import { guard } from '../../app/commands.js';
 
 const open = guard((app) => app.durationMs > 0, 'Open a video or script first');
@@ -16,5 +17,6 @@ export default [
     run: (app) => { const t = addTime(app), s = modSpan(app, t, true), r = s.by === 'range'; return applyPick(app, { type: 'mod', ...lastMod(app), ...(r && { t1: s.t1 }) }, r ? s.t0 : t); } },
   // Finish has no effect of its own: a mark all the same
   ...MOD_TAGS.map((tag) => ({ id: `timeline.mod.add.${kindOfTag(tag)}`, title: `Add ${NAMED[tag].label}`, group: 'add', aliases: modWords(tag), when: open,
-    run: (app, a) => (FX_KINDS[kindOfTag(tag)] ? !!addModifierOver(app, kindOfTag(tag), a?.t1 > a?.t0 ? a : null, a) : applyPick(app, { type: 'mod', tag, ...(a?.t1 > a?.t0 && { t1: a.t1 }) }, a?.t0 ?? addTime(app))) })),
+    // Match strokes with no span given: over the selected strokes, like the one at t (the lane's right-click) or at the playhead
+    run: (app, a) => (tag === 'match' && !(a?.t1 > a?.t0) ? !!matchStrokes(app, a?.t ?? addTime(app)) : FX_KINDS[kindOfTag(tag)] ? !!addModifierOver(app, kindOfTag(tag), a?.t1 > a?.t0 ? a : null, a) : applyPick(app, { type: 'mod', tag, ...(a?.t1 > a?.t0 && { t1: a.t1 }) }, a?.t0 ?? addTime(app))) })),
 ];

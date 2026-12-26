@@ -170,6 +170,8 @@ const S = (base, span, view, more = {}) => ({ base, span, view, y: [0, 100], ...
 const TEXTURE = S(strokes(0, 8000, 640, 8, 92, 0.5), [0, 8000], [1150, 3250]), PLAIN = S(strokes(0, 7000, 330, 10, 90), [1000, 5000], [700, 5300]);
 const STILL = S(strokes(0, 8000, 700, 26, 34, 0), [0, 8000], [1000, 4600], { y: [2, 50] }), ONE = { ...STILL, span: [2000, 2000], view: [1300, 3700], marks: [2000] };
 const wobble = PLAIN.base.flatMap((p, i, l) => (l[i + 1] ? [p, { at: p.at + 110, pos: Math.round(p.pos + (l[i + 1].pos - p.pos) * 0.55) }, { at: p.at + 190, pos: Math.round(p.pos + (l[i + 1].pos - p.pos) * 0.35) }] : [p]));
+// strokes whose bottom bounces on the middle one alone
+const bounced = [0, 1, 2, 3, 4, 5].flatMap((k) => { const t = k * 1100 + 60 * (k % 2), top = 88 + 4 * (k % 2); return [{ at: t, pos: top }, { at: t + 420, pos: 8 }, ...(k === 2 ? [{ at: t + 520, pos: 26 }, { at: t + 640, pos: 11 }] : [])]; });
 /** What each kind is shown on: strokes that suit it, the span it covers, the stretch and the depth the tile shows, its frame. */
 const SAMPLES = {
   wriggle: { ...TEXTURE, view: [600, 3400] }, flick: { ...TEXTURE, view: [1250, 2700] }, slap: { ...TEXTURE, view: [1850, 3300] }, bumping: { ...TEXTURE, view: [1900, 3350] }, shudder: { ...TEXTURE, view: [1500, 3500] }, grind: PLAIN, tremolo: { ...TEXTURE, base: strokes(0, 8000, 800, 15, 85, 0.5), span: [500, 4500], view: [300, 4700] },
@@ -181,7 +183,7 @@ const SAMPLES = {
   pullout: S([...strokes(0, 1000, 330, 6, 40, 0.4), { at: 1500, pos: 38 }, { at: 1900, pos: 26 }, { at: 2600, pos: 66 }, { at: 2900, pos: 52 }, { at: 3600, pos: 90 }, ...level(4000, 6000, 94)], [1000, 4000], [500, 5000]),
   orgasm: S(strokes(0, 8000, 420, 8, 92, 0.6), [1200, 5200], [300, 5600], { with: [2100, 3000, 3900].map((t) => ({ id: `s${t}`, kind: 'spurt', t0: t, t1: t, params: {} })), marks: [2100, 3000, 3900] }),
   spurt: S(level(0, 6000, 12), [1500, 1500], [1250, 2750], { y: [0, 60], marks: [1500] }),
-  shape: { ...PLAIN, view: [1350, 3050] }, smooth: S(wobble, [0, 6900], [1000, 3400]), speedLimit: S([...strokes(0, 2300, 420, 10, 90, 0.5), ...strokes(2500, 7000, 170, 8, 92, 0.5)], [0, 7000], [1000, 4600]),
+  match: S(bounced, [0, 6500], [600, 5200]), shape: { ...PLAIN, view: [1350, 3050] }, smooth: S(wobble, [0, 6900], [1000, 3400]), speedLimit: S([...strokes(0, 2300, 420, 10, 90, 0.5), ...strokes(2500, 7000, 170, 8, 92, 0.5)], [0, 7000], [1000, 4600]),
   amplitude: { ...PLAIN, base: strokes(0, 7000, 330, 25, 75, 0.6) }, offset: { ...PLAIN, base: strokes(0, 7000, 330, 30, 70, 0.6) }, nudge: S(strokes(0, 5000, 420, 30, 80, 0.3), [1500, 3300], [900, 3900]),
   double: PLAIN, halve: PLAIN, extremes: { ...PLAIN, base: strokes(0, 7000, 330, 25, 75, 0.6) }, midpoints: { ...PLAIN, view: [1350, 3050] }, turnsOnly: S(wobble, [0, 6900], [1000, 3400]), timeShift: S(strokes(0, 6000, 420, 10, 90, 0.4), [0, 6000], [1500, 3900]), humanize: S(strokes(0, 7000, 330, 10, 90, 0), [0, 7000], [1000, 3200]),
 };

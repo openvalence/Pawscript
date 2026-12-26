@@ -51,6 +51,7 @@ export const THROB_DIRS = [{ value: 'dip', label: 'Dip', tip: 'Each beat dips de
 export const BAND_OPTS = [{ value: 'band', label: 'Band', tip: 'Strokes squeezed between the deep end and the ceiling' }, { value: 'hold', label: 'Deep hold', tip: 'Ceiling on the deep end: held deep between the spurts' }];
 /** The choices under a kind's curve (fx-edit.js choicesOf), as a person reads them. */
 export const CHOICE_OPTS = {
+  match: { timing: [{ value: 'own', label: 'Own motion', tip: 'A bounce goes where the stroke’s own tracked motion has it' }, { value: 'shape', label: 'The shape', tip: 'A bounce goes where the shape has it' }] },
   wriggle: { dir: [{ value: 'up', label: 'On the way out', tip: 'Slip on the strokes going out' }, { value: 'down', label: 'In', tip: 'Slip on the strokes going in' }, { value: 'both', label: 'Both', tip: 'Slip on every stroke' }] },
   shudder: { at: [{ value: 'deep', label: 'Deep end', tip: 'Shake around the deep turns' }, { value: 'top', label: 'Out end', tip: 'Shake around the out turns' }, { value: 'both', label: 'Both', tip: 'Shake around every turn' }] },
   amplitude: { pivot: [{ value: 'mid', label: 'Middle', tip: 'Scale around the middle of the strokes' }, { value: 'top', label: 'Out', tip: 'Keep the out turns where they are' }, { value: 'bottom', label: 'Deep', tip: 'Keep the deep turns where they are' }, { value: 'mean', label: 'Mean', tip: 'Scale around the mean depth' }] },
@@ -276,6 +277,7 @@ export function modMenuItems(app, e, { t, curve } = {}) {
   if ((e.kind === 'throbbing' && !oneBeat(e, p)) || isPushFx(e) || mode === 'single' || mode === 'unknot') {
     kind.push({ label: 'Fit from motion', ...F1('the-right-click-menu/fit-from-motion'), tip: e.kind === 'throbbing' ? 'Fit the beat period to the tracked pulses' : 'Fit the timing to the tracked motion, levels stay', run: run('timeline.fx.fit') });
   }
+  if (e.kind === 'match') kind.push({ label: 'Copy the stroke at the playhead', tip: 'The strokes under it take the shape of that one', run: run('timeline.fx.fit') });
   if (mode === 'single') {
     const ready = !!machineKnots?.ready(app);
     kind.push({ label: 'Fit to the Machine', tip: ready ? "Fit the push so the Machine's knot goes in at the pop" : 'Needs the Machine panel open in Machine mode', disabled: !ready, run: run('timeline.fx.fitMachine') });

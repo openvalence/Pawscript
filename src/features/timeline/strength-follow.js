@@ -37,7 +37,7 @@ const sourcesOfFx = (e) => Object.values(driveOf(e)).map((d) => ({ ...sourceOf(d
 const GAP_MS = 200;   // two samples further apart than this are a gap, not a speed
 
 // ---- a tracked part's motion ----
-const motion = new WeakMap();
+const motion = new WeakMap(), raws = new WeakMap();
 let partsSeq = 0;
 /** {partMotion, samStretch, partsId} for finishEnv while some modifier follows a part or a SAM run's part, else null.
  *  Cached per runs / ranges. */
@@ -52,6 +52,27 @@ export function partMotionOf(app) {
   const partMotion = (name, t0, t1) => (rr ? memo(`${name}|${t0}|${t1}`, () => speedOf(tr, rr, name, t0, t1)) : null);
   const samStretchOf = (run, group, signal, t0, t1) => memo(`sam|${run}|${group}|${signal}|${t0}|${t1}`, () => samStretch(tr.run(run), group, signal, t0, t1));
   return { partMotion, samStretch: samStretchOf, partsId: c.id };
+}
+/** {rawMotion(t0, t1) -> {t, v}: the signal the shots there play, as the tracker has it; rawId} for finishEnv while a Match strokes times its
+ *  bounces by it, else null. Which way up it is does not matter (lib/match-strokes.js). Cached per runs / ranges / shots. */
+export function rawMotionOf(app) {
+  if (!(app.doc.fx || []).some((e) => e?.kind === 'match' && !e.muted && e.params?.timing !== 'shape')) return null;
+  const tr = trackingOf(app), rr = tr?.runRanges ?? null;
+  if (!rr || typeof tr.run !== 'function') return null;
+  let c = raws.get(app);
+  if (!c || c.runs !== tr.runs || c.rr !== rr || c.shots !== tr.scenes) raws.set(app, (c = { rr, runs: tr.runs, shots: tr.scenes, id: ++partsSeq, memo: new Map() }));
+  return { rawId: c.id, rawMotion: (t0, t1) => {
+    const k = `${t0}|${t1}`;
+    if (!c.memo.has(k)) {
+      const t = [], v = [];
+      for (const x of rangesIn(rr, t0, t1)) tr.scenes.forEach((s, i) => {
+        const a = Math.max(x.a, s.start_ms), b = Math.min(x.b, s.end_ms), r = b > a ? tr.run(x.run) : null, ch = r && (r.channels?.[tr.shotSource(r, i)] ?? r.samples);
+        for (let j = 0; j < (ch?.t?.length ?? 0); j++) if (ch.t[j] >= a && ch.t[j] < b) { t.push(ch.t[j]); v.push(ch.v[j]); }
+      });
+      c.memo.set(k, t.length ? { t, v } : null);
+    }
+    return c.memo.get(k);
+  } };
 }
 /** The part's speed over [t0 - 1 s, t1 + 1 s] from the run playing at each t, else (UI audit 2: a modifier's own run plays in
  *  no range) from the first modifier's own run that tracked it there -> {t, v} | null (not tracked there). ponytail: any

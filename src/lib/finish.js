@@ -48,11 +48,12 @@ const memo = new WeakMap(), held = new WeakMap();
 /** paw-actp: the cuts a final (finalScript's result) plays over the ceiling because the owner's placed points hold them
  *  there: [{at (the cut), speed (u/s)}]. */
 export const seamsHeld = (fin) => held.get(fin) || [];
-const envKey = (e) => `${frameLen(e.grid)}|${e.policy ? JSON.stringify(e.policy) : ''}|${e.shaftsId ?? 0}|${e.fades?.length ? JSON.stringify(e.fades) : ''}|${e.partsId ?? ''}`;
+const envKey = (e) => `${frameLen(e.grid)}|${e.policy ? JSON.stringify(e.policy) : ''}|${e.shaftsId ?? 0}|${e.fades?.length ? JSON.stringify(e.fades) : ''}|${e.partsId ?? ''}|${e.rawId ?? ''}`;
 export { CEILING };
 /** paw-r9nh: the modifiers under the ceiling, their events on the player's frames. The device profile is never read here. */
 export const fxCtxOf = (env = {}) => ({ maxSpeed: CEILING.maxSpeed, minGapMs: CEILING.minGapMs, grid: env.grid || undefined,
-  ...(env.partMotion ? { partMotion: env.partMotion, samStretch: env.samStretch, partsId: env.partsId } : {}) });   // paw-5q927: a strength that follows a tracked part or a SAM run (timeline/strength-follow.js)
+  ...(env.partMotion ? { partMotion: env.partMotion, samStretch: env.samStretch, partsId: env.partsId } : {}),   // paw-5q927: a strength that follows a tracked part or a SAM run (timeline/strength-follow.js)
+  ...(env.rawMotion ? { rawMotion: env.rawMotion, rawId: env.rawId } : {}) });   // paw-ew28f: Match strokes times a bounce by the tracked motion
 
 /** The pass's overrides (lib/autorange-env.js): the timeline (shots, action runs, modifiers) and the owner's hand pieces / keys. */
 export const overridesOf = (doc, f = finishOf(doc)) => ({ T: timelineFor(doc), bands: f.bands || [], keys: f.keys || [] });

@@ -19,7 +19,7 @@ export const AMOUNT = {
   bumping: { what: 'How much of each bump plays' }, flick: { what: 'How much of each flick plays' }, slap: { what: 'How much of each rebound plays' }, wriggle: { what: 'How much of each slip plays' },
   shudder: { what: 'How much of each shake plays' }, grind: { what: 'How much of the grinding plays' }, tremolo: { what: 'How much of the shake plays' },
   throbbing: { what: 'How much of each pulse plays' }, winking: { what: 'How much of each clench plays' }, shape: { what: 'How far the strokes take the new shape' },
-  smooth: { what: 'How much of the smoothing plays' }, speedLimit: { what: 'How much of the slowdown plays' }, amplitude: { what: 'How much of the new size plays' }, offset: { what: 'How much of the shift plays' },
+  match: { what: 'How far the strokes take the shape' }, smooth: { what: 'How much of the smoothing plays' }, speedLimit: { what: 'How much of the slowdown plays' }, amplitude: { what: 'How much of the new size plays' }, offset: { what: 'How much of the shift plays' },
   extremes: { what: 'How much of the push plays' }, double: { what: 'How deep the added strokes go' }, halve: { what: 'How far the strokes merge' }, timeShift: { what: 'How much of the move in time plays' },
   humanize: { what: 'How much of the looseness plays' }, midpoints: { what: 'How round the motion gets' }, turnsOnly: { what: 'How straight the motion gets' },
   spurt: { key: 'vel', what: 'How hard this spurt kicks, of its shape', max: 2 }, throb: { key: 'amount', what: 'How far the pulse goes' }, wink: { key: 'amount', what: 'How far the clench goes' },

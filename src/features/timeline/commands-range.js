@@ -25,7 +25,7 @@ import { quietAt } from '../tracking/motion.js';
 import { gridOf, playheadFrameStart } from '../../lib/lane.js';
 import { scriptOf, same as sameScript } from '../../lib/script-of.js';   // paw-x7w7: baked + live
 import { guard } from '../../app/commands.js';
-import { partMotionOf } from './strength-follow.js';
+import { partMotionOf, rawMotionOf } from './strength-follow.js';
 
 const lastUsed = (app) => app.settings?.get?.('autorange.policy', null) || {};
 /** The policy: defaults < the app's last-used (settings) < the project's own (doc.finish.policy). */
@@ -42,7 +42,7 @@ export function setPolicy(app, p) {
   app.settings?.set?.('autorange.policy', next);
 }
 /** What the pass needs from the app (lib/finish.js finalOf reads it through app.finishEnv). */
-export const finishEnv = (app) => { const sh = shaftsOf(app); return { policy: lastUsed(app), shafts: sh?.byShot ?? null, quiet: sh?.quiet ?? null, shaftsId: sh?.id ?? 0, mods: trackedOf(app), fades: fadesOf(app), grid: gridOf(app.player), ...partMotionOf(app) }; };   // paw-5q927: partMotion, partsId
+export const finishEnv = (app) => { const sh = shaftsOf(app); return { policy: lastUsed(app), shafts: sh?.byShot ?? null, quiet: sh?.quiet ?? null, shaftsId: sh?.id ?? 0, mods: trackedOf(app), fades: fadesOf(app), grid: gridOf(app.player), ...partMotionOf(app), ...rawMotionOf(app) }; };   // paw-5q927: partMotion, partsId
 /** paw-ef73.9: the fade envelopes (soft start / stop) of the shots now (lib/autorange-env.js fadeEnvelopes). */
 export const fadesOf = (app) => fadeEnvelopes(app.doc.shots || [], transitionsOf(app), app.player?.frameMs || 1000 / 30, app.durationMs || Infinity, app.doc.finish?.fades);
 /** Fade envelope key's share / off set (patch), or back to its default (null): one undo step (coalesced while dragging). */

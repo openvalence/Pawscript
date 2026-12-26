@@ -1570,7 +1570,7 @@ export function fxClusters(L) {
 // ---- cached views for the UI: a tracker ghost seen through the effects layer (lanes draw it, Accept takes it) ----
 // paw-7p1h: + the player's frame (throbs and knot pops land on frames: a result from before the clock loaded is stale)
 // paw-5q927: + the runs a strength following a part reads (ctx.partsId)
-const ctxKey = (ctx) => `${ctx.seed ?? 0}|${ctx.maxSpeed ?? ''}|${ctx.minGapMs ?? ''}|${ctx.blendMs ?? ''}|${frameLen(ctx.grid)}|${ctx.partsId ?? ''}|${ctx.tied ? JSON.stringify([ctx.tied, ctx.tieHi]) : ''}`;
+const ctxKey = (ctx) => `${ctx.seed ?? 0}|${ctx.maxSpeed ?? ''}|${ctx.minGapMs ?? ''}|${ctx.blendMs ?? ''}|${frameLen(ctx.grid)}|${ctx.partsId ?? ''}|${ctx.rawId ?? ''}|${ctx.tied ? JSON.stringify([ctx.tied, ctx.tieHi]) : ''}`;
 
 // ---- the axis's own points through the layer: a live ghost until Flatten bakes it (paw-x7w7: no Shift+A) ----
 /** After a bake over range (null = everywhere): the live effects reaching into it get `baked: true` (drawn hollow,

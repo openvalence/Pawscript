@@ -19,7 +19,7 @@ export const LOOK_KINDS = Object.freeze(Object.fromEntries(Object.entries({
   knotting: K('knot', 'knot, cycles, pop'), tie: K('knot', 'knot in, pop, stuck', 'Tie'), untie: K('knot', 'knot out, pull, tug', 'Untie'),
   insertion: K('inout', 'insert, penetrate, enter, push, push in'), pullout: K('inout', 'withdraw, exit, leave, pull, pull out'),
   orgasm: K('cum', 'cum, cumming, climax, cumshot'), spurt: K('cum', 'cum, cumshot, orgasm, kick, moment'),
-  shape: K('shape', 'ease, dwell, hold, pause, curve, fast in slow out, depth range'), smooth: K('shape', 'soften, clean, jitter, denoise, wobble'), speedLimit: K('shape', 'cap, slow, fast, slower, maximum speed'),
+  match: K('shape', 'same, alike, uniform, copy, like this, bounce, similar'), shape: K('shape', 'ease, dwell, hold, pause, curve, fast in slow out, depth range'), smooth: K('shape', 'soften, clean, jitter, denoise, wobble'), speedLimit: K('shape', 'cap, slow, fast, slower, maximum speed'),
   amplitude: K('depth', 'scale, size, intensity, stronger, weaker, strength, smaller, bigger, stroke size, build-up'), offset: K('depth', 'move, shift, deeper, shallower, depth offset'), nudge: K('depth', 'one turn, by hand, fix'),
   double: K('timing', 'faster, twice, tempo, split'), halve: K('timing', 'slower, half, tempo, merge'), timeShift: K('timing', 'delay, lag, early, late, sync, earlier, later'), humanize: K('timing', 'random, loose, natural, vary, variation'),
 }).filter(([k]) => FX_KINDS[fxKindOf(k)])));   // one lib/fx.js does not have yet comes in when it does

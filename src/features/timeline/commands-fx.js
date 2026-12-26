@@ -6,10 +6,12 @@ import { tl, newId, durOf, setDraft, clearDraft, listOf } from './state.svelte.j
 import { remove } from './intervals.js';
 import { markIds } from './selection.js';
 import { grabRow, follower } from './interact.js';
-import { gridOf, frameStartOf, frameAt, frameTime, clockOf } from '../../lib/lane.js';
+import { gridOf, frameStartOf, frameAt, frameTime, clockOf, playheadFrameStart } from '../../lib/lane.js';
 import { setFxParams, editFx, toggleMute, duplicateFx, movedFx, linkFx, unlinkFx, linkMembers, withInner } from './fx-edit.js';
 import { FX_KINDS, fitProfile, fitKnotIn, fitKnotOut, fitInsertion, throbPeriod, isPointFx, isPushFx, limitedShare, applyFx, pushFollow, fxParams, knotMode, bandHi, ENV_PRESETS, PULSED } from '../../lib/fx.js';
-import { fxCtxOf, finalScript, docOf } from '../../lib/finish.js';
+import { fxCtxOf, finalScript, finalOf, docOf } from '../../lib/finish.js';
+import { strokeShape } from '../../lib/match-strokes.js';
+import { fmtTime } from '../../lib/time-format.js';
 import { pathKeys, pathPiece } from '../../lib/fx-keys.js';
 import { run as runXform } from '../../lib/xform.js';
 import { trackerRuns, chooseRun } from './tracker-runs.js';
@@ -202,8 +204,10 @@ export const commitFx = (app, label, next, opts) => {
   if (edited.length && edited.every((e) => e.baked)) app.toast(bakedNote(app, edited[0]));
 };
 
-/** A new modifier's effect e as it is laid: a Reshape starts from the motion's own profile there (then it is adjustable). */
+/** A new modifier's effect e as it is laid: a Reshape starts from the motion's own profile there (then it is adjustable), a Match strokes from
+ *  the stroke at the playhead (none there: the one in the middle of its span, lib/match-strokes.js). */
 export function fitNew(app, e) {
+  if (e.kind === 'match') { const s = !e.params?.up && strokeShape(finalOf(app, 'stroke') || [], playheadFrameStart(app.player)); return s ? { ...e, params: { ...e.params, down: s.down, up: s.up, at: s.at } } : e; }
   if (e.kind !== 'shape') return e;
   const params = fitShape(app, e.t0, e.t1);
   if (!params) app.toast('Reshape: no tracked samples to fit, drag the handles or track the shot', 'quiet');
@@ -342,6 +346,10 @@ export function fitFx(app, { id } = {}) {
   if (mode === 'unknot' || mode === 'single') {
     const k = mode === 'unknot' ? fitUnknot(app, e.t0, e.t1) : fitKnot(app, e.t0, e.t1), what = mode === 'unknot' ? 'pull' : 'push';
     return k ? put(`Knotting: fit the ${what} from motion`, k) : (app.toast(`The tracked motion under this modifier does not show the ${what}: drag the handles`, 'quiet'), false);
+  }
+  if (e.kind === 'match') {   // from the line under it: its own work is no stroke to copy
+    const s = strokeShape(finalScript({ ...docOf(app), fx: fxOf(app).filter((x) => x.id !== e.id) }, 'stroke', app.finishEnv?.() ?? {}), playheadFrameStart(app.player));
+    return s ? put(`Match strokes: the stroke at ${fmtTime(s.at)}`, { down: s.down, up: s.up, at: s.at }) : (app.toast('No whole stroke at the playhead to copy: go to one with a top on both sides', 'quiet'), false);
   }
   if (e.kind !== 'shape') return false;
   const f = fitShape(app, e.t0, e.t1);

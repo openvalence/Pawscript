@@ -28,7 +28,7 @@ function outsideIdentical(out, base, t0, t1) {
 
 for (const kind of FX_KIND_IDS) {
   test(`${kind}: outside the span the base is byte-identical, inside it changes, output valid and deterministic`, () => {
-    const pt = !!FX_KINDS[kind].point, P = { shape: { dwellTop: 0.2 }, nudge: { at: 20000, dpos: -8 } }[kind];   // nudge: the turn it moves
+    const pt = !!FX_KINDS[kind].point, P = { shape: { dwellTop: 0.2 }, nudge: { at: 20000, dpos: -8 }, match: { down: [], up: [[0.2, 0.1], [0.4, 0.02]] } }[kind];   // nudge: the turn it moves; match: a stroke's shape, the base's are bare
     const e = { id: 'e1', kind, t0: 15000, t1: pt ? 15000 : 30000, ...(P ? { params: P } : {}) };
     const BASE = kind === 'turnsOnly' ? MIDS : BASE0;   // turnsOnly keeps the turns: it needs points between them to drop
     const out = applyFx(BASE, [e]);
