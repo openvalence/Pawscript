@@ -55,3 +55,14 @@ test('a project picked together with a video that is open opens too', async () =
   assert.equal(tabs.current.project.path, 'C:/alt/second.pawproj');
   assert.ok(tabs.list.some((t) => t.app === a));
 });
+
+test('a script kept as a reference right after the open is written with the project', async () => {
+  const { be, tabs, asked } = windowOn(), S = 'C:/other/x.funscript', saved = () => { const f = be.files.get('C:/clips/one.pawproj'); return JSON.parse(f.text ?? f).ghosts || []; };
+  const a = await newProject(tabs, ONE, 1000);
+  await a.project.close();
+  be.files.set(S, fs(90));
+  assert.ok(await tabs.open([ONE, S]));   // answered at once, before the project has settled
+  assert.deepEqual(asked, ['Import x.funscript']);
+  await tabs.current.project.close();
+  assert.equal(saved().length, 1);
+});

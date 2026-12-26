@@ -900,7 +900,10 @@ class Project {
       choices: [{ id: 'axis', label: `Replace ${axis}`, kind: 'danger' }, { id: 'ghost', label: 'Add as reference ghost', kind: 'primary' }, { id: 'cancel', label: 'Cancel' }],
     }) : 'axis');
     if (how === 'ghost' && compare) this.#compare([{ path, script: parsed.script, axis, sha256: file.sha256 }]);
-    else if (how === 'ghost') d.ghosts = L.addRef(d.ghosts, L.refGhost(path, parsed.script, true, axis, 'ref', null, authorOf(parsed.raw)), { keep: ['diff', 'color'] });   // the same file again: its row, shown
+    else if (how === 'ghost') {
+      d.ghosts = L.addRef(d.ghosts, L.refGhost(path, parsed.script, true, axis, 'ref', null, authorOf(parsed.raw)), { keep: ['diff', 'color'] });   // the same file again: its row, shown
+      app.history.markDirty();   // here: the change watcher takes the first 1.5 s after an open for the load itself
+    }
     else if (how === 'axis') {
       app.transact(`Import ${L.fileName(path)}`, () => {
         d.axes = { ...d.axes, [axis]: parsed.script };
