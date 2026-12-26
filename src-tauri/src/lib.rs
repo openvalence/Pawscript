@@ -199,7 +199,12 @@ pub fn run() {
   // before the page loads: where it gets videos from (media_http.rs; src/lib/media-url.js)
   #[cfg(unix)]
   let builder = match media_http::Media::start() {
-    Ok(m) => builder.plugin(tauri::plugin::Builder::<tauri::Wry>::new("media-http").js_init_script(format!("window.__PAW_MEDIA__ = {:?};", m.base())).build()),
+    Ok(m) => {
+      // without that renderer WebKit never reports the frames a video shows: the page looks itself (src/lib/frame-callbacks.js)
+      let poll = std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").is_ok_and(|v| v != "0");
+      let js = format!("window.__PAW_MEDIA__ = {:?}; window.__PAW_POLL_FRAMES__ = {poll};", m.base());
+      builder.plugin(tauri::plugin::Builder::<tauri::Wry>::new("media-http").js_init_script(js).build())
+    }
     Err(e) => {
       eprintln!("no video server, so no video will play: {e}");
       builder

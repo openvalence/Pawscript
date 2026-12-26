@@ -9,9 +9,11 @@ import { installedDefaults } from './app/settings.svelte.js';
 import { firstStartDone } from './features/models/first-start.js';
 import { trackInputModality } from './ui/kit/focus.js';
 import { redrawRestored } from './ui/kit/tokens.js';
+import { pollFrames } from './lib/frame-callbacks.js';
 
 trackInputModality();   // paw-hdxk: no focus ring after a pointer press (theme.css)
 redrawRestored();
+if (window.__PAW_POLL_FRAMES__) pollFrames(HTMLVideoElement.prototype);
 
 // Settings live in the native settings blob (src-tauri API.md settings_get/settings_set); this adapter gives
 // the Settings store its Storage-like shape. A corrupt settings file is reported once it is mounted.
