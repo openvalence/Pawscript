@@ -259,6 +259,11 @@ pub async fn file_stat(path: PathBuf) -> Result<Stat> {
 }
 
 #[tauri::command]
+pub async fn local_paths(paths: Vec<String>) -> Result<Vec<String>> {
+  blocking(move || Ok(files::local_paths(paths))).await
+}
+
+#[tauri::command]
 pub async fn list_dir(dir: PathBuf, stem: Option<String>, ext: Option<String>) -> Result<Vec<Entry>> {
   blocking(move || files::list_dir(&dir, stem.as_deref(), ext.as_deref())).await
 }

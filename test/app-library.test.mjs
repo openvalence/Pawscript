@@ -2,7 +2,7 @@
 // 'library' setting. Pure model; the page is ProjectPage.svelte.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foldersIn } from '../src/app/sources.js';
+import { dropped, foldersIn } from '../src/app/sources.js';
 import { revealLabel } from '../src/app/project-logic.js';
 import { readLibrary, addFolder, renameFolder, linkFolder, deleteFolder, moveTo, addTag, removeTag, touchItem, moveItem, forgetItem,
   viewCards, linkedCards, filterCards, tagsOf, cleanTag, sortCards, folderTree, treeRows, addDir } from '../src/app/library.js';
@@ -262,4 +262,15 @@ test('a tagged project in a linked folder keeps what its recent card knows: the 
   const [after] = viewCards(id, { cards: [live], lib, listing });
   assert.deepEqual([before.autosave, before.pinned], [{ id: 'x' }, true]);
   assert.deepEqual([after.autosave, after.pinned, after.tags], [{ id: 'x' }, true, ['night']]);
+});
+
+test('files dropped from a network share (Linux): the desktop\'s own path for them, and one without a path is named', async () => {
+  const said = [], asked = [], real = { 'smb://nas/v/a b.mp4': '/run/user/1000/kio-fuse/smb/nas/v/a b.mp4' };
+  const app = { toast: (t) => said.push(t), backend: { localPaths: async (l) => { asked.push(l); return l.map((p) => real[p] || p); } } };
+  assert.deepEqual(await dropped(app, ['C:\\v\\a.mp4', '\\\\nas\\v\\a.mp4', '/home/me/a.mp4']), ['C:\\v\\a.mp4', '\\\\nas\\v\\a.mp4', '/home/me/a.mp4']);
+  assert.deepEqual([asked, said, await dropped(app, undefined)], [[], [], []], 'ordinary paths ask nothing');
+  assert.deepEqual(await dropped(app, ['smb://nas/v/a b.mp4', '/home/me/a.mp4']), ['/run/user/1000/kio-fuse/smb/nas/v/a b.mp4', '/home/me/a.mp4']);
+  assert.equal(said.length, 0);
+  assert.deepEqual(await dropped(app, ['sftp://far/b.mp4']), []);
+  assert.match(said[0], /b\.mp4/);
 });

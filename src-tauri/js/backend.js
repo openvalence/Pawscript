@@ -36,6 +36,7 @@ export const runsStageCopy = (path, stage, src, ranges) => invoke('runs_stage_co
 export const runsStageCommit = (path, stage, { backup = false } = {}) => invoke('runs_stage_commit', { path, stage, backup });
 export const runsStageDrop = (path, stage) => invoke('runs_stage_drop', { path, stage });
 export const fileStat = (path) => invoke('file_stat', { path });
+export const localPaths = (paths) => invoke('local_paths', { paths });
 export const writeRefusal = (path) => invoke('write_refusal', { path }); // why a write there is refused (read-only roots), else null
 export const listDir = (dir, { stem, ext } = {}) => invoke('list_dir', { dir, stem, ext });
 /** Files of a folder with these extensions (['.jpg', ...]) in batches: onBatch(entries[]) as they arrive; resolves with the count. */

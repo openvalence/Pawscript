@@ -122,6 +122,7 @@ pub fn run() {
       commands::runs_stage_commit,
       commands::runs_stage_drop,
       commands::file_stat,
+      commands::local_paths,
       commands::write_refusal,
       commands::list_dir,
       commands::list_dir_stream,

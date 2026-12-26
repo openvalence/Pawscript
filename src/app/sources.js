@@ -48,6 +48,16 @@ export async function foldersIn(be, paths) {
   return paths.filter((_, i) => is[i]);
 }
 
+const isAddress = (p) => /^[a-z][a-z0-9+.-]+:\/\//i.test(p);
+/** What was dropped, as paths Pawscript can open: on Linux a file on a network share arrives as an address (smb://nas/...), and the
+ *  desktop knows its real path. One it has no path for is named and left out. */
+export async function dropped(app, paths) {
+  if (!paths?.some(isAddress)) return paths || [];
+  const got = await app.backend.localPaths(paths), bad = got.filter(isAddress);
+  if (bad.length) app.toast(`Can't open ${bad.length > 1 ? `${bad.length} files` : fileName(bad[0])} from there: mount the share as a folder, or copy to this computer first`, 'error', { timeout: 0 });
+  return got.filter((p) => !isAddress(p));
+}
+
 /** A linked folder's entries with every subfolder's (paw-guflw). Dot folders, version folders (.pawhistory) and the recycle bin
  *  are left out, as is a subfolder that can't be read; the folder itself failing throws. live() false stops the walk. */
 export async function listTree(be, dir, live = () => true) {

@@ -9,7 +9,7 @@
   import { closeApp } from './app/writing.svelte.js';
   import { foldProjects } from './app/library-fold.js';
   import { linkDirs } from './app/ProjectPage.svelte';
-  import { foldersIn } from './app/sources.js';
+  import { dropped, foldersIn } from './app/sources.js';
   import { dropOnModels } from './features/models/drop.js';
   import { dropOnMaskChain } from './features/labeling/workspace.svelte.js';
 
@@ -27,10 +27,12 @@
     const offs = [];
     const keep = (p) => p.then((f) => offs.push(f)).catch((e) => console.warn('[app]', e));
     if (!window.__TAURI_INTERNALS__) return;   // a plain browser (start.js swapped in the in-memory backend): no native events
-    keep(getCurrentWebview().onDragDropEvent((e) => {
+    keep(getCurrentWebview().onDragDropEvent(async (e) => {
       const t = e.payload.type;
       dropping = t === 'enter' || t === 'over';
-      if (t === 'drop' && e.payload.paths?.length && !dropOnModels(app.tabs.current, e.payload) && !dropOnMaskChain(app.tabs.current || app, e.payload)) opened(e.payload.paths);
+      if (t !== 'drop') return;
+      const drop = { ...e.payload, paths: await dropped(app, e.payload.paths) };
+      if (drop.paths.length && !dropOnModels(app.tabs.current, drop) && !dropOnMaskChain(app.tabs.current || app, drop)) opened(drop.paths);
     }));
     // through the tabs: the open document dropped / launched again only switches to it (paw-shgb)
     keep(app.backend.onOpenPaths((paths) => paths?.length && app.tabs.open(paths)));

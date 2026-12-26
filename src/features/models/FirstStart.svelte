@@ -13,6 +13,7 @@
   import { fmtBytes, isRuntime } from './logic.js';
   import { cardWords, overall, unpackMeter } from './setup.js';
   import { setupText } from '../../app/setup-screen.js';
+  import { dropped } from '../../app/sources.js';
   import { dropOnModels } from './drop.js';
   import { getCurrentWebview } from '@tauri-apps/api/webview';
   import { onMount } from 'svelte';
@@ -49,7 +50,7 @@
   onMount(() => {
     if (first) unpacked(status, free).then((ok) => ondone?.(ok));   // the page stays as it is until the app, or its downloads, are drawn
     if (!app || !window.__TAURI_INTERNALS__) return;
-    const off = getCurrentWebview().onDragDropEvent((e) => { if (e.payload.type === 'drop') dropOnModels(app, e.payload); });
+    const off = getCurrentWebview().onDragDropEvent(async (e) => { if (e.payload.type === 'drop') dropOnModels(app, { ...e.payload, paths: await dropped(app, e.payload.paths) }); });
     return () => off.then((f) => f()).catch(() => {});
   });
 

@@ -94,6 +94,10 @@ Use for every user document (`.funscript`, `.pawproj`).
    (app data dir, below), newest `keep` (1..100) kept.
 4. Atomic write as above; the new hash is recorded in `written.json`.
 
+### `local_paths({paths})` → `[path]`
+Dropped files as paths a program can open. On Linux a file on a network share arrives as an address (`smb://nas/...`): the desktop's
+own folder for it (gvfs, kio-fuse) is asked for the real path. An address without one, and every ordinary path, comes back as it was.
+
 ### `file_stat({path})` → `{exists, is_file, is_dir, size, mtime_ms, readonly}`
 Never rejects for a missing path (`exists:false`).
 

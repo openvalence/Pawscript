@@ -40,6 +40,62 @@ pub fn path_str(p: &Path) -> String {
   p.to_string_lossy().into_owned()
 }
 
+/// What a drop handed over, as paths a program can open. A Linux desktop gives a file on a network share as an address (smb://nas/...,
+/// percent-decoded by wry); it has the same file as a real one too: GNOME under gvfs, KDE under kio-fuse. One it has none for stays as it came.
+pub fn local_paths(paths: Vec<String>) -> Vec<String> {
+  #[cfg(target_os = "linux")]
+  return paths.into_iter().map(|p| desktop_path(&p).unwrap_or(p)).collect();
+  #[cfg(not(target_os = "linux"))]
+  paths
+}
+
+/// The address as a uri again, or None for a path and for a web page.
+#[cfg(target_os = "linux")]
+fn share_uri(address: &str) -> Option<String> {
+  let (scheme, _) = address.split_once("://")?;
+  let web = scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https");
+  if web || scheme.is_empty() || !scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c)) {
+    return None;
+  }
+  Some(gio::glib::Uri::escape_string(address, Some(":/@!$&'()*+,;=[]"), false).into())
+}
+
+#[cfg(target_os = "linux")]
+fn desktop_path(address: &str) -> Option<String> {
+  use gio::prelude::*;
+  let uri = share_uri(address)?;
+  let there = |p: &Path| p.exists().then(|| path_str(p));
+  if let Some(p) = gio::File::for_uri(&uri).path().and_then(|p| there(&p)) {
+    return Some(p);
+  }
+  let none = None::<&gio::Cancellable>;
+  let asked = (uri.as_str(),).to_variant();
+  let bus = gio::bus_get_sync(gio::BusType::Session, none).ok()?;
+  let kde = bus.call_sync(Some("org.kde.KIOFuse"), "/org/kde/KIOFuse", "org.kde.KIOFuse.VFS", "mountUrl", Some(&asked), None, gio::DBusCallFlags::NONE, 20_000, none);
+  there(Path::new(&kde.ok()?.get::<(String,)>()?.0))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod share_tests {
+  use super::*;
+
+  #[test]
+  fn an_address_is_a_uri_again_and_a_path_stays_a_path() {
+    assert_eq!(share_uri("smb://me@nas/a b/100% #1 é.mp4").as_deref(), Some("smb://me@nas/a%20b/100%25%20%231%20%C3%A9.mp4"));
+    for p in ["/home/me/a.mp4", "/home/me/x://y.mp4", "https://example.com/a.mp4", "://a"] {
+      assert_eq!(share_uri(p), None, "{p}");
+      assert_eq!(local_paths(vec![p.into()]), [p]);
+    }
+  }
+
+  /// By hand, on a desktop with a share: PAW_ADDRESS=smb://... <test binary> --ignored share_path --nocapture
+  #[test]
+  #[ignore]
+  fn share_path() {
+    println!("{:?}", local_paths(vec![std::env::var("PAW_ADDRESS").unwrap()]));
+  }
+}
+
 /// A stable key for "the same file": absolute, symlinks resolved when it exists,
 /// case-folded where the file system usually ignores case. A file that does not
 /// exist yet is keyed by its canonical folder: canonicalize turns a mapped network
