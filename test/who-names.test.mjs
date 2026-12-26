@@ -128,3 +128,21 @@ test('a project with entity groups saves and loads with the same names and whos'
   assert.ok(!/Bottom|Top|Toy|Tentacle|Extra/.test(text), 'only the ids are stored');
   assert.equal(serialize(L.projectDoc({ ...d, shots: back.shots }), { savedAt: at }), text, 'a fixed point');
 });
+
+test('stepText: the undo list names a part as people read it, never by its id; any other step is unchanged (paw-7445y)', async () => {
+  const { stepText } = await import('../src/features/tracking/groups.js');
+  for (const [label, text] of [
+    ['Groups: assign unassigned_1 → c1_torso', 'Name Bottom torso'],
+    ['Groups: unassigned_12 → c2_hand_l', 'Name Top L hand'],
+    ['Groups: assign c1_hips → c1_head2', 'Rename Bottom hips to Bottom head.02'],
+    ['Groups: c1_penis → c2_penis', 'Rename Bottom penis to Top penis'],
+    ['Groups: swap c1_torso ↔ c1_torso2', 'Swap Bottom torso and Bottom torso.02'],
+    ['Groups: paint unassigned_1', 'Paint an unnamed part'],
+    ['Groups: delete c1_tail', 'Delete Bottom tail'],
+    ['Modifier seed: paint b2_hips', 'Paint Bottom 2 hips'],
+    ['Groups: suggest', 'Groups: suggest'],
+    ['Groups: 3 groups → Bottom', 'Groups: 3 groups → Bottom'],
+    ['Bookmark c1_hips', 'Bookmark c1_hips'],
+    ['', ''], [undefined, ''],
+  ]) assert.equal(stepText(label), text);
+});

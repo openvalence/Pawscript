@@ -5,6 +5,7 @@
 import { Doc } from './doc.svelte.js';
 import { wholeShot } from '../features/timeline/shots.js';
 import { DEFAULT_CAMERA, withCamera } from '../features/tracking/live-action.js';
+import { stepText } from '../features/tracking/groups.js';
 import { History } from './history.js';
 import { Registry } from './commands.js';
 import { Settings, SCHEMA } from './settings.svelte.js';
@@ -275,8 +276,8 @@ class App {
   /** paw-zu4h: '' or why undo / redo wait now (the tracking store: a track is running; its landing would drop the redo steps). */
   undoBlock = null;
   #blocked(what) { const why = this.undoBlock?.(); if (why) this.toast(`${what} waits: ${why}`, 'quiet'); return !!why; }
-  undo() { if (this.#blocked('Undo')) return null; const e = this.#keepLoop(() => this._history.undo()); this.usage.note('edit:undo', { label: e?.label ?? null }); if (e) this.toast('Undo: ' + e.label, 'quiet'); return e; }
-  redo() { if (this.#blocked('Redo')) return null; const e = this.#keepLoop(() => this._history.redo()); this.usage.note('edit:redo', { label: e?.label ?? null }); if (e) this.toast('Redo: ' + e.label, 'quiet'); return e; }
+  undo() { if (this.#blocked('Undo')) return null; const e = this.#keepLoop(() => this._history.undo()); this.usage.note('edit:undo', { label: e?.label ?? null }); if (e) this.toast('Undo: ' + stepText(e.label), 'quiet'); return e; }
+  redo() { if (this.#blocked('Redo')) return null; const e = this.#keepLoop(() => this._history.redo()); this.usage.note('edit:redo', { label: e?.label ?? null }); if (e) this.toast('Redo: ' + stepText(e.label), 'quiet'); return e; }
   /** A loop that plays, moved or removed by the step: playback loops it where it is now, or stops looping. */
   #keepLoop(step) {
     const pl = this.player.loop, was = pl && this.doc.loops?.find((l) => l.t0 === pl.t0 && l.t1 === pl.t1), e = step();

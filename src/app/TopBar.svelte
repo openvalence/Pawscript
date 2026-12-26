@@ -12,6 +12,7 @@
   import { menuModel, menuItemOf } from './menus.js';
   import { showContextMenu } from '../ui/kit/contextmenu.js';
   import { cmd } from './cmd.js';
+  import { stepText } from '../features/tracking/groups.js';
 
   let { app } = $props();
   // the tabs, stages of the job (paw-ef73.1); keys from the registry so a rebinding shows
@@ -43,8 +44,8 @@
   // along the strip reorders.
   const tabs = $derived(app.tabs);
   const k = (id) => fmtKeys(app.commands.keysFor(id)[0] || '');
-  const undoTip = $derived(app.history.canUndo ? 'Undo ' + app.history.undoLabel : 'Nothing to undo');
-  const redoTip = $derived(app.history.canRedo ? 'Redo ' + app.history.redoLabel : 'Nothing to redo');
+  const undoTip = $derived(app.history.canUndo ? 'Undo ' + stepText(app.history.undoLabel) : 'Nothing to undo');
+  const redoTip = $derived(app.history.canRedo ? 'Redo ' + stepText(app.history.redoLabel) : 'Nothing to redo');
   const docName = (a) => tabs.nameOf(a) || 'Untitled';
   /** The background work of a document (status bar tasks): {frac 0..1 | null (not known yet), label} or null. */
   const work = (a) => { const t = a.tasks.find((x) => x.total > 0) || a.tasks[0]; return t ? { frac: t.total > 0 ? Math.min(1, t.done / t.total) : null, label: t.label } : null; };
