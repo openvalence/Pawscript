@@ -4,7 +4,8 @@ import { VIEW_ONLY, normShots, setShotType, setShotTag, setCutaway, splitShotAt,
 import { shots } from './timeline-fixtures.mjs';
 import { shotSkip } from '../src/features/timeline/read.js';
 import { applyDetected } from '../src/features/timeline/shots.js';
-import { withDissolves } from '../src/features/timeline/transitions.js';
+import { mergeOne } from '../src/features/tracking/live-action.js';
+import { withDissolves, landingOf } from '../src/features/timeline/transitions.js';
 
 const mv = (kind, t0, t1) => ({ id: `${kind}${t0}`, kind, t0, t1 });
 
@@ -131,11 +132,25 @@ test('an anchor stays on its frame through a cut edit: a merge, a cut moved past
   assert.deepEqual(at(removeCutAt(two, 1)), [[200, 900], [1500]], 'and merged again: each once');
 });
 
+test('a merge into a black lead-in (or a still) is no blank: the picture merged in is tracked', () => {
+  const L = shots([1000, 5000], [{ kind: 'blank' }, { kind: null }]);
+  assert.equal(shotSkip({ shots: L, marks: [] }, 0), 'blank: hold');
+  const m = removeCutAt(L, 1);
+  assert.equal(m.length, 1);
+  assert.equal(shotSkip({ shots: m, marks: [] }, 0), '');
+  assert.equal(removeCutAt(shots([1000, 5000], [{ kind: 'blank' }, { kind: 'blank' }]), 1)[0].kind, 'blank', 'two blanks stay one');
+  assert.equal(removeCutAt(shots([5000, 1000], [{ kind: null }, { kind: 'blank' }]), 1)[0].kind, null, 'a black end merged in changes nothing');
+  const app = { doc: { shots: shots([1000, 5000, 4000], [{ kind: 'blank' }]) }, transact: (_, f) => f() };
+  assert.ok(mergeOne(app));
+  assert.equal(shotSkip({ shots: app.doc.shots, marks: [] }, 0), '', 'Merge to one shot: the video is no blank');
+});
+
 test('a cut inside a shot that dissolves in has no fade of its own; merged back, the shot has both edges again', () => {
   const tr = { in: 'dissolve', out: 'fade', in_ms: 800, out_ms: 500 }, L = shots([5000, 10000], [{}, { transition: tr }]);
   const cut = splitShotAt(L, 9000);
   assert.deepEqual(cut.map((s) => s.transition?.in ?? null), [null, 'dissolve', null]);
   assert.equal(withDissolves([], cut, 40, 15000).length, 1, 'one dissolve, not a second at his cut');
+  assert.equal(landingOf(withDissolves([], cut, 40, 15000), 9000, 15000, 40, 15000), 9000, 'a click on the new shot goes to its start');
   assert.deepEqual(removeCutAt(cut, 2)[1].transition, tr);
   const again = applyDetected(cut, L);   // Detect again: his cut stays, still with no fade
   assert.deepEqual(again.map((s) => s.start_ms), [0, 5000, 9000]);

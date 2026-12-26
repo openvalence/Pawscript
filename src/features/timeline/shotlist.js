@@ -149,7 +149,8 @@ export function whyNoSplit(list, t, frameMs = 1) {
   if (t - s.start_ms < frameMs) return i ? `Already a cut: shot ${i + 1} starts on this frame` : 'No cut on the first frame of the video';
   return `No cut here: less than one frame of shot ${i + 1} is left`;
 }
-/** Remove the cut before shot i: shot i merged into i - 1, which keeps its type, cutaway and other facts (its loop result goes);
+/** Remove the cut before shot i: shot i merged into i - 1, which keeps its type, cutaway and other facts (its loop result goes;
+ *  a blank or a still merged with anything else is neither: a blank is never tracked, and the picture merged into it would not be);
  *  the groups, anchors, camera segments and cum proposals of both. A Detect cut merged is remembered (cutsGone) unless remember is
  *  false (a re-Detect taking its own away). */
 export function removeCutAt(list, i, remember = true) {
@@ -157,6 +158,7 @@ export function removeCutAt(list, i, remember = true) {
   if (!b) return null;
   const m = { ...without(a, 'loop'), end_ms: b.end_ms }, gone = [...arr(a.cutsGone), ...arr(b.cutsGone), ...(remember && fin(b.cutAuto) ? [b.cutAuto] : [])];
   if (gone.length) m.cutsGone = gone;
+  if (a.kind && a.kind !== b.kind) m.kind = null;
   if (a.transition || b.transition) m.transition = softEdges(a.transition, b.transition);
   for (const k of ['groups', 'camera', 'anchors']) if (Array.isArray(a[k]) || Array.isArray(b[k])) m[k] = [...arr(a[k]), ...arr(b[k])];
   return done(list, [...list.slice(0, i - 1), m, ...list.slice(i + 1)]);
