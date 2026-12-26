@@ -599,7 +599,7 @@ The controls are in a column at the left of the video. They fade while a stroke 
 : A suggestion that is left on the picture is tracked as well, so delete a wrong one with `Alt` and a click, then `X`.
 
 **An ignore region**
-: Gray stripes, labeled `Ig`. SAM leaves this area out when it draws the outline of a part. See [Paint what is to be ignored](#paint-what-is-to-be-ignored). `X` deletes it when it is selected.
+: Gray stripes, labeled `Ig`. SAM leaves this area out when it draws the outline of a part. It changes neither the points of **Fusion track** nor what **Flow track** reads. See [Paint what is to be ignored](#paint-what-is-to-be-ignored). `X` deletes it when it is selected.
 
 **A place without paint**
 : A stroke that starts here begins a new part. Drag to paint, and turn the wheel for the size of the brush. The middle circle of the brush is where the edge of the stroke lands. Hold `Space` and move the mouse to look at the frames around this one.

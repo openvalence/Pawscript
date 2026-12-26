@@ -295,7 +295,7 @@ Short advice for each part of the window, in the order in which a script is made
 <!-- for: tracking.groupsGrow tracking.groupsGrowFill painting#paint-faster-on-clear-edges -->
 
 **Tell SAM what is not the part**
-: If the outline of the shaft jumps to the balls, press `V` and paint the balls close beside the shaft. The next track then keeps the two apart.
+: If the outline of the shaft jumps to the balls, press `V` and paint the balls close beside the shaft. The next **Track part** then keeps the two apart. The points of **Fusion track** stay as they are.
 <!-- for: tracking.groupsIgnore painting#paint-what-is-to-be-ignored -->
 
 **Paint the frame that repeats most**
