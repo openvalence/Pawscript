@@ -58,8 +58,8 @@
   let soloHit = null;   // the press landed on a blobs label: its release solos that thing (again: releases it)
   let gauge = null, gaugeHit = false;   // paw-azd: the shaft's tracking label (last paint); a press on it opens the marks menu
   const SHAFT_MARKS = [
-    { label: 'Fully out here (depth)', run: () => tr.depthAt('out') },
-    { label: 'Fully in here (depth)', run: () => tr.depthAt('hilt') },
+    { label: 'Fully out here (depth mark)', run: () => tr.markShaft('out') },
+    { label: 'Hilted here (depth mark)', run: () => tr.markShaft('hilt') },
     { label: 'Clear the depth marks', run: () => tr.markShaft(null) },
     { label: 'Reset the shaft corrections', run: () => tr.fixShaft(playheadFrameStart(app.player), null) },
   ];

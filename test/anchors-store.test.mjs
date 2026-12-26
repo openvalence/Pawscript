@@ -81,3 +81,13 @@ test('Alt+1 / Alt+2: a depth in any shot, several of a kind, the same again take
   const keys = Object.fromEntries(C.filter((c) => /^tracking\.shaft(Out|Hilt)$/.test(c.id)).map((c) => [c.id, c.keys[0]]));
   assert.deepEqual(keys, { 'tracking.shaftOut': 'Alt+1', 'tracking.shaftHilt': 'Alt+2' });
 });
+
+test('the depth pair leaves a mark on the lane whatever plays; the Shaft source alone takes its own two', () => {
+  for (const [src, want] of [['fused', [[0, false], [0, false]]], ['primary', [[0, false], [0, false]]], ['shaft', []]]) {
+    const { app, tr } = open(), marks = [];
+    tr.shaftRun = () => ({ id: 'r' }); tr.shotSource = () => src; tr.shotDerive = () => ({ shaft: {} }); tr.markShaft = (k, t) => marks.push([k, t]); tr.run = () => null;
+    tr.depthAt('hilt', 5000); tr.depthAt('hilt', 7000);
+    assert.deepEqual(anchorsOf(app.doc).map((a) => [a.pos, !!a.turn]), want, src);
+    assert.equal(marks.length, src === 'shaft' ? 2 : 0);
+  }
+});

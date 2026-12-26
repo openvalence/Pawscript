@@ -639,7 +639,7 @@ A part can have several measures. They are in the submenu of its row:
 
 `Alt+1` marks a frame as fully out, and `Alt+2` marks it as hilted. The two marks set the ends of the scale. Mark both when the strokes of **Shaft** are too short or never reach the bottom.
 
-With the source **Shaft** there is one mark of each kind, so a press on another frame moves it. With **Fused** and a measured shaft, the first press of each key sets the shaft's mark, and a press on another frame adds a [depth mark](#direction-anchors-and-depth). With any other source the keys set depth marks.
+With the source **Shaft** there is one mark of each kind, so a press on another frame moves it. With any other source the keys set [depth marks](#direction-anchors-and-depth).
 
 **Shaft strip**
 : The strip at the foot of the lane, which shows how much of the shaft is out. A thin line is an unsure reading, hatching means hidden, and a blank place means lost. A click on its upper edge marks the frame as fully out, and one on its lower edge marks it as hilted.

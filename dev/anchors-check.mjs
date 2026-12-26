@@ -1,7 +1,7 @@
 // dev/anchors-check.mjs -- paw-wg2d / paw-ze8n: anchors in the REAL window (your test instance: node dev/test-app.mjs start ...;
 // CDP_* env). A generated clip, a synthetic run that "starts off then corrects" (experiments/anchors/measure.mjs flipStart)
 // linked to 'fused'. Asserts on what is painted and on the fused trace:
-//   1. the keys (Alt+0 / Alt+Shift+0 / Alt+M) at the playhead add anchors, several of each kind; a diamond per anchor is painted
+//   1. the depth keys (Alt+2 / Alt+1 / Alt+M; Alt+0 / Alt+9 mark a turn alone, test/anchor-turns.test.mjs) at the playhead add anchors, several of each kind; a diamond per anchor is painted
 //      on the Tracker row at its frame, fully in low and fully out high;
 //   2. the fused trace changes in the bad part; past the anchored section it is the automatic trace under one increasing map
 //      (paw-8i5g, 3b01fd2: the marks set the whole scene's scale, so the good part keeps its motion, not its values);
@@ -51,7 +51,7 @@ try {
   await page.waitForTimeout(500);
   const v0 = await ev(() => fz());
   ok(v0.length > 500, `the run is fused (${v0.length} samples)`);
-  const KEY = { 0: 'Alt+Digit0', 100: 'Alt+Shift+Digit0', 50: 'Alt+KeyM' };
+  const KEY = { 0: 'Alt+Digit2', 100: 'Alt+Digit1', 50: 'Alt+KeyM' };
   // the key acts on the playhead's frame: wait for the seek to land there (a slower machine had not: the anchor went elsewhere)
   const press = async (ms, pos) => { await ev((t) => { document.activeElement?.blur?.(); app.player.seek(t); }, ms); await page.waitForFunction((t) => Math.abs(app.player.timeMs - t) < (app.player.frameMs || 33), ms, { timeout: 5000 }).catch(() => {}); await page.waitForTimeout(120); await page.keyboard.press(KEY[pos]); await page.waitForTimeout(120); };
   // nothing of the open still landing (a background pass rewriting the shots would drop the first anchors)

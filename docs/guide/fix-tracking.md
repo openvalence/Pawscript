@@ -174,7 +174,7 @@ What a mark changes depends on what is wrong at its frame:
 - `Alt+0`, `Alt+9` and `Alt+M` work in every tab, and `Alt+1` and `Alt+2` in the Track tab.
 - In a project from Pawscript 0.3.0 or earlier, the anchors also set the depth, and they show as diamonds.
 
-In a shot with a measured shaft that plays **Fused**, the first `Alt+2` and the first `Alt+1` set the [two marks of the shaft](tracking-reference.md#the-shaft). They set the depth in the same way, but they show on the shaft strip and not as diamonds. With the source **Shaft**, the two keys only ever set these two marks.
+With the source **Shaft**, the two keys set the [two marks of the shaft](tracking-reference.md#the-shaft). They show on the shaft strip, and there is one of each kind.
 
 In **Fused**, a mark on a frame that is right already changes nothing. After a mark, play the strokes behind it as well. If they got worse, press `Ctrl+Z` and use a modifier for that passage.
 

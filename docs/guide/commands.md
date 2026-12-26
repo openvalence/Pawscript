@@ -662,7 +662,7 @@ These correct a tracked shot: the direction it reads, the places where its strok
 | **Anchor: a stroke’s bottom on this frame (again: off)** | `Alt+0` | Marks that a stroke turns here at its bottom. The depth stays as it is |
 | **Anchor: a stroke’s top on this frame (again: off)** | `Alt+9`, `Alt+Shift+0` | Marks that a stroke turns here at its top. The depth stays as it is |
 | **Anchor: the middle (pos 50) on this frame (again: off)** | `Alt+M` | Ties this frame to 50, and the rest of the shot is fitted to it |
-| **Depth: fully out on this frame (again: off)** | `Alt+1` | Sets this frame to 100, and the shot is scaled to reach it. With a measured shaft, it can set the [shaft's mark](tracking-reference.md#the-shaft) |
+| **Depth: fully out on this frame (again: off)** | `Alt+1` | Sets this frame to 100, and the shot is scaled to reach it. With the source **Shaft**, it sets the [shaft's mark](tracking-reference.md#the-shaft) |
 | **Depth: fully in on this frame (again: off)** | `Alt+2` | Sets this frame to 0, and the shot is scaled to reach it. One clear frame often corrects the depth and the direction of a whole shot |
 
 > **See also:** [When a track is wrong](fix-tracking.md)

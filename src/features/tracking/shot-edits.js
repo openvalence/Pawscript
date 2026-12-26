@@ -279,13 +279,13 @@ export function moveAnchor(tr, a, toMs, { commit = true } = {}) {
   if (list === tr.scenes || JSON.stringify(list) === JSON.stringify(tr.scenes)) return;
   tr.app.transact(ms == null ? `Anchor removed (${anchorWord(a)})` : `Anchor moved (${anchorWord(a)})`, () => { tr.app.doc.shots = list; });
 }
-/** Fully in ('hilt') / fully out ('out') at the playhead's frame: the depth of the shot; the same there again takes it off. The Shaft source has
- *  one calibration mark of each kind, and Fused with a shaft in it reads that as its first; every other one is an anchor that says a depth. */
+/** Fully in ('hilt') / fully out ('out') at the playhead's frame: the depth of the shot; the same there again takes it off. An anchor that says
+ *  a depth, on the lane; the Shaft source has its own two marks (the shaft's calibration, on its strip). */
 export function depthAt(tr, kind, t = playheadFrameStart(tr.app.player)) {
   const r = tr.shaftRun(t), i = tr.scenes.findIndex((s) => s.start_ms <= t && s.end_ms > t), src = r && i >= 0 ? tr.shotSource(r, i) : null;
   const mark = src ? tr.shotDerive(i, r.id)?.shaft?.[kind] : null;
   if (mark != null && Math.abs(mark - t) <= (tr.app.player.frameMs || 1000 / 30) / 2) { tr.setDerive(i, { shaft: { [kind]: undefined } }, { label: 'Depth mark removed' }); return true; }
-  if (src === 'shaft' || (src === 'fused' && mark == null)) { tr.markShaft(kind, t); return true; }
+  if (src === 'shaft') { tr.markShaft(kind, t); return true; }
   return anchorAt(tr, kind === 'hilt' ? 0 : 100, t, { depth: true });
 }
 /** Anchor a says a depth as well (on), or marks its turn alone: one undo step. */
