@@ -25,15 +25,16 @@ If you copy only one kind of file, copy the `.pawproj` files, because they hold 
 
 | Keep | Why |
 |---|---|
-| The folders of your videos | The projects, their history and the published scripts are beside the videos. |
-| The library folder and the Paw folder | Library projects and published `.paw` files, if you use them. |
+| The library folder | The projects and their history, unless they are kept beside the videos. |
+| The folders of your videos | The published scripts, and the projects that are kept beside the videos. |
+| The Paw folder | Published `.paw` files, if you use it. |
 | The settings folder | Your settings, and the folders and tags of the Projects page. |
 | `seeder` in the app data folder | The pictures you labeled and what **Suggest** learned from them. |
 | `autosave`, `projects`, `history`, `references` in the app data folder | Work that is stored nowhere else. |
 
 ## Beside the video
 
-These files are beside each video that has a project. A [library](library.md#beside-the-video-or-in-the-library) project puts nothing here.
+These files are beside a video whose project is kept there. Of a project in the [library](library.md#beside-the-video-or-in-the-library), only the published scripts are here.
 
 | File | What it holds | If you delete it |
 |---|---|---|
@@ -169,7 +170,7 @@ Pawscript uploads none of these files. It goes online for its downloads and for 
 
 1. Close Pawscript on the old PC.
 2. Copy your videos with their `.pawproj`, `.pawruns`, `.pawhistory` and `.funscript` files.
-3. If you use them, copy the library folder and the Paw folder.
+3. Copy the library folder, and the Paw folder if you use one.
 4. Copy the settings folder to the same place on the new PC.
 5. Copy `seeder`, `autosave`, `projects`, `history` and `references` from the app data folder, if they are there.
 6. Install Pawscript, or copy the whole portable folder, which has the runtime and models in it.

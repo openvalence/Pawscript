@@ -51,7 +51,7 @@ export async function startTour(app) {
   if (!path) return false;
   Object.assign(tour, { path, id: '', began: Date.now(), s: null, took: 0, todo: [] });
   if (!(await app.tabs.open([path]))) { tour.path = null; return false; }
-  setLive(app.tabs.current, false);   // the sample is drawn; a new video opens live for someone who scripts live action (the Welcome)
+  setLive(app.tabs.current, false);   // the sample is drawn; a new video opens live for someone who scripts live action (the setup)
   app.tabs.current.history.reset();   // the clip opens this way: his first undo does not turn Live action on
   app.tabs.current.setMode('scenes');
   enter(app.tabs.current, STEPS[0].id);

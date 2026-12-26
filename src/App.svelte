@@ -8,6 +8,7 @@
   import { labelingFor } from './features/labeling/workspace.svelte.js';
   import { closeApp } from './app/writing.svelte.js';
   import { foldProjects } from './app/library-fold.js';
+  import { setup } from './features/onboard/questions.svelte.js';
   import { linkDirs } from './app/ProjectPage.svelte';
   import { dropped, foldersIn } from './app/sources.js';
   import { dropOnModels } from './features/models/drop.js';
@@ -48,6 +49,7 @@
       await app.tabs.restore();
       labelingFor(app.tabs.current || app).restore().catch(() => {});   // the labeling workspace, if it was open, on the picture it was on
       if (paths?.length) await app.tabs.open(paths);
+      setup.late = true;   // a question that is new in this version is asked now, over whatever is open (onboard/Setup.svelte)
       // paw-tghb8: the old projects folder into the library after the tabs are back: hashing a video on an offline share
       // waits for its timeout, and a project a tab names stays where it is
       await foldProjects(app).catch((e) => console.warn('[library] fold:', e));

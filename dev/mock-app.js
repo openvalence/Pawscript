@@ -113,13 +113,13 @@ function mockBase(files, mtimes, written, autosaves, hash) {
       if (entry != null) throw fail('no_entry', `${p}: has no entry ${entry}`);
       return oshashOf(files.get(p));
     },
-    /** API.md move_path: the file, or every file under the folder, moved; 'exists' when anything is at `to`. */
-    async movePath(from, to) {
+    /** API.md move_path: the file, or every file under the folder, moved; 'exists' when anything is at `to`. bin: the old ones are in be.recycled. */
+    async movePath(from, to, bin = false) {
       const keys = under(from);
       if (!keys.length) throw fail('not_found', 'not found: ' + from);
       if (under(to).length) throw fail('exists', to + ': already exists; nothing was moved');
       const n = slash(from).replace(/\/+$/, '').length;
-      for (const k of keys) { const nk = to + k.slice(n); files.set(nk, files.get(k)); mtimes.set(nk, mtimes.get(k)); files.delete(k); mtimes.delete(k); }
+      for (const k of keys) { const nk = to + k.slice(n); if (bin) this.recycled.set(k, files.get(k)); files.set(nk, files.get(k)); mtimes.set(nk, mtimes.get(k)); files.delete(k); mtimes.delete(k); }
       return { path: to, copied: false };
     },
     /** API.md Stash: no Stash in the mock; tests that need one put a fake behind these (test/fake-stash.mjs). */
@@ -206,6 +206,7 @@ export function createMockApp({ doc = sampleDoc(), commands = [], core = true, v
   const app = createApp({ backend, storage, commands: core ? [commands, coreFor(lanes ? ['lanes'] : [])] : commands });
   // Task 2.4: the document stores shots and marks; an old-shape doc would load as an empty timeline and pass for the wrong reason
   for (const k of ['scenes', 'acts']) if (doc && k in doc) throw new Error(`createMockApp: doc.${k} no longer loads; pass shots / marks (test/timeline-fixtures.mjs fromScenes)`);
+  if (app.settings.values['project.newIn'] == null) app.settings.set('project.newIn', 'beside');   // beside the video, as its tests and pages were written; a new profile of the app itself: the library
   app.load(doc);
   if (video) app.player.attach(video);
   if (keys && typeof window !== 'undefined') {

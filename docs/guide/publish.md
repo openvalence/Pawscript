@@ -30,7 +30,7 @@ To give the script to somebody who has the video, send `clip.funscript`. For eve
 2. Press `Ctrl+Alt+S`. A message names the files that were written, and the shots that have no script.
 3. Press **Show in folder** in the message and [check the folder](#check-the-folder).
 
-The script is written as it plays, with the tracks, the modifiers and Autorange in it. Nothing has to be baked first. A project that is kept in the library publishes a `.paw` instead, see [A project in the library](#a-project-in-the-library).
+The script is written as it plays, with the tracks, the modifiers and Autorange in it. Nothing has to be baked first. A project that is kept in the library can publish a `.paw` instead, see [A project in the library](#a-project-in-the-library).
 
 Publishing is not final. If you find a fault later, correct it and publish again.
 
@@ -88,11 +88,11 @@ Then open the video in the player and watch the first minute, one fast part and 
 
 ### A project in the library
 
-A project in the [library](library.md#beside-the-video-or-in-the-library) publishes one `clip.paw` into the Paw folder. Nothing is written beside the video. Set **Paw folder** first, in **Settings** under **Projects & tabs**.
+A project in the [library](library.md#beside-the-video-or-in-the-library) publishes its scripts beside the video, like any other. To get one `clip.paw` with the video in it instead, set **Paw folder** in **Settings** under **Projects & tabs**. Nothing is then written beside the video. The rest of this part is about that case.
 
 The next publish of the same video replaces its `.paw`. If a different video has the same name, the new file is called `clip (2).paw`.
 
-> **Warning:** After the first publish of a library project, Pawscript offers to remove the original video and the funscripts beside it. **Leave it** is the default and keeps everything. **Remove permanently** cannot be undone. With **Remove with backup**, Windows may say that the video is too large for the Recycle Bin, and a yes there deletes it for good.
+> **Warning:** After the first publish of a library project into the Paw folder, Pawscript offers to remove the original video and the funscripts beside it. **Leave it** is the default and keeps everything. **Remove permanently** cannot be undone. With **Remove with backup**, Windows may say that the video is too large for the Recycle Bin, and a yes there deletes it for good.
 
 Before anything is removed, Pawscript reads the whole video in the `.paw` back and checks it, which can take a few minutes. If the check fails or is canceled, nothing is removed. [Remove the original video](library.md#remove-the-original-video) describes the three choices, also for a video from Stash or from a network drive.
 

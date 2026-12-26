@@ -40,11 +40,11 @@ export const SCHEMA = {
   // default must stay null, not false: false would mean "decided off" and a new profile would never see them)
   'onboard.hints':       { default: null, type: 'boolean', auto: true, valid: (v) => typeof v === 'boolean', group: 'General', label: 'First-run hints', doc: 'The next step under the menus, also in the Help menu' },
   'onboard.card':        { default: true, group: 'General', label: 'First steps row', doc: 'Tour, sample and quick start on an empty Projects page' },
-  // onboard/welcome.svelte.js: null = not decided yet, true = still to be answered, false = answered (or not a new profile)
-  'onboard.welcome':     { default: null, type: 'boolean', auto: true, internal: true, valid: (v) => typeof v === 'boolean', group: 'General', label: 'Welcome', doc: 'The Welcome shows on the Projects page' },
+  // onboard/questions.svelte.js: null = not decided yet, '' = a new profile whose setup is not finished, else the version it was asked up to
+  'onboard.asked':       { default: null, type: 'string', auto: true, internal: true, valid: (v) => typeof v === 'string', group: 'General', label: 'Setup asked', doc: 'The version whose setup questions you answered' },
   // onboard/tour/tour.svelte.js: {path, id, began} of the guided tour that was left, so Help › Take the tour goes on there
   'onboard.tour':        { default: null, type: 'object', private: true, group: 'General', internal: true, label: 'Tour', doc: 'Where the guided tour was left' },
-  // the Welcome's first question; 'live': a new video's document starts with its Live action switch on (app.svelte.js newVideo)
+  // the setup's first question; 'live': a new video's document starts with its Live action switch on (app.svelte.js newVideo)
   'onboard.scripts':     { default: 'both', group: 'General', label: 'What you script most', doc: 'Live action: a new video opens with its switch on', choices: [['animation', 'Animation'], ['live', 'Live action'], ['both', 'Both']] },
   // what you do (commands, undo, tracker runs, modifiers, tags, settings, toasts, panels, playback) goes to one JSONL file
   // per day, usage-YYYY-MM-DD.jsonl in the local data folder (data_dir in Help > About), and to the Help > Usage report
@@ -370,8 +370,9 @@ export const SCHEMA = {
   // ---------------- Projects & tabs ----------------
   // project.svelte.js #places / save(): a document that never had a place gets <video stem>.pawproj beside its video (as
   // before), else <data_dir>/projects/<name>-<id>.pawproj; paw-tghb8: 'appData' (the stored value stays) puts a video's
-  // project in the library, <library>/<oshash>/ (library-store.js); with no library (an older shell) the projects folder
-  'project.newIn':       { default: 'beside', group: 'Projects & tabs', label: 'New projects go', doc: 'Where a document with no project is first kept', choices: [['beside', 'Beside the video'], ['appData', 'Library']] },
+  // project in the library, <library>/<oshash>/ (library-store.js); with no library (an older shell) the projects folder. The default
+  // since 0.3.1; a profile from before has 'beside' written into it until it answers (onboard/questions.svelte.js initSetup)
+  'project.newIn':       { default: 'appData', group: 'Projects & tabs', label: 'New projects go', doc: 'Where a document with no project is first kept', choices: [['appData', 'Library'], ['beside', 'Beside the video']] },
   // paw-tghb8: read by the shell (commands.rs library_dir) when absolute; empty or relative = the default
   'library.dir':         { default: '', type: 'string', folder: true, private: true, valid: (v) => typeof v === 'string', group: 'Projects & tabs', label: 'Library folder', doc: globalThis.__PAW_OS__ === 'linux' ? 'Empty: ~/.local/share/Pawscript/Library' : 'Empty: %LOCALAPPDATA%\\Pawscript\\Library' },
   // paw-tghb8: library mode's Stash (lib/stash.js, features/stash/StashGroup.svelte); the API key is in Credential Manager
@@ -584,7 +585,8 @@ export class Settings {
   }
   writeError = $state('');   // why the last write failed ('' = stored): the health slot's "Settings not saved" (app/HealthSlot.svelte)
   /** Write this instance's changed keys over what is stored now, so another instance's keys (the first-start screen, a second
-   *  Settings on the same file) are never overwritten with this one's stale copy; the other keys come back into this one. */
+   *  Settings on the same file) are never overwritten with this one's stale copy; the other keys come back into this one.
+   *  -> what the storage answered: in the app a promise, the file is written once it settles */
   flush() {
     clearTimeout(this.#timer);
     if (!this.storage) return;
@@ -598,6 +600,7 @@ export class Settings {
       if (JSON.stringify(next) !== JSON.stringify(this.values)) this.values = next;
       if (wrote?.then) wrote.then(() => { this.writeError = ''; }, (e) => this.#failed(e));
       else this.writeError = '';
+      return wrote;
     }
     catch (e) { this.#failed(e); }
   }

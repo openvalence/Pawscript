@@ -123,12 +123,14 @@ Creates a folder and its parents (an existing folder is fine). Read-only roots a
 ### `remove_file({path})`
 Deletes one file (folders refused: `invalid_input`).
 
-### `move_path({from, to})` → `{path, copied, left}`
+### `move_path({from, to, bin?})` → `{path, copied, left}`
 Moves a file or a folder (library mode's Move to library: a `.pawproj`, its `.pawruns` and `.pawhistory\`). A rename on
 the same volume; on another volume a copy whose every file's size is checked before the source is removed (`copied: true`).
 The source is first renamed aside in one step (`<name>.moved-<ms>`), so a file in it held open fails the move with the
 source whole. Any failure removes what was copied and keeps the source. `left`: the aside path when it could not be
 deleted after that (the move is whole), else null. Read-only roots apply at both ends (`protected`).
+`bin: true` (the library's move of many projects): a checked copy also on the same volume, then the source goes to the Recycle
+Bin or the desktop's trash; a drive without one (network, removable) has it removed as above.
 Errors also: `exists` (something is at `to`; nothing moved), `changed` (a copy came out a different size; the source is kept).
 
 ### `reveal_path({path})` / `open_path({path})`

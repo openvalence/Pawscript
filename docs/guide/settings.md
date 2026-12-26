@@ -59,7 +59,7 @@ Settings belong to the PC. They are never written into a project, so a project f
 | **Length of a new range** | 4 s | New modifiers are usually longer or shorter than that |
 | **Ask for the part after each new group** | off | Painted parts often stay unnamed |
 | **Suggestion confidence** | 0.8 | **Suggest** shows too little or too much |
-| **New projects go** | Beside the video | Nothing should be written beside the videos. Choose **Library** and set **Paw folder** |
+| **New projects go** | Library | The project files should be next to each video, for example to move a folder with everything in it. Choose **Beside the video** |
 | **Media cache size** | 2 GiB | Scrub caches of long videos are built again on each visit. Raise it |
 | **Ask for a commit note** | on | `Ctrl+S` should commit at once |
 | **Latency offset** | 0 ms | The device moves late or early |

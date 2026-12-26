@@ -1719,7 +1719,7 @@ class Project {
   }
 
   /** Where a document that never had a place can go: <stem>.pawproj beside its video / funscript (unless that name is
-   *  taken, or the setting project.newIn says the projects folder), then <data_dir>/projects/<name>-<id>.pawproj. */
+   *  taken, or project.newIn is the library and it could not go there), then <data_dir>/projects/<name>-<id>.pawproj. */
   async #places() {
     const out = [], base = this.base, be = this.app.backend;
     // paw-tghb8: bound for the library: <library>/<oshash>/<stem>.pawproj only (the clash folder when that one holds another
@@ -1740,7 +1740,8 @@ class Project {
         throw new Error(`the library folders for ${L.fileName(video)} already hold another video's project`);
       }
     }
-    if (base && this.app.settings.get('project.newIn') !== 'appData' && !(await this.#exists(L.stem(base) + '.pawproj'))) out.push(L.stem(base) + '.pawproj');
+    // scripts with no video cannot be in the library (its folders are named by the video): beside them, whatever the setting
+    if (base && (!this.app.doc.media?.path || this.app.settings.get('project.newIn') !== 'appData') && !(await this.#exists(L.stem(base) + '.pawproj'))) out.push(L.stem(base) + '.pawproj');
     try {
       const dir = await this.#projectsDir();
       await be.makeDir?.(dir);
@@ -2162,7 +2163,9 @@ class Project {
     const path = this.path, base = this.base;
     if (!path || !base) { app.toast('Not published: the project could not be written', 'error'); return false; }
     if (this.readOnly) { app.toast(`Not published: ${L.fileName(path)} is ${this.readOnly}`, 'warn'); return false; }   // paw-49la: its funscripts are that window's too
-    if (this.isLibrary) return this.#publishPaw();   // paw-tghb8: one .paw into the Paw folder, nothing beside the video
+    // paw-tghb8: with a Paw folder set, one .paw into it and nothing beside the video. With none (the library is where new projects go),
+    // the scripts go beside the video as any project's; a video that lies in the library itself (Stash's) has no beside
+    if (this.isLibrary && (String(app.settings.get('paw.folder') || '').trim() || isLibraryPath(base, this.#libRoot))) return this.#publishPaw();
     // paw-62ia2: the video's folder is read-only for Pawscript (the writers' own check): the export dialog asks where instead
     if (await refused(app.backend, axisPath(base, 'stroke'))) return this.exportDialog({ publishWhy: "Publish writes next to the video, and Pawscript won't write there." });
     this.busy = 'publish';

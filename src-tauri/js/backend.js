@@ -51,8 +51,9 @@ export const listDirStream = (dir, exts, onBatch) => new Promise((res, rej) => {
 export const imageThumbnail = (path, dest, max) => invoke('image_thumbnail', { path, dest, max });
 export const makeDir = (path) => invoke('make_dir', { path });
 export const removeFile = (path) => invoke('remove_file', { path });
-/** A file or folder moved to `to` (refused 'exists' when it is there) -> {path, copied}; copied: across volumes, sizes checked. */
-export const movePath = (from, to) => invoke('move_path', { from, to });
+/** A file or folder moved to `to` (refused 'exists' when it is there) -> {path, copied}; copied: across volumes, sizes checked. bin: always a
+ *  checked copy, and the old one goes to the Recycle Bin (a drive without one: it is removed). */
+export const movePath = (from, to, bin = false) => invoke('move_path', { from, to, bin });
 export const revealPath = (path) => invoke('reveal_path', { path });
 export const openPath = (path) => invoke('open_path', { path }); // 'refused' for programs/scripts
 

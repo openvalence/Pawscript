@@ -306,10 +306,22 @@ pub async fn remove_file(app: AppHandle, path: PathBuf) -> Result<()> {
 
 /// Moves a file or folder (files::move_path): `exists` when `to` is there, `changed` when a copy across volumes came out short.
 #[tauri::command]
-pub async fn move_path(app: AppHandle, from: PathBuf, to: PathBuf) -> Result<files::Moved> {
+pub async fn move_path(app: AppHandle, window: tauri::WebviewWindow, from: PathBuf, to: PathBuf, bin: Option<bool>) -> Result<files::Moved> {
   let _w = crate::app::Writing::new(&app); // paw-hzz3: a write in flight holds a close
   let ro = read_only_roots(&app);
-  blocking(move || files::move_path(&from, &to, &ro)).await
+  let owner = owner_of(&window);
+  blocking(move || if bin.unwrap_or(false) { files::move_path_recoverably(&from, &to, &ro, owner) } else { files::move_path(&from, &to, &ro) }).await
+}
+
+/// The window Windows' too-large-for-the-Recycle-Bin question sits over.
+fn owner_of(window: &tauri::WebviewWindow) -> isize {
+  #[cfg(windows)]
+  return window.hwnd().map_or(0, |h| h.0 as isize);
+  #[cfg(not(windows))]
+  {
+    let _ = window;
+    0
+  }
 }
 
 #[tauri::command]
@@ -553,10 +565,7 @@ pub async fn media_cache_remove_of(app: AppHandle, paths: Vec<PathBuf>) -> Resul
 pub async fn remove_recoverably(app: AppHandle, window: tauri::WebviewWindow, path: PathBuf) -> Result<String> {
   let aside = places(&app)?.backups.join("removed");
   let ro = read_only_roots(&app);
-  #[cfg(windows)]
-  let owner = window.hwnd().map_or(0, |h| h.0 as isize); // Windows' too-large-for-the-Recycle-Bin question sits over this window
-  #[cfg(not(windows))]
-  let owner = { let _ = window; 0 };
+  let owner = owner_of(&window);
   blocking(move || files::check_writable(&path, &ro).and_then(|_| files::remove_recoverably(&path, &aside, owner))).await
 }
 

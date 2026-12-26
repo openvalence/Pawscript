@@ -30,6 +30,7 @@ async function open(name, { stem = name, runs = null, edit = null } = {}) {
   if (runs) be.files.set(`${DIR}${stem}.pawruns`, new Uint8Array(readFileSync(runs)));
   be.files.set(`${DIR}${stem}.mp4`, 'not a real video: ' + stem);
   const app = A.createApp({ backend: be, storage: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) } });
+  app.settings.set('project.newIn', 'beside');   // what a profile from before 0.3.1 keeps (onboard/questions.svelte.js initSetup)
   app.toast = (msg, kind = 'info') => { toasts.push([kind, msg]); }; app.choose = async () => null; app.confirm = async () => true;
   app.commands.register(PC.default, 'project');
   app.project = P.createProject(app);

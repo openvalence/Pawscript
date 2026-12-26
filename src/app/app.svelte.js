@@ -300,7 +300,7 @@ class App {
   /** The active axis's script ([] if it has none yet): baked + live (lib/script-of.js scriptOf, paw-x7w7). */
   get script() { return scriptOf(this); }
 
-  /** A video with no shots yet, a new one: one whole shot, on Live action for someone who scripts that (the Welcome's answer). */
+  /** A video with no shots yet, a new one: one whole shot, on Live action for someone who scripts that (the setup's answer). */
   #newVideo(ms) {
     const live = this.settings.get('onboard.scripts') === 'live' && !this.doc.liveAction && !this.doc.project?.path;   // a project saved with no shots (0.2.1, hand made) keeps its switch off
     if (live) this.doc.liveAction = { camera: DEFAULT_CAMERA };

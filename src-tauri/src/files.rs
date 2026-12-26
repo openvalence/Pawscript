@@ -335,15 +335,8 @@ pub fn remove_recoverably(path: &Path, aside: &Path, owner: isize) -> Result<Str
   if !m.is_file() {
     return Err(Error::invalid(format!("{}: only a file can be removed", path.display())));
   }
-  #[cfg(windows)]
-  if recycle(path, owner)? {
-    return Ok("recycle-bin".into());
-  }
-  #[cfg(not(windows))]
-  let _ = owner;
-  // the desktop's trash; a network or removable drive without one says so, and the file goes aside as on Windows
-  #[cfg(target_os = "linux")]
-  if gio::prelude::FileExt::trash(&gio::File::for_path(path), None::<&gio::Cancellable>).is_ok() {
+  // a network or removable drive has none: the file goes aside
+  if bin(path, owner)? {
     return Ok("recycle-bin".into());
   }
   fs::create_dir_all(aside).at(aside)?;
@@ -389,21 +382,57 @@ pub struct Moved {
 /// volume) a copy whose every file's size is checked before the source is removed. Any failure removes what it copied
 /// and keeps the source whole.
 pub fn move_path(from: &Path, to: &Path, ro: &[PathBuf]) -> Result<Moved> {
+  move_with(from, to, ro, None)
+}
+
+/// move_path, but the old one can be got back: always a checked copy, then the source goes to the Recycle Bin or the desktop's trash.
+/// A drive without one (network, removable): the source is removed as move_path does. owner: as remove_recoverably's.
+pub fn move_path_recoverably(from: &Path, to: &Path, ro: &[PathBuf], owner: isize) -> Result<Moved> {
+  move_with(from, to, ro, Some(&|p| bin(p, owner)))
+}
+
+/// To the Recycle Bin or the desktop's trash. -> false when there is none for this drive.
+fn bin(path: &Path, owner: isize) -> Result<bool> {
+  #[cfg(windows)]
+  return recycle(path, owner);
+  #[cfg(not(windows))]
+  let _ = owner;
+  #[cfg(target_os = "linux")]
+  return Ok(gio::prelude::FileExt::trash(&gio::File::for_path(path), None::<&gio::Cancellable>).is_ok());
+  #[cfg(not(any(windows, target_os = "linux")))]
+  return Ok(false);
+}
+
+type Bin<'a> = &'a dyn Fn(&Path) -> Result<bool>;
+fn move_with(from: &Path, to: &Path, ro: &[PathBuf], bin: Option<Bin>) -> Result<Moved> {
   check_writable(from, ro)?;
   check_writable(to, ro)?;
   let m = fs::symlink_metadata(from).at(from)?;
   if fs::symlink_metadata(to).is_ok() {
     return Err(Error::new("exists", format!("{}: already exists; nothing was moved", to.display())));
   }
-  match fs::rename(from, to) {
-    Ok(()) => return Ok(Moved { path: path_str(to), copied: false, left: None }),
-    Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {}
-    Err(e) => return Err(Error::io(e, from)),
+  if bin.is_none() {
+    match fs::rename(from, to) {
+      Ok(()) => return Ok(Moved { path: path_str(to), copied: false, left: None }),
+      Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {}
+      Err(e) => return Err(Error::io(e, from)),
+    }
   }
   let rm = |p: &Path| if m.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) };
   if let Err(e) = copy_checked(from, to) {
     let _ = rm(to);
     return Err(e);
+  }
+  match bin.map(|b| b(from)) {
+    Some(Ok(true)) => return Ok(Moved { path: path_str(to), copied: true, left: None }),
+    Some(Err(e)) => {
+      // still there: its copy goes. Gone all the same, or in part: the copy may be the only whole one, and stays
+      if same_size(from, to) {
+        let _ = rm(to);
+      }
+      return Err(e);
+    }
+    _ => {}
   }
   let left = drop_source(from, to, rm)?;
   Ok(Moved { path: path_str(to), copied: true, left })
@@ -422,6 +451,15 @@ fn drop_source(from: &Path, to: &Path, rm: impl Fn(&Path) -> io::Result<()>) -> 
     return Err(Error::io(e, from));
   }
   Ok(rm(&aside).err().map(|_| path_str(&aside)))
+}
+
+/// Is everything in the copy `b` still in `a`, at the same size?
+fn same_size(a: &Path, b: &Path) -> bool {
+  match (fs::symlink_metadata(a), fs::symlink_metadata(b)) {
+    (Ok(x), Ok(y)) if y.is_dir() => x.is_dir() && fs::read_dir(b).is_ok_and(|mut l| l.all(|e| e.is_ok_and(|e| same_size(&a.join(e.file_name()), &e.path())))),
+    (Ok(x), Ok(y)) => x.len() == y.len(),
+    _ => false,
+  }
 }
 
 fn copy_checked(from: &Path, to: &Path) -> Result<()> {
@@ -1077,6 +1115,35 @@ mod tests {
     use windows_sys::Win32::UI::Shell::{FOF_ALLOWUNDO, FOF_WANTNUKEWARNING};
     assert_ne!(RECYCLE_FLAGS & FOF_WANTNUKEWARNING, 0);
     assert_ne!(RECYCLE_FLAGS & FOF_ALLOWUNDO, 0);
+  }
+
+  /// the library's move: a checked copy, then the bin; no bin: removed; a bin that refuses: nothing moved; one that took half: the copy stays
+  #[test]
+  fn move_recoverably_never_loses_a_file() {
+    let t = tempfile::tempdir().unwrap();
+    let make = |n: &str| {
+      let d = t.path().join(n);
+      fs::create_dir_all(d.join("sub")).unwrap();
+      fs::write(d.join("a #1 % '\u{1F43E}'.pawproj"), b"one").unwrap();
+      fs::write(d.join("sub").join("b"), b"two").unwrap();
+      d
+    };
+    let whole = |d: &Path| fs::read(d.join("a #1 % '\u{1F43E}'.pawproj")).is_ok_and(|b| b == b"one") && fs::read(d.join("sub").join("b")).is_ok_and(|b| b == b"two");
+    let (a, to, held) = (make("a"), t.path().join("to"), t.path().join("bin"));
+    let m = move_with(&a, &to, &[], Some(&|p| fs::rename(p, &held).map(|_| true).at(p))).unwrap();
+    assert!(m.copied && whole(&to) && whole(&held) && !a.exists());
+    let (b, to) = (make("b"), t.path().join("to2"));
+    assert!(move_with(&b, &to, &[], Some(&|_| Ok(false))).unwrap().left.is_none());
+    assert!(whole(&to) && !b.exists());
+    let (c, to) = (make("c"), t.path().join("to3"));
+    assert!(move_with(&c, &to, &[], Some(&|_| Err(Error::new("io", "held")))).is_err());
+    assert!(whole(&c) && !to.exists());
+    let (d, to) = (make("d"), t.path().join("to4"));
+    assert!(move_with(&d, &to, &[], Some(&|p| fs::remove_file(p.join("sub").join("b")).at(p).and(Err(Error::new("io", "held"))))).is_err());
+    assert!(whole(&to));
+    let e = make("e");
+    assert_eq!(move_with(&e, &to, &[], Some(&|_| Ok(true))).unwrap_err().code, "exists");
+    assert!(whole(&e));
   }
 
   /// bughunt: off a fixed drive the file is copied aside; when the original can't then be removed, the copy goes too

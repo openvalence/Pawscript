@@ -1,5 +1,5 @@
 // dev/first-start.js -- the whole first start in a plain browser, on a stand-in for the shell: the setup, the first-start page, and
-// then the app on an empty profile (the Welcome). dev/first-start.html?state=<one of STATES>; &theme=light. The screens are the real ones
+// then the app. A new profile answers the setup's questions; &used: one of 0.3.0, which is asked what is new (&late). dev/first-start.html?state=<one of STATES>; &theme=light. The screens are the real ones
 // (src/app/setup-screen.js, src/features/models/first-start.js); only what the shell answers is made up. &speed=: bytes a tick, so a test runs
 // through the download in seconds. Pictures of every state: node dev/first-start-look.mjs <folder>.
 import '../src/ui/kit/theme.css';
@@ -55,6 +55,8 @@ const backend = Object.assign(mockBackend(), {
   runtimeStatus: async () => ({ portable: true, packaged: true, dir: 'C:\\Pawscript', runtimes: ['runtime', 'runtime-rocm'].map((id) => ({ id, installed: id === 'runtime' ? have.stamp : null, python: id === 'runtime' && have.python, zip: id === 'runtime' && have.zip })) }),
   modelsScan: async (dir, paths) => paths.map((path) => ({ path, exists: false, bytes: 0, part: 0, ...disk[path] })),
   gpuProbe: async () => ofCard[state] || NV,
+  appPaths: async () => (globalThis.__PAW_OS__ === 'linux' ? { data_dir: '/home/you/.local/share/app.pawscript', library: '/home/you/.local/share/Pawscript/Library' } : { data_dir: 'C:\\Users\\you\\AppData\\Roaming\\app.pawscript', library: 'C:\\Users\\you\\AppData\\Local\\Pawscript\\Library' }),
+  fileFingerprint: async () => ({ size: 1, fingerprint: 'q1-1-c0ffee00' }),
   portableStatus: async () => ({ ...setup, packaged: true }),
   runtimeUnpack: async () => { unpack(); },
   modelsCancel: async () => { stop = true; },
@@ -80,17 +82,21 @@ const backend = Object.assign(mockBackend(), {
     }
   },
 });
+backend.files.set('C:\\Users\\you\\Videos\\desktop.ini', '');   // so the Videos folder is there: the tour copies its clip into it
 if (state === 'downloading' || state === 'stopped') {   // 40 % of it is here: the runtime, but for its last megabytes
   const rt = files.find((f) => f.path === 'runtime.zip');
   disk[rt.path] = { exists: false, bytes: 0, part: rt.bytes * 0.9 };
 }
-const mem = { 'pawscript.settings': JSON.stringify({ ...(q.get('theme') ? { 'ui.theme': q.get('theme') } : {}), ...(state === 'older' ? { 'models.setupDone': true } : {}) }) };
+const mem = { 'pawscript.settings': JSON.stringify({ ...(q.get('theme') ? { 'ui.theme': q.get('theme'), 'onboard.asked': '' } : {}), ...(state === 'older' || q.has('used') ? { 'models.setupDone': true, 'onboard.hints': true, 'onboard.asked': null } : {}) }) };
 const storage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } };
 if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');   // as main.js does with the theme of the last run
 window.mem = mem;
-if (await setupDone(async () => ({ ...setup, packaged: true }), undefined, undefined, async () => room) && await firstStartDone({ backend, storage })) {
+const first = await setupDone(async () => ({ ...setup, packaged: true }), undefined, undefined, async () => room) && await firstStartDone({ backend, storage });
+if (first) {
   const app = bootApp({ backend, storage });
   mount(Shell, { target: document.getElementById('app'), props: { app } });
   screenGone();
+  if (typeof first === 'string') app.commands.run(first);
+  if (q.has('late')) (await import('../src/features/onboard/questions.svelte.js')).setup.late = true;   // as App.svelte, once the tabs are back
   Object.defineProperty(window, 'app', { get: () => app.tabs.current, configurable: true });
 }

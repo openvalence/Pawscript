@@ -439,34 +439,46 @@ Right-click a card, or press **More** in the panel. An entry is shown only where
 
 ## Beside the video or in the library
 
-| | Beside the video | In the library |
+| | In the library | Beside the video |
 |---|---|---|
-| Good for | Most work | Folders that should stay as they are, such as a shared drive or a media server |
-| Project files | In the folder of the video | In the library folder |
-| Added beside the video | `.pawproj`, `.pawruns`, `.pawhistory` | Nothing |
-| **Publish** writes | `.funscript` files beside the video | One `.paw` file in the Paw folder |
+| Good for | Most work: the folders of your videos stay clean | A folder that is moved or copied with its projects in it |
+| Project files | In the library folder | In the folder of the video |
+| Added beside the video while you work | Nothing | `.pawproj`, `.pawruns`, `.pawhistory` |
+| **Publish** writes | `.funscript` files beside the video, or one `.paw` file if a Paw folder is set | `.funscript` files beside the video |
 
-Beside the video is the default. It suits most work, because a player finds the script next to the video.
+The library is the default for a new installation. If you used Pawscript before 0.3.1, new projects stay beside the video until you choose the library.
 
-![Left, beside the video: the project files are in the folder of the video, and Publish adds clip.funscript there. Right, in the library: that folder keeps the video alone, the project files are in the library folder, and Publish writes clip.paw into the Paw folder](img/files-beside.png)
+![Left, beside the video: the project files are in the folder of the video, and Publish adds clip.funscript there. Right, in the library: that folder keeps the video alone, the project files are in the library folder, and Publish adds clip.funscript beside the video](img/files-beside.png)
 
 - To change where new projects go, open **Settings** (`Ctrl+,`) and set **New projects go** under **Projects & tabs**.
 - To move an open project, choose **File > Move to library**. Its [tracker runs](files.md#beside-the-video) and its history move too, and the video and the published scripts stay.
 - To put the library on another drive, set **Library folder** before the first library project. Projects already in the old folder are not moved.
-- To publish from the library, set **Paw folder** in the same group first. See [A project in the library](publish.md#a-project-in-the-library).
+- To publish one `.paw` in place of the funscripts, set **Paw folder** in the same group. See [A project in the library](publish.md#a-project-in-the-library).
 
 The library has one folder per video, named from the video's contents. If you rename or move the video, it still finds its project.
 
 **Couldn't read the library**
 : The library folder did not open. If it is on another drive, connect that drive. Then press **Retry**.
 
-If the folder of a video cannot be written, its project goes into Pawscript's app data folder, even with **Beside the video**.
+If the folder of a video cannot be written, its project goes into Pawscript's app data folder, even with **Beside the video**. A script without a video has its project beside the script.
 
 > **See also:** [New projects go](settings-reference.md#projects--tabs), [The library folder](files.md#the-library-folder)
 
+### Move the projects you have
+
+The first start after an update to 0.3.1 asks **Keep new projects in the library?** To see the question again, choose **Help > Setup**.
+
+1. Set **New projects go** to **Library**. Pawscript looks for the projects of the Projects page that are beside their videos, and shows how many there are and in which folders.
+2. Press **Move**. The projects are moved one after another. **Cancel** stops after the one that is being moved.
+3. Read the list at the end. It names each project that stayed where it is, with the reason.
+
+Each project is copied and checked first. Then its old files go to the Recycle Bin. A network drive has no Recycle Bin, so the old files are deleted there. Videos and scripts stay where they are, and nothing is moved before you press **Move**.
+
+A project stays if it is open, if it is read-only, or if its video or its drive is not there. Close it or connect the drive, then open **Help > Setup** and press **Move** again.
+
 ## Remove the original video
 
-A `.paw` holds the video and its scripts, so a library project can do without the original. After the first **Publish**, Pawscript asks **Remove the original video?** once for each project.
+A `.paw` holds the video and its scripts, so a library project can do without the original. After the first **Publish** into the Paw folder, Pawscript asks **Remove the original video?** once for each project.
 
 > **Warning:** **Remove permanently** cannot be undone. After either removal, the `.paw` can be the only copy of the video, so keep that file.
 

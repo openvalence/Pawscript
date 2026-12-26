@@ -111,7 +111,7 @@ If an antivirus or the Windows setting "Controlled folder access" blocks Pawscri
 
 The first start downloads the runtime and the models. The **runtime** is the set of programs that reads videos and runs the trackers, and the **models** are the files that hold what the trackers have learned. Nothing is fetched before you press the button, and after this download Pawscript works without the internet.
 
-![The first start screen: the graphics card that was found, the recommended download with its size, and the Download button](img/first-start.png)
+![The first start screen: the graphics card that was found, the recommended download with its size and the Download button, and the questions beside it](img/first-start.png)
 
 1. Read which graphics card was found, and what works with it. If it is a Radeon 780M or 760M, press **Use the AMD runtime**.
 2. Look at the size of the recommended download and at the free space.
@@ -119,7 +119,7 @@ The first start downloads the runtime and the models. The **runtime** is the set
 
 The choice is already made for your card. On a supported card it also has the picture model, which adds 0.2 GB. Without a supported card it leaves the models out, and only the runtime is downloaded.
 
-While it downloads, the page shows the speed and the time left, and short films of how the work goes. The runtime is then unpacked, which takes about a minute, and Pawscript opens by itself. Later starts skip all of this.
+While it downloads, the page shows the speed and the time left, and asks [a few questions](#the-questions). The runtime is then unpacked, which takes about a minute. When everything is in place, press **Open Pawscript**. Later starts skip all of this.
 
 A connection of 100 Mbit/s carries the 5.4 GB for an NVIDIA card in about 7 minutes, and the 6.7 GB for an AMD card in about 9.
 
@@ -200,26 +200,39 @@ The word at the end of a row is its state:
 - If a file fails the check, it is deleted. Start the download again, and only what is missing is fetched.
 - If a message says that the drive has too little space, free some or choose another models folder.
 
-### Welcome
+### The questions
 
-When Pawscript opens for the first time, a card on the Projects page asks what you script and how you like to work. Each question already has an answer, and it can be changed later in Settings (`Ctrl+,`).
+Beside the download, the page asks how you like to work. Each question already has an answer, so you can leave any of them as it is. An answer is kept the moment you pick it, also if the download fails or the window is closed. If there is nothing to download, the same questions come in a window on the Projects page.
 
-| On the card | What it sets |
+| Question | What it sets |
 |---|---|
-| **Animation**, **Live action**, **Both** | The defaults for the kind of video you script most |
+| **What you script most** | The defaults for the kind of video you script most: **Animation**, **Live action** or **Both** |
 | **Furry items** | Tails, sheaths and animal bodies in the lists. Turn it off for videos with humans only |
-| **Blender**, **OFS** | The keymap, which is the set of keys. **Blender** is the default. See [Keys](keys.md) |
-| **Dark**, **Light**, **High contrast** | The theme |
-| **Compact**, **Default**, **Comfortable** | The size of buttons and rows. **Compact** fits more on the screen of a laptop |
-| **Take the tour** | Starts a guided first script on the sample clip. See [Quick start](quick-start.md) |
-| **Open a video** | Skips the tour and asks for a video |
+| **New projects go** | **Library**, the default, keeps the project files in one folder, and **Change…** picks another folder for it. **Beside the video** writes them next to each video. The published script goes beside the video either way, unless a **Paw folder** is set. See [Beside the video or in the library](library.md#beside-the-video-or-in-the-library) |
+| **Your scripter name** | The creator that is written into your scripts. It can stay empty |
+| **Device profile** | The limits of your device, for playing and for **Device safe** exports. See [Playback & device](settings-reference.md#playback--device) |
+| **Theme** | **Dark**, **Light** or **High contrast** |
+| **Density** | The size of buttons and rows. **Compact** fits more on the screen of a laptop |
+| **Keymap** | The set of keys, **Blender** or **OFS**. See [Keys](keys.md) |
+| **Check for updates at start** | A message when there is a newer version. Nothing is downloaded by itself |
+| **Usage log** | A daily file of what you do, which stays on this PC. See [The app data folder](files.md#the-app-data-folder) |
+
+**See how the work goes**
+: Shows five short films in place of the questions. **Back to the questions** returns to them.
+
+**Open Pawscript**, **Take the tour**
+: Shown when everything is in place. The tour is a guided first script on the sample clip. See [Quick start](quick-start.md).
+
+All of this can be changed later in Settings (`Ctrl+,`), and **Help > Setup** opens the questions again.
+
+If a later version changes one of these, it asks about that one once, after its first start. Until you answer, it goes on as before.
 
 ### A PC without internet
 
 Only the first download needs a connection, and it can be made on another PC:
 
 1. On a PC with internet, set up the portable zip. Under **Choose what to download**, set the runtime for the card of the other PC and tick the models it needs.
-2. Press **Download** and wait until Pawscript opens.
+2. Press **Download** and wait until **Everything is in place** shows.
 3. Close Pawscript there.
 4. Copy the whole folder, with the runtime and the models in it, to a local drive of the other PC.
 

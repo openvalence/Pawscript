@@ -95,7 +95,7 @@ This page has short answers to what people ask before and after they install Paw
 : Not supported. Pawscript opens video files. The only place it loads a video from is [your own Stash server](library.md#stash).
 
 **Changes to the video**
-: None. Pawscript reads the video and writes its own files beside it. Only the library offers to remove an original after publishing, and it does nothing without your choice. See [A project in the library](publish.md#a-project-in-the-library).
+: None. Pawscript reads the video, and writes its own files into the library or beside it. Only the library offers to remove an original after publishing, and it does nothing without your choice. See [A project in the library](publish.md#a-project-in-the-library).
 
 ## Scripts and sharing
 

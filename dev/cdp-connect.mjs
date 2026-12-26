@@ -18,8 +18,8 @@ export async function connectTestApp() {
     await b.close().catch(() => {});
     process.exit(2);
   }
-  // a fresh test profile gets the Welcome (features/onboard/Welcome.svelte), a dialog over the Projects page: answered for every check but
+  // a fresh test profile gets the setup (features/onboard/Setup.svelte), a dialog over the Projects page: answered, with projects beside their videos as the checks expect them, for every check but
   // the ones that ask for it (KEEP_WELCOME=1), also when the app is not up yet
-  if (!process.env.KEEP_WELCOME) await page.evaluate(() => { const t = setInterval(() => { if (!window.app?.settings) return; clearInterval(t); window.app.settings.set('onboard.welcome', false); }, 50); }).catch(() => {});
+  if (!process.env.KEEP_WELCOME) await page.evaluate(() => { const t = setInterval(() => { if (!window.app?.settings) return; clearInterval(t); const S = window.app.settings; if (S.values['project.newIn'] == null) S.set('project.newIn', 'beside'); S.set('onboard.asked', '99'); }, 50); }).catch(() => {});
   return { browser: b, page };
 }

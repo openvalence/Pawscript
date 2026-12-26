@@ -17,7 +17,7 @@ describe('guided tour e2e', { skip: SKIP }, () => {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(web.base + 'dev/tour.html' + query, { timeout: 60000 });
     await page.waitForFunction(() => window.app?.project, null, { timeout: 60000 });
-    await page.evaluate(() => { app.settings.set('onboard.welcome', false); app.commands.run('help.tour'); });   // the Welcome was answered: its button starts the tour
+    await page.evaluate(() => { app.settings.set('onboard.asked', '99'); app.commands.run('help.tour'); });   // the setup was answered: its button starts the tour
     await at('play');
   };
   const at = (id, timeout = 15000) => page.waitForFunction((x) => document.querySelector('[data-testid="tour"]')?.dataset.step === x, id, { timeout });
@@ -270,21 +270,21 @@ describe('guided tour e2e', { skip: SKIP }, () => {
     assert.deepEqual(page.errors, []);
   });
 
-  test('a video opened while the Welcome is up does not answer it: the Projects page still asks', async () => {
+  test('a video opened while the setup is up does not answer it: the Projects page still asks', async () => {
     await open();
     await click('leave');
-    const up = () => page.evaluate(() => !!document.querySelector('[data-testid="welcome"]')?.open);
-    await page.evaluate(() => { app.settings.set('onboard.welcome', true); app.commands.run('tabs.home'); });
-    await page.waitForFunction(() => document.querySelector('[data-testid="welcome"]')?.open);
+    const up = () => page.evaluate(() => !!document.querySelector('[data-testid="setup"]')?.open);
+    await page.evaluate(() => { app.settings.set('onboard.asked', ''); app.commands.run('tabs.home'); });
+    await page.waitForFunction(() => document.querySelector('[data-testid="setup"]')?.open);
     await page.evaluate(async () => { const S = await import('/src/features/onboard/sample.js'); await app.tabs.open([await S.copyVideo(app, { name: 'Another' })]); });
     await page.waitForFunction(() => /Another/.test(app.doc.media?.path));
     await page.waitForTimeout(500);
-    assert.deepEqual([await up(), await page.evaluate(() => app.settings.get('onboard.welcome'))], [false, true]);
+    assert.deepEqual([await up(), await page.evaluate(() => app.settings.get('onboard.asked'))], [false, '']);
     await page.evaluate(() => app.commands.run('tabs.home'));
-    await page.waitForFunction(() => document.querySelector('[data-testid="welcome"]')?.open);
+    await page.waitForFunction(() => document.querySelector('[data-testid="setup"]')?.open);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
-    assert.deepEqual([await up(), await page.evaluate(() => app.settings.get('onboard.welcome'))], [false, false]);
+    assert.deepEqual([await up(), await page.evaluate(() => app.settings.get('onboard.asked'))], [false, '0.3.1']);
     assert.deepEqual(page.errors, []);
   });
 
