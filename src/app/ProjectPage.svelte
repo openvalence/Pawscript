@@ -555,7 +555,7 @@
   }
   async function locate(c) {
     const proj = c.kind === 'project';
-    const p = await be.openDialog({ title: `Locate ${fileName(c.path)}`, multiple: false, filters: [proj ? { name: 'Pawscript project', extensions: ['pawproj'] } : { name: 'Video', extensions: VIDEO_EXT }] });
+    const p = await be.openDialog({ title: `Locate ${fileName(c.path)}`, multiple: false, filters: [proj ? { name: 'Pawscript project', extensions: ['pawproj'] } : c.kind === 'funscript' ? { name: 'Funscript', extensions: ['funscript'] } : { name: 'Video', extensions: VIDEO_EXT }] });
     const picked = Array.isArray(p) ? p[0] : p;
     if (!picked) return;
     P().removeRecent(c.path);
