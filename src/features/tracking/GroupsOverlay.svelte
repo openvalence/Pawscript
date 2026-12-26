@@ -859,7 +859,7 @@
   });
   $effect(() => { if (app.mode !== 'track' && G.on) untrack(() => G.toggle(false)); });
   $effect(() => { const t = app.player.timeMs; untrack(() => G.follow(t)); });
-  $effect(() => { app.doc.shots; untrack(() => G.refollow()); });   // paw-1hju: an undo / redo moved the cuts, the playhead still
+  $effect(() => { app.doc.shots; if (G.mod) app.doc.fx; untrack(() => G.refollow()); });   // paw-1hju: an undo / redo moved the cuts or the groups, the playhead still
   // paw-8mf4: a take selected (or the repeats / runs arriving for it) -> fill it from a matching frame when it is empty
   $effect(() => { G.on; G.scene; repeatsOf(app); tr.runs; autoFill(app); untrack(() => G.maybeAutoFill()); });
   // a track job starting closes the tool (the stroke in progress is kept: toggle commits it) so the run shows
