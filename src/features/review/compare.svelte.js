@@ -7,7 +7,7 @@ import { compare } from '../../lib/analyze/index.js';
 import { scoreRequest } from '../../lib/protocol.js';
 import { slice } from '../../lib/core/script.js';
 import { finalOf, CEILING } from '../../lib/finish.js';
-import { scriptOf } from '../../lib/script-of.js';
+import { scriptOf, same } from '../../lib/script-of.js';
 import { spliceRange } from './logic/splice.js';
 import { ghostAxis } from '../lanes/render.js';
 import { undoAction } from './undo.js';
@@ -116,7 +116,9 @@ class Compare {
     if (!g?.script) return false;
     const axis = app.doc.activeAxis, base = scriptOf(app, axis), part = slice(g.script, t0, t1);
     if (!part.length) { app.toast('The ghost has no points there', 'quiet'); return false; }
-    app.edit('Adopt from ghost', axis, spliceRange(base, t0, t1, part, { minGapMs: CEILING.minGapMs }));
+    const next = spliceRange(base, t0, t1, part, { minGapMs: CEILING.minGapMs });
+    if (same(next, base)) { app.toast('Your script already has these points', 'quiet'); return false; }   // a region that differs only by a modifier: no edit, so no Undo (it would take back the one before)
+    app.edit('Adopt from ghost', axis, next);
     app.toast(`Adopted ${g.name} over ${((t1 - t0) / 1000).toFixed(1)} s`, 'ok', { action: undoAction(app) });
     return true;
   }

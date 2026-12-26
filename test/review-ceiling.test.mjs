@@ -58,6 +58,19 @@ test('a right-click on the lane where two problems lie takes the worst, as its t
   assert.equal(L.problemItemsAt(app, 'stroke', 1090)[0].label, 'Problem: speed limit');
 });
 
+test('Adopt of what already plays there changes nothing, says so and offers no Undo of the edit before it', async () => {
+  const { app } = open(), { getCompare } = await server.ssrLoadModule('/src/features/review/compare.svelte.js');
+  const run = zigzag(12).map((p) => ({ at: p.at + 5000, pos: p.pos }));
+  app.liveOf = (axis) => (axis === 'stroke' ? { script: [...app.doc.axes.stroke, ...run], spans: [{ t0: 5000, t1: 9000, kind: 'run', id: 'r1', name: 'Run 1', shot: 0 }] } : null);
+  app.doc.ghosts = [{ id: 'r1', name: 'Run 1', color: 'red', visible: true, script: run }];
+  app.edit('his edit', 'stroke', [...app.doc.axes.stroke, { at: 4000, pos: 10 }, ...run]);
+  const top = app.history.topId, said = [];
+  app.toast = (text, kind, opts) => said.push({ text, action: opts?.action });
+  assert.equal(getCompare(app).adopt(5000, 7000), false);
+  assert.equal(app.history.topId, top);
+  assert.deepEqual(said, [{ text: 'Your script already has these points', action: undefined }]);
+});
+
 test('undoAction undoes its own edit, and nothing once the history moved on', () => {
   const { app } = open();
   const s0 = app.doc.axes.stroke;
