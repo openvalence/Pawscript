@@ -56,7 +56,7 @@ async function freeDirs(be, path, dataDir) {
   const dirs = [historyDir(path), ...(dataDir ? [joinPath(dataDir, 'history/' + thumbKey(path))] : [])];
   const me = { ...(await lockOwner(be)), app: dataDir };
   for (const d of dirs) if (await lockHeld(be, joinPath(d, 'lock.json'), me)) throw new Error(`${fileName(path)} is open in another Pawscript window`);
-  const auto = await Promise.resolve(be.autosaveList?.()).catch(() => []);
+  const auto = await Promise.resolve(be.autosaveList?.(path)).catch(() => []);
   if ((auto || []).some((c) => c.unsaved_work && c.project_path && pathKey(c.project_path) === pathKey(path))) throw new Error(`${fileName(path)} has unsaved work kept in app data. Open it to change it`);
   return dirs;
 }

@@ -374,9 +374,9 @@ pub async fn autosave_write(app: AppHandle, project_path: Option<PathBuf>, sessi
 }
 
 #[tauri::command]
-pub async fn autosave_list(app: AppHandle) -> Result<Vec<Candidate>> {
+pub async fn autosave_list(app: AppHandle, project_path: Option<PathBuf>) -> Result<Vec<Candidate>> {
   let root = places(&app)?.autosave;
-  blocking(move || Ok(store::autosave_list(&root))).await
+  blocking(move || Ok(store::autosave_list(&root, project_path.as_deref()))).await
 }
 
 #[tauri::command]

@@ -216,8 +216,10 @@ pub struct Candidate {
   pub unsaved_work: bool,
 }
 
-/// Every autosave folder that holds at least one snapshot, newest first.
-pub fn autosave_list(root: &Path) -> Vec<Candidate> {
+/// Every autosave folder that holds at least one snapshot, newest first. project: the path a project is open under now; its
+/// folder is listed under that path, also when it was autosaved as `W:\x` and is open as `\\server\share\x`.
+pub fn autosave_list(root: &Path, project: Option<&Path>) -> Vec<Candidate> {
+  let open = project.and_then(|p| Some((autosave_id(Some(p), "").ok()?, path_str(p))));
   let mut out = Vec::new();
   for e in fs::read_dir(root).into_iter().flatten().filter_map(|e| e.ok()) {
     let Ok(id) = e.file_name().into_string() else { continue };
@@ -229,7 +231,10 @@ pub fn autosave_list(root: &Path) -> Vec<Candidate> {
     if snaps.is_empty() {
       continue;
     }
-    let meta: Meta = fs::read(dir.join("meta.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut meta: Meta = fs::read(dir.join("meta.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if let Some((_, p)) = open.as_ref().filter(|o| o.0 == id) {
+      meta.project_path = Some(p.clone());
+    }
     let project_mtime_ms = meta.project_path.as_ref().and_then(|p| fs::metadata(p).ok()).and_then(|m| mtime_ms(&m));
     let newest_ms = snaps[0].0;
     let snapshots = snaps
@@ -314,7 +319,7 @@ mod tests {
     std::thread::sleep(std::time::Duration::from_millis(20));
     let s = autosave_write(&root, Some(&proj), "sess-2", "p", "{}", 10).unwrap();
     assert!(s.id.starts_with("p-"));
-    let list = autosave_list(&root);
+    let list = autosave_list(&root, None);
     assert_eq!(list.len(), 2);
     let u = list.iter().find(|c| c.id == "u-sess-1").unwrap();
     assert_eq!(u.snapshots.len(), 10);
@@ -324,9 +329,27 @@ mod tests {
     assert_eq!(p.project_path.as_deref(), Some(path_str(&proj).as_str()));
     assert!(p.unsaved_work); // snapshot written after the project file
     autosave_clear(&root, "u-sess-1").unwrap();
-    assert_eq!(autosave_list(&root).len(), 1);
+    assert_eq!(autosave_list(&root, None).len(), 1);
     assert_eq!(autosave_clear(&root, "../etc").unwrap_err().code, "invalid_input");
     assert_eq!(autosave_write(&root, None, "a/b", "", "", 1).unwrap_err().code, "invalid_input");
+  }
+
+  /// A project autosaved as `W:\x` and opened as `\\server\share\x` is the same project: asked for by the path it is open
+  /// under, its unsaved work is listed under that path, so the app finds it.
+  #[cfg(windows)]
+  #[test]
+  fn autosave_is_found_under_the_other_name_of_a_network_path() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, p) = (t.path().join("autosave"), t.path().join("p.pawproj"));
+    fs::write(&p, b"{}").unwrap();
+    let Some(share) = path_str(&p).strip_prefix(r"C:\").map(|r| PathBuf::from(format!(r"\\localhost\C$\{r}"))).filter(|q| q.is_file()) else { return };
+    let q = PathBuf::from(path_str(&share).replace("localhost", "LOCALHOST"));
+    autosave_write(&root, Some(&share), "sess-1", "p", "{}", 10).unwrap();
+    let other = autosave_write(&root, None, "sess-2", "", "{}", 10).unwrap();
+    let list = autosave_list(&root, Some(&q));
+    assert_eq!(list.iter().find(|c| c.id != other.id).unwrap().project_path.as_deref(), Some(path_str(&q).as_str()));
+    assert_eq!(list.iter().find(|c| c.id == other.id).unwrap().project_path, None);
+    assert_eq!(autosave_list(&root, None).iter().find(|c| c.id != other.id).unwrap().project_path.as_deref(), Some(path_str(&share).as_str()));
   }
 
   #[test]
@@ -340,7 +363,7 @@ mod tests {
       autosave_write(&root, None, "sess-r", "", "{}", 2).unwrap();
     }
     assert_eq!(fs::read(&runs).unwrap(), [1, 2, 3]);
-    assert_eq!(autosave_list(&root)[0].snapshots.len(), 2);
+    assert_eq!(autosave_list(&root, None)[0].snapshots.len(), 2);
     autosave_clear(&root, &s.id).unwrap();
     assert!(!runs.exists());
   }

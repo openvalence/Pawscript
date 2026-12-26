@@ -50,7 +50,7 @@ export function tauriBackend() {
     /** Sidecar `score`: same args as protocol.js scoreRequest -> {result:{overall, scenes}, error, canceled}. */
     score: (args) => sidecar(scoreRequest(args)),
     autosaveWrite: wrap((o) => native.autosaveWrite(o)),
-    autosaveList: wrap(() => native.autosaveList()),
+    autosaveList: wrap((projectPath) => native.autosaveList(projectPath)),
     autosaveClear: wrap((id) => native.autosaveClear(id)),
     recentList: wrap(() => native.recentList()),
     recentAdd: wrap((p) => native.recentAdd(p)),

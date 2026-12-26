@@ -861,7 +861,7 @@ export async function rehydrateGhosts(backend, ghosts) {
 export async function findCandidate(backend, { projectPath = null, base = '' }) {
   if (typeof backend.autosaveList !== 'function') return null;
   let list;
-  try { list = await backend.autosaveList(); } catch { return null; }
+  try { list = await backend.autosaveList(projectPath); } catch { return null; }
   for (const cand of list) {
     if (!cand.unsaved_work || !cand.snapshots?.length) continue;
     if (projectPath ? !cand.project_path || pathKey(cand.project_path) !== pathKey(projectPath) : cand.project_path) continue;
