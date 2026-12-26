@@ -1158,7 +1158,7 @@ export class Player {
     const be = this.app?.backend, name = (this.media?.name || 'frame').replace(/\.[^.]+$/, '') + `_f${String(this.frame).padStart(5, '0')}.png`;
     if (be?.saveFrame && be.saveDialog && this.media?.path) {
       try {
-        const dir = this.media.path.replace(/[^\/]*$/, '');
+        const dir = (this.media.proxyOf || this.media.path).replace(/[^\\/]*$/, '');
         const dest = await be.saveDialog({ defaultPath: dir + name, filters: [{ name: 'Image', extensions: ['png', 'jpg'] }] });
         if (!dest) return;
         const r = await be.saveFrame(this.media.proxyOf || this.media.path, this.#frameTime(), dest);
