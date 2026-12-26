@@ -1799,7 +1799,10 @@ class Project {
   }
 
   /** <stem>.pawhistory/undo.json: the undo stack, paired with the .pawproj just written (its sha256). */
-  #undoJson() { return exportHistory(this.app._history, this.app.doc.read(), { edits: first(trackingMods, 'peekTracking')?.(this.app)?.savedEdits?.() }).json; }
+  #undoJson() {
+    const tr = first(trackingMods, 'peekTracking')?.(this.app);
+    return exportHistory(this.app._history, this.app.doc.read(), { edits: tr?.savedEdits?.(), gone: tr?.runGone && ((id) => tr.runGone(id)) }).json;
+  }
   async #writeUndo(path, json = this.#undoJson()) {
     const h = await this.#histFolder(path);
     await this.app.backend.writeText(L.joinPath(h.dir, 'undo.json'), undoText(this.#shas[L.pathKey(path)], json));

@@ -290,6 +290,16 @@ export function partLabel(name, split = false) {
   const own = entity(who)?.kind === 'tentacle' && part === 'tentacle';
   return `${whoName(who)}${own ? '' : ` ${side ? side.toUpperCase() + ' ' : ''}${partWord(part)}`}${pieceTag(rep)}`;
 }
+const NAMES_RE = new RegExp(`(?:unassigned_|(?:${WHO_RE})_)[a-z0-9_]+`, 'g');
+/** An undo step's label as people read it (paw-7445y). The label itself keeps the ids: the fix log and the usage log read them.
+ *  'Groups: assign unassigned_1 → c1_torso' -> 'Name Bottom torso', 'Groups: paint c1_hips' -> 'Paint Bottom hips'; any other is unchanged. */
+export function stepText(label) {
+  const s = String(label ?? ''), m = /^(Groups|Modifier seed): (.*)$/s.exec(s);
+  if (!m || !m[2].match(NAMES_RE)) return s;
+  const t = m[2].replace(/^(?:assign |rename )?unassigned_\d+ → /, 'name ').replace(/^(?:assign |rename )?(\S+) → (\S+)$/, 'rename $1 to $2').replace(' ↔ ', ' and ')
+    .replace(NAMES_RE, (n) => (isUnassigned(n) ? 'an unnamed part' : partLabel(n)));
+  return t[0].toUpperCase() + t.slice(1);
+}
 /** Does group `name` have other pieces among `groups` (the same part of the same entity, another piece number)? */
 export const isSplit = (groups, name) => { const base = String(name || '').replace(/\d+$/, ''); return (groups || []).some((g) => g?.name !== name && String(g?.name || '').replace(/\d+$/, '') === base); };
 /** Every group of the scene moved to the other role (Bottom n <-> Top n): who and name swapped, nothing else; toys and tentacles stay. */

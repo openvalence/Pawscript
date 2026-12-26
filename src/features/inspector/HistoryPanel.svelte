@@ -6,6 +6,7 @@
   import EmptyState from '../../ui/kit/EmptyState.svelte';
   import { tooltip } from '../../ui/kit/tooltip.js';
   import { cmd } from '../../app/cmd.js';
+  import { stepText } from '../tracking/groups.js';
   let { app } = $props();
   const h = $derived(app.history);
   const entries = $derived(h.entries);       // [{id,label,time,size,applied}] oldest first
@@ -25,8 +26,8 @@
   <div class="pi-bar line">
     <span class="k-hint k-num">{entries.length ? `Step ${index} of ${entries.length}` : ''}</span>
     <Toolbar label="History">
-      <IconButton icon="undo" size="sm" data-help="interface#undo-history/undo-redo" label={h.canUndo ? `Undo ${h.undoLabel ?? ''}`.trim() : 'Undo'} shortcut={keys('edit.undo', 'Ctrl+Z')} disabled={!h.canUndo} onclick={() => h.undo()} />
-      <IconButton icon="redo" size="sm" data-help="interface#undo-history/undo-redo" label={h.canRedo ? `Redo ${h.redoLabel ?? ''}`.trim() : 'Redo'} shortcut={keys('edit.redo', 'Ctrl+Y')} disabled={!h.canRedo} onclick={() => h.redo()} />
+      <IconButton icon="undo" size="sm" data-help="interface#undo-history/undo-redo" label={h.canUndo ? `Undo ${stepText(h.undoLabel)}`.trim() : 'Undo'} shortcut={keys('edit.undo', 'Ctrl+Z')} disabled={!h.canUndo} onclick={() => h.undo()} />
+      <IconButton icon="redo" size="sm" data-help="interface#undo-history/undo-redo" label={h.canRedo ? `Redo ${stepText(h.redoLabel)}`.trim() : 'Redo'} shortcut={keys('edit.redo', 'Ctrl+Y')} disabled={!h.canRedo} onclick={() => h.redo()} />
       <span class="k-sep"></span>
       <IconButton icon="delete" size="sm" label="Clear history" {...cmd(app, 'history.clear', undefined, { tip: 'Forget every undo step; the script stays as it is' })} disabled={!entries.length} />
     </Toolbar>
@@ -35,7 +36,7 @@
     <!-- controlled: a jump refused while a Track runs (app.undoBlock) leaves the highlight on the current step -->
     <VirtualList class="hist" bind:this={list} {items} bind:selected={() => index, () => {}} label="Undo history" onselect={(_, i) => h.goto(i)} data-testid="history">
       {#snippet row(e, i)}
-        <span class="lab" data-help="interface#undo-history/{e.base ? 'original' : 'a-line'}" class:redo={!e.base && !e.applied} {@attach tooltip(e.base ? 'The document as loaded' : `Jump to this state (${clock(e.time)})`)}>{e.label}</span>
+        <span class="lab" data-help="interface#undo-history/{e.base ? 'original' : 'a-line'}" class:redo={!e.base && !e.applied} {@attach tooltip(e.base ? 'The document as loaded' : `Jump to this state (${clock(e.time)})`)}>{stepText(e.label)}</span>
         {#if !e.base}<span class="k-num meta tm">{ago(e.time)}</span>{/if}
       {/snippet}
     </VirtualList>
