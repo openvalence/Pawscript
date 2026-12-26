@@ -598,13 +598,15 @@ class Project {
     return changed;
   }
   #knowWritten(path, sha) { if (path && sha) this.#known[L.pathKey(path)] = { path, sha }; }
+  /** A multi-axis stroke file's other axes, less the ones that have points here or come from a file of their own (L.takeEmbedded). */
+  #embeddedIn(parsed, own = []) { return L.takeEmbedded(parsed, (a) => own.includes(a) || scriptOf(this.app, a).length > 0); }
   /** The toast's "Load the file": the files on disk become the axes, one undo step, a checkpoint first. */
   async #takeFiles(list) {
     const app = this.app, names = list.map((f) => L.fileName(f.path)).join(', ');
     await this.checkpoint(`Before loading ${names}`);
-    const d = app.doc;
-    app.transact(`Load ${names}`, () => { d.axes = { ...d.axes, ...Object.fromEntries(list.map((f) => [f.axis, f.parsed.script])) }; });
-    d.files = { ...d.files, ...L.filesFrom(Object.fromEntries(list.map((f) => [f.axis, f])), d) };
+    const d = app.doc, st = list.find((f) => f.axis === 'stroke'), em = st && this.#embeddedIn(st.parsed, list.map((f) => f.axis));
+    app.transact(`Load ${names}`, () => { d.axes = { ...d.axes, ...em?.axes, ...Object.fromEntries(list.map((f) => [f.axis, f.parsed.script])) }; });
+    d.files = { ...d.files, ...L.filesFrom(Object.fromEntries(list.map((f) => [f.axis, f === st ? { ...f, parsed: { ...f.parsed, meta: em.meta } } : f])), d) };
     for (const f of list) { this.#knowWritten(f.path, f.sha256); this.#shas[L.pathKey(f.path)] = f.sha256; }
     d.project = L.withOpened(d.project, list);   // the loaded points are the as-opened copy now (provenance's imported)
     d.ghosts = d.ghosts.filter((g) => !(g.source?.compare && list.some((f) => L.pathKey(f.path) === L.pathKey(g.source.path))));
@@ -903,6 +905,7 @@ class Project {
       title: `Import ${L.fileName(path)}`, message: `The ${axis} axis already has ${plural(cur.length, 'point')}.`,
       choices: [{ id: 'axis', label: `Replace ${axis}`, kind: 'danger' }, { id: 'ghost', label: 'Add as reference ghost', kind: 'primary' }, { id: 'cancel', label: 'Cancel' }],
     }) : 'axis');
+    const em = how === 'axis' && axis === 'stroke' ? this.#embeddedIn(parsed) : null, more = Object.keys(em?.axes || {});   // a multi-axis file's other axes come along, as at an open
     if (how === 'ghost' && compare) this.#compare([{ path, script: parsed.script, axis, sha256: file.sha256 }]);
     else if (how === 'ghost') {
       d.ghosts = L.addRef(d.ghosts, L.refGhost(path, parsed.script, true, axis, 'ref', null, authorOf(parsed.raw)), { keep: ['diff', 'color'] });   // the same file again: its row, shown
@@ -910,19 +913,19 @@ class Project {
     }
     else if (how === 'axis') {
       app.transact(`Import ${L.fileName(path)}`, () => {
-        d.axes = { ...d.axes, [axis]: parsed.script };
+        d.axes = { ...d.axes, ...em?.axes, [axis]: parsed.script };
         if (axis === 'stroke' && !d.bookmarks.length && parsed.meta.bookmarks.length) d.bookmarks = parsed.meta.bookmarks;
       });
       app.setActiveAxis(axis);
       // importing the very file a save writes to: keep its unknown keys, and replacing it needs no confirmation
       const target = d.files[axis]?.path || (this.base ? axisPath(this.base, axis) : null);
       if (target && L.pathKey(target) === L.pathKey(path)) {
-        d.files = { ...d.files, [axis]: L.filesFrom({ [axis]: { path, parsed } }, axis === 'stroke' ? d : null)[axis] };
+        d.files = { ...d.files, [axis]: L.filesFrom({ [axis]: { path, parsed: em ? { ...parsed, meta: em.meta } : parsed } }, axis === 'stroke' ? d : null)[axis] };
         this.#shas[L.pathKey(path)] = file.sha256;
         this.#knowWritten(path, file.sha256);
       }
     } else return false;
-    app.toast(`Imported ${L.fileName(path)} ${how === 'ghost' ? 'as a reference ghost' : 'into ' + axis}${parsed.notes.length ? ': ' + parsed.notes.join('; ') : ''}\n${this.originOf(parsed.raw)}`, 'ok');
+    app.toast(`Imported ${L.fileName(path)} ${how === 'ghost' ? 'as a reference ghost' : 'into ' + [axis, ...more].join(', ')}${parsed.notes.length ? ': ' + parsed.notes.join('; ') : ''}\n${this.originOf(parsed.raw)}`, 'ok');
     return true;
   }
 

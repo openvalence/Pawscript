@@ -417,6 +417,14 @@ export async function loadedFrom(backend, sf = null) {
   return out;
 }
 
+/** The axes embedded in a stroke file that the document takes: all but the ones it has (has(axis)). meta: the file's, listing only
+ *  the taken ones, so the next save of that file drops those copies and no other. -> {axes: {axis: Script}, meta} */
+export function takeEmbedded(parsed, has) {
+  const axes = Object.fromEntries(Object.entries(parsed.embedded || {}).filter(([a]) => !has(a))), { embedded, ...meta } = parsed.meta;
+  const keep = (embedded || []).filter((e) => e.axis in axes);
+  return { axes, meta: keep.length ? { ...meta, embedded: keep } : meta };
+}
+
 /**
  * The document to app.load() after opening a video (or funscripts without one).
  * mode 'edit': found files become axes (+ bookmarks from the stroke file; its chapters are ignored); their points as loaded are
@@ -432,12 +440,8 @@ export function buildOpenDoc({ media = null, found = {}, mode = 'edit', refs = [
     doc.files = filesFrom(found, doc);
     // paw-2pcf: axes embedded in the stroke file (funscript 1.1 axes[] / 2.0 channels{}) are axes too, unless a sibling file has
     // that axis (the sibling wins); the ones taken are dropped from the stroke file at its next save (they go to sibling files)
-    const st = found.stroke?.parsed, used = Object.keys(st?.embedded || {}).filter((a) => !found[a]);
-    for (const a of used) doc.axes[a] = st.embedded[a];
-    if (doc.files.stroke && st?.meta.embedded) {
-      const keep = st.meta.embedded.filter((e) => used.includes(e.axis)), { embedded: _, ...meta } = st.meta;   // eslint-disable-line no-unused-vars
-      doc.files = { ...doc.files, stroke: { ...doc.files.stroke, meta: keep.length ? { ...meta, embedded: keep } : meta } };
-    }
+    const em = found.stroke && takeEmbedded(found.stroke.parsed, (a) => !!found[a]);
+    if (em) { Object.assign(doc.axes, em.axes); doc.files = { ...doc.files, stroke: { ...doc.files.stroke, meta: em.meta } }; }
     if (Object.keys(found).length) doc.project = withOpened({ ...(project || { path: null }), extra: { ...(project?.extra || {}), opened: {}, openedMeta: {} } }, Object.entries(found).map(([axis, f]) => ({ ...f, axis })));
   }
   const list = [...(mode === 'reference' ? Object.entries(found).map(([axis, f]) => ({ ...f, axis })) : []), ...refs];

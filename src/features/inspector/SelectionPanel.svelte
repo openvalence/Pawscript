@@ -16,7 +16,7 @@
   import { selectionStats, rangeStats, axisStats, posRangeText, pointInfo, fmtTime, parseTime, msToFrame, frameToMs, firstPointKeys } from './logic.js';
   import { posAt, nearest } from '../../lib/core/script.js';
   import { applyPoint, select, selectRange, gesture } from './actions.js';
-  import { scriptOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
+  import { scriptOf, axesOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
   import { finalOf } from '../../lib/finish.js';
   import { gridOf, playheadFrameStart } from '../../lib/lane.js';
   import { helpAt } from '../help/at.js';
@@ -40,7 +40,7 @@
   const axStats = $derived(mode === 'none' ? axisStats(script, plays) : null);
   const inRange = $derived(range ? rangeStats(script, range.t0, range.t1).count : 0);
   const playMs = $derived(playheadFrameStart(app.player));
-  const axes = $derived(Object.keys(doc.axes));
+  const axes = $derived(Object.keys(axesOf(app)));
   // paw-xn04: where the axis's file came from (its metadata.pawscript, else the tool / creator it names)
   const file = $derived(doc.files?.[ax]);
   const origin = $derived(file?.raw && app.project?.originOf ? app.project.originOf(file.raw) : '');
