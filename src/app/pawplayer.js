@@ -6,8 +6,8 @@ import { pawOfApp, fingerprintOf, beanText } from '../lib/paw/export.js';
 import { playheadFrameStart } from '../lib/lane.js';
 import { fileName } from './project-logic.js';
 
-/** Where PawPlayer is downloaded. Empty: it is not out yet, and the dialog says so and offers no link. */
-export const PAWPLAYER_URL = '';
+/** Where PawPlayer is downloaded. Empty: the dialog says that there is no download and offers no link. */
+export const PAWPLAYER_URL = 'https://github.com/openvalence/PawPlayer/releases/latest';
 
 /** The dialog when PawPlayer is not on this PC. */
 export const notFoundDialog = (url = PAWPLAYER_URL) => ({

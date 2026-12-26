@@ -55,16 +55,16 @@ test('the bean is the one Publish packs for the same document, modifiers and Aut
   assert.ok(paw.layers.some((l) => l.label === 'throbbing') && paw.layers.some((l) => l.label === 'orgasm') && paw.layers.some((l) => l.id === 'autorange'), JSON.stringify(paw.layers.map((l) => l.id + l.label)));
 });
 
-test('not installed: one dialog, no invented link; Find it starts the picked program and only then remembers it', async () => {
+test('not installed: one dialog with the download; Find it starts the picked program and only then remembers it', async () => {
   const { be, app, calls, toasts, asked } = setup(({ exe }) => (exe === EXE ? 'ok' : refuse('not_installed')));
   let paused = 0;
   app.player.pause = () => { paused++; };
   assert.equal(await O.openInPawPlayer(app), false);   // dismissed
   assert.deepEqual([asked.length, paused, toasts.length], [1, 0, 0]);
-  assert.deepEqual(asked[0].choices.map((c) => c.id), ['find'], 'no download yet: only Find it');
-  assert.match(asked[0].detail, /not out yet/);
-  assert.ok(O.PAWPLAYER_URL === '' && !/https?:/.test(JSON.stringify(asked[0])));
-  assert.deepEqual(O.notFoundDialog('https://example.com').choices.map((c) => c.id), ['get', 'find']);
+  assert.deepEqual(asked[0].choices.map((c) => c.id), ['get', 'find']);
+  assert.doesNotMatch(asked[0].detail, /no download/);
+  assert.equal(O.PAWPLAYER_URL, 'https://github.com/openvalence/PawPlayer/releases/latest');
+  assert.deepEqual(O.notFoundDialog('').choices.map((c) => c.id), ['find']);
 
   app.pick = 'find';
   be.openDialog = async () => 'C:/Windows/notepad.exe';
