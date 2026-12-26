@@ -311,8 +311,8 @@ Short advice for each part of the window, in the order in which a script is made
 <!-- for: tracking.groupsSwap painting#the-groups-list/a-row painting#on-the-picture/a-painted-part -->
 
 **Lower the number before you suggest again**
-: **Suggest** keeps what it found but was not sure of. Drag **shown ≥** down in the groups list, and a missing part can appear at once.
-<!-- for: tracking.groupsSuggest tracking.suggest.confidence painting#let-the-tagger-suggest-parts painting#controls-of-the-tool/suggest painting#the-groups-list/shown- painting#on-the-picture/a-suggestion -->
+: **Suggest** keeps what it found but was not sure of. Drag **confidence ≥** down in the groups list, and a missing part can appear at once.
+<!-- for: tracking.groupsSuggest tracking.suggest.confidence painting#let-the-tagger-suggest-parts painting#controls-of-the-tool/suggest painting#the-groups-list/confidence- painting#on-the-picture/a-suggestion -->
 
 **Name a guess with one key**
 : If the label of an unnamed part already shows the right part with a `?`, hold the pointer on it and press `1` for Bottom or `2` for Top. The part then has its full name.
@@ -323,8 +323,8 @@ Short advice for each part of the window, in the order in which a script is made
 <!-- for: tracking.groupsAssign tracking.groupsAssignType painting#the-part-picker -->
 
 **Lower the margin for a thin part**
-: Outlines from **Grow**, **Circle to fill** and **Suggest** end a little inside the edge, which can leave too little of a thin shaft. Set **Paint margin** near 0 for it, and back to 15 % for a body.
-<!-- for: tracking.groups.margin painting#groups-options/paint-margin painting#paint-faster-on-clear-edges -->
+: Outlines from **Grow**, **Circle to fill** and **Suggest** end a little inside the edge, which can leave too little of a thin shaft. Set **Edge margin** near 0 for it, and back to 15 % for a body.
+<!-- for: tracking.groups.margin painting#groups-options/edge-margin painting#paint-faster-on-clear-edges -->
 
 **Hide a part to find the one that disturbs**
 : If the timing of a shot is off, turn off the eye of one part in the groups list and look at the line. A run drops the part at once, so no new track is needed to compare.
@@ -374,7 +374,7 @@ Short advice for each part of the window, in the order in which a script is made
 
 **Lower Points on large parts**
 : A shot with two large parts can keep its motion with 256 points in place of 512, and the track takes less time. Go back to 512 if a small part gets lost.
-<!-- for: tracking.gridPoints speed#make-it-faster tracking-reference#used-most/points tracking-reference#settings-of-the-trackers -->
+<!-- for: tracking.gridPoints speed#make-it-faster tracking-reference#used-most/grid-points tracking-reference#settings-of-the-trackers -->
 
 **Close the browser before a large track**
 : A browser that plays a video holds memory on the graphics card. If a track is refused, the message says how much it needs and how much is free.

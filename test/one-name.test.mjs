@@ -28,6 +28,23 @@ const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const guide = readdirSync(new URL('../docs/guide/', import.meta.url)).filter((f) => f.endsWith('.md')).map((f) => [f, read('docs/guide/' + f)]);
 const overlay = read('src/features/tracking/GroupsOverlay.svelte');
 
+test('the Groups tool names its controls as Settings does', () => {
+  const ask = SCHEMA['tracking.groups.askAfter'].label, margin = SCHEMA['tracking.groups.margin'].label, conf = SCHEMA['tracking.suggest.confidence'].label;
+  assert.ok(overlay.includes(`label="${ask}"`), ask);
+  assert.ok(overlay.includes(`<span class="k-hint">${margin}</span>`) && overlay.includes(`label="${margin}"`), margin);
+  assert.ok(overlay.includes(`tooltip('${conf}: drag up or down, or scroll')`), conf);
+});
+
+test('the track cog and the lane toolbar name their values as Settings does', () => {
+  const own = (file, key) => read(file).match(new RegExp(`key="${key.replace('.', '\\.')}"[^>]* label="([^"]+)"`))[1];
+  for (const [file, key] of [['src/features/tracking/TrackMenu.svelte', 'tracking.gridPoints'], ['src/features/lanes/LaneToolbar.svelte', 'edit.cleanMicroMs'], ['src/features/lanes/LaneToolbar.svelte', 'edit.cleanMicroPos']]) assert.equal(own(file, key), SCHEMA[key].label);
+});
+
 test('the ignore region says what it does not keep out', () => {
   assert.match(trackingCommands.find((c) => c.id === 'tracking.groupsIgnore').tip || '', /SAM.*points/);
+});
+
+test('the guide does not use the names that went', () => {
+  const gone = /Paint margin|Name a group after painting|\*\*shown ≥\*\*|Join glitch|Called \*\*Grid points\*\*/g;
+  assert.deepEqual(guide.flatMap(([f, t]) => (t.match(gone) || []).map((m) => `${f}: ${m}`)), []);
 });

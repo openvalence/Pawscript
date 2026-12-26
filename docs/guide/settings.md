@@ -57,7 +57,7 @@ Settings belong to the PC. They are never written into a project, so a project f
 | **Position nudge step** | 5 | `Up` and `Down` move points too far or not far enough |
 | **Keymap** | Blender | The number row should place points. Choose **OFS** |
 | **Length of a new range** | 4 s | New modifiers are usually longer or shorter than that |
-| **Name a group after painting** | off | Painted parts often stay unnamed |
+| **Ask for the part after each new group** | off | Painted parts often stay unnamed |
 | **Suggestion confidence** | 0.8 | **Suggest** shows too little or too much |
 | **New projects go** | Beside the video | Nothing should be written beside the videos. Choose **Library** and set **Paw folder** |
 | **Media cache size** | 2 GiB | Scrub caches of long videos are built again on each visit. Raise it |

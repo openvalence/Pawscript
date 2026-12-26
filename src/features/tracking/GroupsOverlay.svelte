@@ -1190,8 +1190,8 @@
                 <span class="k-hint" data-testid="groups-shown" {@attach tooltip(young || '')}>{nUnsure ? 'Dotted \'?\': re-found after a cut' : shownLine(nSug, nHeld, G.suggestConf)}</span>
                 <span class="acts">
                   <!-- svelte-ignore a11y_no_static_element_interactions -->
-                  <span class="mag" onwheel={confWheel} onpointerdown={confDown} data-testid="groups-conf" {@attach tooltip('Shown confidence: drag up or down, or scroll')}>
-                    <span class="k-hint">shown ≥</span><span class="k-hint num mag-v" data-testid="groups-conf-v">{Math.round(G.suggestConf * 100)}</span>
+                  <span class="mag" onwheel={confWheel} onpointerdown={confDown} data-testid="groups-conf" {@attach tooltip('Suggestion confidence: drag up or down, or scroll')}>
+                    <span class="k-hint">confidence ≥</span><span class="k-hint num mag-v" data-testid="groups-conf-v">{Math.round(G.suggestConf * 100)}</span>
                   </span>
                   <span class="grow"></span>
                   <Button size="sm" variant="ghost" icon="check" onclick={() => G.accept()} tip="Accept every suggestion as it is" shortcut={key('tracking.groupsConfirm')}>All</Button>
@@ -1257,7 +1257,7 @@
               <span class="osl" {@attach tooltip('auto shares the box\'s points\nAbove 0: extra points per group, more VRAM')}><span class="k-hint">Points per group</span><Slider full min={0} max={gpSpec?.max ?? 256} step={4} value={gpVal} onchange={setGroupPoints} format={(v) => (v ? `${v}` : 'auto')} showValue label="Points per group" size="sm" /></span>
               <span class="k-hint num">Fusion track seeds {ptsEach}</span>
             {/if}
-            <span class="osl" data-testid="groups-margin" {@attach tooltip('How far inside a part\'s edge the outline sits')}><span class="k-hint">Paint margin</span><Slider full min={0} max={100} step={1} value={G.margin} onchange={(v) => G.setMargin(v)} format={(v) => `${v} %`} showValue label="Paint margin" size="sm" /></span>
+            <span class="osl" data-testid="groups-margin" {@attach tooltip('How far inside a part\'s edge the outline sits')}><span class="k-hint">Edge margin</span><Slider full min={0} max={100} step={1} value={G.margin} onchange={(v) => G.setMargin(v)} format={(v) => `${v} %`} showValue label="Edge margin" size="sm" /></span>
             {#if !G.labelMode}
               <div class="seedrow" data-testid="groups-seeder">
                 <details class="seedd"><summary class="seedline" data-testid="groups-seeder-line">{seedShort}</summary><div class="seedmore">{seedHover}{'\n\n'}{seedMore}</div></details>
