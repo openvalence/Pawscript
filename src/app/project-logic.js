@@ -39,7 +39,8 @@ import { REF_SERIES, isRef, nextRefColor } from '../lib/analyze/refdiff.js';
 /** Every axis the app knows, by name (sibling files are looked for for each). */
 export const ALL_AXES = ['stroke', 'roll', 'pitch', 'twist', 'surge', 'sway', 'vib', 'valve', 'suck', 'lube', 'v8', 'v9'];
 /** What ffmpeg reads (no ogv: its Theora decoder fails on what today's encoder writes); one the window cannot play gets a proxy (player.svelte.js). In the order a script's video is looked for. */
-export const VIDEO_EXT = ['mp4', 'm4v', 'mkv', 'webm', 'mov', 'avi', 'wmv', 'ts', 'm2ts', 'mts', 'mpg', 'mpeg', 'flv', '3gp'];
+import { VIDEO_EXT } from '../lib/video-ext.js';
+export { VIDEO_EXT };
 /** The finish block a project gets when it has none of its own. */
 const FINISH_SAVED = Object.freeze({ autorange: false });
 /** Extra top-level key in autosave content only: which video / funscript base an untitled snapshot belongs to. */

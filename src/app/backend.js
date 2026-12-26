@@ -9,13 +9,13 @@
 // (waveformPeaks, thumbnailStrip, extractFrame, transcodePreview, remuxMp4, scrubCache, mediaCacheLimit, fileFingerprint, ...) is passed through
 // under its src-tauri/js/backend.js name.
 
-import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWindow, PhysicalPosition } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import * as native from '../../src-tauri/js/backend.js';
 import { runSidecar, cancelSidecar, keepSidecar } from '../lib/sidecar.js';
 import { scoreRequest } from '../lib/protocol.js';
 import { cowShell, writeInParts } from '../lib/runs-cow.js';
+import { mediaUrl } from '../lib/media-url.js';
 
 /** Errors from native commands are {code, message}; make them real Errors so toasts and logs read well. */
 const err = (e) => { if (e instanceof Error) return e; const x = new Error(e?.message || String(e)); x.code = e?.code; return x; };
@@ -42,7 +42,7 @@ export function tauriBackend() {
     /** opts: {title, filters:[{name, extensions}], multiple, directory, defaultPath} -> path | path[] | null */
     openDialog: (opts = {}) => open({ multiple: false, ...opts }),
     saveDialog: (opts = {}) => save(opts),
-    mediaUrl: (p) => convertFileSrc(p),
+    mediaUrl,
     mediaProbe: wrap((p) => native.mediaProbe(p)),
     sidecar,
     cancelSidecar: (owner) => cancelSidecar(owner),   // paw-shgb: an owner (a tab's tracking store) cancels only its own runs

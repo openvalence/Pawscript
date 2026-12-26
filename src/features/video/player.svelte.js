@@ -5,7 +5,7 @@
 // Stepping is exact: by frame index for CFR files with a known rate or with a frame-time table, by provably
 // safe probing (frames.js) for VFR files without one.
 
-import { convertFileSrc } from '@tauri-apps/api/core';
+import { mediaUrl } from '../../lib/media-url.js';
 import { holdFrame, holdMargin, settleInside, askTime } from './frame-hold.js';
 import { drawingsOf, foldedFrame, foldedStep, foldGrid } from '../../lib/fold.js';
 import { nearestFrameTime } from '../../lib/lane.js';
@@ -34,7 +34,7 @@ export const LETTERBOX = [['Black', LETTERBOX_BLACK], ['Gray', '#3a3d42'], ['Che
 const UI_DEFAULTS = { sim: true, simSide: 'right', simWidth: 168, simLead: 1000, simLimit: 400,
   guides: 'off', letterbox: LETTERBOX_BLACK, timeFmt: 'ms', preroll: 1500, postroll: 1500, hud: true };
 
-const toUrl = (path) => (typeof window !== 'undefined' && window.__TAURI_INTERNALS__ ? convertFileSrc(path) : path);
+const toUrl = (path) => (typeof window !== 'undefined' && window.__TAURI_INTERNALS__ ? mediaUrl(path) : path);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** The probe's rate, exact: its rational (69480/2317) when the media has it, else the number. */
 const rateOf = (m) => (m?.fpsRational?.num > 0 && m.fpsRational.den > 0 ? `${m.fpsRational.num}/${m.fpsRational.den}` : m?.fps);

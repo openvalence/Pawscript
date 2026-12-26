@@ -16,6 +16,8 @@ mod files;
 mod gpu;
 mod ident;
 mod media;
+#[cfg(unix)]
+mod media_http;
 #[cfg(test)]
 mod media_it;
 mod models;
@@ -40,10 +42,16 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   use tauri_plugin_window_state::StateFlags;
+  // NVIDIA's own driver cannot back WebKitGTK's DMABUF renderer: a blank window on X11, protocol error 71 on Wayland (Phosphor, measured
+  // on a Quadro RTX 5000). Before GTK starts, so no other thread reads the environment yet; a value the user set wins.
+  #[cfg(target_os = "linux")]
+  if std::path::Path::new("/proc/driver/nvidia").exists() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+    std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+  }
   let context = tauri::generate_context!();
   #[cfg(windows)]
   app::name_other_copy(&context.config().identifier, env!("CARGO_PKG_VERSION"));
-  let app = tauri::Builder::default()
+  let builder = tauri::Builder::default()
     // First: a second launch hands its arguments over and exits before anything else starts.
     .plugin(tauri_plugin_single_instance::init(app::second_instance))
     .plugin(
@@ -187,7 +195,17 @@ pub fn run() {
       update::update_check,
       update::update_download,
       update::update_restart,
-    ])
+    ]);
+  // before the page loads: where it gets videos from (media_http.rs; src/lib/media-url.js)
+  #[cfg(unix)]
+  let builder = match media_http::Media::start() {
+    Ok(m) => builder.plugin(tauri::plugin::Builder::<tauri::Wry>::new("media-http").js_init_script(format!("window.__PAW_MEDIA__ = {:?};", m.base())).build()),
+    Err(e) => {
+      eprintln!("no video server, so no video will play: {e}");
+      builder
+    }
+  };
+  let app = builder
     .build(context)
     .expect("error while running Pawscript");
   app.run(|_app, _event| {
