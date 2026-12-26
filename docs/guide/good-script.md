@@ -55,7 +55,7 @@ The table is sorted by what the correction costs. Start at the top, because the 
 | The device goes out when the picture goes in | `F` | The whole shot |
 | It is right at first and then runs backward | `K` on the frame where it turns over, then `F` on the wrong side | One side of the split |
 | The strokes ignore the picture, or follow the bed, a tail or the camera | Pick another [source](fix-tracking.md#compare-the-sources) | The whole shot |
-| It never gets deep, or never comes out | `Alt+0` on a frame that is fully in, `Alt+Shift+0` on one that is fully out | The depth of the shot |
+| It never gets deep, or never comes out | `Alt+2` on a frame that is fully in, `Alt+1` on one that is fully out | The depth of the shot |
 | Every shot is equally deep | Mark the actions, then turn on [Autorange](autorange.md) with `Ctrl+Alt+R` | The depth of the whole video |
 | Every turn is late or early by the same time | Add a **Time offset** modifier | The timing of the shot |
 | The strokes are right but too short | Add an **Amplitude** modifier | The length of the strokes |

@@ -194,7 +194,7 @@ A tracker measures motion in a flat picture. Some things are not in that picture
 | What the tracker cannot know | What you see | What settles it |
 |---|---|---|
 | Which way is in | The line goes up while the body goes in | `F` turns the shot over |
-| How deep a stroke is | A shallow shot comes out as deep as a deep one | An anchor (`Alt+0`), or [Autorange](autorange.md) |
+| How deep a stroke is | A shallow shot comes out as deep as a deep one | A depth mark (`Alt+2`), or [Autorange](autorange.md) |
 | Which motion you want | The script follows a tail or the hips | Painted parts, or another [source](fix-tracking.md#compare-the-sources) |
 | What is covered | A `?` on the shot, or hatching on the lane | A second painted frame |
 | What lies between two drawings | A fast loop has few pictures for each stroke, and turns land a little off | One good pass laid over the [loop](timeline.md#loops), or [points set by hand](editing.md#place-points) |
@@ -213,7 +213,7 @@ The turn score puts these limits in numbers. It compares the turns of a script w
 
 A lower score means more turns to correct, so an animated video usually needs more painting than a filmed one. Nothing was painted or corrected for these scores, because the quick pass is only the start of a script. [When a track is wrong](fix-tracking.md) puts the usual faults in order of the time they take, and the first one is a single key.
 
-Corrections are kept. If a shot is tracked again, it keeps its direction, source, anchors and settings. The earlier run stays in the **Tracking** panel and can be put back.
+Corrections are kept. If a shot is tracked again, it keeps its direction, source, anchors, depth marks and settings. The earlier run stays in the **Tracking** panel and can be put back.
 
 ## The models
 

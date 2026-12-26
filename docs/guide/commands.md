@@ -650,7 +650,7 @@ These work while the [Groups tool](painting.md) is open, the tool that paints th
 
 ### Track > Direction, splits and anchors
 
-These correct a tracked shot: the direction it reads, the place where it turns over, and how deep it goes on a frame you know.
+These correct a tracked shot: the direction it reads, the places where its strokes turn, and how deep it goes on a frame you know.
 
 | Command | Keys | What it does |
 |---|---|---|
@@ -659,11 +659,11 @@ These correct a tracked shot: the direction it reads, the place where it turns o
 | **Flip the secondary axis of this lane in this shot** | | Turns a surge, sway, twist, roll or pitch lane around in this shot |
 | **Split the run at the playhead** | `K` | Cuts the run in two, each with its own direction and source. Use it where the direction turns over in the middle of a shot |
 | **Re-normalize at the playhead** | `Shift+N` | Gives each side of the playhead its own depth range, for strokes that shrink or grow from one point on. Pressed again, it is taken off |
-| **Anchor: fully in (pos 0) on this frame (again: off)** | `Alt+0` | Ties this frame to 0, and the rest of the shot is fitted to it. One clear frame often corrects the depth and the direction of a whole shot |
-| **Anchor: fully out (pos 100) on this frame (again: off)** | `Alt+Shift+0` | Ties this frame to 100, and the rest of the shot is fitted to it. Use it on a frame that is fully out |
+| **Anchor: a stroke’s bottom on this frame (again: off)** | `Alt+0` | Marks that a stroke turns here at its bottom. The depth stays as it is |
+| **Anchor: a stroke’s top on this frame (again: off)** | `Alt+9`, `Alt+Shift+0` | Marks that a stroke turns here at its top. The depth stays as it is |
 | **Anchor: the middle (pos 50) on this frame (again: off)** | `Alt+M` | Ties this frame to 50, and the rest of the shot is fitted to it |
-| **Shaft: fully out here (depth mark)** | `Alt+1` | Marks the frame where a tracked shaft is fully out |
-| **Shaft: hilted here (depth mark)** | `Alt+2` | Marks the frame where a tracked shaft is fully in. With a frame marked as fully out as well, the depth is measured between the two |
+| **Depth: fully out on this frame (again: off)** | `Alt+1` | Sets this frame to 100, and the shot is scaled to reach it. With a measured shaft, it can set the [shaft's mark](tracking-reference.md#the-shaft) |
+| **Depth: fully in on this frame (again: off)** | `Alt+2` | Sets this frame to 0, and the shot is scaled to reach it. One clear frame often corrects the depth and the direction of a whole shot |
 
 > **See also:** [When a track is wrong](fix-tracking.md)
 

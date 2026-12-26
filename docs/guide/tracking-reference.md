@@ -639,6 +639,8 @@ A part can have several measures. They are in the submenu of its row:
 
 `Alt+1` marks a frame as fully out, and `Alt+2` marks it as hilted. The two marks set the ends of the scale. Mark both when the strokes of **Shaft** are too short or never reach the bottom.
 
+With the source **Shaft** there is one mark of each kind, so a press on another frame moves it. With **Fused** and a measured shaft, the first press of each key sets the shaft's mark, and a press on another frame adds a [depth mark](#direction-anchors-and-depth). With any other source the keys set depth marks.
+
 **Shaft strip**
 : The strip at the foot of the lane, which shows how much of the shaft is out. A thin line is an unsure reading, hatching means hidden, and a blank place means lost. A click on its upper edge marks the frame as fully out, and one on its lower edge marks it as hilted.
 
@@ -663,7 +665,10 @@ On the video, the visible part of the shaft is drawn from its base to the measur
 : Cuts the run at the point of the line nearest to the playhead. Key: `K`. Each half has its own direction, source and settings, so use it where a shot changes partway.
 
 **Anchor**
-: Ties a frame to a depth, and the strokes around it move with it. `Alt+0` sets 0, `Alt+Shift+0` sets 100 and `Alt+M` sets 50. The same key on the same frame removes it. On the lane, drag an anchor to move it, or press `Delete` to remove it. Its right-click menu can remove every anchor of the shot. [What an anchor does](fix-tracking.md#what-an-anchor-does) lists its effect on each fault.
+: Marks the frame where a stroke turns: `Alt+0` a bottom and `Alt+9` a top. The nearest turn moves onto the frame, a missing one is added, and a shot that runs the wrong way is turned over. The depth stays. On the lane it is a small triangle beside the line that points at the turn. Drag it to move it, or press `Delete` to remove it. The same key on the same frame also removes it. In its right-click menu, **Set the depth too** makes it a depth mark or back, and one row removes every anchor of the shot. [What an anchor does](fix-tracking.md#what-an-anchor-does) lists its effect on each fault.
+
+**Depth mark**
+: `Alt+2` says that the stroke is fully in on the frame (0), and `Alt+1` that it is fully out (100). It does what an anchor does, and the shot and its Autorange band also reach that end. A shot can hold several. On the lane it is a diamond at the bottom or the top, and it is moved and removed like an anchor. `Alt+M` puts the middle, 50, on a frame. [The shaft](#the-shaft) says when `Alt+1` and `Alt+2` set the shaft's marks instead.
 
 **Re-normalize**
 : Starts a new depth scale at the playhead. Key: `Shift+N`. Each side of the playhead is scaled to the full range on its own. Use it where a few long strokes leave the rest of the shot too small. It makes short strokes longer. If it is set inside a steady stretch, equal strokes come out at different sizes.
@@ -671,7 +676,7 @@ On the video, the visible part of the shaft is drawn from its base to the measur
 **Stroke axis**
 : The direction in the picture that counts as in and out. Key: `X`. Press on the out end and release on the in end. It is used by the next track. For a finished run, use **Stroke axis** in Adjust. While something is selected, `X` deletes that instead, so press `Esc` first.
 
-A 0 or 100 anchor also decides the direction of its shot, so `F` waits there until the anchor is removed. In a split run it decides only for its own half.
+An anchor at a bottom or a top, and a depth mark, also decide the direction of their shot, so `F` waits there until the mark is removed. In a split run a mark decides only for its own half.
 
 ## Adjust
 
@@ -783,7 +788,7 @@ If a line under the pad says that a part still leads, moving the handle changes 
 : What the mix is made of, with the share of each. Drag a bar to weigh one from 0 to 8 times, and double-click it to reset. **pin** uses only the pinned ones, and **×** leaves one out. **↺** returns a weight to automatic. A star marks one that the action raises.
 
 **Anchors**
-: Shown when the shot has [anchors](fix-tracking.md#what-an-anchor-does). Says how well the mix reaches each one.
+: Shown when the shot has [anchors or depth marks](fix-tracking.md#what-an-anchor-does). Says what each one did to the mix.
 
 **Fusion details** is folded, and holds the rest:
 
@@ -833,7 +838,7 @@ How many points a tracked shot has between its turns. The turns themselves never
 
 | Step | Kept | Changed |
 |---|---|---|
-| Track again after changing a tracker setting or a cut | Direction, source, anchors and shot settings | The newest run plays where the two overlap |
+| Track again after changing a tracker setting or a cut | Direction, source, anchors, depth marks and shot settings | The newest run plays where the two overlap |
 | Track with another tracker | The older run and all its settings | The new run plays in its range |
 | Track after painting or repainting a part | The run, with everything set on it | Only that part is tracked and added |
 | Flow track after Fusion track | Every shot that already plays a run | Only empty places are filled |
@@ -861,7 +866,8 @@ A point moved by hand leaves the shot live. The change is kept as a [hand edit](
 | Orange hatching | The Flow run is doubtful there: confidence from 0.1 to 0.3 |
 | Red hatching | Confidence under 0.1. Look here first |
 | `?` on the Shots row | The penis, the balls or the hips that the tagger found were lost there for a second or longer. On a Flow run of 3D animation, the shot may be upside down. The tooltip says which |
-| Red diamond | An anchor |
+| Small triangle beside the line | An anchor: red under a bottom, blue over a top |
+| Diamond on the lane | A depth mark: red fully in, blue fully out. A green one in the middle comes from `Alt+M` |
 | Thin colored line | The signal of a run |
 | Gray line over a live shot | Another run, or the script before a change |
 | Dashed line | The depth that the strokes follow, with **where** on **auto** or **knots** |
@@ -871,7 +877,7 @@ Only a Flow run that reads the motion of the picture has the hatching. The strok
 
 **Go to the next low-confidence stretch** in the Track menu visits the hatched places, and the shots that may be upside down, in order. It has no key by default. **Checked: hide this** in the right-click menu hides a hatch that is fine.
 
-A click on a `?` for lost parts opens painting on the first frame of the stretch. `T` then tracks only that stretch. A click on a `?` for the direction selects the shot. `F` flips it, and **Checked: the right way up** in the right-click menu keeps it as it is. Either one removes the `?`, and a new track keeps that direction. An anchor or a flipped stretch in the shot removes it too.
+A click on a `?` for lost parts opens painting on the first frame of the stretch. `T` then tracks only that stretch. A click on a `?` for the direction selects the shot. `F` flips it, and **Checked: the right way up** in the right-click menu keeps it as it is. Either one removes the `?`, and a new track keeps that direction. An anchor, a depth mark or a flipped stretch in the shot removes it too.
 
 ### Ghosts
 

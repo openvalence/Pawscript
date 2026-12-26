@@ -38,7 +38,7 @@ What the line on the lane is made of:
 : A modifier that makes strokes larger or smaller. In scripting, the word also means the size of a stroke. [Amplitude](modifiers-reference.md#amplitude)
 
 **Anchor**
-: A frame that is tied to a depth, so that the tracked script passes through it. `Alt+0` sets fully in, `Alt+Shift+0` fully out and `Alt+M` the middle. [Depth](tracking.md#depth)
+: A frame that is marked as the turn of a stroke: `Alt+0` a bottom, `Alt+9` a top. The tracked script turns there, and its depth stays as it is. Compare **Depth mark**. [Anchors](tracking.md#anchors)
 
 **Angle**
 : The side a shot is seen from, which is used for the axes beside the stroke. It is set in the right-click menu of a shot. [What a shot is](timeline.md#what-a-shot-is)
@@ -132,6 +132,9 @@ What the line on the lane is made of:
 
 **Depth**
 : How far in a position is. A low number is deep and a high number is out. [Depth](tracking.md#depth)
+
+**Depth mark**
+: A frame that is marked with its depth: `Alt+2` fully in, `Alt+1` fully out, `Alt+M` the middle. At fully in or fully out, the shot is scaled to reach that end. [What an anchor does](fix-tracking.md#what-an-anchor-does)
 
 **Describe**
 : The pass of the tagger that marks what happens in each shot. **Describe all** is in the **Shots** panel. [What Describe adds](timeline.md#what-describe-adds)
@@ -254,7 +257,7 @@ What the line on the lane is made of:
 : Colors on the overview and the lanes that show speed. `H` turns the colors on the lanes on and off. [Heatmap](review.md#heatmap)
 
 **Hilted**
-: All the way in, at position 0. For a tracked shaft, `Alt+2` marks the frame where it is. [The shaft](tracking-reference.md#the-shaft)
+: All the way in, at position 0. `Alt+2` marks such a frame. [The shaft](tracking-reference.md#the-shaft)
 
 **Hold**
 : A stretch where the position does not change, so the line is flat and the device rests. [Holds, variety and texture](good-script.md#holds-variety-and-texture)

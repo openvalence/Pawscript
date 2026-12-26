@@ -110,12 +110,12 @@ The small strokes at the start of this shot only go in a little, but the line dr
 1. Click the chip with the small square in the bar under the line. It reads **mix**.
 2. Click **pick** beside **depth**. The depth now comes from the one signal that the tracker chose, and the small strokes move to the top.
 
-If the direction is right and the depth still is not, set an anchor, which ties the line to a frame whose depth you know:
+If the direction is right and the depth still is not, mark the depth on frames where you know it:
 
-1. Stop on a frame where the rod is in as far as it goes, and press `Alt+0`.
-2. Stop on a frame where it is all the way out, and press `Alt+Shift+0`.
+1. Stop on a frame where the rod is in as far as it goes, and press `Alt+2`.
+2. Stop on a frame where it is all the way out, and press `Alt+1`.
 
-The line then meets those two frames, and the strokes around them move with it. The same key on the same frame takes the anchor away.
+The line then meets those two frames, and the strokes around them move with it. The same key on the same frame takes the mark away.
 
 Mistake: pressing `T` with an old range set. If the time ruler shows a range, only that range is tracked. Click the shot first, which sets the range to it.
 
@@ -192,7 +192,8 @@ Press `T`, play the shot, and take the first line of this table that fits.
 |---|---|
 | The line goes out when the body goes in | `F` |
 | It is right at first and then runs backward | `K` on that frame, then `F` on the wrong half |
-| It is never deep enough, or too deep | `Alt+0` on a frame that is fully in, `Alt+Shift+0` on one that is fully out |
+| It is never deep enough, or too deep | `Alt+2` on a frame that is fully in, `Alt+1` on one that is fully out |
+| A stroke turns too early or too late | `Alt+0` on the frame where it is deepest, `Alt+9` where it is farthest out |
 | The strokes do not match the picture at all | Paint the parts on a clearer frame and press `T` |
 | Every shot is equally deep, also a gentle one | Name the acts, then turn on [Autorange](autorange.md) with `Ctrl+Alt+R` |
 
@@ -235,8 +236,10 @@ Enter = tracking.groupsConfirm
 T = track.gridFrame
 F = track.flipAtPlayhead
 K = track.splitRun
+Alt+2 = tracking.shaftHilt
+Alt+1 = tracking.shaftOut
 Alt+0 = tracking.anchorIn
-Alt+Shift+0 = tracking.anchorOut
+Alt+9 = tracking.anchorOut
 Shift+B = tracking.bake
 Ctrl+Z = edit.undo
 C = tracking.groupsCopyFrom

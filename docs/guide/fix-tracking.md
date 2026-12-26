@@ -54,7 +54,7 @@ When a shot has several faults, correct them in this order, because each step ch
 1. **Cuts.** Correct a wrong cut first and track the shot again.
 2. **Direction.** Press `F`, or `K` and then `F`.
 3. **Source.** Compare the lines with the picture.
-4. **Depth.** Set anchors first, then use [Autorange](autorange.md).
+4. **Depth.** Set the depth marks first, then use [Autorange](autorange.md).
 5. **Another track.** Paint on a better frame and press `T`.
 6. **Single strokes.** Correct them by hand once the rest of the shot is right.
 
@@ -92,7 +92,7 @@ If the line does not change, one of these holds it:
 
 | Reason | Do this |
 |---|---|
-| An anchor at 0 or 100 decides the direction of the shot | Remove the anchor. The flip then takes effect |
+| An anchor at a bottom or a top, or a depth mark, decides the direction of the shot | Remove it. The flip then takes effect |
 | The shot is baked and plays fixed points | Press **Unbake** in the message |
 | The points were placed by hand or imported, so there is no track to flip | Select them and press `Shift+I` |
 | A modifier such as **Knotting** or **Push in** plays over the shot | Read the message. It names what plays |
@@ -119,15 +119,15 @@ If the direction turns over again and again, stop splitting and [try another sou
 
 **On screen:** the strokes turn at the right frames, but at the wrong height.
 
-The tracker sees motion and has no measure of depth. It therefore stretches every shot to that shot's own deepest and highest stroke, so a shot of short strokes comes out as deep as any other. An anchor tells it the true depth of one frame, and the strokes around that frame move with it. The exception is a filmed video with **Live action** on, where the picture model reads a depth for each stroke.
+The tracker sees motion and has no measure of depth. It therefore stretches every shot to that shot's own deepest and highest stroke, so a shot of short strokes comes out as deep as any other. A depth mark tells it the true depth of one frame, and the whole shot is scaled to that end. The exception is a filmed video with **Live action** on, where the picture model reads a depth for each stroke.
 
-![Wrong: the strokes turn back at 33 on the deepest frames](img/fix-depth-wrong.png) ![Right: one anchor at 0 takes the same strokes to the bottom](img/fix-depth-right.png)
+![Wrong: the strokes turn back at 33 on the deepest frames](img/fix-depth-wrong.png) ![Right: `Alt+2` on one frame takes the same strokes to the bottom](img/fix-depth-right.png)
 
 | What is wrong | Do this |
 |---|---|
-| The deep end is too high | `Alt+0` on a frame that is fully in |
-| The top is too low | `Alt+Shift+0` on a frame that is fully out |
-| The depth drifts | `Alt+0` on another deep frame, near the end of the shot |
+| The deep end is too high | `Alt+2` on a frame that is fully in |
+| The top is too low | `Alt+1` on a frame that is fully out |
+| The depth drifts | `Alt+2` on another deep frame, near the end of the shot |
 | The strokes shrink or grow from one point on | `Shift+N` at that point. Each side gets a depth range of its own |
 | The whole act is too deep or too shallow | Drag its band in [Autorange](autorange.md#change-one-stretch) |
 | Only a passage is too strong or too weak | `Shift+A`, then an **Amplitude** for the size of its strokes or a **Depth shift** for their height |
@@ -138,26 +138,45 @@ The tracker sees motion and has no measure of depth. It therefore stretches ever
 > **Reference**  
 > Tab: **Track**  
 > Menu: **Track > Direction, splits and anchors**  
-> Key: `Alt+0` fully in, `Alt+Shift+0` fully out, `Alt+M` middle  
+> Key: `Alt+0` bottom, `Alt+9` top, `Alt+2` fully in, `Alt+1` fully out, `Alt+M` middle  
 
-[![An anchor is set on a frame that is fully in, and the strokes around it move down to it](img/loop-anchor.webp)](img/loop-anchor.mp4)
+Two kinds of mark go on the frame at the playhead. An **anchor** says that a stroke turns there. A **depth mark** also says how deep it is there.
 
-*One anchor on one frame. The strokes around it follow.*
+| | Anchor | Depth mark |
+|---|---|---|
+| Keys | `Alt+0` a bottom, `Alt+9` a top | `Alt+2` fully in (0), `Alt+1` fully out (100) |
+| Take it when | A turn is early, late or missing, a rest has to hold, or the shot runs the wrong way | The strokes stop short of an end |
+| The depth | Stays as it is | The shot and its [Autorange](autorange.md) band reach 0 or 100 |
+| On the lane | A small triangle beside the line that points at the turn | A diamond at the bottom or the top |
 
-An anchor fixes the frame at the playhead to 0, 50 or 100. The same key on the same frame removes it. Anchors work on every source, from **Fused** to a **Flow track** draft, and a new track keeps them.
+![The stroke lane with a triangle under a bottom, a diamond on a top and a triangle over a top](img/anchor-marks.png)
 
-What an anchor at 0 or 100 changes depends on what is wrong at its frame:
+*From the left: a bottom anchor, a depth mark for fully out and a top anchor.*
 
-| At the frame | The anchor |
-|---|---|
-| The turn is early or late | Moves the nearest turn onto the frame. If it was 60 to 140 ms off, that counts as the delay of the whole shot, and all of its strokes move by it. **Fused** moves only the strokes around the anchor |
-| The stroke runs the wrong way | Turns the shot over. If another anchor of the shot fits already, only the part up to half way between the two turns over |
-| The stroke is not deep enough | Takes it to 0 or 100, and stretches the shot until its own deepest or highest stroke reaches that end |
-| The stroke is missing | Adds a point there |
+[![The depth is set on a frame that is fully in, and the strokes around it move down to 0](img/loop-anchor.webp)](img/loop-anchor.mp4)
 
-Two anchors of the same kind, on the first and the last frame of one rest, hold the line between them. Strokes that lie between two anchors stay. In **Fused**, an anchor on a frame that is right already changes nothing, and a message says so.
+*`Alt+2` on one frame. The strokes around it follow.*
 
-After an anchor, play the strokes behind it as well. If they got worse, press `Ctrl+Z` and use a modifier for that passage.
+What a mark changes depends on what is wrong at its frame:
+
+| At the frame | Anchor | Depth mark |
+|---|---|---|
+| The turn is early or late | Moves the nearest turn onto the frame. If it was 60 to 140 ms off, that counts as the delay of the whole shot, and all of its strokes move by it. **Fused** moves only the strokes around the mark | The same |
+| The stroke runs the wrong way | Turns the shot over. If another mark of the shot fits already, only the part up to half way between the two turns over | The same |
+| The stroke is not deep enough | Changes nothing | Takes it to 0 or 100, and stretches the shot until its own deepest or highest stroke reaches that end |
+| The stroke is missing | Adds a turn as deep as the nearest one of its kind | Adds a point at 0 or 100 |
+
+- The same key on the same frame takes a mark off.
+- A shot can hold several of each kind. Two of the same kind, on the first and the last frame of one rest, hold the line between them. Strokes that lie between two marks stay.
+- Right-click an anchor and pick **Set the depth too (fully in)** or **(fully out)** to make it a depth mark, or click it again to go back.
+- `Alt+M` puts the middle, 50, on a frame. It is a depth.
+- Marks work on every source, from **Fused** to a **Flow track** draft, and a new track keeps them.
+- `Alt+0`, `Alt+9` and `Alt+M` work in every tab, and `Alt+1` and `Alt+2` in the Track tab.
+- In a project from Pawscript 0.3.0 or earlier, the anchors also set the depth, and they show as diamonds.
+
+In a shot with a measured shaft that plays **Fused**, the first `Alt+2` and the first `Alt+1` set the [two marks of the shaft](tracking-reference.md#the-shaft). They set the depth in the same way, but they show on the shaft strip and not as diamonds. With the source **Shaft**, the two keys only ever set these two marks.
+
+In **Fused**, a mark on a frame that is right already changes nothing. After a mark, play the strokes behind it as well. If they got worse, press `Ctrl+Z` and use a modifier for that passage.
 
 ## The script jumps at a cut
 
@@ -450,7 +469,7 @@ Tracking a shot again does not undo the work that was done on it. The new run ta
 |---|---|
 | Direction | Flips, flipped stretches and splits stay |
 | Source | Stays, if the new run has it |
-| Anchors and `Shift+N` marks | Stay on their frames |
+| Anchors, depth marks and `Shift+N` marks | Stay on their frames |
 | Settings in the Inspector | Stay |
 | Modifiers and Autorange | Lie on top of the run and do not change |
 | Hand edits | A moved turn moves the nearest new turn in the same way. A larger edit keeps its own points |

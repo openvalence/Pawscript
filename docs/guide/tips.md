@@ -391,8 +391,8 @@ Short advice for each part of the window, in the order in which a script is made
 <!-- for: track.flowPass track.flipAtPlayhead animation#direction-on-3d-animation tracking#question-marks-after-flow-track -->
 
 **Set the depth and the direction with one key**
-: Press `Alt+0` on a frame that is fully in. If the shot is upside down, this anchor turns it over as well.
-<!-- for: tracking.anchorIn fix-tracking#what-an-anchor-does -->
+: Press `Alt+2` on a frame that is fully in. If the shot is upside down, this mark turns it over as well.
+<!-- for: tracking.shaftHilt fix-tracking#what-an-anchor-does -->
 
 **Pull a late shot into place with an anchor**
 : If a deep turn is 60 to 140 ms off and the source is not **Fused**, `Alt+0` on its frame moves all strokes of the shot by the same time. If the others were right before, set a second anchor on one of them.
@@ -402,9 +402,9 @@ Short advice for each part of the window, in the order in which a script is made
 : Set two anchors of the same kind, one on the first and one on the last frame of a rest. The line between them then stays at that depth.
 <!-- for: tracking.anchorIn tracking.anchorOut fix-tracking#what-an-anchor-does -->
 
-**Take an anchor off with its own key**
-: If the strokes after an anchor lie flat, press the same key on the same frame again. This removes the anchor and leaves the other corrections.
-<!-- for: tracking.anchorIn tracking.anchorOut tracking#anchors tracking-reference#direction-anchors-and-depth/anchor -->
+**Take a mark off with its own key**
+: If the strokes got worse after an anchor or a depth mark, press the same key on the same frame again. This removes the mark and leaves the other corrections.
+<!-- for: tracking.anchorIn tracking.anchorOut tracking.shaftOut tracking.shaftHilt tracking#anchors tracking-reference#direction-anchors-and-depth/anchor -->
 
 **Preview a source before you pick it**
 : Right-click the run piece, open **Source** and hold the pointer on a row. The lane shows the line of that source, and nothing changes until you click.
@@ -527,8 +527,8 @@ Short advice for each part of the window, in the order in which a script is made
 <!-- for: timeline.autorange.policy autorange#the-build-up autorange#change-the-depth-of-an-act -->
 
 **Check the depth after an Idle**
-: After an **Idle** over a whole shot, the next stretch of the act starts shallow again. If the act goes on at full depth, press `Alt+0` on a deep frame behind the pause.
-<!-- for: timeline.autorange tracking.anchorIn autorange#the-build-up autorange#exceptions -->
+: After an **Idle** over a whole shot, the next stretch of the act starts shallow again. If the act goes on at full depth, press `Alt+2` on a deep frame behind the pause.
+<!-- for: timeline.autorange tracking.shaftHilt autorange#the-build-up autorange#exceptions -->
 
 **Make one dip with three keys**
 : Double-click the lower edge before, after and in the middle of the deep part, then drag the middle key down. The rest of the band stays where it was.
