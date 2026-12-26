@@ -23,7 +23,7 @@ This page has short answers to what people ask before and after they install Paw
 : A first pass is a start and not a finished script. An untouched quick pass reaches a turn score of 0.82 on 32 clips from the six live action videos of a public benchmark. Pawscript never learned from them. On 18 animated videos that it was never tuned on, the score is 0.57 for 3D and 0.43 for 2D. A score of 1.00 matches the turns of a script made by a person. [Why a person still checks](how-it-works.md#why-a-person-still-checks) explains the difference.
 
 **How long it takes**
-: One hour of video takes about 4 minutes for the quick pass on a Radeon RX 9070 XT, and about 10 minutes before that to find the shots. Correcting and shaping usually take longer than that and depend on the video. [How fast it is](speed.md) has the details.
+: On an NVIDIA RTX 4090, one hour of video takes about 6 minutes to find the shots and under 2 minutes for the quick pass. A Radeon RX 9070 XT takes 14 minutes for both. Correcting and shaping usually take longer than that and depend on the video. [How fast it is](speed.md) has the details.
 
 **Time saved against scripting by hand**
 : Not measured. The trackers place the turns, and what is left is direction, depth and the shots they got wrong. That is little work on a steady shot and more on fast or hidden motion. [Try it on a video you have scripted](editing.md#try-it-on-a-video-you-have-scripted) shows it for your own kind of video.

@@ -20,7 +20,7 @@ Filmed footage has long takes, a camera in the hand and contact that the camera 
 | 23:40 | A handjob and the climax | Penis and hand painted, `T`, **Orgasm** and three spurts | [Steps 5](#5-decide-where-to-paint) and [8](#8-finish-and-publish) |
 | 24:35 | The bodies at rest | **Ending**, **After** | [Step 3](#3-name-the-acts) |
 
-On a Radeon RX 9070 XT, finding the cuts runs at about 6 times real time and **Flow track** at 15 times. For these 25 minutes that is about six minutes for both. [How fast it is](speed.md) has the other steps.
+On an NVIDIA RTX 4090, finding the cuts runs at about 10 times real time and **Flow track** at 37 times. For these 25 minutes that is about three minutes for both. [How fast it is](speed.md) has the other steps.
 
 ## 1. Turn on Live action
 
