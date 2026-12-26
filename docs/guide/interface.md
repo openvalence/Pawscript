@@ -76,7 +76,7 @@ The menus hold the whole program, including the commands that have no button. Ea
 A click opens a menu, and the pointer then opens the ones beside it. An entry with an arrow at its end holds more entries. A check mark stands in front of a switch that is on.
 
 **Open recent**
-: The last ten files, at the end of the **File** menu. A click opens one in a tab of its own. A file that is no longer in its place is gray and ends in **(missing)**.
+: The last ten files, at the end of the **File** menu. A click opens one in a tab of its own. A file that was not in its place when Pawscript started ends in **(missing)**; a click looks for it again.
 
 **Assign shortcut…**, **Change shortcut…**
 : The last entry when a menu entry or a button is right-clicked. It opens the shortcut editor at that command, and the next keys you press are its new shortcut. See [Change a key](keys.md#change-a-key).

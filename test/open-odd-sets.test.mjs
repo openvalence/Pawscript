@@ -1,6 +1,7 @@
 // Opening: what was picked opens, and nothing that is open is replaced by it. The harness is one-project-one-tab's.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -80,4 +81,24 @@ test('a script kept as a reference right after the open is written with the proj
   assert.deepEqual(asked, ['Import x.funscript']);
   await tabs.current.project.close();
   assert.equal(saved().length, 1);
+});
+
+test('a recent file on a drive that was off at start opens once the drive is back, from the File menu too', async () => {
+  const { be, first, tabs } = windowOn(), video = be.files.get(ONE);
+  await tabs.open([ONE]); await tabs.current.project.close();
+  be.files.delete(ONE); await first.project.refreshRecent();
+  assert.equal(first.project.recent[0].missing, true);
+  be.files.set(ONE, video);
+  const bar = readFileSync(new URL('../src/app/TopBar.svelte', import.meta.url), 'utf8').split('\n').find((l) => l.includes("label: 'Open recent'"));
+  assert.doesNotMatch(bar, /disabled/, 'nothing looks again while the window is open: the entry itself has to');
+  assert.ok(await first.project.openRecent(ONE));
+  assert.equal(first.project.recent[0].missing, false);
+});
+
+test('Locate on a missing funscript card offers funscripts', () => {
+  const src = readFileSync(new URL('../src/app/ProjectPage.svelte', import.meta.url), 'utf8'), at = src.indexOf('async function locate(c)');
+  const filters = new Function('proj', 'c', 'VIDEO_EXT', 'return ' + /filters: (\[.*?\])\s*\}\);/.exec(src.slice(at))[1]);
+  assert.deepEqual(filters(false, { kind: 'funscript' }, ['mp4'])[0].extensions, ['funscript']);
+  assert.deepEqual(filters(false, { kind: 'video' }, ['mp4'])[0].extensions, ['mp4']);
+  assert.deepEqual(filters(true, { kind: 'project' }, ['mp4'])[0].extensions, ['pawproj']);
 });

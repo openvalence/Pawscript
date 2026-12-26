@@ -27,7 +27,7 @@
     const toItem = (c, label) => menuItemOf(app, c, label);
     return menuModel(app.commands.list({ enabled: false }), toItem, { dev: !!import.meta.env?.DEV }).map((m) => {
       if (m.label === 'File' && app.project?.recent?.length) {
-        m.items.push({ separator: true }, { label: 'Open recent', items: app.project.recent.slice(0, 10).map((r) => ({ label: r.name + (r.missing ? ' (missing)' : ''), disabled: r.missing, run: () => app.commands.run('file.openRecent', { path: r.path }) })) });
+        m.items.push({ separator: true }, { label: 'Open recent', items: app.project.recent.slice(0, 10).map((r) => ({ label: r.name + (r.missing ? ' (missing)' : ''), run: () => app.commands.run('file.openRecent', { path: r.path }) })) });
       }
       return m;
     });
