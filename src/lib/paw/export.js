@@ -19,6 +19,7 @@ import { liveFx } from '../fx.js';
 import { isHanded, notHand } from '../hand.js';
 import { shotFacts } from '../autorange.js';
 import { roundHalfEven, valueAt, evaluate, VERSION, writeBean, fpsRational, CAPS } from './vendor/paw.js';
+import { cleanAuthor } from './ref-beans.js';
 
 const CHANNEL = /^[a-z][a-z0-9_]{0,31}$/;
 /** The modifier kinds laid over the motion (they ride on whatever is under them): written as offsets. A spurt is one since
@@ -199,6 +200,7 @@ export function fingerprintOf(media, sha256 = null) {
  *  Its meta keeps only creator and tool (spec/bean.md: never a title). */
 export const beanText = (pawDoc, fingerprint, now = new Date(), { label = null, author = null } = {}) => {
   const { title: _, ...meta } = pawDoc.meta || {};
+  if (meta.creator?.includes('://')) { const { author: c } = cleanAuthor(meta.creator); if (c) meta.creator = c; else delete meta.creator; }   // a bean holds no URL: his link stays in the funscripts
   const paw = pawDoc.meta ? { ...pawDoc, meta } : pawDoc;
   return writeBean({ label: label ?? undefined, author: author ?? undefined, tool: 'Pawscript', created: now.toISOString().slice(0, 10), fingerprint, documents: [{ apply: 'replace', paw }] });
 };

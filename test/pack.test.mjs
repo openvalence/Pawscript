@@ -347,3 +347,22 @@ test('manifest characters (2.1): the project performers, cleaned as tags', () =>
   const m = buildManifest({ names: packNames({ video: 'C:/v/clip.mp4' }), characters: ['Wolf', 'wolf', ' Fox '] });
   assert.deepEqual(m.characters, ['Wolf', 'Fox']);
 });
+
+const packing = () => {
+  const { app, be } = beanApp(), made = {};
+  be.appPaths = async () => ({ data_dir: 'C:/data', cache_dir: 'C:/cache' });
+  be.packWrite = (dest, manifest, entries) => { Object.assign(made, { manifest, entries }); return { promise: Promise.resolve({ path: dest, size: 1 }), cancel() {} }; };
+  return { app, be, made, ofRole: (r) => made.entries.filter((e) => e.role === r) };
+};
+
+test('a creator with a link in it: Export bean and Pack go out, the bean without the link, the funscript with it', async () => {
+  for (const [creator, want] of [['Ann https://example.com/ann', 'Ann'], ['https://example.com/ann', undefined]]) {
+    const { app, be, ofRole } = packing();
+    app.settings.set('details.creator', creator);
+    assert.equal(await app.project.exportBean(), true, JSON.stringify(app.toasts));
+    assert.equal(PW.parseBean(be.files.get('C:/videos/sample.bean')).documents[0].paw.meta.creator, want);
+    assert.equal(await PK.packProject(app), true, JSON.stringify(app.toasts.at(-1)));
+    assert.equal(PW.parseBean(ofRole('bean')[0].text).documents[0].paw.meta.creator, want);
+    assert.equal(JSON.parse(ofRole('script')[0].text).metadata.creator, creator);
+  }
+});
