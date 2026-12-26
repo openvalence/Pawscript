@@ -506,8 +506,17 @@ export function moveSide(ov, env, p, side, t, { detach = false } = {}) {
 export function splitAt(ov, env, p, t) {
   t = r0(t);
   if (t - p.t0 < MIN_LEN || p.t1 - t < MIN_LEN) return ov;
-  const a = carve(ov.bands, p.t0, t - 1, env.auto), b = carve(a.bands, t, p.t1, env.auto);
-  return put(ov, b.bands);
+  const a = carve(ov.bands, p.t0, t - 1, env.auto), b = carve(a.bands, t, p.t1, env.auto), ks = env.keysIn(env.pieces.find((q) => t >= q.t0 && t <= q.t1) ?? p);
+  let out = put(ov, b.bands);
+  if (!ks.hi.length && !ks.lo.length) return out;
+  // keys shape its edges: a key counts from the line between its piece's corners, so each half takes the levels it has now as its
+  // corners and its keys are measured from there (the edge jumped back to the band without keys at the split)
+  for (const h of [{ t0: p.t0, t1: t - 1 }, { t0: t, t1: p.t1 }]) {
+    const [A, Z] = [env.edgeAt(h.t0), env.edgeAt(h.t1)];
+    out = setCorners(out, env, h, { lo0: A[0], hi0: A[1], lo1: Z[0], hi1: Z[1] });
+    out.keys = out.keys.map((k) => { const i = k.edge === 'hi' ? 1 : 0; return k.t > h.t0 && k.t < h.t1 ? { ...k, d: r0(env.edgeAt(k.t)[i] - lerp(A[i], Z[i], (k.t - h.t0) / (h.t1 - h.t0))) } : k; });
+  }
+  return out;
 }
 /** Split the piece at each of times (inside it). */
 export function splitAll(ov, env, p, times) {
