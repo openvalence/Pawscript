@@ -848,7 +848,8 @@ class Project {
         await job.promise;
         return to;
       } catch (e) {
-        app.toast(`Couldn't unpack ${entry} from ${L.fileName(pack)}: ${errText(e)}`, 'error', { timeout: 0 });
+        if (e?.code === 'canceled') app.toast(`Unpack canceled. Open the project again to unpack ${entry}`, 'info');
+        else app.toast(`Couldn't unpack ${entry} from ${L.fileName(pack)}: ${errText(e)}`, 'error', { timeout: 0 });
         return null;
       } finally { task?.end(); }
     }

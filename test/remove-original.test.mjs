@@ -550,6 +550,17 @@ test('removing the original the open project plays: it plays the copy unpacked f
   assert.equal(app.doc.media.path, `${LIB}/media/clip.mp4`, JSON.stringify(toasts.map((t) => t.msg)));
 });
 
+test('Cancel on that unpack is no error: it says how to get the video back', async () => {
+  const { be, project, toasts } = await libProject({ answers: ['delete'] });
+  assert.equal(await project.publish(), true);
+  const path = project.path;
+  toasts.length = 0;
+  be.packUnpack = () => ({ promise: Promise.reject(Object.assign(new Error('canceled'), { code: 'canceled' })), cancel() {} });
+  assert.equal(await project.openProject(path, { force: true }), true, JSON.stringify(toasts));
+  const said = toasts.filter((t) => /unpack/i.test(t.msg));
+  assert.deepEqual(said.map((t) => [t.kind, t.msg]), [['info', 'Unpack canceled. Open the project again to unpack clip.mp4']], JSON.stringify(toasts));
+});
+
 test('an original only moved is relinked, never unpacked', async () => {
   const { be, app, project, toasts } = await libProject({ answers: ['leave'] });
   assert.equal(await project.publish(), true);
