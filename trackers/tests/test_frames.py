@@ -4,7 +4,7 @@ import pytest
 
 import make_video as mv
 from pawtrack import frames
-from pawtrack.video import open_frames
+from pawtrack.video import frames_at, open_frames
 
 
 @pytest.fixture(scope="module")
@@ -69,3 +69,31 @@ def test_a_turned_file_reads_as_the_player_shows_it(video, tmp_path, deg):
         assert np.array_equal(img, dict(up)[t])
     assert frames.grab(path, ts[:1], width=64)[0].shape == small.shape
     assert frames.grab(path, ts[:1], width=w + 500)[0].shape == (h, w, 3)   # never scaled up
+
+
+def test_a_damaged_spot_costs_its_own_pictures_only(video, tmp_path):
+    """One packet that cannot be decoded ended Detect, both tracks and the shot hashes with an FFmpeg error, on a video every player
+    plays past the spot."""
+    import av
+    from pawtrack.cli import cmd_scenes
+    sound, bad = tmp_path / "sound.mp4", tmp_path / "bad.mp4"
+    with av.open(video) as i, av.open(str(sound), "w") as o:
+        s = o.add_stream("libx264", rate=mv.FPS, options={"g": "30"})
+        s.width, s.height, s.pix_fmt = mv.W, mv.H, "yuv420p"
+        for f in i.decode(video=0):
+            o.mux(s.encode(av.VideoFrame.from_ndarray(f.to_ndarray(format="bgr24"), format="bgr24")))
+        o.mux(s.encode())
+    with av.open(str(sound)) as c:
+        hit = [p for p in c.demux(video=0) if p.pts is not None][100]
+        at, size = hit.pos, hit.size
+    b = bytearray(sound.read_bytes())
+    b[at:at + size] = bytes(size)
+    bad.write_bytes(b)
+    good, left = dict(open_frames(str(sound), width=64)[1]), dict(open_frames(str(bad), width=64)[1])
+    assert len(good) == mv.N and mv.N - 31 <= len(left) < mv.N   # at most the pictures up to the next keyframe
+    assert all(np.array_equal(left[t], good[t]) for t in good if t < 3000 or t > 4100)
+    sc = cmd_scenes({"video": str(bad)}, lambda e: None)["scenes"]
+    assert sc[0]["start_ms"] == 0 and sc[-1]["end_ms"] == 10000 and any(s["start_ms"] == 5000 for s in sc)
+    got = frames.grab(str(bad), [500, 3400, 9000], 64)
+    assert np.array_equal(got[0], good[500]) and np.array_equal(got[2], good[9000])
+    assert [t for t, _ in frames_at(str(bad), [500, 9000], 10000)] == [500, 9000]

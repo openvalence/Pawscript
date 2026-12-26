@@ -25,6 +25,23 @@ def pts_ms(pts, time_base, t0_us):
     return math.floor(pts * Fraction(time_base) * 1000 - Fraction(t0_us, 1000) + Fraction(1, 2))
 
 
+def decoded(c, s):
+    """The frames of stream s from where the container stands, as c.decode(s) gives them, past what cannot be decoded: a damaged spot
+    costs its own pictures (every player goes on after it), not the run."""
+    bad = 0
+    for packet in c.demux(s):
+        try:
+            got = packet.decode()
+        except av.error.FFmpegError as e:
+            if not bad and not isinstance(e, av.error.InvalidDataError):
+                raise
+            bad += 1   # (after a damaged packet the AV1 decoder says "out of memory" until the next keyframe)
+            continue
+        yield from got
+    if bad:
+        print(f"pawtrack: {bad} damaged packets skipped", file=sys.stderr)
+
+
 def turns(f):
     """The quarter turns to the left the player gives frame f (the file's display matrix: what phones record): 0 for most files."""
     return round(f.rotation / 90) % 4
@@ -44,7 +61,7 @@ def _sideways(path):
     """Does the player turn this file's picture by a quarter? Only a decoded frame says so."""
     try:
         with av.open(path) as c:
-            f = next(c.decode(video=0), None)
+            f = next(decoded(c, c.streams.video[0]), None)
             return f is not None and turns(f) % 2 == 1
     except av.error.FFmpegError:
         return False
@@ -119,7 +136,7 @@ def open_frames(path, start_ms=0, end_ms=None, width=None, threads=None, lazy=Fa
         with c:
             if start_ms > PRE_ROLL_MS:
                 c.seek(int((start_ms - PRE_ROLL_MS) * 1000 + t0_us), backward=True)  # lands on the keyframe before
-            for f in c.decode(s):
+            for f in decoded(c, s):
                 if f.pts is None:
                     print("pawtrack: frame without pts skipped", file=sys.stderr)
                     continue
@@ -146,7 +163,7 @@ def frames_at(path, targets, end_ms, tick=lambda: None):
         s = c.streams.video[0]
         s.thread_type = "AUTO"
         t0_us, conv = start_us(c), av.video.reformatter.VideoReformatter()
-        dec = c.decode(s)
+        dec = decoded(c, s)
 
         def jump(ms):   # is it worth a seek: does a keyframe lie between the last decoded frame and ms?
             if last is None:
@@ -159,7 +176,7 @@ def frames_at(path, targets, end_ms, tick=lambda: None):
             want = targets[len(out)] - PRE_ROLL_MS
             if sought != want and jump(want):
                 c.seek(int(want * 1000 + t0_us), backward=True)
-                dec, sought = c.decode(s), want
+                dec, sought = decoded(c, s), want
             f = next(dec, None)
             if f is None:
                 break
