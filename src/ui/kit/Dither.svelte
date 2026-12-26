@@ -9,6 +9,7 @@
 -->
 <script module>
   import { ditherRect, onFrame, reducedAt, watchLook, colorAt } from './dither-fx.js';
+  import { observeDevice, deviceSize } from './device-size.js';
 
   // one of each observer for every fill in the window
   const live = new Map();   // canvas -> its { size, seen, look, draw }
@@ -17,10 +18,10 @@
   function observe() {
     // the canvas's exact device pixels, at any scale: its cells never land between two
     ro = new ResizeObserver((es) => { for (const e of es) {
-      const b = e.devicePixelContentBoxSize[0], r = e.contentRect, k = window.devicePixelRatio || 1;
+      const [w, h] = deviceSize(e), r = e.contentRect, k = window.devicePixelRatio || 1;
       // an emulated scale (a test browser) is not in the device box: the css size times the scale then
       const px = (dev, css) => (Math.abs(dev - css * k) < 1.5 ? dev : Math.round(css * k));
-      live.get(e.target)?.size(px(b.inlineSize, r.width), px(b.blockSize, r.height));
+      live.get(e.target)?.size(px(w, r.width), px(h, r.height));
     } });
     io = new IntersectionObserver((es) => { for (const e of es) live.get(e.target)?.seen(e.isIntersecting); });
     watchLook(() => { for (const m of live.values()) m.look(); });
@@ -29,7 +30,7 @@
   function join(el, me) {
     if (!ro) observe();
     live.set(el, me);
-    ro.observe(el, { box: 'device-pixel-content-box' });
+    observeDevice(ro, el);
     io.observe(el);
     return () => { live.delete(el); ro.unobserve(el); io.unobserve(el); };
   }

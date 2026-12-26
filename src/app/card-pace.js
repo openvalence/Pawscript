@@ -5,6 +5,7 @@
 //   <div class="pace" {@attach paceStrip(pace)}></div>      background: ... 0 0 / 100% 100% no-repeat; image-rendering: pixelated
 import { ditherRect, colorAt, watchLook } from '../ui/kit/dither-fx.js';
 import { paceRead, paceCov } from './home.js';
+import { observeDevice, deviceSize } from '../ui/kit/device-size.js';
 
 const strips = new Map();   // element -> {pace, w, h (device px)}
 let cv, ro, io, ink = '';
@@ -26,8 +27,8 @@ function start() {
   io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) draw(e.target); }, { scrollMargin: '300px' });
   ro = new ResizeObserver((es) => {
     for (const e of es) {
-      const b = e.devicePixelContentBoxSize[0], s = strips.get(e.target);
-      if (s && (s.w !== b.inlineSize || s.h !== b.blockSize)) { s.w = b.inlineSize; s.h = b.blockSize; ask(e.target); }
+      const [w, h] = deviceSize(e), s = strips.get(e.target);
+      if (s && (s.w !== w || s.h !== h)) { s.w = w; s.h = h; ask(e.target); }
     }
   });
   watchLook(() => { ink = ''; for (const el of strips.keys()) ask(el); });
@@ -35,6 +36,6 @@ function start() {
 export const paceStrip = (pace) => (el) => {
   if (!ro) start();
   strips.set(el, { pace, w: 0, h: 0 });
-  ro.observe(el, { box: 'device-pixel-content-box' });
+  observeDevice(ro, el);
   return () => { strips.delete(el); ro.unobserve(el); io.unobserve(el); };
 };
