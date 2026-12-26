@@ -168,3 +168,13 @@ test('fast: an hour, 120 scenes of 3 shots, a key drag re-evaluates in well unde
   const ms = (performance.now() - a) / 5;
   budget(ms < 60, `${ms.toFixed(1)} ms per pass`);
 });
+
+test('splitting a piece whose edge has keys keeps the edge where it is, at one split and at several', () => {
+  const pts = Array.from({ length: 50 }, (_, k) => ({ at: k * 400, pos: k % 2 ? 80 : 20 })), T2 = fromScenes([{ start_ms: 0, end_ms: 20000, tags: ['anal', 'penetration'] }]);
+  const plan = rangePlan(T2, pts, { maxSpeed: 400 }), envIt = (ov) => envelope(plan, pts, { T: T2, ...ov });
+  const ov = addKey({ bands: [], keys: [] }, 'hi', 10000, -30).ov, was = envIt(ov), p = was.pieces[0];
+  for (const next of [splitAt(ov, was, p, 8000), splitAll(ov, was, p, [4000, 8000, 14000])]) {
+    const now = envIt(next);
+    for (let t = 0; t < 19900; t += 250) for (const i of [0, 1]) assert.ok(Math.abs(now.edgeAt(t)[i] - was.edgeAt(t)[i]) <= 1.6, `${t} ms: ${was.edgeAt(t)} -> ${now.edgeAt(t)}`);
+  }
+});
