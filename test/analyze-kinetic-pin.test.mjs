@@ -11,7 +11,7 @@ const pin = Object.fromEntries(readFileSync(dir + 'kinetic.pin', 'utf8').split(/
 
 test('vendored kinetic bytes.js matches the recorded hash', () => {
   const want = readFileSync(dir + 'bytes.sha256', 'utf8').trim();
-  assert.equal(createHash('sha256').update(readFileSync(dir + 'bytes.js')).digest('hex'), want, 'bytes.js changed: refresh via PROVENANCE.md');
+  assert.equal(createHash('sha256').update(readFileSync(dir + 'bytes.js', 'utf8').replace(/\r?\n/g, '\r\n')).digest('hex'), want, 'bytes.js changed: refresh via PROVENANCE.md');
   assert.ok(readFileSync(dir + 'PROVENANCE.md', 'utf8').includes(want), 'PROVENANCE.md records the hash');
 });
 

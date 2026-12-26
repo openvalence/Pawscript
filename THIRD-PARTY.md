@@ -55,6 +55,8 @@ ones the buttplug crates pull are `btleplug` (MIT OR Apache-2.0, Bluetooth LE), 
 | `windows-sys` (Windows only) | 0.61.2 | MIT OR Apache-2.0 | Job Objects: sidecar / ffmpeg process trees die with the app (already in the tree) |
 | `windows` (Windows only) | 0.62.2 | MIT OR Apache-2.0 | PackageManager: the installed app's updates (already in the tree) |
 | `windows-future` (Windows only) | 0.3.2 | MIT OR Apache-2.0 | the same calls' progress (already in the tree) |
+| `libc` (Linux and macOS) | 0.2.191 | MIT OR Apache-2.0 | how much is free on a drive (already in the tree) |
+| `gio` (Linux) | 0.22.11 | MIT | the desktop's trash (already in the tree through tauri) |
 | `buttplug_core`, `buttplug_server`, `buttplug_server_device_config`, `buttplug_server_hwmgr_btleplug`, `buttplug_server_hwmgr_serial`, `buttplug_server_hwmgr_hid` | 11.0.0 (path deps: the OpenValence fork, public at https://github.com/openvalence/ButtplugIO, branch `valence`) | BSD-3-Clause (upstream buttplug's; GitHub shows "Other") | embedded in-process device server for device playback (`paw-buttplug`, the in-tree crate at `packages/device/buttplug` shared with PawPlayer; `packages/device`, `src/features/playback`); pulls btleplug, serialport, hidapi |
 | `futures` | 0.3.34 | MIT OR Apache-2.0 | the device server's event stream (already in the tree through buttplug) |
 | `tauri-plugin-updater` (no default features; `rustls-tls`) | 2.14.1 | Apache-2.0 OR MIT | Help > Check for updates (`src-tauri/src/update.rs`): GitHub's `latest.json`, minisign-signed updates; Rust API only, no webview permission. Pulls `minisign-verify` (MIT), `rustls` + `ring` (Apache-2.0 / ISC / MIT), `semver`, `time` |
