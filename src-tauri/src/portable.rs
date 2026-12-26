@@ -64,7 +64,7 @@ pub const CLOSER_TO_ROOT: &str = r"Move the folder closer to the drive root, e.g
 /// ponytail: by hand; a runtime of another size needs its number here (and in setup.js UNPACKED)
 fn unpacked_bytes(name: &str) -> Option<u64> {
   match name {
-    "runtime" => Some(3_950_000_000),
+    "runtime" => Some(if cfg!(target_os = "linux") { 5_200_000_000 } else { 3_950_000_000 }),
     "runtime-rocm" => Some(8_300_000_000),
     _ => None,
   }

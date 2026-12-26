@@ -39,7 +39,7 @@ export function cardWords(card, amd) {
 
 /** What a runtime takes on the disk once it is unpacked, ffmpeg.exe and ffprobe.exe with it (measured 2026-12-25: 0.2.1's CUDA
  *  runtime, the rig's ROCm one). ponytail: by hand; the manifest could carry it if the runtimes start to change size often. */
-export const UNPACKED = { runtime: 3.95e9, 'runtime-rocm': 8.3e9 };
+export const UNPACKED = { runtime: globalThis.__PAW_OS__ === 'linux' ? 5.2e9 : 3.95e9, 'runtime-rocm': 8.3e9 };
 
 /** rows: [{id, runtime (bool), bytes (still to fetch), whole (with what an earlier try left)}] -> {bytes, whole, disk (what it takes in
  *  the end), room (the free space the setup needs: a runtime's zip lies beside what it unpacks to)} */

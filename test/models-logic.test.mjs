@@ -171,3 +171,11 @@ test('paw-628y: an error in words: the HTTP library\'s own text is left out', ()
     'No connection to dl.openvalence.org: check the network, then try again');
   assert.equal(errorWords({ message: 'x.pt did not check out (12 bytes, SHA-256 ab)' }), 'x.pt did not check out (12 bytes, SHA-256 ab)', 'what the app itself says stays whole');
 });
+
+test('Linux gets its own runtime from the compiled manifest, Windows both of its own', async () => {
+  const { forSystem, parseManifest, isRuntime } = await import('../src/features/models/logic.js');
+  const m = JSON.parse(readFileSync(new URL('../src/features/models/manifest.json', import.meta.url), 'utf8')), of = (os) => parseManifest(forSystem(m, os)).models;
+  assert.deepEqual(of('linux').filter(isRuntime).map((x) => [x.id, x.files[0].path]), [['runtime', 'runtime.tar.gz']]);
+  assert.deepEqual(of('windows').filter(isRuntime).map((x) => x.id), ['runtime', 'runtime-rocm']);
+  assert.equal(of('linux').filter((x) => !isRuntime(x)).length, of(undefined).filter((x) => !isRuntime(x)).length, 'the same models');
+});

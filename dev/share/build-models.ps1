@@ -118,6 +118,8 @@ if (Test-Path -LiteralPath $RuntimeRocm) {
     files = @(Add-File $RuntimeRocm 'runtime-rocm.zip' "runtime/$(Split-Path $RuntimeRocm -Leaf)") }   # -> runtime/runtime-rocm-<date>-<sha8>.zip
 } elseif ($wasRocm) { Write-Warning "no $RuntimeRocm here: runtime-rocm kept as the compiled manifest has it"; $list += $wasRocm }
 $manifest = [ordered]@{ kind = 'pawscript.models/1'; version = 1; generated = (Get-Date -Format 'yyyy-MM-dd'); models = $list }
+# the Linux runtime is made and entered by hand (dev/linux/make-runtime.sh): kept as the compiled manifest has it
+if ($compiled.linux) { $manifest['linux'] = $compiled.linux }
 $json = ($manifest | ConvertTo-Json -Depth 8) + "`n"
 Set-Content (Join-Path $Out 'manifest.json') $json -NoNewline
 if ($Embed) { Set-Content (Join-Path $PSScriptRoot '..\..\src\features\models\manifest.json') $json -NoNewline }
