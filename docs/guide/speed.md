@@ -2,19 +2,20 @@
 
 This page lists how long a track takes, what decides it and what makes it faster.
 
-For example, a video of one hour takes about 10 minutes to divide into shots and 4 minutes for **Flow track** on a Radeon RX 9070 XT. A video of 6 minutes takes one minute and half a minute. After that, only the shots that need more care are painted and tracked with `T`.
+For example, a video of one hour takes about 6 minutes to divide into shots and under 2 minutes for **Flow track** on an NVIDIA RTX 4090. A video of 6 minutes takes about 45 seconds for both. After that, only the shots that need more care are painted and tracked with `T`.
 
-![One hour of video as a long bar. Under it, to scale, Detect takes 10 minutes and Flow track the next 4](img/speed-hour.png)
+![One hour of video as a long bar. Under it, to scale, Detect takes 6 minutes and Flow track less than 2 more](img/speed-hour.png)
 
 ## How long it takes
 
-| Job | Speed | One hour of video |
+| Job, for one hour of video | NVIDIA RTX 4090 | Radeon RX 9070 XT |
 |---|---|---|
-| **Detect**, finding the shots | About 6 times real time | 10 minutes |
-| **Flow track**, the quick pass | 15 times real time | 4 minutes |
-| **Fusion track** (`T`) | About as long as the shot plays, or a few times that | Used on single shots |
+| **Detect**, finding the shots | 6 minutes, 10 times real time | 10 minutes, 6 times real time |
+| **Flow track**, the quick pass | Under 2 minutes, 37 times real time | 4 minutes, 15 times real time |
 
-Real time is the time the video takes to play. The first two rows were measured on a Radeon RX 9070 XT, on six live action videos that are one hour long together, with the picture model on. Another card gives other times.
+**Fusion track** (`T`) is used on single shots. It takes about as long as the shot plays, or a few times that.
+
+Real time is the time the video takes to play. The times were measured on live action videos with the picture model on: six videos on the Radeon and four of them on the 4090, about one hour together each time. Another card gives other times.
 
 A shot of 12 seconds takes **Fusion track** from some seconds to a minute. The time depends on the card, on the number of points and on the painted parts.
 
