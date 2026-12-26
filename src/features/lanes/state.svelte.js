@@ -88,7 +88,8 @@ class LanesState {
   /** Lane order: the user's order, then any other axes the document has, in the usual axis order. */
   ids() {
     const have = Object.keys(this.app.doc.axes);
-    if (!have.length) have.push('stroke');
+    // a stroke only a run plays is not in doc.axes, and its lane stays when another axis is added; a script of other axes alone has none
+    if (!have.length || (!have.includes('stroke') && scriptOf(this.app, 'stroke').length)) have.push('stroke');
     const order = this.layout.order.filter((id) => have.includes(id));
     const rest = have.filter((id) => !order.includes(id)).sort((a, b) => (KNOWN_AXES.indexOf(a) + 1 || 99) - (KNOWN_AXES.indexOf(b) + 1 || 99));
     return [...order, ...rest];

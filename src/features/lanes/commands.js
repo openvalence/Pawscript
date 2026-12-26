@@ -447,7 +447,7 @@ function toggleLaneFlag(app, args, flag, name, invert = false) {
 async function removeAxis(app, args) {
   const axis = axisArg(app, args), axes = app.doc.axes;
   if (!(axis in axes)) return;
-  if (Object.keys(axes).length < 2) { app.toast('Cannot remove the last axis', 'quiet'); return; }
+  if (L(app).ids().length < 2) { app.toast('Cannot remove the last axis', 'quiet'); return; }
   const n = axes[axis].length;
   if (n && !(await app.confirm({ title: `Remove the ${axis} axis?`, message: `Its ${plural(n, 'point')} go with it (Undo brings them back).`, ok: 'Remove', danger: true }))) return;
   if (!(axis in app.doc.axes)) return;
@@ -545,7 +545,7 @@ export function laneItems(app, axis = app.doc.activeAxis, { ghosts = true } = {}
     it('lanes.moveLaneUp', 'Move lane up', { disabled: i <= 0 }),
     it('lanes.moveLaneDown', 'Move lane down', { disabled: i < 0 || i >= ids.length - 1 }),
     { sep: true },
-    it('lanes.removeAxis', `Remove ${axis} axis`, { disabled: Object.keys(app.doc.axes).length < 2 || !(axis in app.doc.axes), why: 'Add another axis first' }),
+    it('lanes.removeAxis', `Remove ${axis} axis`, { disabled: ids.length < 2 || !(axis in app.doc.axes), why: 'Add another axis first' }),
   ];
 }
 
