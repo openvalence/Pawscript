@@ -25,11 +25,11 @@
   const menuItems = $derived([
     { section: active?.title || 'Area' },
     // paw-m3b6: the area.* commands (searchable, right click: Quick menu / shortcut), on this area
-    { label: 'Split left / right', icon: 'panel-right', command: 'area.splitRight', shortcut: keyOf('area.splitRight'), run: () => app.commands.run('area.splitRight', { id: leaf.id }) },
-    { label: 'Split top / bottom', icon: 'panel-bottom', command: 'area.splitBottom', shortcut: keyOf('area.splitBottom'), run: () => app.commands.run('area.splitBottom', { id: leaf.id }) },
+    { label: 'Split left / right', icon: 'panel-right', command: 'area.splitRight', shortcut: keyOf('area.splitRight'), run: () => L.splitHalf?.(leaf.id, 'right') },
+    { label: 'Split top / bottom', icon: 'panel-bottom', command: 'area.splitBottom', shortcut: keyOf('area.splitBottom'), run: () => L.splitHalf?.(leaf.id, 'bottom') },
     ...joinItems,
     { label: maximized ? 'Restore area' : 'Maximize area', shortcut: keyOf('layout.maximize'), run: () => L.toggleMax(leaf.id) },
-    { label: 'Close area (tabs move to its neighbor)', command: 'area.close', shortcut: keyOf('area.close'), run: () => app.commands.run('area.close', { id: leaf.id }) },
+    { label: 'Close area (tabs move to its neighbor)', command: 'area.close', shortcut: keyOf('area.close'), run: () => L.close(leaf.id) },
     ...(edge ? [{ label: 'Fold area', shortcut: keyOf(cmd), run: () => L.toggle(leaf.id, false) }] : []),
     { separator: true },
     { label: 'Reset layout for this tab', command: 'layout.reset', run: () => app.commands.run('layout.reset') },
