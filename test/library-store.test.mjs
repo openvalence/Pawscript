@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { SOURCE_FILE, libFolder, isLibraryPath, readSource, sourceText, writeSource, findLibraryProject, listLibrary } from '../src/app/library-store.js';
+import { SOURCE_FILE, libFolder, isLibraryPath, readSource, sourceText, writeSource, findLibraryProject, listLibrary, folderTaken } from '../src/app/library-store.js';
 
 let server, M;
 before(async () => {
@@ -97,4 +97,12 @@ test('listLibrary: project folders with a readable source.json, media bytes summ
   ]);
   assert.equal(list[0].source.video.kind, 'stash');  // sorted by folder name
   assert.deepEqual(await listLibrary(be, 'E:/none'), [], 'no library yet: empty');
+});
+
+test('folderTaken: a project beside a source.json that cannot be made out is not free to write over', async () => {
+  const be = M.mockBackend(), dir = libFolder(ROOT, OSH);
+  be.files.set(`${dir}/${SOURCE_FILE}`, '\0\0\0\0');
+  assert.equal(await folderTaken(be, dir), false, 'no project in it: free');
+  be.files.set(`${dir}/clip.pawproj`, proj('q1-1-aaaa'));
+  assert.equal(await folderTaken(be, dir), true);
 });

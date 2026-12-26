@@ -39,10 +39,12 @@ async function sourceIn(be, folder) {
   return (await be.exists(f)) ? readSource(await be.readText(f)) : null;
 }
 
-/** A folder whose source.json names a project that is there. */
+/** A folder whose source.json names a project that is there. One that can't be made out (a power cut leaves zeros) can stand for
+ *  any project in the folder: with one there it is taken, so nothing is written over it. */
 export async function folderTaken(be, folder) {
   const s = await sourceIn(be, folder);
-  return !!s && !!(await be.exists(joinPath(folder, s.project)));
+  if (s) return !!(await be.exists(joinPath(folder, s.project)));
+  return !!(await be.exists(joinPath(folder, SOURCE_FILE))) && (await be.listDir(folder, { ext: '.pawproj' })).some((e) => !e.is_dir);
 }
 
 /** Where a project of the video {oshash, q1} goes: {taken: its library project} when it has one, else {folder}: the plain

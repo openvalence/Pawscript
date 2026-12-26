@@ -218,3 +218,15 @@ test('Library folder changed: the same tab places in the new folder', async () =
   assert.match(project.path, /^E:\/lib2\/[0-9a-f]{16}\/other\.pawproj$/);
   assert.equal(project.isLibrary, true);
 });
+
+test('source.json was damaged (a power cut): the project in that folder is not written over when its video is opened again', async () => {
+  const { be, app, project } = setup();
+  await project.openPaths([V]); add(app, 1000); await project.flush(); await project.close();
+  const was = be.files.get(`${LIB}/clip.pawproj`);
+  be.files.set(`${LIB}/source.json`, '\0\0\0\0');
+  const again = setup({ be });
+  again.app.settings.set('recent', []);
+  await again.project.openPaths([V]); add(again.app, 2000); await again.project.flush();
+  assert.equal(be.files.get(`${LIB}/clip.pawproj`), was);
+  await again.project.close();
+});
