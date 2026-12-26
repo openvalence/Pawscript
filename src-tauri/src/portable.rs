@@ -187,7 +187,7 @@ pub fn runtime_status() -> Runtime {
       .map(|id| RuntimeFacts {
         id,
         installed: installed_stamp(&dir, id).map(|s| s.trim().to_string()),
-        python: dir.join(crate::gpu::folder_of(id)).join("python.exe").is_file(),
+        python: crate::gpu::python_in(&dir.join(crate::gpu::folder_of(id))).is_file(),
         zip: zip_path(&dir, id).is_file() || dir.join(format!("{id}.zip.001")).is_file(),
       })
       .into(),
@@ -214,7 +214,7 @@ pub async fn runtime_remove(app: tauri::AppHandle, id: String) -> Result<(), Str
 /// the folder), the folder and the ownership record.
 fn remove_runtime(dir: &Path, id: &str, stop_idle: impl FnOnce()) -> Result<(), String> {
   let folder = dir.join(crate::gpu::folder_of(id));
-  let py = folder.join("python.exe");
+  let py = crate::gpu::python_in(&folder);
   let gone = |limit| {
     retry(limit, || match fs::remove_file(&py) {
       Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),

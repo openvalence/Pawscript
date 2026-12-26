@@ -283,6 +283,11 @@ pub fn remove_recoverably(path: &Path, aside: &Path, owner: isize) -> Result<Str
   if recycle(path, owner)? {
     return Ok("recycle-bin".into());
   }
+  // the desktop's trash; a network or removable drive without one says so, and the file goes aside as on Windows
+  #[cfg(target_os = "linux")]
+  if gio::prelude::FileExt::trash(&gio::File::for_path(path), None::<&gio::Cancellable>).is_ok() {
+    return Ok("recycle-bin".into());
+  }
   fs::create_dir_all(aside).at(aside)?;
   let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
   let dest = aside.join(stamped(now_ms(), &name));

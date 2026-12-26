@@ -149,7 +149,33 @@ fn adapters() -> Vec<Adapter> {
   out
 }
 
-#[cfg(not(windows))]
+/// NVIDIA's cards from nvidia-smi, which comes with the driver (sysfs does not say how much memory they have); AMD's from the kernel.
+/// ponytail: an AMD card is named only where the board says so (product_name), and Linux has no ROCm runtime yet, so nothing hangs on it.
+#[cfg(target_os = "linux")]
+fn adapters() -> Vec<Adapter> {
+  let smi = std::process::Command::new("nvidia-smi").args(["--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"]).output();
+  let mut out: Vec<Adapter> = smi.map(|o| String::from_utf8_lossy(&o.stdout).lines().filter_map(smi_line).collect()).unwrap_or_default();
+  let read = |p: PathBuf| std::fs::read_to_string(p).map(|s| s.trim().to_string()).unwrap_or_default();
+  for d in std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten() {
+    let card = d.file_name().to_string_lossy().strip_prefix("card").is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()));
+    let dev = d.path().join("device");
+    if card && read(dev.join("vendor")) == "0x1002" {
+      let name = Some(read(dev.join("product_name"))).filter(|n| !n.is_empty()).unwrap_or_else(|| "AMD graphics card".into());
+      out.push(Adapter { vendor: AMD, name, vram: read(dev.join("mem_info_vram_total")).parse().unwrap_or(0), driver: String::new(), software: false });
+    }
+  }
+  out
+}
+
+/// "Quadro RTX 5000, 16384, 615.78.08" (MiB); None for anything else, such as nvidia-smi's own error text.
+#[cfg(target_os = "linux")]
+fn smi_line(l: &str) -> Option<Adapter> {
+  let mut p = l.rsplitn(3, ", ");
+  let (driver, mib, name) = (p.next()?.trim(), p.next()?.trim().parse::<u64>().ok()?, p.next()?.trim());
+  Some(Adapter { vendor: NVIDIA, name: name.into(), vram: mib << 20, driver: driver.into(), software: false })
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn adapters() -> Vec<Adapter> {
   Vec::new()
 }
@@ -178,7 +204,12 @@ pub fn folder_of(id: &str) -> &'static str {
   }
 }
 
-/// The python.exe the sidecar starts: the chosen runtime's (setting `models.runtime`, else the probe's pick), else the
+/// The Python in an unpacked runtime's folder.
+pub fn python_in(folder: &Path) -> PathBuf {
+  folder.join(if cfg!(windows) { "python.exe" } else { "bin/python3" })
+}
+
+/// The Python the sidecar starts: the chosen runtime's (setting `models.runtime`, else the probe's pick), else the
 /// other one when only that is unpacked, else the chosen path (not there: the caller falls back to uv).
 pub fn python_exe(root: &Path) -> PathBuf {
   let set = crate::models::setting("models.runtime").unwrap_or_default();
@@ -187,7 +218,7 @@ pub fn python_exe(root: &Path) -> PathBuf {
 }
 
 fn choose_exe(root: &Path, want: &str) -> PathBuf {
-  let exe = |id: &str| root.join(folder_of(id)).join("python.exe");
+  let exe = |id: &str| python_in(&root.join(folder_of(id)));
   let other = if want == ROCM { CUDA } else { ROCM };
   if !exe(want).is_file() && exe(other).is_file() {
     exe(other)
@@ -252,20 +283,29 @@ mod tests {
     println!("{p:?}");
     #[cfg(windows)]
     assert!(!p.adapters.is_empty());
-    assert!(p.name.is_none() || p.driver.split('.').count() == 4, "a real card's driver has a version");
+    let parts = if cfg!(windows) { 4..=4 } else { 0..=3 }; // 32.0.15.6636; 615.78.08, or an AMD card's nothing
+    assert!(p.name.is_none() || parts.contains(&p.driver.split('.').filter(|s| !s.is_empty()).count()), "a real card's driver has a version");
+  }
+
+  #[cfg(target_os = "linux")]
+  #[test]
+  fn a_line_of_nvidia_smi_is_a_card_and_its_error_text_is_not() {
+    let c = smi_line("Quadro RTX 5000, 16384, 615.78.08").unwrap();
+    assert_eq!((c.name.as_str(), c.vram, c.driver.as_str()), ("Quadro RTX 5000", 16 << 30, "615.78.08"));
+    assert_eq!(smi_line("NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver."), None);
   }
 
   #[test]
   fn the_launcher_uses_the_chosen_folder_else_the_one_that_exists() {
     let t = tempfile::tempdir().unwrap();
     let r = t.path();
-    assert_eq!(choose_exe(r, ROCM), r.join("python-rocm").join("python.exe")); // none unpacked: the chosen path, uv follows
-    std::fs::create_dir_all(r.join("python")).unwrap();
-    std::fs::write(r.join("python").join("python.exe"), "").unwrap();
-    assert_eq!(choose_exe(r, ROCM), r.join("python").join("python.exe"), "only the other is there");
-    std::fs::create_dir_all(r.join("python-rocm")).unwrap();
-    std::fs::write(r.join("python-rocm").join("python.exe"), "").unwrap();
-    assert_eq!(choose_exe(r, ROCM), r.join("python-rocm").join("python.exe"));
-    assert_eq!(choose_exe(r, CUDA), r.join("python").join("python.exe"));
+    assert_eq!(choose_exe(r, ROCM), python_in(&r.join("python-rocm"))); // none unpacked: the chosen path, uv follows
+    std::fs::create_dir_all(python_in(&r.join("python")).parent().unwrap()).unwrap();
+    std::fs::write(python_in(&r.join("python")), "").unwrap();
+    assert_eq!(choose_exe(r, ROCM), python_in(&r.join("python")), "only the other is there");
+    std::fs::create_dir_all(python_in(&r.join("python-rocm")).parent().unwrap()).unwrap();
+    std::fs::write(python_in(&r.join("python-rocm")), "").unwrap();
+    assert_eq!(choose_exe(r, ROCM), python_in(&r.join("python-rocm")));
+    assert_eq!(choose_exe(r, CUDA), python_in(&r.join("python")));
   }
 }
