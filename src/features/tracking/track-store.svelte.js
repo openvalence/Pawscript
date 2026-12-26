@@ -65,6 +65,16 @@ export function stageFollow(player, { now = () => performance.now(), every = FOL
   };
 }
 
+/** The job a Track follows ends first (one stopped with Esc, a score, a camera check, the seeder). -> true, or false: a Track
+ *  already waits for it, so this press is that Track's second one (it would run the whole thing twice). */
+async function jobOver(tr) {
+  if (waits(tr)) return false;
+  if (tr.busy === 'camera' && !tr.owner) tr.cancelOwner('');
+  if (tr._seederBusy) tr.cancelOwner('seeder');   // its features so far are cached: the next save resumes
+  if (tr.stopping || tr.busy === 'score' || tr.busy === 'camera' || tr.busy === 'seed') { tr._waits = true; try { await tr.chain; } finally { tr._waits = false; } }
+  return true;
+}
+const waits = (tr) => { if (tr._waits) tr.app.toast('Busy: wait for the current tracker job', 'quiet'); return tr._waits; };
 /** over: params that win over the panel's for this run only (gridFrame). */
 /** span: what to track
  *  (paw-168y.6: Track's commands pass the selection / range / scene they name; doc.range is not written), else this.span.
@@ -73,9 +83,7 @@ export async function track(tr, over = {}, { as = null, span = null } = {}) {
   const pick = as || tr.tracker, parOf = () => (as ? tr.paramsBy[as.id] || {} : tr.params);   // `as`: a fixed role's tracker (Track: TAPNext++); the panel's pick stays as it is
   // Esc then T (or T while a background score runs): wait for that job to end instead of dropping the new run
   // (or T during a camera check: drop the check, the new run gets its own)
-  if (tr.busy === 'camera' && !tr.owner) tr.cancelOwner('');
-  if (tr._seederBusy) tr.cancelOwner('seeder');   // its features so far are cached: the next save resumes
-  if (tr.stopping || tr.busy === 'score' || tr.busy === 'camera' || tr.busy === 'seed') await tr.chain;
+  if (!await jobOver(tr)) return;
   // paw-j9b8: never refuse silently: Track ROI's every-part row calls this without checking canTrack
   if (!(as ? tr._canTrackWith(as) : tr.canTrack)) { const w = tr._blockOf(pick); if (w) tr.app.toast(w.replace(/\.$/, ''), 'quiet'); return; }
   const sp = span || tr.span, plan0 = tr.internalPlan?.tracker === pick.id ? tr.internalPlan : null;
@@ -141,7 +149,7 @@ export function gridTracker(tr) {
 }
 /** `tracker`: a custom point track runs the panel's pick (any grid tracker) instead of TAPNext++. */
 export function gridFrame(tr, { tracker = null, span = null } = {}) {
-  if (!tracker && !tr.canGrid) return;
+  if (waits(tr) || (!tracker && !tr.canGrid)) return;
   tr.app.usage?.note('tracking:gridFrame');
   const t = tracker || tr.gridTracker;
   tr.roi = { kind: 'box', x: 0, y: 0, w: 1, h: 1 };
@@ -162,9 +170,7 @@ export async function trackPart(tr, name, span = null, step = '') {
     }
     return run;
   }
-  if (tr.busy === 'camera' && !tr.owner) tr.cancelOwner('');
-  if (tr._seederBusy) tr.cancelOwner('seeder');
-  if (tr.stopping || tr.busy === 'score' || tr.busy === 'camera' || tr.busy === 'seed') await tr.chain;
+  if (!await jobOver(tr)) return;
   if (!tr.canPart) return;
   const s = span || tr.span, p = paintedParts(tr._committed(), s.t0, s.t1).find((x) => x.name === name), picked = span ? span.kind !== 'playhead' && span.kind !== 'video' : !!tr.app.doc.range;   // paw-168y.6: a span passed = picked (not the playhead's run / the whole video: trackSpan's kind)
   if (!p) { tr.app.toast(`${partLabel(name)} is not painted in the range`, 'quiet'); return; }
