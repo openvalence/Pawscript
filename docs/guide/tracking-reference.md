@@ -778,7 +778,7 @@ The **Fused** signal is a mix of relationships, each of which is a part on its o
   - **core**, at the bottom, favors hips, thighs and torso. Move toward it when an arm or a head disturbs.
   - **extremities**, at the top, favors hands and heads. Move toward it for a handjob or fellatio.
 
-If a line under the pad says that nothing else is painted for a side, moving the handle there changes nothing. Paint a part of that kind and track it, or weigh the relationships instead.
+If a line under the pad says that the parts on a side move like the automatic mix, moving the handle there changes little. Paint another part of that kind and track it, or weigh the relationships instead.
 
 **smooth**
 : Smooths the signal between the turns. On by default. Turns, impacts and holds keep their place.

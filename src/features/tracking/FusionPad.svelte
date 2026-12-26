@@ -20,7 +20,7 @@
   // owner Dec 18 (ten pad moves, the same output): the trace is one leading row (fusion.js carrier), so off center the pad says
   // when the row that leads at the center still leads: the trace barely changes there
   const info = $derived(shot >= 0 && run ? tr.fuseInfo(shot, tr.run(run)) : null);
-  const still = $derived((cur.x || cur.y) && info?.carrier && (cur.m || drag ? info.same : info.carrier.id === info.autoCarrier?.id) ? info.carrier.label : '');   // m: the pad as a mix (fusion.js padMix), same = that side holds nothing else
+  const still = $derived((cur.x || cur.y) && info?.carrier && (cur.m || drag ? info.same : info.carrier.id === info.autoCarrier?.id) ? info.carrier.label : '');   // m: the pad as a mix (fusion.js padMix), same = that side moves like the automatic mix
   const FINE = 0.25;
   const r2 = (v) => Math.round(v * 100) / 100, c1 = (v) => r2(Math.max(-1, Math.min(1, v)));
   const at = (v) => `${((v + 1) / 2) * 100}%`, top = (v) => `${((1 - v) / 2) * 100}%`;
@@ -76,7 +76,7 @@
   <span class="r">absolute</span>
   <span class="b">core</span>
   <span class="v num">{text(cur)}</span>
-  <span class="still" data-testid="fuse-pad-still">{still ? `Nothing else is painted for this side: ${still} leads there too` : ''}</span>
+  <span class="still" data-testid="fuse-pad-still">{still ? 'The parts on this side move like the automatic mix, so the strokes barely change' : ''}</span>
 </div>
 
 <style>

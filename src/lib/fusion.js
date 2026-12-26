@@ -1022,7 +1022,7 @@ function finish(A, v, tim, J) {
  *  leader is one row). The center is the automatic choice exactly. Off it the signal goes over, in proportion to how far out the handle is, to
  *  the rows of that side: relative / absolute by `abs`, core / extremities by `ext`, near ones first (PAD_NEAR), clean ones that move with the
  *  stroke before the rest. At the edge only they play. Every row keeps the way up it has at the center, so the pad never turns a shot over.
- *  -> res with its own v, tim, raw and shares, and same: nothing on that side but what already leads. A pad saved without m weighs as before. */
+ *  -> res with its own v, tim, raw and shares, and same: what is on that side moves like the automatic mix does already. A pad saved without m weighs as before. */
 function padMix(A, res, pad, J) {
   const { rows, m } = A, far = Math.max(Math.abs(pad.x || 0), Math.abs(pad.y || 0)), K = A.facts;
   if (!(far > 0)) return res;
@@ -1040,7 +1040,7 @@ function padMix(A, res, pad, J) {
   const over = (a) => { const s = medAbs(a); return Float64Array.from(a, (x, q) => (pull[q] === pull[q] ? (x === x ? (1 - far) * x + far * s * pull[q] : s * pull[q]) : x)); };
   const v = over(res.raw), tim = over(res.tim), f = finish(A, v, tim, J);
   const share = res.share.map((x, i) => (1 - far) * x + (far * w[i]) / all), top = share.reduce((b, x, i) => (x > share[b] ? i : b), 0);
-  return { ...res, v, tim, raw: f.raw, found: f.found, lv: f.lv, share, carrier: far > 0.5 ? top : res.carrier, same: (corr(v, res.v) || 0) > 0.995 };
+  return { ...res, v, tim, raw: f.raw, found: f.found, lv: f.lv, share, carrier: far > 0.5 ? top : res.carrier, same: (corr(pull, res.v) || 0) > 0.995 };
 }
 const carrierScore = (r) => (fin(r.rhythm) ? r.rhythm : 0) * (r.steady || 0) * r.qNoise * r.pres * r.fitMean;
 /** How steady a signal's strokes are: p25 / p75 of its half-stroke sizes at the strokes step's turns (1 = every stroke alike; a
@@ -1190,7 +1190,7 @@ function fuseMix(run, idx, { aspect, axis, fuse, acts, roles = null, orient, loo
   if (way < 0) { for (let q = 0; q < v.length; q++) { v[q] = -v[q]; tim[q] = -tim[q]; res.raw[q] = -res.raw[q]; } for (let i = 0; i < sign.length; i++) sign[i] = -sign[i]; }
   if (pad && !none) { res = padMix(A, res, pad, J); ({ v, tim } = res); }
   const info = explain(A, res, neutral, ctl, fuse);
-  if (res.same) info.same = true;   // the pad found nothing on its side but what leads already
+  if (res.same) info.same = true;   // the pad's side moves like the automatic mix
   info.scene.tags = tags; info.scene.off = off; info.orient = bd ? 'bulge' : D ? 'bodies' : ref ? 'pick' : null;
   if (A.loop) info.loop = A.loop;   // paw-zhn4: an exact loop of loopMs holding k strokes: the rhythm read at the stroke (ms)
   if (none) info.none = true;   // paw-0yfp: nothing the owner kept contributes: the automatic mix plays (its shares shown)
