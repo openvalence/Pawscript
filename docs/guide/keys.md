@@ -38,7 +38,7 @@ At any time:
 | `Ctrl+Z` | Undo, for every step including a track |
 | `Ctrl+K` | Find any command by its name |
 | `Esc` | Close the tool, let go of the selection, then clear the range |
-| `Shift+Esc`, `Pause` | Stop the device. `Pause` also works with another window in front |
+| `Shift+Esc`, `Pause` | Stop the device. `Pause` also works with another window in front, except on Linux |
 
 > **Tip:** Most of a check needs two keys. Click a shot and press `Ctrl+Space` to play it once. If the line goes up while the body goes in, press `F` and go on to the next shot.
 
@@ -450,7 +450,7 @@ These keys work in the labeling workspace, where **Suggest** is taught with pict
 
 **A key that types a character with AltGr does only that.** On a Polish keyboard, AltGr+S types ś. Windows reads `Ctrl+Alt+S` as the same press, so it does not publish there. Pick **File > Publish**, or [give the command another key](#change-a-key).
 
-**The stop keys work everywhere in Pawscript.** `Shift+Esc` and `Pause` stop the device from a text field, a menu and an open dialog too. With another program in front, only `Pause` does. [What stops it](playback.md#what-stops-it) says when a stop is slow.
+**The stop keys work everywhere in Pawscript.** `Shift+Esc` and `Pause` stop the device from a text field, a menu and an open dialog too. With another program in front, only `Pause` does, and on Linux neither. [What stops it](playback.md#what-stops-it) says when a stop is slow.
 
 These settings change the rules. They are under **Keyboard** in [Settings](settings-reference.md#keyboard):
 

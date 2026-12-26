@@ -418,7 +418,7 @@ What the line on the lane is made of:
 : One part of the window with its own tab, such as **Transform** or **Device**. It can be dragged to another area. [Panels](settings.md#panels)
 
 **Panic stop**
-: `Shift+Esc` or `Pause`, which stops the device and pauses the video from everywhere in Pawscript. If another window is in front, only `Pause` works. During the first move of a device, the stop can be slow. [What stops it](playback.md#what-stops-it)
+: `Shift+Esc` or `Pause`, which stops the device and pauses the video from everywhere in Pawscript. If another window is in front, only `Pause` works, and on Linux neither key does. During the first move of a device, the stop can be slow. [What stops it](playback.md#what-stops-it)
 
 **Part**
 : One painted piece of a body, such as Top penis. A part with no name is not tracked. [Painting parts](painting.md)

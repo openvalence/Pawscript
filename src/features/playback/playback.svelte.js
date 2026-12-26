@@ -38,6 +38,7 @@ import { createValenceLink, toHex, fromHex } from '../../lib/valence/link.js';
 import { finalOf } from '../../lib/finish.js';
 import { playedAxis } from '../../lib/script-of.js';   // paw-x7w7: baked + live
 import { playheadFrameStart } from '../../lib/lane.js';
+import { onLinux } from '../../lib/system.js';
 
 export { rangeOf } from './config.js';
 
@@ -236,10 +237,13 @@ class Playback {
     })());
   }
   /** Pause stops the device whatever window is in front, while playback is on (paw-wjpsx); not when the user took the key off it. */
+  #saidKey = false;
   #stopKey(on) {
     const mine = this.#app.commands?.keysFor('playback.panic')?.includes('Pause');
     this.#bridge.stopKey?.(on && !!mine)?.then((held) => {
-      if (mine && on && !held && this.enabled) this.#app.toast?.('Another program holds the Pause key: here it stops the device only inside Pawscript', 'warn');
+      if (!mine || !on || held || !this.enabled || this.#saidKey) return;
+      this.#saidKey = onLinux();   // Linux has no key for the whole PC yet (paw-xapo8): said once, not at every start
+      this.#app.toast?.(onLinux() ? 'On Linux, the Pause key stops the device only while Pawscript is in front' : 'Another program holds the Pause key: here it stops the device only inside Pawscript', 'warn');
     }).catch(() => null);
   }
   #notStopped(why) { this.#app.toast?.(`Could not stop the device: ${why}. Turn it off`, 'error'); }

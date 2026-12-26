@@ -326,7 +326,7 @@ The scales of forces and times in the model, for somebody who has measured a rea
 
 ## Before a device moves
 
-> **Warning:** Press `Shift+Esc` to stop the device. `Pause` does the same. Both work from every panel, menu and text field in Pawscript. While the switch **Play on device with the video** is on, `Pause` also works with another window in front. The message **Device stopped** shows only when the stop was sent. If it says **Could not stop the device**, switch the device off by hand.
+> **Warning:** Press `Shift+Esc` to stop the device. `Pause` does the same. Both work from every panel, menu and text field in Pawscript. While the switch **Play on device with the video** is on, `Pause` also works with another window in front. On Linux it does not: keep Pawscript in front there. The message **Device stopped** shows only when the stop was sent. If it says **Could not stop the device**, switch the device off by hand.
 
 - Keep the device's own power switch or emergency stop within reach. If Pawscript, the PC or the connection fails, the keys cannot reach the device.
 - Keep everybody out of the device while it is switched on, connected and tried for the first time. Do the same with a new script.
@@ -373,7 +373,7 @@ If the device drops out, or another one is picked, device playback turns off and
 
 ### What does not stop it
 
-- **Another window in front.** The video and the device go on. `Pause` still stops the device, but `Shift+Esc` goes to the other window. If another program holds the `Pause` key, a message says so when the switch is turned on, and the key then works only inside Pawscript.
+- **Another window in front.** The video and the device go on. `Pause` still stops the device, but `Shift+Esc` goes to the other window. If another program holds the `Pause` key, a message says so when the switch is turned on, and the key then works only inside Pawscript. On Linux, the key always works only inside Pawscript.
 - **A jump on the timeline.** While the video plays, the device eases to the new place and goes on from there.
 - **An edit.** If the script is changed while it plays, the next move already follows the change. If the new script is more than a third of the stroke away, as after a new track, the device eases to it.
 

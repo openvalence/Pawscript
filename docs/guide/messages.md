@@ -142,6 +142,9 @@ A finished track is summed up in one message, such as **212 script points from 2
 **Anchors go on a shot: put the playhead on a frame inside one**
 : The playhead is between shots, or the shots are not detected yet. An anchor or a depth mark belongs to the shot it is in.
 
+**On Linux, the Pause key stops the device only while Pawscript is in front**
+: Click the Pawscript window before you press `Pause` or `Shift+Esc`. Keep it in front while a device moves. The message shows once after each start of Pawscript.
+
 **Another program holds the Pause key: here it stops the device only inside Pawscript**
 : The `Pause` key stops the device only while the Pawscript window is in front. `Shift+Esc` also needs that window. To get the key back, close the other program and turn device playback off and on.
 

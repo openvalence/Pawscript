@@ -226,7 +226,7 @@ fn remove_runtime(dir: &Path, id: &str, stop_idle: impl FnOnce()) -> Result<(), 
       stop_idle();
       gone(Duration::from_secs(5))
     })
-    .map_err(|e| format!("Nothing was removed because python.exe could not be deleted. A tracker run may still be using this runtime, so try again when it ends. Windows says: {e}"))?;
+    .map_err(|e| format!("Nothing was removed because the runtime's Python could not be deleted. A tracker run may still be using this runtime, so try again when it ends. The system says: {e}"))?;
   remove(&dir.join(SETUP_DIR).join(format!("{id}.stamp")), RETRY_FOR)?;
   remove(&folder, RETRY_FOR)?;
   remove(&owns_path(dir, id), RETRY_FOR)
@@ -1446,7 +1446,7 @@ ffmpeg.exe").unwrap();
     let e = remove_runtime(d, "runtime", || stops += 1).unwrap_err();
     assert!(t0.elapsed() < Duration::from_secs(15), "{:?}", t0.elapsed());
     assert_eq!(stops, 1, "the idle tracker is asked to go first");
-    assert!(e.starts_with("Nothing was removed because python.exe could not be deleted.") && !e.contains(&*d.to_string_lossy()), "{e}");
+    assert!(e.starts_with("Nothing was removed because the runtime's Python could not be deleted.") && !e.contains(&*d.to_string_lossy()), "{e}");
     for f in [".setup/runtime.stamp", ".setup/runtime.owns", "python/Lib/os.py", "python/python.exe"] {
       assert!(d.join(f).is_file(), "{f}");
     }

@@ -129,6 +129,10 @@ test('the Pause key is held for the whole PC while the switch is on, and only th
   await sleep(5);
   assert.match(app.toasts.join(), /^Another program holds the Pause key/);
   P.setEnabled(false);
+  globalThis.__PAW_OS__ = 'linux'; app.toasts.length = 0; ctx.after(() => { delete globalThis.__PAW_OS__; });   // no key for the whole PC there: its own words, once
+  for (let i = 0; i < 2; i++) { P.setEnabled(true); await sleep(5); P.setEnabled(false); }
+  assert.deepEqual(app.toasts, ['On Linux, the Pause key stops the device only while Pawscript is in front']);
+  delete globalThis.__PAW_OS__;
   keys = ['Shift+Escape']; asked.length = 0; app.toasts.length = 0;
   P.setEnabled(true);
   await sleep(5);
