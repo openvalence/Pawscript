@@ -53,13 +53,21 @@ export function resolveSource(run, name, against) {
  * says: a camera override (or against 'none') re-handles the camera like rederive.js deriveChannels does for the
  * projected channels; against a part = every other part's center minus that part's (that part itself absent there).
  * Scenes with neither keep the stored centers; nothing to do anywhere: the same run object.
+ * The moved centers are kept while what they are made from is the same: fusion keeps its analysis and its half-made turns per
+ * center (fusion.js CACHE), so new ones each time made a released pad start over every turn, for good, and the stroke never
+ * changed (owner 2026-12-26, a 48 s shot with its camera removed; 0.3.0 had it).
  */
+const MOVED = new WeakMap();   // the first center's channel -> the last few [{key, from, made}]
 export function fusionInput(run, derives = [], aspect = 16 / 9) {
   const ch = run?.channels || {}, keys = Object.keys(ch).filter((k) => /^sem_[a-z0-9_]+_x$/.test(k) && ch[k.slice(0, -2) + '_y']).map((k) => k.slice(0, -2));
   if (keys.length < 2) return run;
   const dOf = (k) => withAgainst(derives[k] ?? (k < 0 ? derives[0] : null) ?? null);
   const camOk = !deriveBlock(run), T = ch[keys[0] + '_x'].t, scenes = run.scenes || [], per = new Map();
   for (let j = 0; j < T.length; j++) { const k = sceneAt(scenes, T[j]); if (!per.has(k)) per.set(k, []); per.get(k).push(j); }
+  const key = JSON.stringify([aspect, camOk, [...per.keys()].map((k) => { const d = dOf(k); return [k, (camOk && d?.cam) || 0, d?.against || '']; })]);
+  const from = [run.scenes, run.frames, ...Object.keys(ch).filter((k) => /^(sem_.*_[xy]|cam_.*|centroid_[xy])$/.test(k)).map((k) => ch[k])];   // all the centers and the camera's path (rederive.js cameraPath) are read from
+  const had = MOVED.get(ch[keys[0] + '_x']) || [], kept = had.find((x) => x.key === key && x.from.length === from.length && x.from.every((v, i) => v === from[i]));
+  if (kept) return kept.made ? { ...run, channels: { ...ch, ...kept.made } } : run;
   const out = {};
   const val = (c, j) => (c && c.t[j] === T[j] ? c.v[j] : NaN);   // channels share the frame times (one entry per frame)
   for (const [k, idx] of per) {
@@ -86,10 +94,9 @@ export function fusionInput(run, derives = [], aspect = 16 / 9) {
       }
     }
   }
-  if (!Object.keys(out).length) return run;
-  const channels = { ...ch };
-  for (const [name, v] of Object.entries(out)) channels[name] = { t: T, v };
-  return { ...run, channels };
+  const made = Object.keys(out).length ? Object.fromEntries(Object.entries(out).map(([name, v]) => [name, { t: T, v }])) : null;
+  MOVED.set(ch[keys[0] + '_x'], [{ key, from, made }, ...had.slice(0, 2)]);
+  return made ? { ...run, channels: { ...ch, ...made } } : run;
 }
 
 // ---- splicing a range override into the base signal ----

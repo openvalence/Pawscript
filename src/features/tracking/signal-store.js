@@ -23,6 +23,7 @@ import { followCuts } from './follow-cuts.js';
 import { playheadFrameStart } from '../../lib/lane.js';
 
 const REST_MS = 120;   // paw-o60v.2: a fusion drag resting this long composes everything (Detail, HOW, linked fills) as the release will
+const AHEAD_MS = 2000;   // ... a change made ahead for longer than this is composed at once, whatever it waits for
 const TURN_MS = 15;   // paw-0apju: ... its fusion this long at a time, a frame between
 
 /**
@@ -282,7 +283,8 @@ export function rederive(tr) {
 function ahead(tr, r, k, rest = false) {
   if (!tr.fits.on()) return false;
   let me = tr._ahead;
-  if (me?.id !== r.id || me.k !== k) me = tr._ahead = { id: r.id, k, step: '' };
+  if (me?.id !== r.id || me.k !== k) me = tr._ahead = { id: r.id, k, step: '', t0: performance.now() };
+  if (performance.now() - me.t0 > AHEAD_MS) { tr._ahead = null; return false; }   // never in the way of the change itself: composed there and then
   const go = (step) => { if (tr._ahead === me) { me.step = step; rederive(tr); } };
   if (me.step === 'asked' || me.step === 'made') return true;
   const next = (step) => { me.step = 'made'; setTimeout(() => go(step)); return true; };

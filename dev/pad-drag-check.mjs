@@ -32,7 +32,7 @@ assert.equal((await state()).open, true, 'a click still opens the pad');
 await page.keyboard.press('Escape'); await wait(300);
 
 // owner 2026-12-26, "still not working in my app": Simplify had written a Patch over the shot, and no control of the run showed under it
-const line = () => ev(() => { const s = app.doc.shots.find((q) => app.player.time >= q.start_ms && app.player.time < q.end_ms) ?? app.doc.shots[1], p = app.script, out = []; for (let t = s.start_ms + 200; t < s.end_ms - 200; t += 50) { const k = p.findIndex((q) => q.at > t); out.push(k > 0 ? p[k - 1].pos + ((p[k].pos - p[k - 1].pos) * (t - p[k - 1].at)) / (p[k].at - p[k - 1].at) : 50); } return out; });
+const line = () => ev(() => { const s = app.doc.shots.find((q) => 25000 >= q.start_ms && 25000 < q.end_ms), p = app.script, out = []; for (let t = s.start_ms + 200; t < s.end_ms - 200; t += 50) { const k = p.findIndex((q) => q.at > t); out.push(k > 0 ? p[k - 1].pos + ((p[k].pos - p[k - 1].pos) * (t - p[k - 1].at)) / (p[k].at - p[k - 1].at) : 50); } return out; });
 const off = (a, b) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
 const moves = async (dx, dy) => { const a = await line(); await press(dx, dy); await wait(700); const b = await line(); await ev(() => app.history.undo()); await wait(700); return off(a, b); };
 const free = await moves(150, 20);
@@ -41,7 +41,7 @@ const fx = () => ev(() => app.doc.fx.map((e) => [e.kind, !!e.muted]));
 const fx0 = await fx();
 await ev(() => app.commands.run('track.simplifyDetail')); await wait(500); await ev(() => app.commands.run('track.simplifyAccept')); await wait(500);
 assert.deepEqual(await fx(), fx0, 'Simplify writes no Patch over tracked strokes');
-await ev(() => { const s = app.doc.shots.find((q) => app.player.time >= q.start_ms && app.player.time < q.end_ms); app.edit('Hand', 'stroke', app.script.map((p) => (p.at > s.start_ms && p.at < s.end_ms ? { at: p.at + 3, pos: Math.min(100, p.pos + 1) } : p))); });
+await ev(() => { const s = app.doc.shots.find((q) => 25000 >= q.start_ms && 25000 < q.end_ms); app.edit('Hand', 'stroke', app.script.map((p) => (p.at > s.start_ms && p.at < s.end_ms ? { at: p.at + 3, pos: Math.min(100, p.pos + 1) } : p))); });
 await wait(900);
 assert.ok((await fx()).some(([k, m]) => k === 'patch' && !m), 'a hand edit of the whole shot is a Patch: ' + JSON.stringify(await fx()));
 const under = await moves(150, 20), held = page.locator('[data-testid=run-held]').first();
