@@ -233,10 +233,11 @@ const CORE = [
     run: (app) => { app.devicePreview.toggle(); app.toast('Device preview ' + (app.devicePreview.on ? 'on' : 'off'), 'quiet'); } },
   { id: 'help.about', title: 'About Pawscript', menu: 'Help', group: 'about', run: about },
   { id: 'help.bugReport', title: 'Copy bug report', tip: 'No file names in it', menu: 'Help', group: 'about', run: copyBugReport },
-  // paw-m3b6: an area's options (Area.svelte) as commands: the area args.id, else the one under the pointer
+  // paw-m3b6: an area's options (Area.svelte) as commands, on the area under the pointer (none while the pointer is on a menu)
   ...[['Right', 'right', 'left / right'], ['Bottom', 'bottom', 'top / bottom']].map(([d, side, words]) => ({ id: 'area.split' + d, title: 'Split area ' + words, menu: 'View', group: 'layout',
-    when: guard((app) => !!app.layout, 'Open a video first'), run: (app, a) => { const id = a?.id ?? app.layout.hover; if (id) app.layout.splitHalf?.(id, side); } })),
-  { id: 'area.close', title: 'Close area', tip: 'Its tabs move to its neighbor', menu: 'View', group: 'layout', when: guard((app) => !!app.layout, 'Open a video first'), run: (app, a) => { const id = a?.id ?? app.layout.hover; if (id) app.layout.close(id); } },
+    when: guard((app) => !!app.layout?.hover, 'Point at an area first, or use its ⋯ menu'), run: (app) => app.layout.splitHalf?.(app.layout.hover, side) })),
+  { id: 'area.close', title: 'Close area', tip: 'Its tabs move to its neighbor', menu: 'View', group: 'layout',
+    when: guard((app) => app.layout?.canClose(app.layout.hover), 'Point at a panel first, or use its ⋯ menu'), run: (app) => app.layout.close(app.layout.hover) },
   { id: 'layout.reset', title: 'Reset layout for this tab', menu: 'View', group: 'layout', when: guard((app) => !!app.layout, 'Open a video first'), run: (app) => app.layout.reset() },
 ];
 export default CORE;

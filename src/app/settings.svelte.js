@@ -593,15 +593,17 @@ export class Settings {
       try { stored = JSON.parse(this.storage.getItem(KEY) || '{}') || {}; } catch { stored = {}; }
       const next = { ...stored };
       for (const k of this.#dirty) { if (k in this.values) next[k] = this.values[k]; else delete next[k]; }
-      this.storage.setItem(KEY, JSON.stringify(next));
+      const wrote = this.storage.setItem(KEY, JSON.stringify(next));   // a promise in the app (start.js: the shell writes the file), which can still fail
       this.#dirty.clear();
       if (JSON.stringify(next) !== JSON.stringify(this.values)) this.values = next;
-      this.writeError = '';
+      if (wrote?.then) wrote.then(() => { this.writeError = ''; }, (e) => this.#failed(e));
+      else this.writeError = '';
     }
-    catch (e) {
-      console.warn('[settings] not saved:', e);
-      this.writeError = e?.message || String(e);
-    }
+    catch (e) { this.#failed(e); }
+  }
+  #failed(e) {
+    console.warn('[settings] not saved:', e);
+    this.writeError = e?.message || String(e);
   }
 }
 

@@ -192,6 +192,7 @@ export class Layout {
   split(id, side, size) { const nid = newId(); return this.#setTree(split(this.#explicit(), id, side, { id: nid, tabs: [] }, size), 'split', { id, side }) ? nid : null; }
   join(keep, gone) { return this.#setTree(join(this.#explicit(), keep, gone), 'join', { keep, gone }); }
   canJoin(keep, gone) { return !!join(this.#explicit(), keep, gone); }
+  canClose(id) { return !!close(this.#explicit(), id); }
   close(id) { return this.#setTree(close(this.#explicit(), id), 'close', { id }); }
   /** Swap the two sides of the split at `path` (a border's Swap Areas); the kept size stays with its side. */
   swapSides(path) { const t = this.tree; return !!at(t, path)?.kids && this.#setTree(setAt(t, path, (x) => ({ ...x, pin: 1 - x.pin, kids: [x.kids[1], x.kids[0]] })), 'swap', { path }); }
