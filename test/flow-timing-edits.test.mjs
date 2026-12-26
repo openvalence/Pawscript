@@ -167,13 +167,19 @@ test('an anchor on a shot that plays flow: its turn goes onto the frame, flow ke
     a.tr.anchorAt(0, end);
     assert.equal(a.src(), 'flow', `picked ${picked}`);
     const P1 = P(), hit = P1.find(([x]) => Math.abs(x - a.tr.anchors[0].ms) <= 1);
-    assert.equal(hit?.[1], 0, `the turn at ${t} is on ${a.tr.anchors[0].ms}, fully in`);
+    assert.equal(hit?.[1], pos, `the turn at ${t} is on ${a.tr.anchors[0].ms}, as deep as it was`);
     assert.ok(!P1.some(([x]) => x === t), 'and no longer where it was');
     assert.doesNotMatch(a.toasts.join('\n'), /Fused|timing/);
     a.tr.anchorAt(0, end);
     assert.deepEqual(P(), P0, 'taken off: as before');
     a.tr.anchorAt(100, t);
-    assert.ok(P().find(([x]) => Math.abs(x - t) <= 20)[1] === 100, 'fully out on a deep turn: the shot turns over');
+    assert.equal(P().find(([x]) => Math.abs(x - t) <= 20)[1], 100 - pos, 'a top on a deep turn: the shot turns over, its depths with it');
+    a.tr.anchorAt(100, t);
+    // the depth pair says fully in as well
+    a.tr.depthAt('hilt', end);
+    assert.equal(P().find(([x]) => Math.abs(x - a.tr.anchors[0].ms) <= 1)?.[1], 0);
+    a.tr.depthAt('hilt', end);
+    assert.deepEqual(P(), P0);
   }
 });
 
