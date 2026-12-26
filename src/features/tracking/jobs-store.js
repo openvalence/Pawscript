@@ -51,9 +51,7 @@ export function job(tr, label, request, { onFrames, onEvent, title = TITLES[labe
     const opts = arguments[3];
     return Promise.resolve(app.player.recheckMissing?.()).then((still) => {
       if (still === false) return tr.job(label, request, opts);
-      const error = 'video file not found: Locate video… first (bottom of the video pane)';
-      if (task) app.toast(`${title}: ${error}`, 'warn', { action: { label: 'Locate video…', run: () => app.player.relink() } });
-      return { result: null, error, canceled: false };
+      return { result: null, error: videoGone(app, title, task), canceled: false };
     });
   }
   // a SAM size picked in the settings whose file is not there: said before the tracker starts, with the way to it
@@ -119,10 +117,13 @@ export function job(tr, label, request, { onFrames, onEvent, title = TITLES[labe
         startTimeoutMs: 1000 * (+app.settings?.get('tracking.startTimeoutS', START_TIMEOUT_S) || START_TIMEOUT_S),
       });
       let r = await Promise.race([run, ended]);
-      const why = r.error ? explain(r.error, request) : null;
+      // the file went after the load (moved, its drive unplugged): asked when a job on it fails, so a job that runs waits for nothing
+      const gone = !!r.error && !r.canceled && !!request?.video && request.video === tr.videoPath && await Promise.race([Promise.resolve(app.player?.recheckMissing?.()).catch(() => false), ended]) === true;
+      const why = r.error && !gone ? explain(r.error, request) : null;
+      if (gone) r = { ...r, error: videoGone(app, title, task) };
       if (why) r = { ...r, error: why.text };
       app.sidecar = r.error && !r.canceled ? 'error' : 'idle';
-      if (r.error && !r.canceled && TOASTED.has(label)) failed(tr, label, why);
+      if (why && !r.canceled && TOASTED.has(label)) failed(tr, label, why);
       if (r.canceled && TOASTED.has(label) && owner !== 'api' && (!request.video || request.video === tr.path)) app.toast(tr.keeps === 'asked' ? 'Nothing was tracked yet, so there is nothing to keep' : `${TITLES[label]} canceled`, 'quiet');
       return r;
     } catch (e) {
@@ -136,6 +137,12 @@ export function job(tr, label, request, { onFrames, onEvent, title = TITLES[labe
   });
   tr.chain = p.then(() => {}, () => {});   // paw-j5fa: not p.catch: that resolves to the job's result and kept it until the next job
   return p;
+}
+/** What a job on a video whose file is not there says; task: with a toast that has the way out. -> the error */
+function videoGone(app, title, task) {
+  const error = 'video file not found: Locate video… first (bottom of the video pane)';
+  if (task) app.toast(`${title}: ${error}`, 'warn', { action: { label: 'Locate video…', run: () => app.player.relink() } });
+  return error;
 }
 /** One toast per failed job: its own way out (errors.js), else back to the panel (the error line there is easy to miss). */
 function failed(tr, label, { text, action }) {

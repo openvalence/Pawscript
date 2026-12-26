@@ -77,3 +77,33 @@ test('paw-zo60: the drive comes back after the load: the player asks again, and 
   assert.doesNotMatch(String(r.error || ''), /video file not found/);
   assert.equal(sent, 1, 'the job went to the tracker');
 });
+
+test('the video goes while its project is open: every job on it says so with Locate video, never the tracker\'s own error', async () => {
+  const be = M.mockBackend(), app = M.createMockApp({ doc: M.sampleDoc(), keys: false, backend: be }), video = app.doc.media.path;
+  let there = true, sent = 0;
+  be.stat = async () => ({ exists: there });
+  be.sidecar = async () => { sent++; return { result: null, error: "FileNotFoundError: [WinError 2] The system cannot find the file specified: 'clip.mp4'\nTraceback", canceled: false }; };
+  const tr = app.tracking = T.trackingFor(app), toasts = [];
+  app.toast = (m, k, o) => toasts.push({ m, k, o });
+  app.player = new V.Player(app);
+  app.player.load(app.doc.media);
+  await tick(); await tick();
+  assert.equal(app.player.missing, false);
+  // the tracker's error with the video there (another file is missing) stays what it is
+  assert.match((await tr.job('track', { cmd: 'track', video })).error, /WinError 2/);
+  there = false;
+  for (const label of ['track', 'scenes', 'describe', 'loop', 'groups', 'throb', 'pixel_pass', 'segment']) {
+    app.player.missing = false; toasts.length = 0; sent = 0;   // as if each were the first command after the file went
+    const r = await tr.job(label, { cmd: label, video });
+    assert.equal(sent, 1, label);
+    assert.match(r.error, /^video file not found: Locate video…/, label);
+    assert.equal(toasts.length, 1, label);
+    assert.equal(toasts[0].o.action.label, 'Locate video…', label);
+    assert.equal(app.player.missing, true, `${label}: the video pane says it too`);
+  }
+  // a quiet job (Grow) has its own place for the words
+  app.player.missing = false; toasts.length = 0;
+  assert.match((await tr.job('segment', { cmd: 'segment', video }, { task: false })).error, /^video file not found/);
+  assert.equal(toasts.length, 0);
+  assert.equal(tr.busy, '');
+});
