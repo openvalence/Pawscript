@@ -92,7 +92,7 @@
   .tiles { display: flex; align-items: flex-end; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
   .sep { align-self: center; white-space: nowrap; }
   .tile.unread canvas { opacity: 0.6; }
-  .warn { color: var(--warn, var(--tx-hi)); }
+  .warn { color: var(--warn-ink, var(--tx-hi)); }
   .tile { flex: 0 0 132px; min-width: 64px; display: flex; flex-direction: column; gap: 3px; padding: 3px; border: 1px solid transparent; border-radius: var(--radius); background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
   .tile:hover, .tile.on { border-color: var(--tx-hi); background: color-mix(in srgb, var(--tx-hi) 8%, transparent); }
   .tile canvas { width: 100%; height: auto; display: block; border-radius: var(--radius); }

@@ -45,3 +45,9 @@ test('a button whose face is only a sign (×) has a name', () => {
   }
   assert.deepEqual(bad, []);
 });
+
+test('words never take the fill colors: --warn is 1.8:1 and --ok 3.4:1 on the light theme, their text is --warn-ink, --ok-ink, --bad-ink', () => {
+  const bad = [];
+  for (const { f, src } of all) if (!f.startsWith('features/labeling/'))   /* its marks stand on pictures */ for (const m of src.matchAll(/(?<![-\w])color:\s*var\(--(warn|ok|bad)[,)]/g)) bad.push(`${f}: ${m[0]}`);
+  assert.deepEqual(bad, []);
+});

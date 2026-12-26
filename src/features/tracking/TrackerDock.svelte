@@ -140,7 +140,7 @@
   .bar i { display: block; height: 4px; border-radius: var(--radius); background: var(--c); }
   .bar b { display: block; height: 2px; border-radius: var(--radius); background: var(--warn); }   /* its share of points lost (>= 15 %) */
   .r { text-align: right; color: var(--tx-mut); }
-  .r.low { color: var(--warn); }
+  .r.low { color: var(--warn-ink); }
   .row.off .sw { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
   .row.off .nm, .row.off .r { color: var(--tx-faint); text-decoration: line-through; }
   .row.off .bar { opacity: .35; }

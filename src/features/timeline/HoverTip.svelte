@@ -74,7 +74,7 @@
 <style>
   /* surface, border, shadow and type come from the kit's .k-tip (theme.css); this only stacks the content */
   .tip { z-index: var(--z-tooltip, 1200); flex-direction: column; align-items: stretch; gap: var(--space-1, 2px); }
-  .snapt { color: var(--warn); white-space: nowrap; }
+  .snapt { color: var(--warn-ink); white-space: nowrap; }
   .th { display: block; background: var(--bg-sunken); border-radius: var(--radius); opacity: 0; box-sizing: content-box; }
   .th.ready { opacity: 1; }
   .row { display: flex; gap: var(--space-4, 8px); justify-content: space-between; }

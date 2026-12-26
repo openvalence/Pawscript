@@ -984,6 +984,6 @@
   .legend svg { flex: none; }
   .legend .line { fill: var(--line-4); }
   .legend b { color: var(--tx-hi); font-weight: 500; }
-  .legend .warn { color: var(--warn); }
+  .legend .warn { color: var(--warn-ink); }
   .legend .seed { color: var(--intent); }
 </style>
