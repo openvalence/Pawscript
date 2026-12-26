@@ -6,6 +6,7 @@
 import { runOf } from '../timeline/read.js';
 import { sceneStatus } from '../timeline/scenes.js';
 import { isIgnore, isUnassigned } from '../tracking/groups.js';
+import { FLOW_ID } from '../tracking/flow-pass.js';
 
 const painted = (g) => !!g && !isIgnore(g) && (g.poly?.length >= 3 || !!g.mask);
 
@@ -22,15 +23,17 @@ export function factsOf(T, i = -1, script = [], ghost = null, unplayed = false) 
   const [lo, hi] = runOf(T, i) || [i, i];   // the groups of the action run (any of its shots holds them)
   const groups = shots.slice(lo, hi + 1).flatMap((x) => x.groups || []).filter(painted);
   const st = sceneStatus(s, script, ghost).state;
-  return { shots: shots.length, named: groups.some((g) => !isUnassigned(g)), unnamed: groups.some(isUnassigned), tracked: st === 'ghost', accepted: st === 'accepted' && s.kind !== 'still', unplayed };   // a still's hold is made by the app: nothing was tracked
+  return { shots: shots.length, named: groups.some((g) => !isUnassigned(g)), unnamed: groups.some(isUnassigned), tracked: st === 'ghost', accepted: st === 'accepted' && s.kind !== 'still', unplayed, flow: ghost?.source?.tracker === FLOW_ID };   // a still's hold is made by the app: nothing was tracked
 }
 
-/** -> 'cuts' | 'paint' | 'name' | 'track' | 'accept' | 'check' | 'next'; noCard (no tracker for Fusion track here, NextStep.svelte): 'flow'
+/** -> 'cuts' | 'paint' | 'name' | 'track' | 'accept' | 'check' | 'draft' | 'next'; noCard (no tracker for Fusion track here, NextStep.svelte): 'flow'
  *  and 'part' in place of painting for a T that is off */
 export function stepOf(f) {
   if (!f?.shots || f.fresh) return 'cuts';
-  if (f.accepted) return f.unplayed ? 'check' : 'next';
-  if (f.tracked) return 'accept';
+  if (!(f.flow && (f.named || f.unnamed))) {   // parts painted over a Flow draft are not tracked yet: on to the painted steps
+    if (f.accepted) return f.unplayed ? 'check' : f.flow && !f.noCard ? 'draft' : 'next';
+    if (f.tracked) return 'accept';
+  }
   if (f.noCard) return f.named || f.unnamed ? 'part' : 'flow';
   if (f.unnamed) return 'name';   // one unnamed part is enough: T leaves it out
   return f.named ? 'track' : 'paint';
@@ -48,6 +51,7 @@ export const LINES = {
   // of it; 'next' carries the check, Bake and Publish.
   accept: ['track', 'This shot plays in your script. {track.flipAtPlayhead} flips it, {tracking.anchorIn} / {tracking.anchorOut} anchor fully in / out here.'],
   check: ['track', 'Play the shot with {player.toggle}. The line goes down when the body goes in. If it goes up there, {track.flipAtPlayhead} turns the shot over.'],
+  draft: ['track', 'Flow track drafted this shot. {track.flipAtPlayhead} turns it over. For a better line, press {tracking.groups} and paint its parts. {file.publish} publishes the .funscript.'],
   next: ['track', '{track.flipAtPlayhead} flips a tracked shot, {tracking.bake} bakes it for good. Click the next shot to go on. {file.publish} publishes the .funscript.'],
 };
 const TABS = { scenes: ['mode.scenes', 'Shots tab'], track: ['mode.track', 'Track tab'] };
