@@ -35,6 +35,41 @@ function open() {
 const own = (a) => a.tr.runs.filter((r) => !r.tag).map((r) => r.id);
 const track = async (a, { t = TAP, replace = true, range = { start: 0, end: 20000 } } = {}) => (await a.tr.runTrack(t, range, { axis: 'auto' }, null, [], { replace })).run.id;
 
+// paw-nh8yc: undo.json kept the re-track's step, which names the earlier run: gone from the runs file, so Ctrl+Z after a reopen
+// brought back ranges of nothing and the stretch went silent.
+test('paw-nh8yc: tracked twice, saved, closed, reopened: Ctrl+Z never leaves the stretch to a run that is gone', async () => {
+  const P = await server.ssrLoadModule('/src/app/project.svelte.js'), be = M.mockBackend(), V = 'C:/clips/gen.mp4', PROJ = 'C:/clips/gen.pawproj';
+  be.files.set(V, 'v');
+  be.files.set(PROJ, JSON.stringify({ format: 'pawproj', version: 3, media: { path: V, name: 'gen.mp4', durationMs: 20000, fps: 30 }, axes: { stroke: [] }, ...docT([{ start_ms: 0, end_ms: 20000, tags: ['handjob'] }]) }));
+  const m = new Map(), storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  const start = async () => {
+    const app = M.createMockApp({ backend: be, storage, doc: {}, keys: false }), tr = T.trackingFor(app);
+    app.toast = (m, k) => { if (k === 'error' || k === 'warn') console.log(m); }; app.project = P.createProject(app);
+    tr.job = async (label) => (label === 'track' ? { result: { samples: TS.map((t) => [t, 0.5]), points: [{ at: 100, pos: 0 }, { at: 19900, pos: 100 }], scenes: [{ start_ms: 0, end_ms: 20000, sign: 1 }], channels: CH, notes: [] } } : { canceled: true });
+    assert.equal(await app.project.openProject(PROJ), true);
+    tr.openVideo(app.doc.media.path);
+    await tr.runsLoad;
+    return { app, tr };
+  };
+  const mark = (a, id) => a.app.transact('Bookmark ' + id, () => { a.app.doc.bookmarks = [...(a.app.doc.bookmarks || []), { id, at: 5, name: id }]; });
+  const a = await start();
+  mark(a, 'one');
+  await track(a);
+  const id2 = await track(a);
+  mark(a, 'two');
+  assert.ok(a.app.history.entries.some((e) => /^Re-track/.test(e.label)), 'a step while the program is open');
+  assert.equal(await a.app.project.flush(), true);
+  await a.app.project.close();
+  const b = await start(), labels = b.app.history.entries.map((e) => e.label);
+  assert.deepEqual(labels.filter((l) => /^Bookmark/.test(l)), ['Bookmark one', 'Bookmark two'], 'the steps around it come back');
+  for (;;) {
+    assert.deepEqual(b.tr.runRanges.map((r) => r.run), [id2], `after ${b.app.history.index} of ${labels}`);
+    assert.ok(b.tr.run(id2), 'and it is there');
+    if (!b.app.undo()) break;
+    b.tr.syncShelf();
+  }
+});
+
 test('replacedBy: same family inside the span only', () => {
   const r = (id, tracker, s, e, x = {}) => ({ id, tracker, range: { start: s, end: e }, params: {}, ...x });
   const runs = [r('a', 'tap', 0, 5000), r('b', 'tap', 0, 9000), r('c', 'co', 0, 5000), r('d', 'tap', 0, 5000, { tag: 'camera' }), r('e', 'tap', 0, 5000, { params: { box_seed: 'grid' } })];

@@ -125,6 +125,9 @@ const editIn = (p, edits) => { const k = p.path === 'runEdits' && p.after?.lengt
 /** What a Remove of a run leaves once its runEdits patch is out: ranges lost. Its run waited in memory, so after a reload the step
  *  would bring back ranges of nothing: not written either. */
 const onlyLost = (p) => p.path === 'runRanges' && p.after?.length < p.before?.length && p.after.every((r) => p.before.includes(r));
+/** paw-nh8yc: a step that would bring back ranges of a run that is not in the runs file any more (a re-track replaced it): after a
+ *  reload Ctrl+Z over it left the stretch silent. Not written. */
+const lostRun = (p, gone) => p.path === 'runRanges' && !!gone && (p.before || []).some((r) => gone(r.run));
 /** The ids of a list whose every item has one, in its order; else null. */
 const idsOf = (l) => (Array.isArray(l) && l.length && l.every((x) => x && typeof x === 'object' && x.id != null) ? l.map((x) => x.id) : null);
 /** `list` in the order of `ids` (itself when it is in it: the next write knows it as the document's), null when it does not hold exactly those. */
@@ -138,16 +141,18 @@ function inOrder(list, ids) {
  * The applied part of a History (history.js) as the text of undo.json's `entries` (newest first), bounded to about `budget`
  * stored elements (older entries are dropped first). `now`: doc.read() at the time of writing. The redo branch is not kept.
  * edits: Map run edit key -> what it changed (tracking savedEdits), written beside its step.
+ * gone: (run id) => is it out of the runs a reload brings (tracking runGone).
+ * gone: (run id) => is it out of the runs a reload brings (tracking runGone).
  * A slice says positions, and a list may come back from the file in another order (the modifiers are sorted by time on open): the
  * newest slice of a list of items with ids has `o`, their order now.
  * -> {json, kept}
  */
-export function exportHistory(h, now, { budget = 100_000, bytes = UNDO_BYTES, edits = null } = {}) {
+export function exportHistory(h, now, { budget = 100_000, bytes = UNDO_BYTES, edits = null, gone = null } = {}) {
   const ref = { ...now }, parts = [], ordered = new Set();
   let cost = 0, kept = 0, size = 0;
   for (let i = h.index - 1; i >= 0; i--) {
     const e = h.entries[i], ps = [], pats = e.patches.filter((p) => !UNSAVED.has(p.path)), runEdits = e.patches.map((p) => editIn(p, edits)).filter(Boolean);
-    if ((!pats.length && !runEdits.length) || (!runEdits.length && pats.length < e.patches.length && pats.every(onlyLost))) continue;
+    if ((!pats.length && !runEdits.length) || (!runEdits.length && pats.length < e.patches.length && pats.every(onlyLost)) || pats.some((p) => lostRun(p, gone))) continue;
     let c = 0;
     for (const p of pats) {
       const m = partOf(p);

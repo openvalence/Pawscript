@@ -1013,6 +1013,8 @@ class Tracking {
   _inStep = false;
   unremove(ids) { return runsStore.unremove(this, ids); }
   savedEdits() { return runsStore.savedEdits(this); }
+  /** Is run `id` out of what a reopen brings: replaced or removed, waiting in memory only (the shelf)? */
+  runGone(id) { return !this._runsPending && !this.run(id) && !this.ghost(id); }
   takeEdits(edits) { return runsStore.takeEdits(this, edits); }
   _gone = new Map();      // paw-abi2: id -> a run discarded since the .pawruns was last written without it (saveRunsFile keep)
   _dropped = new Set();   // ids discarded while the .pawruns is read: kept out of what the read brings
