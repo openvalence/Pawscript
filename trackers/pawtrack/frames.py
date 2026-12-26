@@ -4,7 +4,7 @@
 import av
 import numpy as np
 
-from pawtrack.video import PRE_ROLL_MS, pts_ms, start_us, turns, upright
+from pawtrack.video import PRE_ROLL_MS, decoded, pts_ms, start_us, turns, upright
 
 SEEK_MS = 2000  # a gap longer than this between wanted times seeks instead of decoding through
 
@@ -42,7 +42,7 @@ def grab(path, times, width=None, on=None):
                 on(i)
             if dec is None or (prev is not None and want[i] - prev[0] > SEEK_MS and sought != want[i]):
                 c.seek(int(max(0, want[i] - PRE_ROLL_MS) * 1000 + t0_us), backward=True)
-                dec, prev, sought = c.decode(s), None, want[i]
+                dec, prev, sought = decoded(c, s), None, want[i]
             f = next(dec, None)
             if f is None:  # end of stream: everything left gets the last frame
                 if prev is None:
