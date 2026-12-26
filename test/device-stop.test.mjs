@@ -243,3 +243,23 @@ test('a device that answers again takes its error off the panel', async (ctx) =>
   await wait(() => !P.lost, 3000, 'answers');
   assert.equal(P.error, '');
 });
+
+test('a device that does not answer its stop: the switch says so and Disconnect goes on; Connect waits for the old server to go', async (ctx) => {
+  const { app, F, P } = await toy(ctx), no = 'Could not stop the device: no answer. Turn it off';
+  F.stopAll = () => new Promise(() => {});
+  app.toasts.length = 0;
+  P.setEnabled(false);
+  await wait(() => app.toasts.length, 2500, 'told');
+  assert.deepEqual(app.toasts.splice(0), [no]);
+  const shutdown = F.shutdown;
+  let gone;
+  F.shutdown = () => new Promise((r) => { gone = r; }).then(shutdown);
+  P.disconnect();
+  await wait(() => P.status === 'off', 2500, 'disconnected');
+  P.connect();
+  await sleep(50);
+  assert.equal(P.status, 'starting');
+  gone();
+  await wait(() => P.device, 1000, 'connected to the new server');
+  assert.deepEqual([P.status, F.running], ['on', true]);
+});

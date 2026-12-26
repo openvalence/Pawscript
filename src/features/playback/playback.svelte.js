@@ -45,6 +45,7 @@ const instances = new WeakMap();
 const TICK_MS = 5, READOUT_MS = 33, METER_MS = 2000;
 const LATE_MS = 900, BEAT_MS = 200;   // buttplug/src/lib.rs LATE is longer than both together
 const STOP_WAIT_MS = 1500;   // a stop with no answer by then counts as not sent
+const orLate = (stop) => { let t; return Promise.race([stop, new Promise((r) => { t = setTimeout(() => r('no answer'), STOP_WAIT_MS); })]).finally(() => clearTimeout(t)); };
 
 /** opts.bridge: a fakeBridge() for harnesses; otherwise the embedded server in Tauri, else noBridge(). opts.WebSocketImpl:
  *  the Valence link's socket (tests). */
@@ -76,6 +77,7 @@ class Playback {
   valence = $state.raw(null);         // the Valence link's status (link.js), null with no link
   sent = 0;
   #root; #bridge; #sched; #timer = 0; #lastReadout = 0; #samples = []; #preview = null; #off = []; #link = null; #ws;
+  #down = null;     // the last server closing: a new one starts after it
   #flying = null;   // the last position command a toy has not answered yet
   #tickAt = 0; #beatAt = 0; #holdTo = 0; #media = null; #mediaAt = 0;   // when the timer last ran, the last beat, nothing is sent before; the video's clock and when it last moved
   #out = '';   // the output the scheduler's position belongs to (#syncOutput)
@@ -124,6 +126,7 @@ class Playback {
     if (this.status !== 'off') return;
     this.status = 'starting'; this.error = ''; this.lost = '';
     try {
+      await this.#down;
       await this.#bridge.start();
       if (this.status === 'off') { await this.#bridge.shutdown().catch(() => null); return; }   // disconnected while it started
       this.status = 'on';
@@ -146,7 +149,7 @@ class Playback {
     this.#runTimer();
     this.#setDevices([]);
     this.lost = '';   // paw-5vp4: after #setDevices, which takes the device going as lost: the user's own Disconnect is not a fault
-    await this.#bridge.shutdown().catch(() => null);
+    await (this.#down = this.#bridge.shutdown().catch(() => null));
   }
   toggleConnection() { return this.status === 'off' ? this.connect() : this.disconnect(); }
 
@@ -223,12 +226,14 @@ class Playback {
     if (this.#out === 'valence' && this.valenceReady) this.#sched.stop(performance.now(), { script: this.#script(), rate: 1, mediaMs: this.#app.player.timeMs });
     const n = this.sent, flying = this.#flying;
     this.#sched.reset(true);
-    try {
-      await this.#bridge.stopAll();
-      // a command still on its way may land after the stop: stopped once more, unless playback has moved on
-      if (flying && (await flying, this.sent === n)) await this.#bridge.stopAll();
-      return '';
-    } catch (e) { return e?.message || String(e); }
+    return orLate((async () => {
+      try {
+        await this.#bridge.stopAll();
+        // a command still on its way may land after the stop: stopped once more, unless playback has moved on
+        if (flying && (await flying, this.sent === n)) await this.#bridge.stopAll();
+        return '';
+      } catch (e) { return e?.message || String(e); }
+    })());
   }
   /** Pause stops the device whatever window is in front, while playback is on (paw-wjpsx); not when the user took the key off it. */
   #stopKey(on) {
@@ -244,10 +249,7 @@ class Playback {
     const stopped = this.stop(true);
     this.enabled = false;
     const hub = !link ? '' : this.valence?.phase !== 'live' ? 'the hub is not connected' : Promise.resolve().then(() => link.pause()).then(() => '', (e) => e?.message || String(e));
-    let timer;
-    const late = new Promise((r) => { timer = setTimeout(() => r('no answer'), STOP_WAIT_MS); });
-    const why = await Promise.race([late, Promise.all([stopped, hub]).then((all) => (this.lost && !this.device ? this.lost + ' left' : all.find(Boolean) || ''))]);
-    clearTimeout(timer);
+    const why = await orLate(Promise.all([stopped, hub]).then((all) => (this.lost && !this.device ? this.lost + ' left' : all.find(Boolean) || '')));
     if (why) this.#notStopped(why);
     else this.#app.toast?.(had ? 'Device stopped' : 'No device is connected', 'warn');
   }
