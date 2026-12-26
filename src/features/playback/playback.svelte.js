@@ -295,9 +295,10 @@ class Playback {
     const was = this.device;
     this.devices = Array.isArray(list) ? list : [];
     if (was && !this.device) { this.deviceIndex = null; this.lost = was.name || 'device'; }   // the device left
-    if (this.deviceIndex == null) {   // the last device picked, else the first with a position axis
-      const name = this.#app.settings.get('playback.device', '');
-      const d = this.devices.find((x) => x.linear.length && x.name === name) || this.devices.find((x) => x.linear.length);
+    // the last device picked, else the first with a position axis; the one picked may show up after another, and is taken while nothing plays
+    const name = this.#app.settings.get('playback.device', ''), mine = this.devices.find((x) => x.linear.length && x.name === name);
+    if (this.deviceIndex == null || (mine && !this.enabled && this.device.name !== name)) {
+      const d = mine || this.devices.find((x) => x.linear.length);
       if (d) { this.deviceIndex = d.index; this.lost = ''; }
     }
     this.#syncOutput();

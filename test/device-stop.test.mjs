@@ -216,3 +216,19 @@ test('Disconnect while the server still starts: it stays disconnected', async (c
   await c; await sleep(30);
   assert.deepEqual([P.status, P.connected, F.running, P.devices.length], ['off', false, false, 0]);
 });
+
+test('two strokers: the one picked last is taken when it shows up second; never while playback is on', async (ctx) => {
+  const lin = [{ feature: 0, range: [0, 100], ms: null }], A = { index: 0, name: 'A', gap_ms: 0, linear: lin, other: [] }, B = { ...A, index: 1, name: 'B' };
+  const app = fakeApp({ 'playback.device': 'B' }), F = fakeBridge({ devices: [A], scanDelayMs: 5 });
+  let say; const on = F.onDevices; F.onDevices = (cb) => { say = cb; return on(cb); };
+  const P = playbackFor(app, { bridge: F });
+  ctx.after(() => P.destroy());
+  await P.connect();
+  await wait(() => P.device, 1000, 'device');
+  assert.equal(P.device.name, 'A');
+  say([A, B]);
+  assert.equal(P.device.name, 'B', 'the one the user picked last time');
+  say([A]); P.setEnabled(true);
+  say([A, B]);
+  assert.deepEqual([P.device.name, P.enabled], ['A', true], 'what plays stays');
+});
