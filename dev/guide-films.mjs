@@ -184,19 +184,19 @@ export const FILMS = {
       await s.wait(1800);
     },
   },
-  // the rod is as far in as it goes and the line stays above 0: Alt+0 on that frame
+  // the rod is as far in as it goes and the line stays above 0: Alt+2 on that frame (a depth key works in the Track tab alone)
   'loop-anchor': {
-    size: [1040, 692],
+    size: [1040, 692], settings: QUIET,
     async ready(s, g) {
       const [t0, t1] = g.CLIP.shots[1];
       await plain(s);
       await s.ev(() => { const tr = window.__pawDev.trackingFor(app); tr.setFuse(1, { depth: 'pick' }, { run: tr.runs[0].id }); });
-      await s.tab('refine', { left: false, right: false, timeline: 330, without: ['timeline.overview'] });
+      await s.tab('track', { left: false, right: false, timeline: 330, without: ['timeline.overview'] });
       await s.seek(g.turnsIn(t0, t1, 'deep')[2].t); await s.view_(t0 - 300, 7000); await REST(s);
     },
     async run(s) {
       await s.wait(1300);
-      await s.key('Alt+0', 400);
+      await s.key('Alt+2', 400);
       s.poster();
       await s.wait(1900);
     },

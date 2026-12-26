@@ -68,8 +68,8 @@ export default {
     'tracking.checkCamera': T + 'the-tracking-panel/check-camera-motion',
     'tracking.fillDetach': T + 'the-tracking-panel/detach',
     'tracking.fillDismiss': T + 'the-tracking-panel/dismiss',
-    'tracking.shaftOut': T + 'the-shaft',
-    'tracking.shaftHilt': T + 'the-shaft',
+    'tracking.shaftOut': T + 'direction-anchors-and-depth/depth-mark',
+    'tracking.shaftHilt': T + 'direction-anchors-and-depth/depth-mark',
     'tracking.shaftData': T + 'the-shaft',
   },
 };

@@ -21,7 +21,8 @@ These are in the order of the work. **Detect** has no key, so press its button i
 | `Tab` | Paint the parts to track |
 | `T` | **Fusion track** of the shot (`Ctrl+T` tracks one painted part) |
 | `F` | Flip the direction, if the line goes up while the body goes in |
-| `Alt+0`, `Alt+Shift+0` | Anchor: this frame is fully in, fully out |
+| `Alt+0`, `Alt+9` | Anchor: a stroke turns here, at its bottom or its top |
+| `Alt+2`, `Alt+1` | Depth: this frame is fully in, fully out |
 | `Shift+A` | Add an action, a modifier or a camera type |
 | `Shift+B` | Bake the shot: fix its points. Publishing does not need it |
 | `Ctrl+S` | Commit: name this state, to come back to it later |
@@ -198,7 +199,7 @@ These keys act on the blocks of the [Hand edits row](editing.md#what-happens-to-
 
 ## Tracking
 
-Most of these need the Track tab (`Ctrl+2`). `F` also works in the Refine and the Review tab. `Shift+T`, `Shift+B`, `Alt+Shift+H` and the anchor keys work in every tab.
+Most of these need the Track tab (`Ctrl+2`). `F` also works in the Refine and the Review tab. `Shift+T`, `Shift+B`, `Alt+Shift+H` and the anchor keys work in every tab. The depth keys `Alt+1` and `Alt+2` need the Track tab.
 
 `Esc` clears a selection or a range before it stops a track. To stop at once, pick **Track > Stop tracking**.
 
@@ -218,11 +219,11 @@ Most of these need the Track tab (`Ctrl+2`). `F` also works in the Refine and th
 | Shift+N | `track.renormHere` | Give each side of the playhead its own depth range |
 | Shift+Y | `tracking.skeleton` | Draw a skeleton through the painted parts |
 | Esc | `track.simplifyCancel` | Drop the gold preview of **Simplify to this detail** |
-| Alt+0 | `tracking.anchorIn` | Anchor: fully in (0) on this frame. Again: off |
-| Alt+Shift+0 | `tracking.anchorOut` | Anchor: fully out (100) on this frame. Again: off |
+| Alt+0 | `tracking.anchorIn` | Anchor: a stroke's bottom on this frame. Again: off |
+| Alt+9, Alt+Shift+0 | `tracking.anchorOut` | Anchor: a stroke's top on this frame. Again: off |
 | Alt+M | `tracking.anchorMid` | Anchor: the middle (50) on this frame. Again: off |
-| Alt+1 | `tracking.shaftOut` | Shaft: fully out on this frame |
-| Alt+2 | `tracking.shaftHilt` | Shaft: hilted on this frame |
+| Alt+1 | `tracking.shaftOut` | Depth: fully out on this frame. Again: off |
+| Alt+2 | `tracking.shaftHilt` | Depth: fully in on this frame. Again: off |
 | Shift+B | `tracking.bake` | Bake the shot: fix its points |
 | Alt+Shift+H | `hydra.toggle` | Show what the tagger sees |
 | Alt+Shift+S | `finder.toggle` | Show what Suggest sees |
@@ -371,7 +372,7 @@ The `quick.` commands act on what **Apply to** is set to, see [Transforms](trans
 | Alt+H | `inspector.toggle.history` | Toggle Undo history panel |
 | Alt+↓ | `lanes.nextLane` | Next lane |
 | Alt+↑ | `lanes.prevLane` | Previous lane |
-| Alt+1 | `lanes.focusLane1` | Make the first lane active. Not in the Track tab, where the key marks the shaft |
+| Alt+1 | `lanes.focusLane1` | Make the first lane active. Not in the Track tab, where the key marks the depth |
 | Alt+2 | `lanes.focusLane2` | Make the second lane active, and so on |
 | Alt+3 | `lanes.focusLane3` | Make the third lane active |
 | Alt+4 | `lanes.focusLane4` | Make the fourth lane active |
@@ -379,7 +380,7 @@ The `quick.` commands act on what **Apply to** is set to, see [Transforms](trans
 | Alt+6 | `lanes.focusLane6` | Make the sixth lane active |
 | Alt+7 | `lanes.focusLane7` | Make the seventh lane active |
 | Alt+8 | `lanes.focusLane8` | Make the eighth lane active |
-| Alt+9 | `lanes.focusLane9` | Make the ninth lane active |
+| Alt+9 | `lanes.focusLane9` | Make the ninth lane active. With the playhead in a shot, the key sets a top anchor instead |
 | Z | `lanes.zoomSelection` | Zoom to selection |
 | N | `lanes.toggleSnap` | Snap to frames |
 | H | `lanes.toggleSpeedColors` | Speed colors |

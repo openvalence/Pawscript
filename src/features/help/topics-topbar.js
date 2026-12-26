@@ -58,9 +58,9 @@ const own = Object.fromEntries(Object.entries({
   'snippet.saveSelection': 'edit--inspector--selection/save-selection-as-snippet', 'nav.goto': 'view--inspector/go-to-time-or-frame', 'lanes.pivotMenu': 'edit--pivot/pivot', 'lanes.toggleVisible': 'view--lane/show--hide-lane',
   'video.rotateLeft': 'view--video/video-rotate-left', 'video.rotateRight': 'view--video/video-rotate-right', 'video.flipH': 'view--video/video-flip-horizontally', 'video.flipV': 'view--video/video-flip-vertically',
   'video.posBarReset': 'view--video/position-bar-back-to-its-default-place', 'video.sr6Reset': 'view--video/six-axis-preview-back-to-its-default-place-and-view',
-  'tracking.axisClear': 'track--direction-splits-and-anchors/clear-the-stroke-axis', 'tracking.anchorIn': 'track--direction-splits-and-anchors/anchor-fully-in-pos-0-on-this-frame-again-off',
-  'tracking.anchorOut': 'track--direction-splits-and-anchors/anchor-fully-out-pos-100-on-this-frame-again-off', 'tracking.anchorMid': 'track--direction-splits-and-anchors/anchor-the-middle-pos-50-on-this-frame-again-off',
-  'tracking.shaftOut': 'track--direction-splits-and-anchors/shaft-fully-out-here-depth-mark', 'tracking.shaftHilt': 'track--direction-splits-and-anchors/shaft-hilted-here-depth-mark', 'tracking.shaftData': 'view--tracking/shaft-show--hide-its-data',
+  'tracking.axisClear': 'track--direction-splits-and-anchors/clear-the-stroke-axis', 'tracking.anchorIn': 'track--direction-splits-and-anchors/anchor-a-strokes-bottom-on-this-frame-again-off',
+  'tracking.anchorOut': 'track--direction-splits-and-anchors/anchor-a-strokes-top-on-this-frame-again-off', 'tracking.anchorMid': 'track--direction-splits-and-anchors/anchor-the-middle-pos-50-on-this-frame-again-off',
+  'tracking.shaftOut': 'track--direction-splits-and-anchors/depth-fully-out-on-this-frame-again-off', 'tracking.shaftHilt': 'track--direction-splits-and-anchors/depth-fully-in-on-this-frame-again-off', 'tracking.shaftData': 'view--tracking/shaft-show--hide-its-data',
   'tracking.unbake': 'track--bake-and-export/unbake-the-run-plays-live-again', 'track.simplifyAccept': 'track--bake-and-export/use-the-simplified-points',
 }).map(([id, to]) => [`.k-menu [data-command="${id}"], .pp-dialog [data-command="${id}"]`, CMD + to]));
 

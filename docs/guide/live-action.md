@@ -149,7 +149,7 @@ From behind or from the side, a thigh or a hand often covers the penis, but the 
 1. Go to a frame where both bodies are in view.
 2. Paint the Top's **torso** over the hips and the Bottom's **torso** near them. Leave out the thigh or the hand that covers the penis.
 3. Press `T`.
-4. Set `Alt+0` on a frame where the hips touch and `Alt+Shift+0` on one where they are furthest apart.
+4. Press `Alt+2` on a frame where the hips touch and `Alt+1` on one where they are furthest apart.
 
 If only the base is hidden and the rest of the penis shows, paint that part instead of the Top's torso. See [The base is not in view](painting.md#the-base-is-not-in-view).
 
@@ -176,10 +176,10 @@ In a long take the depth can drift, so that the strokes slowly sit higher or low
 |---|---|
 | Not painted, and the depth is off in one stretch | **Depth shift** or **Amplitude** over that stretch (`Shift+A`) |
 | Not painted, and the strokes change size from one point on | `Shift+N` at that point. Each side gets a depth scale of its own |
-| Painted, playing **Fused** | `Alt+0` and `Alt+Shift+0` on clear frames, one pair every time the depth has moved off |
+| Painted, playing **Fused** | `Alt+2` and `Alt+1` on clear frames, one pair every time the depth has moved off |
 | The acts have the wrong depth against each other | Autorange (`Ctrl+Alt+R`) |
 
-Anchors work on painted and on unpainted shots. An anchor moves the nearest turn onto its frame and to its depth. If the strokes end short of 0 or 100, the whole shot is stretched to reach it.
+Depth marks work on painted and on unpainted shots. A mark moves the nearest turn onto its frame and to its depth. If the strokes end short of 0 or 100, the whole shot is stretched to reach it.
 
 Autorange needs the actions named and the directions right. It gives each act its part of 0 to 100, so that a blowjob stays shallower than a deep thrust. If one stretch still sits wrong, drag the [edge of its band](autorange.md#change-one-stretch).
 

@@ -138,7 +138,7 @@ Then play the draft once and sort the shots by what it did:
 | One slow push or pull | **Push in** or **Pull out**, see [Modifiers](modifiers.md#a-slow-pull-out-in-stages) |
 | The motion cannot be seen at all | Cutaway, or [place the points](editing.md#place-points) |
 
-A draft shot with one fault does not always need painting. `F` turns it over, and `Shift+N` gives each side of the playhead a depth scale of its own. The anchors `Alt+0` (fully in) and `Alt+Shift+0` (fully out) work on a draft too.
+A draft shot with one fault does not always need painting. `F` turns it over, and `Shift+N` gives each side of the playhead a depth scale of its own. The keys `Alt+2` (fully in) and `Alt+1` (fully out) work on a draft too, as do the anchors `Alt+0` and `Alt+9`.
 
 ### Direction on 3D animation
 
@@ -186,18 +186,18 @@ The **run piece** in this list is the colored bar under the stroke lane. Play th
 
 1. **Direction.** Press `F` if the script goes out when the picture goes in.
 2. **Source.** Right-click the run piece and open **Source**. Hold the pointer on a row, and the lane draws the line that row would play.
-3. **Depth.** Set `Alt+0` on a frame that is fully in and `Alt+Shift+0` on one that is fully out. The script meets both.
+3. **Depth.** Press `Alt+2` on a frame that is fully in and `Alt+1` on one that is fully out. The script meets both.
 4. **A part.** If a painted part swings, or an arm crosses it, click its eye in the groups list. The run leaves it out at once.
 5. **The painted area.** Move the part with `G` to a place that stays in view for the whole stroke, then press `T`. The edge of a body, a shadow and a highlight are bad places.
 6. **The frame.** Paint on another frame, where nothing covers the parts and no motion lines cross them. If the track is right at first and gets lost later in a long shot, keep the first frame. Go to a clear frame after the loss, press **Paint here** and paint the parts there too.
 
 With two or more painted parts that held, **Fused** plays by default. With one, **Flow timing** plays. Try **Flow timing** when the painted parts jitter, and a row under **Pairs** when both bodies move. If **Flow timing** plays and follows a tail or hair that is not painted, go back to **Fused** or to a pair.
 
-[![An anchor is set on a frame that is fully in, and the line reaches 0 there](img/loop-anchor.webp)](img/loop-anchor.mp4)
+[![The depth is set on a frame that is fully in, and the line reaches 0 there](img/loop-anchor.webp)](img/loop-anchor.mp4)
 
-In the example, the strokes of shot 11 stop short of the deep end. One anchor on a frame that is fully in and one on a frame that is fully out set the depth of the whole shot.
+In the example, the strokes of shot 11 stop short of the deep end. One mark on a frame that is fully in and one on a frame that is fully out set the depth of the whole shot.
 
-A new `T` keeps the direction, the source and the anchors of the shot, so the first three steps never have to be done twice. [When a track is wrong](fix-tracking.md) lists every symptom.
+A new `T` keeps the direction, the source and the depth marks of the shot, so the first three steps never have to be done twice. [When a track is wrong](fix-tracking.md) lists every symptom.
 
 ### Drawings on twos over a moving background
 
@@ -268,7 +268,7 @@ In an X-ray view the shaft can be seen all the way in, and the length that is in
 
 If the X-ray picture is an inset in the corner of a normal shot, follow the bodies instead. Paint a part on each of them and press `T`, because a **Fusion track** of painted parts does not read the inset.
 
-In a normal view where the bodies hide the shaft, leave out the few pixels that show. Paint the Top's torso over the hips and the Bottom's torso, because the distance between them is the stroke. Then set the depth with an anchor at each end.
+In a normal view where the bodies hide the shaft, leave out the few pixels that show. Paint the Top's torso over the hips and the Bottom's torso, because the distance between them is the stroke. Then set the depth with `Alt+2` and `Alt+1` on a frame at each end.
 
 ## When the view moves
 

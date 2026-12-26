@@ -118,7 +118,12 @@ export default {
   'fix-depth': {
     tab: 'track', view: [14050, 20650], at: 14050, size: [1100, 860], crop: upto(17350, '#frames', LANE + ' >> canvas'), pad: 0,
     async do(s) { await plain(s); await first(s, 1); await bare(s); await frames(s, [14667, 15667, 16667].map((at) => ({ at, label: 'Deepest' })), { w: 154 }); },
-    pair: { 'fix-depth-wrong': null, 'fix-depth-right': async (s) => { await s.seek(14667); await s.cmd('tracking.anchorIn'); await s.seek(14050); await s.wait(1200); } },
+    pair: { 'fix-depth-wrong': null, 'fix-depth-right': async (s) => { await s.seek(14667); await s.cmd('tracking.shaftHilt'); await s.seek(14050); await s.wait(1200); } },
+  },
+  // tracking.md, "Anchors": the two marks on the lane, a triangle where a stroke turns (bottom, top) and a diamond that says a depth
+  'anchor-marks': {
+    tab: 'track', view: [14050, 18450], at: 14050, size: [900, 900], crop: LANE + ' >> canvas', pad: 0,
+    async do(s) { await plain(s); await first(s, 1); await bare(s); await s.seek(14667); await s.cmd('tracking.anchorIn'); await s.seek(16167); await s.cmd('tracking.anchorOut'); await s.ev(() => app.transact('A depth mark', () => { app.doc.shots = app.doc.shots.map((x, i) => (i === 1 ? { ...x, anchors: [...x.anchors, { ms: 15100, pos: 100 }] } : x)); })); await s.seek(14050); await s.wait(1200); },
   },
   // fix-tracking.md, "The script jumps at a cut": the points as a track over the wrong cut leaves them
   'fix-cut': {

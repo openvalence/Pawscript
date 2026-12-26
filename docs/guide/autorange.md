@@ -53,7 +53,7 @@ If something does not match, look for it here:
 | An act is too deep | Drag the lower edge up |
 | An act is wrong in every shot | Change its band in the [range policy](#change-the-depth-of-an-act) |
 | The first strokes are shallow, and the video starts at full depth | Double-click the lower edge at the first strokes and drag the new key down. For the whole project, set the build-up to **no build-up** |
-| The penis goes all the way in, and the script does not reach 0 | Press `Alt+0` on the frame where it is fully in. The band of that shot then reaches 0. If the band was shaped by hand, drag its lower edge instead |
+| The penis goes all the way in, and the script does not reach 0 | Press `Alt+2` on the frame where it is fully in. The band of that shot then reaches 0. If the band was shaped by hand, drag its lower edge instead |
 | Small strokes became too large | Raise **Keep depth**. If that changes nothing, right-click the band and pick **50 %** or **25 %** under **Range** |
 | Everything feels flat | Lower **Keep depth**, or raise **Strength** if it is under 100 % |
 | The band is right, and the strokes do not reach it | Lower **Keep depth**. If only some strokes stop short, they are smaller than the others in the shot, and Autorange keeps that difference |
@@ -101,8 +101,8 @@ Some things on the timeline set a depth of their own:
 **Knotting**
 : If more than 10 % of an act lies under **Knotting** modifiers, the other strokes stop short of the knot. From 40 % on, they stay above 20, and only the knot goes deeper.
 
-**Anchor**
-: If a shot has an anchor at 0, its band reaches 0 over the whole shot. An anchor at 100 does the same at the upper end.
+**Depth mark**
+: If a shot has a depth mark at 0 (`Alt+2`), its band reaches 0 over the whole shot. A mark at 100 does the same at the upper end. An anchor (`Alt+0`, `Alt+9`) leaves the band as it is.
 
 A band can also be narrower than the table says. Fast strokes get a smaller one so that they stay under 800 pos/s, the speed limit of a script. For example, if each move up or down lasts 0.1 s, the band is at most 80 high. A shot whose strokes are much smaller than those in the rest of the act gets a smaller one too.
 

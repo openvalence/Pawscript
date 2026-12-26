@@ -105,7 +105,7 @@ A wall can hide the base of the penis, as in a glory hole. The part between the 
 
 The frame and the action matter here. If the parts are painted while only a short piece of the penis shows, the depth of the whole shot gets worse. With the action named, the track also measures the visible length with SAM, and the depth comes out closer to the picture.
 
-The shot plays **Fused**. It needs no anchor, because the deepest stroke of the shot plays near 0 by itself, even if part of the penis still shows there. If the stroke is shallower than in the other shots, limit it with [Autorange](autorange.md#change-one-stretch).
+The shot plays **Fused**. It needs no depth mark, because the deepest stroke of the shot plays near 0 by itself, even if part of the penis still shows there. If the stroke is shallower than in the other shots, limit it with [Autorange](autorange.md#change-one-stretch).
 
 If the line runs backward or a pause sits at the wrong depth, see [The base is hidden](fix-tracking.md#the-base-is-hidden).
 
@@ -143,7 +143,7 @@ A thigh, a blanket or the camera angle can hide the penis for a whole shot. The 
 3. Paint the hips of the Bottom in the same way.
 4. Press `T`.
 5. Play some strokes, and press `F` if the line goes up where the bodies come together.
-6. If the deepest stroke does not reach 0, press `Alt+0` on the frame where the bodies are closest. [Autorange](autorange.md) can keep an act away from 0, and the anchor lets it go all the way in.
+6. If the deepest stroke does not reach 0, press `Alt+2` on the frame where the bodies are closest. [Autorange](autorange.md) can keep an act away from 0, and the depth mark lets it go all the way in.
 
 ![Wrong: the panel is painted as the penis. The first strokes are there, and the slow ones at the end are flat or missing](img/hidden-wrong.webp) ![Right: both bodies are painted, and the line has every stroke](img/hidden-right.webp)
 

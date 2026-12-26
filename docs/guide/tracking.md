@@ -183,7 +183,7 @@ If a run already plays there, such as the one of **Flow track**, the part is add
 
 1. In the Shots tab, press **Detect**, correct the cuts, and press **Flow track**. The motion is measured on the processor, which takes longer than on a card.
 2. Play each shot and press `F` where the line runs backward. If it turns over partway, press `K` there and then `F` on the wrong side.
-3. Set `Alt+0` on a frame that is fully in and `Alt+Shift+0` on one that is fully out, in the shots where the depth is wrong.
+3. Press `Alt+2` on a frame that is fully in and `Alt+1` on one that is fully out, in the shots where the depth is wrong.
 4. Name the acts with `Shift+K`, because **Describe** needs a card. Then turn on [Autorange](autorange.md), which takes the depth of each act from its name.
 
 If a shot follows the wrong motion, such as a tail, let the tracker look at one part alone:
@@ -307,19 +307,27 @@ The keys below work at the playhead. Keep the pointer over the video, because th
 > **Reference**  
 > Tab: **Track**  
 > Menu: **Track > Direction, splits and anchors**  
-> Key: `Alt+0`, `Alt+Shift+0`, `Alt+M`  
+> Key: `Alt+0`, `Alt+9`, `Alt+2`, `Alt+1`, `Alt+M`  
 
-An anchor ties the frame at the playhead to a depth. The strokes before and after it move with it.
+An anchor marks the frame where a stroke turns. A depth mark also says how deep it is there. The strokes before and after the frame move with it.
 
-[![An anchor is set on the deepest frame, and the line moves down to meet it](img/loop-anchor.webp)](img/loop-anchor.mp4)
+| Key | The frame is | Take it when |
+|---|---|---|
+| `Alt+0` | The bottom of a stroke | A turn is early, late or missing, or the shot runs the wrong way |
+| `Alt+9` | The top of a stroke | The same, for a top |
+| `Alt+2` | Fully in, position 0 | The strokes never get down to 0 |
+| `Alt+1` | Fully out, position 100 | The strokes never get up to 100 |
+| `Alt+M` | In the middle, position 50 | The stroke is at the wrong height halfway |
 
-| Key | The frame is |
-|---|---|
-| `Alt+0` | Fully in, position 0 |
-| `Alt+Shift+0` | Fully out, position 100 |
-| `Alt+M` | In the middle, position 50 |
+`Alt+0` and `Alt+9` leave the depth as it is. `Alt+2` and `Alt+1` scale the shot so that it reaches 0 or 100. An anchor is a triangle on the lane, and a depth mark is a diamond.
 
-Play the strokes after the anchor as well. If they now lie flat at 0 or 100, press the same key on the same frame to remove it. [What an anchor does](fix-tracking.md#what-an-anchor-does) has the details.
+![The stroke lane with a triangle under a bottom, a diamond on a top and a triangle over a top](img/anchor-marks.png)
+
+*From the left: a bottom anchor, a depth mark for fully out and a top anchor.*
+
+[![The depth is set on a frame that is fully in, and the line moves down to 0](img/loop-anchor.webp)](img/loop-anchor.mp4)
+
+The same key on the same frame takes a mark off. Play the strokes after it as well. If they now lie flat at 0 or 100, take it off. [What an anchor does](fix-tracking.md#what-an-anchor-does) has the details, including the two marks of a shaft.
 
 ### Re-normalize
 

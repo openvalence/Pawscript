@@ -71,9 +71,9 @@ Every act has the same lines.
 **Often wrong** names the usual fault and its repair. Two repairs work for every act:
 
 - If the strokes are upside down, press `F`.
-- If a shot should go deeper, go to a frame that is fully in and press `Alt+0`. The stroke there then reaches 0, and the strokes of the shot stretch with it. `Alt+Shift+0` does the same for a frame that is fully out. See [What an anchor does](fix-tracking.md#what-an-anchor-does).
+- If a shot should go deeper, go to a frame that is fully in and press `Alt+2`. The stroke there then reaches 0, and the strokes of the shot stretch with it. `Alt+1` does the same for a frame that is fully out. See [What an anchor does](fix-tracking.md#what-an-anchor-does).
 
-[![An anchor is set on a frame that is fully in, and the line reaches 0 there](img/loop-anchor.webp)](img/loop-anchor.mp4)
+[![The depth is set on a frame that is fully in, and the line reaches 0 there](img/loop-anchor.webp)](img/loop-anchor.mp4)
 
 **Add** names the [modifiers](modifiers.md) that suit the act.
 
@@ -84,14 +84,14 @@ Covers **Anal penetration**, **Vaginal penetration** and **Slit penetration**. A
 - **Paint:** the Top's penis and the Bottom's torso. The strokes are read between the penis and the body around the hole. The hole itself is not needed, because the penis hides it.
 - **Track:** if the penis is hidden for the whole shot, paint both torsos before pressing `T`.
 - **Depth:** 65 to 100, then 0 to 100.
-- **Often wrong:** a video that opens at full depth is scripted too shallow at first. Press `Alt+0` on a frame that is fully in, in each shot that needs it. If every video you script opens like that, set the build-up to **no build-up** in the [range policy](autorange.md#change-the-depth-of-an-act).
+- **Often wrong:** a video that opens at full depth is scripted too shallow at first. Press `Alt+2` on a frame that is fully in, in each shot that needs it. If every video you script opens like that, set the build-up to **no build-up** in the [range policy](autorange.md#change-the-depth-of-an-act).
 - **Add:** **Slap** where hips hit, **Grind** where the Top stays deep and rocks, **Bumping** where a knot knocks against the hole.
 
 ## Fellatio
 
 - **Paint:** the Top's penis, on a frame where most of it shows. The shaft alone is enough, because the length that still shows is the stroke. Add the Bottom's head only if the penis cannot be followed.
 - **Track:** after `T`, right-click the run piece under the stroke lane, open **Source** and pick **Shaft**. A run with a single part takes its turns from the whole picture until then. If the shaft was tracked and then lost, a **Track the head** chip lies on the action. See [Shots that miss a part](tracking.md#shots-that-miss-a-part).
-- **Depth:** 70 to 100, then 40 to 95. There is no action of its own for deep throat, so press `Alt+0` on a frame where the penis is all the way in.
+- **Depth:** 70 to 100, then 40 to 95. There is no action of its own for deep throat, so press `Alt+2` on a frame where the penis is all the way in.
 - **Often wrong:** a hand strokes while the mouth stays on the tip. The hand makes the stroke there, so use **Handjob** for that stretch and paint the hand.
 - **Add:** **Wriggle** for a tongue that keeps moving, **Flick** for a lick at the tip on each stroke, **Grind** with the look **At the tip** for sucking on the tip.
 
@@ -104,7 +104,7 @@ Covers **Anal penetration**, **Vaginal penetration** and **Slit penetration**. A
 Use **Handjob** when the hand belongs to someone else, and **Masturbation** when it is the character's own. **Stroking** tracks and plays like **Masturbation (penis)**.
 
 - **Paint:** the hand that strokes, and the penis it is on. For a slit, paint the hand and the character's own torso. Leave out a hand that rests, because it would be compared too.
-- **Depth:** 55 to 95 all the way through. A hand that travels the whole shaft needs more, so press `Alt+0` at the bottom of a full stroke.
+- **Depth:** 55 to 95 all the way through. A hand that travels the whole shaft needs more, so press `Alt+2` at the bottom of a full stroke.
 - **Often wrong:** the hand is painted on the wrong character, and a **Track the hand** chip stays on the action. Check whether the hand is named Top or Bottom. See [Name a part](painting.md#name-a-part).
 - **Add:** **Tremolo** for a fast, short shake.
 
@@ -195,7 +195,7 @@ A body on show that nothing strokes. The script rests at the top, and tracked st
 
 - **Paint:** the penis, and what it slides against. That is the breasts for **Titfuck**, the thighs for **Thighjob** and the torso for **Hotdogging**.
 - **Depth:** 55 to 95 all the way through.
-- **Often wrong:** the strokes feel short for a penis that slides its whole length. Press `Alt+0` at the deepest frame of the shot.
+- **Often wrong:** the strokes feel short for a penis that slides its whole length. Press `Alt+2` at the deepest frame of the shot.
 - **Add:** **Slap** where the hips land.
 
 ## Frottage, Lap grinding and Tribadism
@@ -225,7 +225,7 @@ Covers **Anal toy**, **Vaginal toy**, **Dildo sitting**, **Pegging**, **Strap-on
 
 - **Paint:** the hand that moves the sleeve, and the penis. The sleeve itself is not a part.
 - **Track:** the act counts as the character's own hand, so give the hand and the penis the same character. If somebody else holds the sleeve, use **Handjob** instead.
-- **Depth:** 55 to 95 all the way through. A sleeve usually covers the whole shaft, so press `Alt+0` on a frame where it is fully down.
+- **Depth:** 55 to 95 all the way through. A sleeve usually covers the whole shaft, so press `Alt+2` on a frame where it is fully down.
 - **Often wrong:** only the penis is painted. It hardly moves while the sleeve does, and the strokes are flat. Paint the hand and track again.
 
 ## Footjob and Tailjob

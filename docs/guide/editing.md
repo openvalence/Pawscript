@@ -17,7 +17,8 @@ Put the playhead in the shot, then pick the row that fits:
 | A shot runs backward | `F` |
 | Half of a shot runs backward | `K` at the change, then `F` on the wrong side |
 | The turns are at the wrong frames | Another [source](fix-tracking.md#compare-the-sources) |
-| The depth is off | `Alt+0` on a frame fully in, `Alt+Shift+0` on a frame fully out |
+| A turn is early, late or missing | `Alt+0` on the frame of a bottom, `Alt+9` on that of a top |
+| The depth is off | `Alt+2` on a frame fully in, `Alt+1` on a frame fully out |
 | The strokes get small after a change of pace | `Shift+N` at the change |
 | An act uses too much or too little depth | Drag its band in [Autorange](autorange.md#change-one-stretch) |
 | One stroke does not belong there | Point at it and press `Shift+X`, and the line holds through it |
@@ -26,22 +27,24 @@ Put the playhead in the shot, then pick the row that fits:
 
 All of these can be changed later, and each one is one undo step. They also [stay when the shot is tracked again](fix-tracking.md#what-a-new-track-keeps), so nothing here has to be done twice.
 
-`F` and `Shift+X` also work in the Refine and Review tabs, and the anchor keys work in every tab. `K` and `Shift+N` split and mark a run only in the Track tab.
+`F` and `Shift+X` also work in the Refine and Review tabs, and `Alt+0` and `Alt+9` work in every tab. `K`, `Shift+N`, `Alt+1` and `Alt+2` only work in the Track tab.
 
-### Set the depth with anchors
+### Set the depth of a frame
 
-An anchor ties one frame of a tracked shot to a depth, and the strokes of the shot follow.
+A depth mark says how deep one frame of a tracked shot is, and the strokes of the shot follow.
 
-[![An anchor is set on a frame that is fully in, and the strokes of the shot stretch down to it](img/loop-anchor.webp)](img/loop-anchor.mp4)
+[![The depth is set on a frame that is fully in, and the strokes of the shot stretch down to it](img/loop-anchor.webp)](img/loop-anchor.mp4)
 
-*After one anchor at 0, the deepest strokes of the whole shot reach the bottom.*
+*After one mark at 0, the deepest strokes of the whole shot reach the bottom.*
 
-1. Go to a frame where the body is fully in and press `Alt+0`.
-2. Go to a frame where it is fully out and press `Alt+Shift+0`.
+1. Go to a frame where the body is fully in and press `Alt+2`.
+2. Go to a frame where it is fully out and press `Alt+1`.
 
-One or two anchors are enough for most shots. `Alt+M` sets the middle, 50, and the same key on the same frame removes an anchor again.
+One or two marks are enough for most shots. `Alt+M` sets the middle, 50, and the same key on the same frame removes a mark again.
 
-An anchor shows as a diamond on the lane. Drag it to another frame, or click it and press `Delete`. [What an anchor does](fix-tracking.md#what-an-anchor-does) has every case, for example a turn that is a few frames late.
+A depth mark shows as a diamond on the lane. Drag it to another frame, or click it and press `Delete`.
+
+If a turn is at the wrong frame and the depth is right, use an anchor instead: `Alt+0` on the frame of a bottom or `Alt+9` on that of a top. It moves the turn and leaves the depth. [What an anchor does](fix-tracking.md#what-an-anchor-does) has every case, including the marks of a shaft.
 
 ### Change the depth of an act
 
