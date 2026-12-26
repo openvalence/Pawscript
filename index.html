@@ -3,287 +3,799 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pawscript: Free Funscript Generator And Editor</title>
-<meta name="description" content="Free funscript generator and editor for Windows, for 2D animation, 3D and live action. Machine learning models track your video and fusion turns the motion into a draft, which you refine into the script with real scripting tools, on your own PC. Open source, multi-axis, Buttplug.io support.">
+<title>Pawscript: free funscript editor with motion tracking for Windows</title>
+<meta name="description" content="Pawscript turns the motion in a video into a funscript. Free, open source under the GPL, and offline: tracking, playback and editing run on your own PC. For Windows 10 and 11.">
 <link rel="canonical" href="https://pawscript.app/">
 <meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
-<!-- Pawscript's colors and fonts (src/ui/kit/theme.css, src/fonts/) with Archivo headings. paw.js draws the lanes and the
-     wordmark from the sample project's CC0 stroke script, fusion.js the fusion figure from a tracking run baked into fusion/scenes.json.
-     Nothing loads from openvalence.org but the stats script. No cookies, no storage. -->
 <link rel="icon" href="/favicon.ico" sizes="32x32">
-<link rel="icon" href="/icons/icon-256.png" type="image/png">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" href="/icons/icon-256.png?v=fc20adf1" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=8d2b3b4a">
 <link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css">
-<script src="/paw.js" defer></script>
-<script src="/fusion.js" defer></script>
+<script>document.documentElement.classList.add('js',/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)?'phone':'desk')</script>
+<link rel="preload" href="/media/clip.webp?v=afa1ddcb" as="image" fetchpriority="high">
+<style>
+@font-face { font-family: Archivo; src: url('/fonts/Archivo.woff2') format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: 'Chakra Petch'; src: url('/fonts/ChakraPetch-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Chakra Petch'; src: url('/fonts/ChakraPetch-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Martian Mono'; src: url('/fonts/MartianMono.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
+:root {
+color-scheme: dark;
+--bg-sunken: #040507; --bg: #08090B; --bg-raised: #0D0F13; --bg-card: #111318; --bg-hover: #171A20; --line-1: #1D2026; --line-2: #272B31; --line-3: #33373E; --line-4: #454A54; --ctl: #666B75;
+--tx-hi: #ECEFF4; --tx: #C3C8D1; --tx-val: #A8AEB9; --tx-mut: #9197A3; --still: #3E444F;
+--reality: #4DA6FF; --highlight: #FF5CB3; --on-pink: #08090B; --ok: #3DD68C;
+--rod: #4DA6FF; --rod-dot: #F4F9FF; --sleeve: #F5B94D; --axis: #ECEFF4;
+--spd-0: #5b7fd9; --spd-1: #3a9ee4; --spd-2: #2fbcd8; --spd-3: #35d1b0; --spd-4: #45d468; --spd-5: #bfdd46; --spd-6: #ecb832; --spd-7: #f47f2f; --spd-8: #ff4a3d;
+--head: Archivo, 'Arial Black', system-ui, sans-serif; --font: 'Chakra Petch', system-ui, sans-serif; --mono: 'Martian Mono', ui-monospace, Consolas, monospace;
+--m: max(clamp(20px, 5vw, 96px), calc((100vw - 1600px) / 2)); --gap: clamp(36px, 3.2vw, 48px); --bar: 56px;
+--dither: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='%23808694'%3E%3Cpath d='M0 0h4v4H0zM8 8h4v4H8zM8 0h4v4H8zM0 8h4v4H0zM4 4h4v4H4z'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: light) { :root {
+color-scheme: light;
+--bg-sunken: #E9ECF1; --bg: #F3F5F8; --bg-raised: #FEFEFF; --bg-card: #FFFFFF; --bg-hover: #E4E8EE; --line-1: #D3D7DE; --line-2: #BABFC7; --line-3: #A9AEB6; --line-4: #8F94A0; --ctl: #7A808B;
+--tx-hi: #000101; --tx: #10141A; --tx-val: #252A32; --tx-mut: #555B66; --still: #B4BAC4;
+--reality: #1A66C8; --highlight: #C2186B; --on-pink: #FFFFFF; --ok: #17703F;
+--rod: #2F7FE0; --sleeve: #A86A00; --axis: #10141A;
+--spd-0: #3A56C0; --spd-1: #1B6FB5; --spd-2: #0B7C94; --spd-3: #0B8566; --spd-4: #2F8A2A; --spd-5: #7C8200; --spd-6: #A56A00; --spd-7: #C0480E; --spd-8: #C0192B;
+} }
+*, ::before, ::after { box-sizing: border-box; }
+html { background: var(--bg); scroll-padding-top: calc(var(--bar) + 20px); -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+body { margin: 0; color: var(--tx); background: var(--bg); font: 17px/1.55 var(--font); font-synthesis: none; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+:where(h1, h2, h3, h4, p, ul, ol, dl, dd, figure, fieldset, table) { margin: 0; padding: 0; border: 0; } [hidden] { display: none !important; }
+:where(img, svg, canvas, video) { display: block; } :where(img) { max-width: 100%; height: auto; }
+:where(b, strong) { font-weight: 500; color: var(--tx-hi); } :where(a) { color: var(--reality); text-decoration: underline 1px; text-underline-offset: 4px; } :where(a:hover) { color: var(--highlight); }
+:where(code) { font: .84em var(--mono); color: var(--tx-hi); }
+:where(kbd) { display: inline-block; min-width: 1.7em; padding: .1em .45em; border: 1px solid var(--ctl); border-bottom-width: 3px; border-radius: 3px; font: 500 .8em/1.4 var(--mono); color: var(--tx-hi); text-align: center; }
+:focus-visible { outline: 2px solid var(--highlight); outline-offset: 3px; }
+::selection { background: var(--highlight); color: var(--on-pink); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html.phone .pc, html:not(.phone) .ph { display: none; } .all { user-select: all; } .nb { white-space: nowrap; }
+.skip { position: absolute; left: 0; top: -60px; z-index: 30; padding: 12px 18px; background: var(--highlight); color: var(--on-pink); } .skip:focus { top: 0; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 52px; padding: 0 24px; border: 1px solid transparent; border-radius: 2px; background: var(--highlight); color: var(--on-pink); font: 700 16px/1.1 var(--head); font-stretch: 106%; text-decoration: none; cursor: pointer; }
+.btn:active { background: var(--tx-hi); color: var(--bg); } @media (hover: hover) { .btn:not(.line):hover { background: var(--tx-hi); color: var(--bg); } .btn.line:hover { border-color: var(--tx-hi); } } .btn.small { min-height: 40px; padding: 0 16px; font-size: 14px; }
+.btn.line { min-height: 48px; border-color: var(--ctl); background: transparent; color: var(--tx-hi); } .btn.line:active { border-color: var(--highlight); } .btn.line[aria-pressed=true] { border-color: var(--highlight); }
+.seg { display: inline-flex; border: 1px solid var(--ctl); border-radius: 2px; } .seg button { min-height: 42px; padding: 0 14px; border: 0; background: none; color: var(--tx); font: 500 15px/1 var(--font); cursor: pointer; } .seg button + button { border-left: 1px solid var(--ctl); }
+.seg button:hover { color: var(--tx-hi); } .seg button[aria-pressed=true] { background: var(--tx-hi); color: var(--bg); }
+.here { display: none; }
+.bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 28px; height: var(--bar); padding-inline: var(--m); background: var(--bg); border-bottom: 1px solid var(--line-1); }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--tx-hi); font: 780 18px/1 var(--head); font-stretch: 116%; text-decoration: none; }
+.bar nav { display: flex; gap: 26px; margin-left: auto; } .bar nav a { color: var(--tx); font-size: 15px; text-decoration: none; padding: 10px 0; } .bar nav a:hover { color: var(--highlight); } .bar nav a[aria-current] { color: var(--tx-hi); box-shadow: 0 2px var(--highlight); }
+.foot { display: grid; grid-template-columns: auto 1fr auto; gap: 24px 48px; align-items: center; margin-top: var(--gap); padding: 40px var(--m) 48px; border-top: 1px solid var(--line-1); font-size: 15px; } .foot p { max-width: 65ch; margin: 0; }
+.adult { font: 780 44px/1 var(--head); font-stretch: 116%; color: var(--tx-hi); } .links { display: flex; flex-wrap: wrap; gap: 8px 28px; } .foot .links { max-width: 330px; gap: 0 24px; } .foot .links a { padding: 6px 0; }
+.film-v { position: relative; display: block; aspect-ratio: var(--ar); overflow: hidden; background: var(--bg-sunken); border: 1px solid var(--line-1); } .film-v :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.film-v video { opacity: 0; } .film.live .film-v video { opacity: 1; }
+.film-b { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: none; cursor: pointer; } .film-b:focus-visible { outline-offset: -4px; }
+.film-b svg, .ctl .play svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .film-b .tri, .play .tri { display: none; } :is(.film-b, .play).stopped .tri { display: block; } :is(.film-b, .play).stopped .ii { display: none; }
+.film-b svg { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 40px; padding: 9px; background: rgba(8, 9, 11, .78); color: #fff; border-radius: 2px; }
+.film figcaption, .pic figcaption { margin-top: 10px; font-size: 15px; color: var(--tx-mut); }
+.soon .film-v { background: var(--bg-sunken) var(--dither); background-blend-mode: normal; } .soon .film-v::after { content: ''; position: absolute; inset: 0; background: var(--bg-sunken); opacity: .82; }
+.page :is(ul, ol) { list-style: none; }
+.page :is(h1, h2, h3) { color: var(--tx-hi); font-family: var(--head); text-wrap: balance; }
+.page h1 { font-weight: 780; font-stretch: 112%; font-size: clamp(32px, 3.2vw, 58px); line-height: 1.05; letter-spacing: -.022em; }
+.page h2 { font-weight: 760; font-stretch: 112%; font-size: clamp(30px, 3.2vw, 52px); line-height: 1.05; letter-spacing: -.026em; max-width: 27ch; }
+.page h3 { font-weight: 700; font-stretch: 108%; font-size: 22px; line-height: 1.2; letter-spacing: -.01em; }
+.page p { max-width: 56ch; text-wrap: pretty; } .page .tiny { font-size: 14px; line-height: 1.5; color: var(--tx-mut); }
+.page > section { padding-inline: var(--m); margin-top: var(--gap); }
+.page .head { display: grid; grid-template-columns: 1.6fr 1fr; align-items: start; gap: 14px 64px; } .page .head p { font-size: 18px; margin-top: 4px; }
+.fold summary { cursor: pointer; color: var(--tx-hi); font-weight: 500; padding-block: 11px; } @media (min-width: 861px) { .fold > summary { display: none; } }
+.doc > section { margin-top: clamp(40px, 6vw, 80px); }
+.page.doc h1 { font-size: clamp(38px, 5vw, 72px); } .page.doc h2 { margin-top: 56px; font-size: 32px; } .doc h3 { margin-top: 32px; } .doc p, .doc ul { margin-top: 14px; max-width: 72ch; } .doc li { padding: 8px 0 8px 18px; border-left: 2px solid var(--line-2); margin-top: 10px; }
+@media (max-width: 1080px) { .bar { gap: 18px; } .bar nav { gap: 20px; } .bar nav a[href^="http"] { display: none; } }
+@media (max-width: 860px) { .bar nav a:not(.keep) { display: none; } }
+@media (max-width: 860px) { body { font-size: 16.5px; } .page .head { grid-template-columns: 1fr; } .page .head p { font-size: 16.5px; } .foot { grid-template-columns: auto 1fr; gap: 16px 20px; padding-block: 28px; } .adult { font-size: 32px; } .foot .links { grid-column: 1 / -1; max-width: none; } }
+@media (max-width: 860px) { .page .tiny a, .page > section > p a { display: inline-block; padding-block: 11px; margin-block: -7px; } }
+@media (max-width: 350px) { .bar { gap: 10px; } .brand img { display: none; } .ctl { gap: 6px; } .ctl .seg button { padding: 0 9px; } }
+@media (min-width: 1101px) {
+.here:has(b) { display: block; position: absolute; left: 0; right: 0; bottom: -2px; height: 3px; pointer-events: none; } .here i { position: absolute; top: 0; width: 3px; height: 3px; background: var(--ctl); }
+.here b { position: absolute; inset: 0; background: var(--highlight); transform-origin: 0 0; transform: scaleX(var(--at, 0)); opacity: .55; } .here::after { content: ''; position: absolute; top: -4px; left: calc(var(--at, 0) * (100% - 3px)); width: 3px; height: 9px; background: var(--highlight); }
+}
+@media (forced-colors: active) { :is(.seg, .steps, .looks) :is([aria-pressed=true], [aria-selected=true]), .pick input:checked + span, .match :checked + span { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; } :is(.steps, .looks) :is([aria-pressed=true], [aria-selected=true]) *, :is(.pick input, .match input):checked + span * { color: inherit !important; } }
+@media print {
+.start .seg { display: inline !important; border: 0; } .start .seg button:not([aria-pressed=true]) { display: none; } .start .seg button { padding: 0; background: none !important; color: #000 !important; }
+:root { --tx: #222; --tx-hi: #000; --tx-mut: #444; --tx-val: #333; --line-1: #ccc; } body { background: none; }
+.bar, .ctl, .play, .film-b, .grip, canvas, .n-cut, .see .seg, .skip, .f1, .spot, .yours, .grab { display: none !important; } .drawn .frame img, .drawn .still, .bench.on .b-still { visibility: visible !important; } .receipt { transform: none !important; animation: none !important; } .btn { background: none !important; border-color: currentColor !important; color: #000 !important; }
+.js .job li:not(.on) .film { display: block !important; } .js .job, .js .job :is(ol, li) { display: block !important; } .js li:not(.on) .step { visibility: visible !important; } .job .film-v { height: 300px !important; } .job .see { height: 380px; } figure, .film, tr, li, .duo { break-inside: avoid; }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
+.see { position: relative; isolation: isolate; } .see canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.see .frame { position: relative; overflow: hidden; } .see .frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .see .lane { position: relative; overflow: hidden; }
+.drawn .frame img, .drawn .still { visibility: hidden; }
+.still { position: absolute; right: 28%; top: 14%; width: 864px; height: 72%; overflow: visible; } .still path:not(.level) { fill: none; stroke: var(--spd-2); stroke-width: 2.5; stroke-linejoin: round; }
+.page > .hero { margin: 0; padding: 0; position: relative; }
+.hero { --fw: 64vw; --lh: 140px; --ctl-h: 56px; --fact: 104px; --fh: clamp(var(--least), calc(100svh - var(--bar) - var(--lh) - var(--ctl-h) - var(--fact)), calc(var(--fw) * .5625)); --least: 440px; display: flex; flex-direction: column; }
+.hero .see { order: 1; position: static; } .hero .see canvas { inset: 0 0 auto; height: calc(var(--fh) + var(--lh)); z-index: 0; }
+.hero .frame { width: var(--fw); height: var(--fh); margin-left: auto; } .hero .lane { height: var(--lh); }
+.hero .frame img { clip-path: inset(0 0 0 50%); } .hero .frame .seen { background: var(--bg); clip-path: inset(0 44% 0 0); } .hero .still { right: calc(var(--fw) * .44); }
+.hero .see:not(.drawn) .frame::after, .hero .see:not(.drawn) .lane::after { content: ''; position: absolute; top: 0; bottom: 0; right: calc(var(--fw) * .44); width: 2px; background: var(--highlight); }
+.say { position: absolute; z-index: 2; left: var(--m); top: 0; width: calc(100vw - var(--fw) - var(--m) - 8px); height: var(--fh); display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.say h1 { font-size: clamp(32px, 3vw, 54px); } .say .one { max-width: 46ch; font-size: 16.5px; line-height: 1.5; }  .say .btn { flex-direction: column; gap: 5px; min-height: 62px; padding: 0 28px; font-size: 18px; } .say .btn small { font: 500 14px/1 var(--font); }
+.zone { position: absolute; z-index: 2; top: 0; right: 0; width: var(--fw); height: var(--fh); cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.slide { position: absolute; z-index: 1; top: 0; right: 0; width: var(--fw); height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.grip { position: absolute; z-index: 2; left: -22px; top: calc(var(--fh) - 60px); width: 44px; height: 44px; display: grid; place-items: center; background: var(--highlight); color: var(--on-pink); border-radius: 2px; pointer-events: none; }
+.grip svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .grip:has(~ .slide:focus-visible) { outline: 2px solid var(--tx-hi); outline-offset: 3px; }
+.grip i { position: absolute; top: 8px; height: 28px; padding: 0 9px; background: rgba(4, 5, 7, .8); color: #ECEFF4; border-radius: 2px; font: 500 14px/28px var(--font); transition: opacity .2s; } .grip i:first-child { right: 50px; } .grip i:last-child { left: 50px; } .grip.l i:first-child, .grip.r i:last-child { opacity: 0; }
+.ctl { display: flex; align-items: center; gap: 14px; height: var(--ctl-h); padding-inline: var(--m); border-block: 1px solid var(--line-1); }
+.see .play { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 2px; background: none; color: var(--tx-hi); cursor: pointer; } .see .play:hover { color: var(--highlight); } .ctl .play { margin-left: -10px; }
+.see .play svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.read { margin-left: auto; display: flex; align-items: baseline; gap: 10px; } .read b { min-width: 3ch; text-align: right; font: 500 24px/1 var(--mono); letter-spacing: -.05em; } .read span { font-size: 14px; color: var(--tx-mut); white-space: nowrap; }
+.hero video { position: absolute; right: 0; top: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
+.say .nar { display: none; } .plain i { font-style: normal; }
+html:not(.js) :is(.slide, .zone, .ctl, .see .play), .hero .see:not(.drawn) :is(.grip, .zone) { display: none; } .see:not(.drawn) .ctl > * { visibility: hidden; } html:not(.js) .hero { --ctl-h: 0px; }
+.plain { order: 2; display: grid; grid-template-columns: repeat(3, 1fr); height: var(--fact); padding-inline: var(--m); }
+.plain a { height: 100%; display: flex; flex-direction: column; justify-content: start; padding-top: 18px; gap: 4px 12px; padding-right: 16px; color: var(--tx); text-decoration: none; } .plain li + li { padding-left: 24px; border-left: 1px solid var(--line-1); }
+.plain b { font: 780 clamp(22px, 2.2vw, 34px)/1.1 var(--head); font-stretch: 112%; letter-spacing: -.02em; } .plain span { text-decoration: underline 1px var(--line-4); text-underline-offset: 4px; line-height: 1.35; } .plain a:hover b { color: var(--highlight); }
+@media (min-width: 1121px) and (max-height: 800px) {
+.hero { --fw: 60vw; --least: 360px; --lh: 96px; --ctl-h: 48px; --fact: 58px; } .say { gap: 12px; } .say h1 { font-size: clamp(28px, 2.6vw, 42px); } .say .one { font-size: 15.5px; line-height: 1.42; } .say .why { font-size: 15.5px; } .say .btn { min-height: 56px; }
+.ctl .seg button { min-height: 36px; } .plain a { flex-direction: row; align-items: baseline; justify-content: start; align-content: center; } .plain a { align-items: center; } .plain b { font-size: 21px; white-space: nowrap; } .plain span { font-size: 15px; }
+}
+@media (min-width: 1121px) and (max-width: 1240px) { .hero { --fw: 58vw; } .say h1 { font-size: 30px; } .say { gap: 11px; } .say .one { font-size: 15px; } }
+@media (max-width: 1120px) {
+.hero { --fw: 100vw; --fh: min(56.25vw, 52svh); --lh: 110px; --fact: auto; } .say { position: static; width: auto; height: auto; padding: 32px var(--m) 0; } .say h1 { font-size: clamp(28px, 5.6vw, 54px); }
+.hero .see { order: 3; position: relative; } .plain { margin-top: 20px; border-top: 1px solid var(--line-1); } .plain a { padding-block: 14px; justify-content: start; } .plain li + li { padding-left: 18px; }
+}
+@media (max-width: 600px) {
+.hero { --lh: 78px; --ctl-h: 52px; } .say { padding-top: 16px; gap: 9px; } .say h1 { font-size: clamp(25px, 7.7vw, 34px); } .say .one { font-size: 16px; line-height: 1.4; } .say .one span { display: none; } .say .nar { display: block; line-height: 1.4; } .plain i { display: none; }
+.say .go { max-width: none; margin-top: 3px; } .say .btn { width: 100%; min-height: 56px; } .say .tiny br { display: none; }
+.plain { grid-template-columns: .92fr 1.16fr 1fr; margin-top: 12px; padding-inline: var(--m) 8px; } .plain a { padding: 9px 4px 10px 0; gap: 2px; } .plain li + li { padding-left: 10px; } .phone .say .tiny br { display: none; } .plain b { font-size: min(16.5px, 4.2vw); white-space: nowrap; } .plain span { font-size: 13px; line-height: 1.3; text-underline-offset: 3px; }
+.read span { display: none; } .ctl { gap: 10px; }
+}
+.job { margin-top: 28px; } .job ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 32px; counter-reset: s; }
+.job li { counter-increment: s; } .step h3 { margin-top: 16px; } .step h3::before { content: counter(s) ' '; color: var(--tx-mut); font-weight: 400; } .step p { margin-top: 8px; } .step > button { margin-top: 20px; } .step .btn kbd { color: inherit; border-color: currentColor; }
+html:not(.js) :is(.track, .step > button) { display: none; }
+.js .job { --fh: clamp(300px, calc(100svh - 384px), 860px); display: grid; grid-template: 'tabs tabs' auto 'film step' var(--fh) 'line line' auto 'note note' auto / minmax(50%, min(63%, calc(var(--fh) * 1.5))) minmax(340px, 1fr); margin-inline: calc(-1 * var(--m)); }
+.js .job :is(.track, ol, li) { display: contents; } .steps { grid-area: tabs; } .job [data-line] { grid-area: line; } .job [data-note] { grid-area: note; }
+.js .job .film { grid-area: film; min-width: 0; } .js .job li:not(.on) .film { display: none; } .js .step { grid-area: step; } .js li:not(.on) .step { visibility: hidden; }
+.js .job .film-v { aspect-ratio: auto; height: 100%; border-width: 0 1px 0 0; } .js .job .film-v :is(img, video) { object-position: var(--at, 0 100%); }
+#step-1 .film { --at: 0 0; } #step-6 .film { --at: 50% 40%; }
+.job .film-b svg { top: 10px; bottom: auto; }
+.js .step { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 16px var(--m) 16px 40px; }
+.js .step h3 { margin: 0 0 6px; font-size: clamp(26px, 2.2vw, 32px); font-weight: 760; } .js .step h3::before { content: none; } .js .step p { font-size: 17.5px; margin-top: 10px; }
+.step .btn[aria-pressed]::before { content: ''; width: 14px; height: 14px; border: 1px solid currentColor; } .step .btn[aria-pressed=true]::before { background: var(--highlight); border-color: var(--highlight); }
+.steps { display: grid; grid-template-columns: repeat(6, 1fr); border-block: 1px solid var(--line-1); background: var(--bg-raised); }
+.steps button { position: relative; min-width: 0; min-height: 52px; padding: 0 0 0 16px; border: 0; background: none; color: var(--tx); font: 500 16px/1.2 var(--font); text-align: left; cursor: pointer; } .steps button + button { border-left: 1px solid var(--line-1); }
+.steps i { font: 500 .85em var(--mono); color: var(--tx-mut); margin-right: 4px; } .steps button:hover { background: var(--bg-hover); color: var(--tx-hi); } .steps button:focus-visible { outline-offset: -3px; z-index: 1; }
+.steps [aria-selected=true] { background: var(--bg-hover); color: var(--tx-hi); } .steps button::after { content: ''; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--highlight); transform: scaleX(0); transform-origin: 0; } .steps [aria-selected=true]::after { transform: scaleX(var(--u, 1)); }
+.job [data-line] { width: 100%; height: 104px; background: var(--bg-sunken); border-block: 1px solid var(--line-1); } .page .job [data-note] { max-width: none; min-height: 31px; padding: 10px var(--m) 0; }
+.js .job #step-3 .film { grid-row: film-start / line-end; } .js .job:has(#step-3.on) [data-line] { visibility: hidden; } .step .next { display: none; }
+.job .see { display: grid; grid-template-rows: minmax(0, 1fr) 92px 52px; background: var(--bg-sunken); border-right: 1px solid var(--line-1); --bg: var(--bg-sunken); } .job .see .lane { border-top: 1px solid var(--line-1); } .job .see .ctl { height: 52px; justify-content: space-between; border-bottom: 0; background: var(--bg-raised); padding-inline: var(--m) 8px; }
+html:not(.js) .job .see { grid-template-rows: auto 72px; } html:not(.js) .job .see .frame { aspect-ratio: 16 / 9; }
+@media (max-height: 820px) and (min-width: 861px) { .job .see { grid-template-rows: minmax(0, 1fr) 68px 52px; } }
+@media (max-width: 1080px) { .js .job { grid-template-columns: minmax(0, 1fr) minmax(300px, 40%); } .js .step { padding-left: 26px; } .js .step p { font-size: 16px; } }
+@media (max-width: 860px) {
+.job { margin-top: 22px; } .job ol { grid-template-columns: 1fr; gap: 34px; }
+.js .job { --fh: min(75vw, 48svh); grid-template: 'tabs' auto 'film' var(--fh) 'line' auto 'note' auto 'step' auto / minmax(0, 1fr); } .js .step { display: block; padding: 12px var(--m) 0; }
+.js .job .film-v { border-width: 0; } .js .job .film-v :is(img, video) { transform: scale(var(--z, 1.75)); transform-origin: var(--at, 0 100%); } #step-1 .film { --at: 0 8%; } #step-4 .film { --at: 12% 100%; } #step-5 .film { --at: 34% 100%; } #step-6 .film { --at: 100% 48%; } #step-2.press .film { --at: 0 0; } #step-2 video { transition: transform-origin .4s; }
+.js .step h3 { font-size: 25px; } .js .step p { font-size: 16.5px; margin-top: 8px; } .js .step .btn { margin-top: 16px; min-width: 0; padding-inline: 18px; margin-right: 8px; } .js .step .next { display: inline-flex; }
+.page .job [data-note] { min-height: 52px; } .steps button { padding: 6px 0; text-align: center; font-size: 13.5px; min-height: 54px; } .steps i { display: block; margin: 0 0 2px; } .job [data-line] { height: 76px; }
+.job .see { grid-template-rows: minmax(0, 1fr) 62px 52px; }
+}
+.wall { display: grid; grid-template-columns: minmax(0, 1fr) 42%; margin: 24px calc(-1 * var(--m)) 0; border-block: 1px solid var(--line-1); }
+.wall .in { display: flex; flex-direction: column; border-right: 3px solid var(--highlight); background: var(--bg-sunken); } .wall .in .frame { flex: 1; min-height: 290px; } .wall .in .frame img { object-fit: contain; } .wall .in .lane { height: 110px; } .wall .in .still { right: 0; }
+.wall .n-side { font: 760 26px/1 var(--head); font-stretch: 112%; color: var(--tx-hi); letter-spacing: -.02em; }
+.wall .n-stay { position: absolute; z-index: 2; left: var(--m); top: 28px; } .wall .n-stay ul { display: grid; gap: 2px; margin-top: 14px; }
+.wall .out { display: flex; flex-direction: column; min-width: 0; }
+.n-net { --w: 172px; --fx: 128px; --y: 11px; position: relative; padding: 28px var(--m) 0 var(--w); } .n-net .n-side { margin-left: calc(36px - var(--w)); }
+.n-net dl { display: grid; margin-top: 26px; } .n-net .n-end { position: relative; } .n-net .n-get { padding-bottom: 26px; } .n-net .n-end dd { margin-top: 4px; max-width: 38ch; line-height: 1.45; } .n-net .n-end dt { font: 500 15px/22px var(--mono); color: var(--tx-hi); letter-spacing: -.03em; } .n-net .n-end dt::before { content: ''; position: absolute; left: -26px; top: calc(var(--y) - 7px); width: 14px; height: 14px; border: 3px solid var(--tx-hi); background: var(--bg); }
+.n-net .n-get::before, .n-net .n-get::after, .n-net .n-ask::before { content: ''; position: absolute; background: var(--ctl); transition: background .2s; }
+.n-net .n-get::before { left: calc(56px - var(--w)); right: calc(100% + 26px); top: calc(var(--y) - 3px); height: 6px; } .n-net .n-get::after { left: calc(var(--fx) - var(--w)); width: 6px; top: var(--y); bottom: calc(-3px - var(--y)); } .n-net .n-ask::before { left: calc(var(--fx) - var(--w)); right: calc(100% + 26px); top: calc(var(--y) - 3px); height: 6px; }
+.n-net .n-sock { position: absolute; left: -3px; top: 73px; width: 9px; height: 40px; background: var(--bg-sunken); border: 3px solid var(--highlight); border-left: 0; } .n-net .n-sock::after { content: ''; position: absolute; left: 0; top: -17px; width: 7px; height: 7px; background: var(--ok); }
+.wall .n-plug { position: absolute; z-index: 2; left: 2px; top: 73px; cursor: grab; touch-action: none; user-select: none; transform: translateX(var(--pull, 0)); transition: transform .3s cubic-bezier(.3, 1.3, .5, 1); } .wall .n-plug.n-held { cursor: grabbing; transition: none; } .wall .n-plug .n-body { fill: var(--tx-hi); } .wall .n-plug .n-boot { fill: var(--ctl); } .wall .n-plug .n-pins { stroke: var(--bg); stroke-width: 3; } .wall .n-plug:hover .n-body { fill: var(--highlight); }
+.wall .n-pk { position: absolute; z-index: 1; left: -5px; top: -5px; width: 10px; height: 10px; background: var(--highlight); opacity: 0; pointer-events: none; }
+.wall .n-sw { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; color: var(--tx-hi); cursor: pointer; } .wall .n-sw input { position: absolute; opacity: 0; } .wall .n-sw i { flex: none; position: relative; width: 40px; height: 22px; border: 2px solid var(--ctl); } .wall .n-sw i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 12px; height: 12px; background: var(--ctl); transition: transform .15s; } .wall .n-sw input:checked + i { border-color: var(--highlight); } .wall .n-sw input:checked + i::after { background: var(--highlight); transform: translateX(18px); } .wall .n-sw input:focus-visible + i { outline: 2px solid var(--highlight); outline-offset: 3px; }
+.wall .n-cut { display: flex; align-items: center; gap: 12px 20px; padding: 14px var(--m) 22px 36px; } .page .wall .n-cut { max-width: none; } .wall .n-cut .btn { flex: none; min-width: 168px; } .wall .n-cut span { min-height: 3em; display: flex; align-items: center; line-height: 1.4; } html:not(.js) :is(.n-cut, .n-set, .after .btn) { display: none; } html:not(.js) .n-net { padding-bottom: 22px; }
+.n-week { position: relative; height: 110px; margin-top: auto; border-top: 1px solid var(--line-1); background: var(--bg-sunken); } .n-week p { position: absolute; left: 36px; top: 9px; z-index: 1; padding-right: 8px; background: var(--bg-sunken); font-size: 14px; color: var(--tx-mut); }
+.n-week ol { display: grid; grid-template-columns: repeat(7, 1fr); height: 100%; } .n-week li { position: relative; } .n-week li + li { border-left: 1px solid var(--line-1); } .n-week span { position: absolute; left: 6px; bottom: 3px; font: 400 11px/1 var(--mono); color: var(--tx-mut); }
+.n-week i { position: absolute; bottom: 20px; background: var(--highlight); } .n-week .n-asked { left: 12%; width: 4px; height: 16px; } .n-week .n-got { left: 45%; width: 40%; height: 40px; background: none; } .n-week .n-got::before { content: ''; position: absolute; inset: 0; background: var(--highlight); -webkit-mask: var(--dither) 0 100% / 8px; mask: var(--dither) 0 100% / 8px; }
+.n-week::after { content: ''; position: absolute; left: 0; bottom: 18px; height: 3px; width: 100%; background: var(--tx-mut); transform-origin: 0 0; transform: scaleX(var(--now, 1)); } .n-week .n-now { position: absolute; left: 0; bottom: 14px; width: 100%; height: 11px; transform: translateX(calc(var(--now, 0) * 100%)); display: none; } .n-week .n-now::before { content: ''; display: block; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; background: var(--highlight); }
+.n-week.n-live { overflow: hidden; } .n-week.n-live .n-now { display: block; } .n-week.n-live i:not(.on) { visibility: hidden; }
+.n-net.n-noask .n-ask::before, .pulled .n-net :is(.n-get, .n-ask)::before, .pulled .n-net .n-get::after { background: var(--line-3); } .n-net.n-noask .n-ask :is(dt, dd:not(.n-set)), .pulled .n-net .n-end :is(dt, dd:not(.n-set)) { color: var(--tx-mut); } .n-net.n-noask .n-ask dt, .pulled .n-net .n-end dt { text-decoration: line-through; } .n-net.n-noask .n-ask b, .pulled .n-net b { color: inherit; } .pulled .n-cut .btn { border-color: var(--highlight); } .n-net.n-noask .n-ask.n-end dt::before, .pulled .n-net .n-end dt::before { border-color: var(--ctl); }
+.pulled .n-plug { --pull: 36px; } .pulled .n-net .n-sock::after { background: var(--line-3); } .pulled .n-plug.n-held { --pull: var(--hand); } .wall .n-plug.n-held { --pull: var(--hand); }
+.pulled .btn:not(.line) { background: var(--line-3); color: var(--tx); } .pulled main a[href^="https:"]:not(.btn) { color: var(--tx-mut); }
+.ledger { margin-top: 28px; } .ledger h3, .proof h3 { font-size: 26px; } .ledger summary { cursor: pointer; font-size: 18px; } .ledger summary:hover h3 { color: var(--highlight); } .ledger summary h3 { display: inline; margin-left: 4px; } .page .none { margin-top: 14px; max-width: none; }
+.ledger table { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 16px; line-height: 1.45; } .ledger th, .ledger td { text-align: left; vertical-align: top; padding: 9px 24px 9px 0; border-top: 1px solid var(--line-1); font-weight: 400; } .ledger thead th { border: 0; color: var(--tx-mut); font-size: 14px; } .ledger thead th:nth-child(1) { width: 15%; } .ledger thead th:nth-child(2), .ledger thead th:nth-child(3) { width: 29%; } .ledger thead th:nth-child(4) { width: 19%; } .ledger thead th:last-child { white-space: nowrap; padding-right: 0; } .ledger tbody th { color: var(--tx-hi); font-weight: 500; white-space: nowrap; } .ledger td a { padding-block: 7px; }
+.duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 32px clamp(32px, 5vw, 80px); align-items: start; margin-top: 30px; } .proof > summary { list-style: none; pointer-events: none; } .proof > summary::-webkit-details-marker { display: none; } .proof details { border-top: 1px solid var(--line-1); min-width: 0; } .proof details summary { padding: 11px 0; color: var(--tx-hi); font-weight: 500; font-size: 18px; cursor: pointer; } .proof details summary:hover { color: var(--highlight); } .proof > summary { margin-bottom: 10px; } .proof details > p { padding: 0 0 16px 20px; }
+.proof .links { max-width: none; padding-top: 14px; border-top: 1px solid var(--line-1); } .proof pre { margin: 0 0 14px 20px; padding: 12px 14px; background: var(--bg-sunken); border: 1px solid var(--line-2); white-space: pre-wrap; overflow-wrap: anywhere; } .proof pre code { font-size: 13px; line-height: 1.6; } .proof .after { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.free { display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 32px 40px; align-items: start; } .free > div + div { display: grid; gap: 14px; } .page .free h2 { font-size: clamp(26px, 2.3vw, 34px); }
+.n-till { width: 100%; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .35)); padding-inline: 12px; border-top: 8px solid var(--line-3); overflow: hidden; }
+.receipt { padding: 16px 18px 26px; background: #F4F1EA; color: #1B1A17; font: 400 14px/1 var(--mono); -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 18px 100%; mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 18px 100%; }
+.receipt p { font-size: 14px; padding-bottom: 14px; border-bottom: 2px dashed #1B1A17; } .receipt dl { padding-top: 8px; } .receipt dl div { display: flex; justify-content: space-between; padding: 4.5px 0; } .receipt .sum { margin-top: 8px; padding-top: 14px; border-top: 2px dashed #1B1A17; font-weight: 700; font-size: 20px; }
+@media (prefers-reduced-motion: no-preference) { .n-till.wait .receipt { transform: translateY(-101%); } .n-till.print .receipt { animation: print 1.7s steps(10) both; } } @keyframes print { from { transform: translateY(-101%); } }
+@media (max-width: 1000px) {
+.wall { grid-template-columns: minmax(0, 1fr); margin-top: 30px; } .wall .in { border-right: 0; } .wall .in .frame { flex: none; min-height: 0; height: min(38vw, 330px); } .wall .in .lane { height: 72px; } .wall .n-side { font-size: 21px; }
+.wall .n-stay { position: relative; left: 0; top: 0; padding: 18px var(--m) 10px; } .wall .n-stay ul { display: block; margin-top: 6px; } .wall .n-stay li { display: inline; font-size: 15px; } .wall .n-stay li + li { text-transform: lowercase; } .wall .n-stay li:not(:last-child)::after { content: ', '; }
+.wall .out { border-top: 3px solid var(--highlight); }
+.n-net { --w: calc(var(--m) + 62px); --fx: calc(var(--m) + 14px); padding-top: 30px; } .n-net .n-side { margin-left: 14px; } .n-net dl { margin-top: 46px; } .n-net .n-get { padding-bottom: 22px; } .n-net .n-end dd { max-width: 60ch; }
+.n-net .n-get::before { left: calc(var(--fx) - var(--w)); } .n-net .n-get::after { top: -34px; }
+.n-net .n-sock { left: calc(var(--fx) - 17px); top: -3px; width: 40px; height: 9px; border: 3px solid var(--highlight); border-top: 0; } .n-net .n-sock::after { left: 43px; top: 5px; }
+.wall .n-plug { left: calc(var(--fx) - 34px); top: 19px; rotate: 90deg; } .pulled .n-plug { --pull: 22px; }
+.wall .n-cut { padding: 10px var(--m) 18px; }
+}
+@media (max-width: 860px) {
+.ledger { margin-top: 8px; border-bottom: 1px solid var(--line-1); } .proof h3 { font-size: 22px; } .ledger summary { padding: 11px 0; } .ledger summary h3 { margin: 0; font: 500 18px/1.4 var(--font); letter-spacing: 0; } .proof > summary { list-style: revert; pointer-events: auto; cursor: pointer; padding: 11px 0; margin: 0; } .proof > summary h3 { display: inline; margin-left: 0; font: 500 18px/1.4 var(--font); letter-spacing: 0; } .proof { border-block: 1px solid var(--line-1); } .duo { margin-top: 20px; } .ledger thead { display: none; } .ledger table { font-size: 15.5px; } .ledger tr { position: relative; display: grid; gap: 2px; padding: 12px 0; border-top: 1px solid var(--line-1); } .ledger th, .ledger td { display: block; border: 0; padding: 0; } .ledger td { padding-left: 3.6em; position: relative; } .ledger td::before { content: attr(data-h); position: absolute; left: 0; color: var(--tx-mut); font-size: 14px; } .ledger td:last-child { position: absolute; right: 0; top: 12px; padding: 0; } .ledger td:last-child::before, .ledger .n-plain { display: none; }
+}
+@media (max-width: 1180px) { .duo { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .free { grid-template-columns: minmax(0, 1fr); gap: 20px; } .n-week, .wall .in .frame { display: none; } .wall .n-cut { align-items: stretch; flex-direction: column; } .wall .n-cut span { min-height: 2.8em; align-items: flex-start; } }
+.k::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 9px; background: var(--k); } .k.you { --k: var(--highlight); } .k.flow { --k: var(--reality); } .k.shots { --k: var(--tx-mut); }
+.race { margin-top: 22px; } .clocks { display: flex; justify-content: space-between; gap: 12px 40px; } .clocks div { display: flex; flex-direction: column; justify-content: end; } .clocks div + div { text-align: right; }
+.clocks dt { color: var(--tx); } .clocks dd { margin-top: 6px; font: 500 clamp(30px, 4vw, 56px)/1 var(--mono); letter-spacing: -.07em; color: var(--tx-hi); }
+.hour { position: relative; height: 164px; margin-top: 14px; background: var(--bg-sunken); border-bottom: 1px solid var(--line-3); }
+.hour canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; } .hour .played { position: absolute; left: 0; bottom: 0; width: 6.67%; height: 14px; background: var(--highlight); box-shadow: 2px 0 0 var(--bg-sunken), 0 -2px 0 var(--bg-sunken); }
+.hour .full { position: absolute; inset: 0; background: var(--reality); -webkit-mask: var(--dither); mask: var(--dither); } .js .hour .full { display: none; } .hour .played::after { content: 'Normal speed'; position: absolute; left: calc(100% + 8px); top: 0; font: 400 12px/14px var(--mono); letter-spacing: -.03em; white-space: nowrap; color: var(--tx); }
+.hour input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; appearance: none; } .hour input::-webkit-slider-thumb { appearance: none; width: 2px; height: 190px; } .hour input::-moz-range-thumb { width: 2px; height: 190px; border: 0; }
+.grab { position: absolute; left: 0; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; display: grid; place-items: center; background: var(--reality); color: var(--on-pink); border-radius: 2px; pointer-events: none; } .grab svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.hour:has(input:focus-visible) .grab { outline: 2px solid var(--tx-hi); outline-offset: 3px; } html:not(.js) :is(.hour input, .grab, .drag, .made, .yours) { display: none; } html:not(.js) .hour .played::after { content: none; }
+.page .ticks { display: flex; justify-content: space-between; max-width: none; margin-top: 8px; font: 400 13px/1 var(--mono); color: var(--tx-mut); letter-spacing: -.03em; } .ticks span { width: 0; white-space: nowrap; display: flex; justify-content: center; } .ticks span:first-child { justify-content: start; } .ticks span:last-child { justify-content: end; }
+.race figcaption { margin-top: 12px; color: var(--tx-mut); font-size: 15px; }
+.yours { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: 16px; } .yours .btn { min-width: 172px; } .yours output { display: inline-block; min-width: 6.4em; color: var(--tx-hi); font-weight: 500; } .yours input { width: min(320px, 100%); height: 44px; margin: 0; accent-color: var(--highlight); }
+.draft { display: flex; flex-wrap: wrap; gap: 16px 56px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-1); } .draft dd { font: 740 27px/1.2 var(--head); font-stretch: 108%; letter-spacing: -.02em; color: var(--tx-hi); min-width: 5.6em; }
+.and { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 56px; margin-top: 14px; } .page .and p { max-width: none; } .and .fold { grid-column: 1 / -1; }
+@media (max-width: 860px) {
+.race { margin-top: 24px; } .clocks dt { font-size: 15px; line-height: 1.3; } .clocks div { flex: 1; } .hour { height: 148px; } .hour input::-webkit-slider-thumb { height: 148px; } .race figcaption { font-size: 14.5px; }
+.yours { gap: 4px 12px; font-size: 15.5px; } .yours .btn { min-width: 138px; padding: 0 8px; } .yours output { min-width: 0; } .yours input { width: 100%; }
+.draft { display: grid; gap: 0; margin-top: 8px; padding-top: 8px; } .draft div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 5px 0; } .draft dd { flex: none; font-size: 20px; min-width: 0; } .and { grid-template-columns: minmax(0, 1fr); margin-top: 12px; }
+}
+.match { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 0 56px; margin-top: 32px; align-items: start; }
+.match fieldset { display: grid; min-width: 0; } .match legend { padding: 0 0 12px; color: var(--tx); }
+.match label { position: relative; display: block; cursor: pointer; } .match label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.match label span { display: block; padding: 8px 0 8px 20px; border-left: 3px solid var(--line-2); } .match label b { display: block; font: 780 clamp(56px, 5.6vw, 84px)/.95 var(--head); font-stretch: 108%; letter-spacing: -.04em; color: var(--tx-mut); } .match label small { font-size: 16px; color: var(--tx-mut); }
+.match label:hover b { color: var(--tx-hi); } .match :checked + span { border-color: var(--highlight); } .match :checked + span :is(b, small) { color: var(--tx-hi); } .match :focus-visible + span { outline: 2px solid var(--highlight); outline-offset: 3px; }
+.score:has([value=is]:checked) .match :is(figure .was, g.was), .score:has([value=was]:checked) .match :is(figure .is, g.is) { visibility: hidden; }
+.turns { position: relative; height: 240px; background: var(--bg-sunken); border-block: 1px solid var(--line-1); } .turns svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.turns path { vector-effect: non-scaling-stroke; fill: none; stroke-linejoin: round; stroke-linecap: round; } .turns .band { fill: var(--reality); fill-opacity: .13; stroke: none; } .turns .ln { stroke-width: 2.5; } .turns .man { stroke: var(--tx-val); } .turns .flow { stroke: var(--reality); }
+.turns .dot { stroke: var(--reality); stroke-width: 13; } .turns .ring { stroke: var(--spd-7); stroke-width: 15; } .turns .hole { stroke: var(--bg-sunken); stroke-width: 9; }
+.turns span { position: absolute; left: 10px; font-size: 15px; line-height: 1; color: var(--tx-hi); } .lane-a { top: 3%; } .lane-b { top: 52.5%; } .turns em { position: absolute; transform: translateX(-50%); font: 500 14px/1.6 var(--font); color: var(--tx-hi); }
+.match figcaption { margin-top: 14px; } .count { display: grid; font-size: 19px; } .count span { grid-area: 1 / 1; } .match .tiny { max-width: none; margin-top: 6px; } .d { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 50%; background: var(--reality); } .d.no { margin-left: 16px; background: none; border: 3px solid var(--spd-7); }
+.kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 64px; margin-top: 36px; align-items: start; } .kinds figure { display: grid; } .page .kinds h3 { font-size: 19px; margin-bottom: 6px; }
+.ruler { display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: center; } .ruler .who { color: var(--tx-hi); }
+.rule { position: relative; height: 44px; border-inline: 1px solid var(--line-3); background: linear-gradient(var(--line-3), var(--line-3)) 0 50% / 100% 1px no-repeat; }
+.rule i { position: absolute; left: calc(var(--a) * 100%); width: calc((var(--b) - var(--a)) * 100%); top: 50%; height: 6px; margin-top: -3px; background: var(--reality); }
+.rule b { position: absolute; top: 6px; bottom: 6px; display: flex; align-items: start; font: 500 16px/1 var(--mono); letter-spacing: -.04em; } .rule .was { right: calc(100% - var(--a) * 100%); padding-right: 9px; border-right: 2px solid var(--ctl); color: var(--tx-mut); } .rule .v3 { left: calc(var(--b) * 100% - 2px); padding-left: 9px; border-left: 2px solid var(--highlight); }
+.page .ends { display: flex; justify-content: space-between; max-width: none; margin: 6px 0 0 128px; font: 400 13px/1 var(--mono); color: var(--tx-mut); }
+.kinds figcaption { display: flex; gap: 28px; margin: 16px 0 0 128px; font-size: 15px; } .key::before { content: ''; display: inline-block; width: 2px; height: 14px; margin-right: 9px; vertical-align: -2px; background: var(--ctl); } .key.is::before { background: var(--highlight); }
+.score .note { display: grid; gap: 8px; } .page .score .note p { max-width: 68ch; } .score .note .lead { font: 700 22px/1.3 var(--head); font-stretch: 106%; letter-spacing: -.01em; color: var(--tx-hi); }
+@media (max-width: 860px) {
+.match { grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 28px; } .match fieldset { grid-template-columns: 1fr 1fr; } .match legend { font-size: 15.5px; } .match label span { padding: 6px 0 8px 14px; } .match label b { font-size: 54px; } .turns { height: 200px; margin-inline: calc(-1 * var(--m)); } .count { font-size: 17.5px; } .turns .dot { stroke-width: 11; } .turns .ring { stroke-width: 13; } .turns .hole { stroke-width: 7; }
+.kinds { grid-template-columns: minmax(0, 1fr); gap: 22px; margin-top: 24px; } .ruler { grid-template-columns: 104px minmax(0, 1fr); } .ruler .who { font-size: 15px; } .rule { height: 36px; } .score .note .lead { font-size: 19px; } .rule b { top: 5px; bottom: 5px; font-size: 13px; } .rule .v3 { padding-left: 5px; } .page .ends { margin-left: 104px; } .kinds figcaption { margin: 10px 0 0; }
+}
+.card .pick { margin-top: 28px; } .pick table { width: 100%; border-collapse: collapse; line-height: 1.4; } .pick :is(th, td) { padding: 14px 24px 14px 0; border-top: 1px solid var(--line-2); text-align: left; vertical-align: top; font-weight: 400; } .pick thead th { border: 0; color: var(--tx-mut); font-size: 14px; } .pick tbody b { color: var(--tx-hi); } .pick table small, .pick .then { display: block; margin-top: 3px; font-size: 14.5px; color: var(--tx-mut); }
+html.js .pick:not(:has(form)) { min-height: 330px; } html.js .pick:not(:has(form)) table { visibility: hidden; }
+.pick fieldset { display: flex; min-width: 0; } .pick legend { margin-bottom: 12px; color: var(--tx-mut); }
+.pick label { flex: 1 1 0; position: relative; cursor: pointer; } .pick input { position: absolute; opacity: 0; inset: 0; margin: 0; } .pick label > span { display: block; height: 100%; padding: 18px 18px 16px; border: 1px solid var(--ctl); margin-left: -1px; font: 720 21px/1.15 var(--head); font-stretch: 106%; color: var(--tx-hi); } .pick label small { display: block; margin-top: 6px; font: 400 15px/1.35 var(--font); color: var(--tx-mut); }
+.pick label:hover > span { background: var(--bg-raised); } .pick input:checked + span { background: var(--bg-card); box-shadow: inset 0 5px 0 var(--highlight); } .pick input:focus-visible + span { outline: 2px solid var(--highlight); outline-offset: 3px; position: relative; z-index: 1; }
+.look { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 16px; } .page .look { max-width: none; } .look span { flex: 1 1 260px; color: var(--tx-mut); font-size: 15.5px; line-height: 1.4; }
+.ans { display: grid; grid-template-columns: 1.45fr 1fr; gap: 18px 64px; align-items: start; min-height: 132px; padding-top: 24px; margin-bottom: 10px; } .page .ans h3 { font-size: clamp(25px, 2.7vw, 40px); line-height: 1.1; letter-spacing: -.02em; max-width: 28ch; } .ans dl { display: grid; gap: 8px; padding-top: 4px; } .ans dl div { display: grid; grid-template-columns: 7.2em 1fr; } .ans dt { color: var(--tx-mut); } .ans dd { color: var(--tx-hi); } .ans dd::first-letter { text-transform: uppercase; }
+.page .rest + .fold .tiny { max-width: 120ch; } .page .rest { max-width: 100ch; margin-bottom: 8px; }
+@media (max-width: 860px) {
+.card .pick { margin-top: 26px; } .pick thead { display: none; } .pick tr { display: grid; gap: 4px; padding: 14px 0; border-top: 1px solid var(--line-2); } .pick :is(th, td) { display: block; border: 0; padding: 0; } .pick td { position: relative; padding-left: 8em; } .pick td::before { content: attr(data-h); position: absolute; left: 0; color: var(--tx-mut); font-size: 14px; }
+.pick fieldset { display: grid; grid-template-columns: 1fr 1fr; } .pick label > span { margin: -1px 0 0 -1px; padding: 14px 12px 12px; font-size: 18px; } .pick label small { font-size: 14px; }
+.ans { grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 22px; min-height: 186px; align-content: start; }
+}
+.page > .get { display: grid; grid-template-columns: 1.7fr 1fr; padding: 0; border-block: 1px solid var(--line-1); }
+.get .main { padding: clamp(36px, 4vw, 56px) 64px 32px var(--m); background: var(--bg-raised); border-right: 3px solid var(--highlight); overflow: hidden; } .page .get h2 { max-width: 12ch; }
+.get .zip { padding: clamp(36px, 4vw, 56px) var(--m) 32px 40px; display: grid; gap: 14px; align-content: start; justify-items: start; } .get .zip p { max-width: 34ch; } .get .zip .btn + .tiny { margin-top: -6px; }
+.huge { position: relative; max-width: 760px; margin-top: 26px; display: flex; justify-content: space-between; min-height: 104px; padding: 18px 32px; font-size: clamp(22px, 2.5vw, 36px); letter-spacing: -.015em; } .huge small { font: 500 15px/1.3 var(--mono); letter-spacing: -.04em; }
+.btn.huge::before { content: ''; position: absolute; inset: 0 0 0 auto; width: 0; background: var(--bg-raised); -webkit-mask: var(--dither) 0 0 / 16px; mask: var(--dither) 0 0 / 16px; transition: width .25s steps(8); } .btn.huge:active { background: var(--highlight); color: var(--on-pink); } .btn.huge:active::before { width: 46%; } .huge > * { position: relative; }
+.page .get .links { align-items: baseline; gap: 4px 24px; } .page .rec { margin-top: 18px; font-size: 18px; max-width: none; } .page .rec + .tiny { margin-top: 6px; max-width: none; }
+.page .cmp { grid-column: 1 / -1; max-width: none; padding: 14px var(--m); border-top: 1px solid var(--line-1); font-size: 15px; color: var(--tx-mut); }
+.pulled .get .zip .btn { opacity: .6; }
+.nb { white-space: nowrap; } .page .start .who { margin-top: 8px; max-width: none; } .start .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 20px 40px; } .start .line { display: flex; align-items: center; gap: 12px; } html:not(.js) .start .line { display: none; } .page .start h2 { max-width: 26ch; min-height: 1.05em; }
+.start .time { display: flex; gap: 3px; margin-top: 20px; padding-bottom: 48px; } .start .time i { flex: 1 1 0; min-width: 7px; height: 34px; font-style: normal; position: relative; transition: flex-grow .4s cubic-bezier(.3, .8, .3, 1); } .start .time i::before { content: ''; position: absolute; inset: 0; background: var(--c); } .start .time .s-file { flex-grow: .06; } .start .time .s-un::before { -webkit-mask: var(--dither) 0 0 / 12px; mask: var(--dither) 0 0 / 12px; }
+.start .time span { position: absolute; top: 42px; left: 0; font-size: 15px; line-height: 1.3; color: var(--tx-mut); white-space: nowrap; } .start .time b { display: block; color: var(--tx-hi); }
+.start .s-file { --c: var(--spd-1); } .start :is(.s-dl, .s-un) { --c: var(--spd-3); } .start .s-dr { --c: var(--highlight); }
+.start ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 26px; } .start li { display: grid; gap: 10px; align-content: start; } .start li h3 { margin-top: 8px; padding-top: 12px; border-top: 5px solid var(--c); }
+.s-pic { position: relative; aspect-ratio: 2.4; display: grid; place-items: center; background: var(--bg-sunken); border: 1px solid var(--line-1); overflow: hidden; } .start .pic .film-v { aspect-ratio: 16 / 9; }
+.win { display: grid; gap: 6px; width: min(300px, 82%); padding: 14px 18px; background: var(--bg-card); border: 1px solid var(--line-4); border-radius: 8px; font-size: 15px; line-height: 1.4; } .win .w-t { display: flex; align-items: center; gap: 12px; color: var(--tx-hi); font-size: 19px; font-weight: 500; } .win .w-r { display: flex; justify-content: space-between; } .win .w-b { justify-self: end; margin-top: 4px; padding: 6px 20px; border-radius: 4px; background: var(--reality); color: var(--bg); font-weight: 500; }
+.strip { display: block; } .s-cuts { position: absolute; inset: 14% 0 auto; display: flex; gap: 3px; height: 17%; } .s-cuts i { background: var(--line-3); } .s-cuts i:nth-child(even) { background: var(--line-4); } .strip .s-line { position: absolute; inset: 44% 0 12%; } .strip .still { right: 0; top: 0; height: 100%; width: 130%; } .strip polyline { stroke: var(--highlight); stroke-width: 3; }
+.folds { margin-top: 30px; border-bottom: 1px solid var(--line-1); } .folds > summary { display: none; } @media (min-width: 861px) { .folds { columns: 2; column-gap: clamp(32px, 5vw, 80px); } .folds > details { break-inside: avoid; } } .folds details { border-top: 1px solid var(--line-1); } .folds summary { padding: 13px 0; color: var(--tx-hi); font-weight: 500; cursor: pointer; } .folds summary:hover { color: var(--highlight); } .folds p { padding-bottom: 12px; font-size: 15.5px; } .sum code { display: block; margin-top: 4px; overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 860px) {
+.page > .get { grid-template-columns: minmax(0, 1fr); } .get .main { padding: 32px var(--m) 26px; border-right: 0; border-bottom: 3px solid var(--highlight); } .page .get h2 { max-width: none; } .get .cmp { display: none; } .huge { flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; min-height: 96px; padding: 16px 20px; }
+.get .zip { padding: 30px var(--m); }
+.start .time { margin-top: 14px; padding-bottom: 44px; } .start .time span { font-size: 14px; } .start .time .s-un span { display: none; } .start .time .s-dr span { left: auto; right: 0; text-align: right; } .start ol { grid-template-columns: minmax(0, 1fr); gap: 30px; margin-top: 24px; } .folds { margin-top: 24px; border-top: 1px solid var(--line-1); } .folds > summary { display: list-item; } .folds > details { margin-left: 18px; } .start li .s-pic { display: none; } .start .pic { max-width: 440px; } .start li h3 { margin-top: 4px; }
+}
+.bench { margin: 24px calc(var(--m) * -1) 0; } .b-lane { position: relative; height: 190px; border-block: 1px solid var(--line-1); overflow: hidden; } .b-lane canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.b-still { position: absolute; left: calc(var(--m) + 76px); top: 26px; width: 1048px; height: 138px; overflow: visible; fill: none; stroke: var(--spd-2); stroke-width: 2.5; stroke-linejoin: round; } .bench.on .b-still { visibility: hidden; }
+.b-ctl { display: flex; align-items: center; gap: 12px 24px; padding: 16px var(--m); } .page .b-ctl p { flex: 1; max-width: none; min-height: 1.55em; } .keys { white-space: nowrap; } .b-ctl p b { margin-right: 8px; font: 700 19px/1.3 var(--head); font-stretch: 106%; }
+.b-ctl .play { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--ctl); border-radius: 2px; background: none; color: var(--tx-hi); cursor: pointer; } .b-ctl .play:hover { border-color: var(--tx-hi); } .b-ctl .play svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.toy { display: flex; align-items: baseline; gap: 8px 40px; margin-top: 26px; padding-block: 16px; border-block: 1px solid var(--line-1); } .toy h3 { flex: none; } .page .toy p { max-width: 90ch; }
+.amt { display: flex; align-items: center; gap: 14px; } .amt input { width: 170px; height: 44px; margin: 0; accent-color: var(--highlight); cursor: pointer; } .amt output { width: 5.5ch; font: 500 15px/1 var(--mono); color: var(--tx-hi); } .amt.idle { opacity: .45; }
+html:not(.js) .js-only { display: none; } html:not(.js) .b-ctl { display: none; } html:not(.js) .looks { margin-top: 16px; } html:not(.js) .looks button { cursor: default; }
+.looks { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; padding-inline: var(--m); }
+.looks button { position: relative; padding: 10px 10px 11px; border: 1px solid var(--line-2); border-radius: 2px; background: var(--bg-raised); color: var(--tx-mut); text-align: left; font: 400 14px/1.3 var(--font); cursor: pointer; } .looks button:hover { border-color: var(--tx-mut); }
+.looks svg { width: 100%; height: 50px; margin-bottom: 8px; overflow: hidden; fill: none; stroke: var(--reality); stroke-width: 2; stroke-linejoin: round; } .looks path { vector-effect: non-scaling-stroke; } .looks .was { stroke: var(--ctl); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.looks b { display: block; font: 700 15px/1.25 var(--head); font-stretch: 100%; } .looks span { display: block; }
+.js .looks [aria-pressed=true] { border-color: var(--highlight); box-shadow: inset 0 3px var(--highlight); background: var(--bg-hover); } .js .looks [aria-pressed=true] svg { stroke: var(--highlight); }
+.bench figcaption { padding: 12px var(--m) 0; font-size: 14px; color: var(--tx-mut); }
+.stage { position: relative; margin-top: 28px; } .stage summary { display: block; padding: 14px 0 15px 22px; border-left: 2px solid var(--line-2); cursor: pointer; list-style: none; } .stage summary::-webkit-details-marker { display: none; }
+.stage summary b { display: block; font: 700 20px/1.3 var(--head); font-stretch: 106%; } .stage summary span { display: block; font-size: 15.5px; color: var(--tx-mut); } .stage summary:hover b { color: var(--highlight); } .stage [open] summary { border-color: var(--highlight); } .stage [open] summary span { color: var(--tx); }
+.stage .film { position: relative; } .stage .film .film-v { overflow: visible; } .stage .film-b svg { right: 0; bottom: -46px; background: none; color: var(--tx-hi); } .stage .film figcaption { padding-right: 52px; min-height: 40px; }
+@media (min-width: 861px) {
+.stage { --w: 52%; min-height: calc((100vw - 2 * var(--m)) * .52 * .668 + 62px); }    .stage details { width: calc(100% - var(--w) - 40px); } .stage summary { padding-block: 6px 7px; }
+.stage .pane { position: absolute; top: 0; right: 0; width: var(--w); }
+}
+@media (max-width: 1180px) { .looks { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 860px) {
+.stage figcaption { padding-inline: var(--m); } .toy { display: block; } .toy p { margin-top: 6px; }
+.bench { margin-top: 22px; } .b-lane { height: 146px; } .b-still { left: calc(var(--m) + 50px); top: 20px; width: 605px; height: 106px; }
+.b-ctl { flex-wrap: wrap; padding-block: 12px; } .page .b-ctl p { flex: 1 1 0; line-height: 1.35; min-height: 3.9em; display: grid; align-content: center; } .amt { flex: 1 1 100%; min-width: 0; } .amt input { flex: 1; min-width: 0; }
+.looks { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 30%; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: var(--m); scrollbar-width: none; } .looks button { padding: 8px 8px 9px; } .looks svg { height: 36px; margin-bottom: 6px; } .looks b { font-size: 14px; } .looks span { font-size: 13px; }
+.stage summary { position: relative; padding: 6px 40px 7px 16px; } .stage summary b { font-size: 18px; line-height: 1.25; } .stage summary span { font-size: 14.5px; line-height: 1.35; } .stage summary::after { content: ''; position: absolute; right: 8px; top: 18px; width: 9px; height: 9px; border: solid var(--tx-mut); border-width: 0 2px 2px 0; transform: rotate(45deg); } .stage [open] summary::after { top: 23px; transform: rotate(225deg); } .stage .pane { padding: 4px 0 18px; margin-inline: calc(var(--m) * -1); } .stage .film-v { border-inline: 0; }
+}
+.f1-say { display: flex; align-items: center; gap: 24px; } .f1 { flex: none; width: 84px; height: 78px; border: 1px solid var(--ctl); border-bottom-width: 9px; border-radius: 7px; background: var(--bg-card); color: var(--tx-hi); font: 700 28px/1 var(--mono); cursor: pointer; } .f1:hover { border-color: var(--tx-hi); } .f1.down { border-bottom-width: 2px; margin-top: 7px; height: 71px; background: var(--highlight); color: var(--on-pink); border-color: var(--highlight); }
+html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor: default; } @media (hover: hover) { .f1-tap { display: none; } } @media (hover: none) { .f1-point { display: none; } }
+.hp { position: relative; margin: 22px auto 0; display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 24px; align-items: start; } .hp-v { border: 1px solid var(--line-2); overflow: hidden; } .hp-i { position: relative; } .hp img { width: 100%; }
+.spot { position: absolute; padding: 0; border: 1px solid #FF5CB3; border-radius: 3px; background: none; cursor: help; } .spot::before { content: ''; position: absolute; inset: -6px; } .spot::after { content: 'F1'; position: absolute; right: -1px; bottom: 100%; padding: 2px 5px 1px; background: #FF5CB3; color: #08090B; font: 700 11px/1.3 var(--mono); border-radius: 2px 2px 0 0; opacity: 0; }
+.spot:is(:hover, :focus-visible, .on) { background: rgba(255, 92, 179, .16); box-shadow: 0 0 0 3px rgba(255, 92, 179, .3); outline: 0; z-index: 1; } .spot:is(:hover, :focus-visible, .on)::after { opacity: 1; }
+.hc { --c-tx: #C3C8D1; --c-hi: #ECEFF4; background: #111318; border: 1px solid #33373E; border-top: 2px solid #4DA6FF; border-radius: 3px; color: var(--c-tx); font-size: 15px; line-height: 1.5; } .js .hc:not(.open) { visibility: hidden; }
+.hc header { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 12px 16px 11px; border-bottom: 1px solid #1D2026; background: radial-gradient(#4DA6FF 1px, transparent 1.4px) 0 0 / 7px 7px #111318; background-blend-mode: normal; } .hc header::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(17, 19, 24, .72), #111318 62%); } .hc header > * { position: relative; }
+.page .hc h3 { font-size: 18px; color: var(--c-hi); } .hc header p { flex-basis: 100%; font-size: 13.5px; color: #9197A3; } .hc kbd, .hc b, .hc code { color: var(--c-hi); } .hc kbd { border-color: #666B75; } .hc kbd + kbd { margin-left: 3px; }
+.hc > div { padding: 11px 16px 4px; } .hc > div > * + * { margin-top: 8px; } .page .hc :is(ol, ul) { padding-left: 20px; } .page .hc ol { list-style: decimal; } .page .hc ul { list-style: square; } .hc section { padding-top: 8px; border-top: 1px solid #1D2026; } .hc section::before { content: 'TIP'; font-size: 12.5px; letter-spacing: .08em; color: #9197A3; }
+.hc > a, .hc div a { color: #4DA6FF; } .hc > a { display: inline-block; padding: 10px 16px 14px; } .hc :is(a:hover) { color: #FF5CB3; }
+.ways { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 28px 56px; margin-top: 28px; } .ways p { margin-top: 8px; } .ways .btn { margin-top: 10px; } .ways .w1 h3 { font-size: 22px; }
+.ways h3 a { display: inline-block; padding: 6px 0; margin: -6px 0; }
+@media (max-width: 1080px) { .hp { grid-template-columns: minmax(0, 1fr); } .hp-v { order: 2; } .hc { min-height: 200px; } .ways { grid-template-columns: 1fr 1fr; } .ways .w1 { grid-column: 1 / -1; } }
+@media (max-width: 860px) {
+.f1-say { gap: 18px; } .f1 { width: 72px; height: 68px; font-size: 24px; } .f1.down { height: 61px; }
+.ways { grid-template-columns: 1fr; gap: 10px; margin-top: 20px; } .ways .w2 p { display: none; } .ways p { margin-top: 4px; }
+}
+@media (max-width: 700px) {
+.hp { margin: 24px calc(var(--m) * -1) 0; max-width: none; } .hp-v { border-inline: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .hp-v::-webkit-scrollbar { display: none; } .hp-i { width: 1000px; margin-top: -262px; }
+.hp-v { height: 270px; overflow-y: hidden; } .spot::before { inset: -14px; } .spot:is([data-spot=anchor], [data-spot=fold]) { display: none; } .spot.far { display: none; }
+.hp { gap: 14px; } .hp-v { order: 0; } .hc { margin: 0 var(--m); min-height: 350px; } .spot::after { display: none; }
+}
+.player { display: grid; grid-template-columns: 1fr minmax(0, 620px); gap: 24px 64px; align-items: center; } .player p { margin-top: 12px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .two img { border: 1px solid var(--line-3); }
+@media (max-width: 860px) { .player { grid-template-columns: 1fr; } .two { gap: 6px; } }
+</style>
+<script type="importmap">{"imports":{"/js/10-hero.js":"/js/10-hero.js?v=3dea2802","/js/20-trust.js":"/js/20-trust.js?v=01438f04","/js/30-how.js":"/js/30-how.js?v=4825d4f3","/js/50-speed.js":"/js/50-speed.js?v=be6c4ad2","/js/70-features.js":"/js/70-features.js?v=90a5a04b","/js/80-requirements.js":"/js/80-requirements.js?v=fef749d5","/js/90-download.js":"/js/90-download.js?v=e13488fa","/js/95-help.js":"/js/95-help.js?v=a2bc21f1","/js/core.js":"/js/core.js?v=4c3f3152","/js/film.js":"/js/film.js?v=2611c4ee","/js/view.js":"/js/view.js?v=298d570c","/media/demo.json":"/media/demo.json?v=4af1a369","/media/f1.json":"/media/f1.json?v=044b4985","/media/job.json":"/media/job.json?v=640c07e5","/media/looks.json":"/media/looks.json?v=924c1325","/media/script.json":"/media/script.json?v=937b214f","/media/still.webp":"/media/still.webp?v=25ce83ee"}}</script>
+<link rel="modulepreload" href="/js/core.js?v=4c3f3152">
+<link rel="modulepreload" href="/js/view.js?v=298d570c">
+<script type="module" src="/js/film.js?v=2611c4ee"></script>
+<script type="module" src="/js/10-hero.js?v=3dea2802"></script>
+<script type="module" src="/js/30-how.js?v=4825d4f3"></script>
+<script type="module" src="/js/20-trust.js?v=01438f04"></script>
+<script type="module" src="/js/50-speed.js?v=be6c4ad2"></script>
+<script type="module" src="/js/80-requirements.js?v=fef749d5"></script>
+<script type="module" src="/js/90-download.js?v=e13488fa"></script>
+<script type="module" src="/js/70-features.js?v=90a5a04b"></script>
+<script type="module" src="/js/95-help.js?v=a2bc21f1"></script>
+<script>{ const to = {"s-features":"features","s-more":"features","fusion":"how","tracker":"how","draw":"how","s-req":"requirements","s-download":"download","s-pawplayer":"pawplayer","s-discord":"help","s-source":"free"}[location.hash.slice(1)]; if (to) location.replace('#' + to); }</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Pawscript","description":"Pawscript turns the motion in a video into a funscript. Free, open source under the GPL, and offline: tracking, playback and editing run on your own PC. For Windows 10 and 11.","url":"https://pawscript.app/","image":"https://pawscript.app/og.png","applicationCategory":"MultimediaApplication","operatingSystem":"Windows 10, Windows 11","softwareVersion":"0.3.0","datePublished":"2026-12-25","downloadUrl":"https://github.com/openvalence/Pawscript/releases/download/v0.3.0/Pawscript-0.3.0-windows-x64.msix","fileSize":"83MB","releaseNotes":"https://github.com/openvalence/Pawscript/releases/tag/v0.3.0","softwareHelp":{"@type":"CreativeWork","url":"https://pawscript.app/guide/"},"sameAs":"https://github.com/openvalence/Pawscript","license":"https://www.gnu.org/licenses/gpl-3.0.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"AtlanticTM"}}</script>
 <script src="https://stats.pawscript.app/stats.js" data-website-id="00ba2c3c-b44d-49f1-b845-d51da05bc30a" data-domains="pawscript.app" data-do-not-track="true" defer></script>
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://pawscript.app/">
 <meta property="og:site_name" content="Pawscript">
-<meta property="og:title" content="Pawscript: Free Funscript Generator And Editor">
-<meta property="og:description" content="Free funscript generator and editor for Windows, for 2D animation, 3D and live action. Machine learning models track your video and fusion turns the motion into a draft, which you refine into the script with real scripting tools, on your own PC. Open source, multi-axis, Buttplug.io support.">
-<meta property="og:image" content="https://pawscript.app/og.png?v=2">
+<meta property="og:title" content="Pawscript: free funscript editor with motion tracking for Windows">
+<meta property="og:description" content="Pawscript turns the motion in a video into a funscript. Free, open source under the GPL, and offline: tracking, playback and editing run on your own PC. For Windows 10 and 11.">
+<meta property="og:image" content="https://pawscript.app/og.png?v=26510680">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Pawscript: Free funscript generator and editor for 2D animation, 3D and live action. Machine learning models track your video into a draft you refine, on your own PC.">
+<meta property="og:image:alt" content="Pawscript, a funscript editor with motion tracking for Windows. Free, open source and offline.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Pawscript: Free Funscript Generator And Editor">
-<meta name="twitter:description" content="Free funscript generator and editor for Windows, for 2D animation, 3D and live action. Machine learning models track your video and fusion turns the motion into a draft, which you refine into the script with real scripting tools, on your own PC. Open source, multi-axis, Buttplug.io support.">
-<meta name="twitter:image" content="https://pawscript.app/og.png?v=2">
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
-
+<a class="skip" href="#content">Skip to the text</a>
 <header class="bar">
-  <div class="wrap">
-    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
-    <nav class="nav" aria-label="Site">
-      <a href="#s-features">Features</a>
-      <a href="#s-req">Requirements</a>
-      <a href="#s-pawplayer">PawPlayer</a>
-      <a href="/guide/">Guide</a>
-      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
-      <a href="https://discord.gg/ETq8u4Wm5k">Discord</a>
-      <a class="ov" href="https://openvalence.org/">OpenValence</a>
-    </nav>
-    <a class="btn go sm" href="#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
-  </div>
+  <a class="brand" href="/"><img src="/icons/icon-64.webp?v=bff31bd7" width="26" height="26" alt="">Pawscript</a>
+  <nav aria-label="Site">
+    <a href="/#how">How it works</a>
+    <a href="/#offline">Offline</a>
+    <a href="/#speed">Speed</a>
+    <a href="/#requirements">Your PC</a>
+    <a class="keep" href="/guide/">Guide</a>
+    <a href="https://github.com/openvalence/Pawscript">Source</a>
+    <a href="https://discord.gg/ETq8u4Wm5k">Discord</a>
+  </nav>
+  <a class="btn small" href="/#download">Download</a>
+  <i class="here" aria-hidden="true"></i>
 </header>
 
-<main>
-  <section class="hero">
-    <div class="wrap">
-      <div class="tags"><span class="tag on">v0.1.0</span><span class="tag">pre-release</span><span class="tag">Windows 10 / 11</span><span class="tag">GPL-3.0-or-later</span></div>
-      <h1 class="wm" aria-label="Pawscript"><span style="--i:0" aria-hidden="true">P</span><span style="--i:1" aria-hidden="true">a</span><span style="--i:2" aria-hidden="true">w</span><span style="--i:3" aria-hidden="true">s</span><span style="--i:4" aria-hidden="true">c</span><span style="--i:5" aria-hidden="true">r</span><span style="--i:6" aria-hidden="true">i</span><span style="--i:7" aria-hidden="true">p</span><span style="--i:8" aria-hidden="true">t</span></h1>
-      <p class="sub">Free funscript generator and editor</p>
-      <!-- Pawscript README.md "Pawscript", "State of the project", "Privacy", "Licensing"; docs/guide/README.md -->
-      <p class="lede">Paint the moving parts on one frame, and Pawscript tracks them through the shot and fuses their motion into one stroke, which is the draft you shape into your script. It works on 2D animation, 3D and live action alike, because it tracks the parts you paint, so it is not tied to one kind of footage or one kind of body. Edit each axis on its own lane, check it against your device with the problem finder, and play it on Buttplug toys and Valence hubs. The project keeps every run and every edit, so you can come back later, refine it further and publish the next version.</p>
-      <p>Built as one Svelte 5 and Tauri 2 app with a Rust backend and a Python tracker. Tracking runs on your own GPU and there is no telemetry; the app only goes online to download models and check for updates, so your videos never leave your PC.</p>
-      <p class="fine">Windows-only pre-release under <span class="nb">GPL-3.0-or-later</span>. Made for explicit content, so adults only (18+).</p>
-      <div class="btns">
-        <a class="btn go" href="#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
-        <a class="btn" href="/guide/">Guide</a>
-        <a class="btn" href="https://github.com/openvalence/Pawscript">Source on GitHub</a>
-        <a class="btn" href="https://discord.gg/ETq8u4Wm5k">Discord</a>
-      </div>
-      <p class="hint">The sample project's stroke script, colored by speed. Drag the lane to scrub.</p>
-    </div>
+<main id="content" class="page">
 
-    <figure class="stage">
-      <div class="lbl"><span class="caps"><b>stroke</b><span class="wide"> · Pawscript sample.funscript · 86 points · 36 s · CC0</span></span><span class="caps"><b data-read="t">0:15.2</b> · <b data-read="p">--</b> · <b data-read="v">--</b> u/s</span></div>
-      <div class="lane"><canvas data-lane data-follow="12" data-points data-scrub role="img" aria-label="The sample project's published stroke script scrolling under a pink playhead, each segment colored by its speed from slow blue to fast red. Drag to scrub."></canvas></div>
+<section class="hero" aria-labelledby="h-what">
+  <div class="say">
+    <h1 id="h-what">Pawscript turns the motion in a video into a funscript.</h1>
+    <p class="one">A funscript is a file of positions from 0 to 100 that a stroker or a thrusting machine plays in time with a video. <span>The tracker follows the parts you paint and writes the strokes. You check, shape and publish them.</span></p>
+    <p class="nar">You paint the parts, and the tracker writes the strokes.</p>
+    <p class="go"><a class="btn" href="https://github.com/openvalence/Pawscript/releases/download/v0.3.0/Pawscript-0.3.0-windows-x64.msix" data-get><span class="pc">Download the installer</span><small class="pc">Version 0.3.0, 83 MB</small><span class="ph" data-send>Send the link to your PC</span><small class="ph">For Windows 10 and 11</small></a></p>
+    <p class="why pc" role="status" data-next>The installed app checks for updates and installs them with one button.</p>
+    <p class="ph">Or open <b class="all">pawscript.app</b> there. Adults only (18+).</p>
+    <p class="tiny"><span class="pc">For Windows 10 and 11. <span class="nb">Adults only (18+).</span> Also as a <a href="https://github.com/openvalence/Pawscript/releases/latest/download/Pawscript.zip">portable zip</a>.<br></span><a href="#requirements">The first start downloads another 2.4 to 6.7 GB</a></p>
+  </div>
+  <figure class="see" data-see="hero" data-split="0.56" data-pps="96">
+    <div class="frame" data-frame><img src="/media/clip.webp?v=afa1ddcb" width="960" height="540" alt="A blue-gray sleeve slides over an off-white rod. Both carry a fine grid." fetchpriority="high"><img class="seen" src="/media/seen.svg?v=f65e1ac8" width="1280" height="720" alt=""></div>
+    <div class="lane" data-lane><svg class="still" viewBox="0 0 864 100" preserveAspectRatio="none" aria-hidden="true"><clipPath id="s1500"><path d="M0 -9H864V109H0z"/></clipPath><path clip-path="url(#s1500)" d="M-19 0C-7 0 4 77 16 77C27 77 37 7 48 7C59 7 69 77 80 77C92 77 103 7 115 7C126 7 137 77 147 77C159 77 171 7 182 7C194 7 206 77 218 77C228 77 239 7 250 7C261 7 273 77 285 77C295 77 306 7 317 7C343 7 370 100 397 100C407 100 418 89 429 79C446 64 463 0 480 0C491 0 501 12 512 25C521 36 529 100 538 100C562 100 587 0 611 0C627 0 643 100 659 100C663 100 668 100 672 100C687 100 702 0 717 0C718 0 719 0 720 0C726 0 733 0 739 0C755 0 771 8 787 19C798 26 809 86 819 86C823 86 828 86 832 86C837 86 843 86 848 86C851 86 854 69 858 62C869 37 881 0 893 0" vector-effect="non-scaling-stroke"/></svg></div>
+    <canvas aria-hidden="true"></canvas>
+    <span class="grip" aria-hidden="true"><i>Tracker</i><svg viewBox="0 0 24 24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg><i>Picture</i></span>
+    <div class="zone" data-zone></div>
+    <input class="slide" type="range" min="0" max="100" step="1" value="56" aria-label="How much of the picture is shown as the tracker sees it, in percent">
+    <div class="ctl">
+      <button class="play" type="button" data-play aria-label="Pause the film"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ii" d="M8 5v14M16 5v14"/><path class="tri" d="M7 4l13 8-13 8z"/></svg></button>
+      <div class="seg" role="group" aria-label="What the film shows"><button type="button" data-to="0" aria-pressed="false">Picture</button><button type="button" data-to="56" aria-pressed="true">Both</button><button type="button" data-to="100" aria-pressed="false">Tracker</button></div>
+      <output class="read" aria-hidden="true"><b data-pos>100</b><span>position, 0 to 100</span></output>
+    </div>
+    <video data-clip src="/media/clip.mp4?v=fe0264b8" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
+    <figcaption class="vh">The same clip in two views. Left of a pink line is what the tracker sees. The part of the rod that still shows is a solid shape with its length. The sleeve is an outline, and dots are the points the tracker follows. Right of the line is the picture. The stroke of the script is drawn below, up to the pink line.</figcaption>
+  </figure>
+  <ul class="plain">
+    <li><a href="#free"><b>Free</b> <span>No account, no paid version</span></a></li>
+    <li><a href="https://github.com/openvalence/Pawscript"><b>Open source</b> <span>The source is public, under the GPL</span></a></li>
+    <li><a href="#offline"><b>Offline</b> <span>Your videos stay on your PC.<i> Only model downloads and update checks go online.</i></span></a></li>
+  </ul>
+</section>
+
+<section class="how" id="how" aria-labelledby="h-how">
+  <header class="head">
+    <h2 id="h-how">From a video to a script</h2>
+    <p>Pawscript makes and edits scripts for 2D animation, 3D animation and live action. It also <a href="#device">plays them on your device</a>. If you only want to play scripts, a script player is enough.</p>
+  </header>
+  <div class="job" data-job>
+    <div class="track">
+      <div class="steps" role="tablist" aria-label="Steps">
+        <button type="button" role="tab" id="tab-1" aria-controls="step-1" aria-selected="true"><i>1</i> Shots</button><button type="button" role="tab" id="tab-2" aria-controls="step-2" aria-selected="false" tabindex="-1"><i>2</i> Draft</button><button type="button" role="tab" id="tab-3" aria-controls="step-3" aria-selected="false" tabindex="-1"><i>3</i> Parts</button><button type="button" role="tab" id="tab-4" aria-controls="step-4" aria-selected="false" tabindex="-1"><i>4</i> Flip</button><button type="button" role="tab" id="tab-5" aria-controls="step-5" aria-selected="false" tabindex="-1"><i>5</i> Shape</button><button type="button" role="tab" id="tab-6" aria-controls="step-6" aria-selected="false" tabindex="-1"><i>6</i> Publish</button>
+      </div>
+      <canvas aria-hidden="true" data-line></canvas>
+      <p class="tiny" data-note>&nbsp;</p>
+    </div>
+    <ol>
+      <li class="on" id="step-1"><figure class="film"><a class="film-v" href="/media/loop-detect.mp4?v=27ba8228" style="--ar:1280/852"><img src="/media/loop-detect.webp?v=fbe325b1" srcset="/media/loop-detect-720.webp?v=a495b6f5 720w, /media/loop-detect.webp?v=fbe325b1 1280w" sizes="(max-width: 860px) 240px, 60vw" width="1280" height="852" alt="The cuts of the video appear on the Shots row of the timeline." loading="lazy" decoding="async"></a></figure>
+        <div class="step"><h3>Find the shots</h3>
+          <p>Drop a video on the window. If it is filmed, turn on <b>Live action</b>. Then press <b>Detect</b>.</p>
+          <p><b>Pawscript</b> finds the cuts, so that each shot can be tracked and corrected on its own.</p>
+          <button class="btn line" type="button" data-do>Detect</button></div></li>
+      <li id="step-2"><figure class="film"><a class="film-v" href="/media/loop-flow.mp4?v=15543c55" style="--ar:1280/852"><img src="/media/loop-flow.webp?v=1a085cc7" srcset="/media/loop-flow-720.webp?v=bfa1541d 720w, /media/loop-flow.webp?v=1a085cc7 1280w" sizes="(max-width: 860px) 240px, 60vw" width="1280" height="852" alt="Flow track is pressed in the Shots tab, and the stroke line appears over the whole video." loading="lazy" decoding="async"></a></figure>
+        <div class="step"><h3>Draft the whole video</h3>
+          <p>Press <b>Flow track</b>. There is nothing to paint.</p>
+          <p><b>Pawscript</b> reads the motion of the whole picture and draws a first line. Some shots come out right at once, and the others are tracked again in step 3.</p>
+          <button class="btn line" type="button" data-do>Flow track</button></div></li>
+      <li id="step-3"><figure class="film see" data-see="walk" data-split="0" data-step="1" data-pps="84">
+          <div class="frame" data-frame><img src="/media/seen.svg?v=f65e1ac8" width="1280" height="720" alt="The tracker's view of the clip: the part of the rod that still shows as a solid blue shape with its measured length, the outline of the sleeve, and the points it follows." loading="lazy"></div>
+          <div class="lane" data-lane><svg class="still" viewBox="0 0 864 100" preserveAspectRatio="none" aria-hidden="true"><clipPath id="s1500"><path d="M0 -9H864V109H0z"/></clipPath><path clip-path="url(#s1500)" d="M-19 0C-7 0 4 77 16 77C27 77 37 7 48 7C59 7 69 77 80 77C92 77 103 7 115 7C126 7 137 77 147 77C159 77 171 7 182 7C194 7 206 77 218 77C228 77 239 7 250 7C261 7 273 77 285 77C295 77 306 7 317 7C343 7 370 100 397 100C407 100 418 89 429 79C446 64 463 0 480 0C491 0 501 12 512 25C521 36 529 100 538 100C562 100 587 0 611 0C627 0 643 100 659 100C663 100 668 100 672 100C687 100 702 0 717 0C718 0 719 0 720 0C726 0 733 0 739 0C755 0 771 8 787 19C798 26 809 86 819 86C823 86 828 86 832 86C837 86 843 86 848 86C851 86 854 69 858 62C869 37 881 0 893 0" vector-effect="non-scaling-stroke"/></svg></div>
+          <canvas aria-hidden="true"></canvas>
+          <div class="ctl"><div class="seg" role="group" aria-label="What the picture shows"><button type="button" data-at="1" aria-pressed="true">Paint</button><button type="button" data-at="2" aria-pressed="false">Points</button><button type="button" data-at="3" aria-pressed="false">Length</button><button type="button" data-at="4" aria-pressed="false">Stroke</button></div>
+            <button class="play" type="button" data-play aria-label="Pause the film"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ii" d="M8 5v14M16 5v14"/><path class="tri" d="M7 4l13 8-13 8z"/></svg></button></div>
+        </figure>
+        <div class="step"><h3>Paint the parts that move</h3>
+          <p>Brush over the rod and the sleeve on one frame, then press <kbd>T</kbd> for <b>Fusion track</b>.</p>
+          <p><b>Pawscript</b> follows points on each part and measures how much of the rod still shows. It mixes both into one stroke, from 0 for all the way in to 100 for all the way out. <a href="/guide/how-it-works.html">How the trackers work</a></p>
+          <button class="btn line" type="button" data-do data-key="t">Fusion track <kbd>T</kbd></button></div></li>
+      <li id="step-4"><figure class="film"><a class="film-v" href="/media/loop-flip.mp4?v=85a1a887" style="--ar:1280/852"><img src="/media/loop-flip.webp?v=87d2f686" srcset="/media/loop-flip-720.webp?v=02f40889 720w, /media/loop-flip.webp?v=87d2f686 1280w" sizes="(max-width: 860px) 240px, 60vw" width="1280" height="852" alt="F is pressed, and the strokes of the shot turn over." loading="lazy" decoding="async"></a></figure>
+        <div class="step"><h3>Flip a shot that runs backward</h3>
+          <p>Play each shot. The line should fall on the way in. If it rises, press <kbd>F</kbd>.</p>
+          <p><b>Pawscript</b> flips every stroke of the shot. No point has to be touched.</p>
+          <button class="btn line" type="button" data-do data-key="f">Flip <kbd>F</kbd></button></div></li>
+      <li id="step-5"><figure class="film"><a class="film-v" href="/media/loop-modifier.mp4?v=85e455da" style="--ar:1280/800"><img src="/media/loop-modifier.webp?v=d7c7f8aa" srcset="/media/loop-modifier-720.webp?v=12a50335 720w, /media/loop-modifier.webp?v=d7c7f8aa 1280w" sizes="(max-width: 860px) 240px, 60vw" width="1280" height="800" alt="A slap is laid over the strokes of a shot, and one of its handles is dragged." loading="lazy" decoding="async"></a></figure>
+        <div class="step"><h3>Shape it</h3>
+          <p>Set how deep each act goes. Then lay modifiers over the strokes, such as a slap, a wriggle or a pull out.</p>
+          <p><b>Pawscript</b> keeps the tracked line underneath, so every change can be taken back.</p>
+          <button class="btn line" type="button" data-do aria-pressed="true">Modifiers</button></div></li>
+      <li id="step-6"><figure class="film"><a class="film-v" href="/media/loop-publish.mp4?v=9434d227" style="--ar:1280/852"><img src="/media/loop-publish.webp?v=1259edc5" srcset="/media/loop-publish-720.webp?v=987baadf 720w, /media/loop-publish.webp?v=1259edc5 1280w" sizes="(max-width: 860px) 240px, 60vw" width="1280" height="852" alt="Publish is pressed. A message names the file that was written, clip.funscript." loading="lazy" decoding="async"></a></figure>
+        <div class="step"><h3>Publish it</h3>
+          <p>Watch it once more, save the state with <b>Commit</b> and press <b>Publish</b>, or <span class="nb"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd></span>.</p>
+          <p><b>Pawscript</b> writes the <code>.funscript</code> beside the video. Players find it there by its name.</p>
+          <button class="btn line" type="button" data-do>Publish</button></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="off" id="offline" aria-labelledby="h-off">
+  <header class="head">
+    <h2 id="h-off">Pull the network cable and Pawscript keeps working</h2>
+    <p>After the first download, Pawscript works without a connection. No video is sent anywhere. It goes online to download the tracker and its models, and to check for a new version. It connects to a Stash server or a Valence hub only if you set one up.</p>
+  </header>
+  <figure class="wall" data-wall>
+    <div class="see in" data-see="wall" data-split="1" data-pps="80">
+      <div class="n-stay"><p class="n-side">Stays on your PC</p>
+        <ul><li>Your videos</li><li>Your projects</li><li>Your scripts</li><li>All tracking data</li></ul></div>
+      <div class="frame" data-frame><img src="/media/seen.svg?v=f65e1ac8" width="1280" height="720" alt="The tracker's view of the clip: the part of the rod that still shows as a solid blue shape with its measured length, the outline of the sleeve, and the points it follows." loading="lazy"></div>
+      <div class="lane" data-lane><svg class="still" viewBox="0 0 864 100" preserveAspectRatio="none" aria-hidden="true"><clipPath id="s1500"><path d="M0 -9H864V109H0z"/></clipPath><path clip-path="url(#s1500)" d="M-19 0C-7 0 4 77 16 77C27 77 37 7 48 7C59 7 69 77 80 77C92 77 103 7 115 7C126 7 137 77 147 77C159 77 171 7 182 7C194 7 206 77 218 77C228 77 239 7 250 7C261 7 273 77 285 77C295 77 306 7 317 7C343 7 370 100 397 100C407 100 418 89 429 79C446 64 463 0 480 0C491 0 501 12 512 25C521 36 529 100 538 100C562 100 587 0 611 0C627 0 643 100 659 100C663 100 668 100 672 100C687 100 702 0 717 0C718 0 719 0 720 0C726 0 733 0 739 0C755 0 771 8 787 19C798 26 809 86 819 86C823 86 828 86 832 86C837 86 843 86 848 86C851 86 854 69 858 62C869 37 881 0 893 0" vector-effect="non-scaling-stroke"/></svg></div>
+      <canvas aria-hidden="true"></canvas>
+    </div>
+    <div class="out">
+      <div class="n-net" data-net>
+        <p class="n-side">Online</p>
+        <i class="n-sock" aria-hidden="true"></i>
+        <svg class="n-plug" data-plug viewBox="0 0 74 40" width="74" height="40" aria-hidden="true"><path class="n-boot" d="M46 11h16l12 4v10l-12 4H46z"/><path class="n-body" d="M2 5h12V1h24v4h10v30H2z"/><path class="n-pins" d="M4 11h11M4 17h11M4 23h11M4 29h11"/></svg>
+        <dl>
+          <div class="n-end n-get" data-get-end><dt>dl.openvalence.org</dt>
+            <dd>The tracker and its models, when you press Download.</dd></div>
+          <div class="n-end n-ask" data-ask-end><dt>pawscript.app</dt>
+            <dd>The number of the newest version. Asked for once a day at most.</dd>
+            <dd class="n-set"><label class="n-sw"><input type="checkbox" checked data-ask><i></i>Check for updates at start</label></dd></div>
+        </dl>
+      </div>
+      <p class="n-cut"><button class="btn line" type="button" data-cable>Pull the cable</button><span role="status" data-cable-say></span></p>
+      <div class="n-week" data-week role="img" aria-label="A week of the network, as marks on a flat line. There is one download on the first day, and one short question about a new version each day. Between them the line is flat.">
+        <p>The network, day by day</p>
+        <ol><li><span>Day 1</span><i class="n-asked"></i><i class="n-got"></i></li><li><span>2</span><i class="n-asked"></i></li><li><span>3</span><i class="n-asked"></i></li><li><span>4</span><i class="n-asked"></i></li><li><span>5</span><i class="n-asked"></i></li><li><span>6</span><i class="n-asked"></i></li><li><span>7</span><i class="n-asked"></i></li></ol>
+        <b class="n-now" data-now></b>
+      </div>
+    </div>
+  </figure>
+
+  <details class="ledger" data-fold open>
+    <summary><h3>Every connection Pawscript makes</h3></summary>
+    <table>
+      <thead><tr><th scope="col">Where</th><th scope="col">When</th><th scope="col">What is sent</th><th scope="col">How to stop it</th><th scope="col">In the source</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><code>dl.openvalence.org</code></th><td data-h="When">You press <b>Download</b>, <b>Update</b> or <b>Check for model updates</b>, or choose another runtime.</td><td data-h="Sent">A file request with the version number.</td><td data-h="Stop" class="n-plain">Do not press it.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src-tauri/src/models.rs#L107">models.rs</a></td></tr>
+        <tr><th scope="row"><code>pawscript.app</code></th><td data-h="When">The installed app asks at its start, once a day at most, and when you press <b>Check for updates</b>.</td><td data-h="Sent">A file request with the version number.</td><td data-h="Stop">Turn off <b>Check for updates at start</b>, and do not press the button.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src-tauri/src/msix.rs#L11">msix.rs</a></td></tr>
+        <tr><th scope="row"><code>github.com</code><br>and its download server <code>release-assets.<wbr>githubusercontent.com</code></th><td data-h="When">You press <b>Download and install</b>. In the installed app, Windows then fetches the update. The portable zip also asks here when you press <b>Check for updates</b>. Its check at start is off.</td><td data-h="Sent">A request for the new version.</td><td data-h="Stop" class="n-plain">Do not accept the update. In the zip, leave the check at start off.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src-tauri/src/update.rs">update.rs</a>, <a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src-tauri/src/msix.rs">msix.rs</a></td></tr>
+        <tr><th scope="row">Your own servers</th><td data-h="When">Only after you connect your Stash media server or the Valence hub of your machine.</td><td data-h="Sent">To Stash, your API key, searches, file hashes and scene details. To the hub, the name Pawscript, a random ID made on this PC, the pairing token and the motion.</td><td data-h="Stop" class="n-plain">Do not set one up.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src-tauri/src/stash.rs">stash.rs</a>, <a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src/lib/valence/link.js">link.js</a></td></tr>
+      </tbody>
+    </table>
+  </details>
+  <p class="none"><b>The program sends no video, script, project, title or statistic to dl.openvalence.org, pawscript.app or GitHub.</b> They see the address of your internet connection, as with every download. This website counts its visits, without cookies. <a href="/privacy.html#site">What it counts</a></p>
+
+  <div class="duo">
+    <details class="proof" data-fold open>
+      <summary><h3>Check it yourself</h3></summary>
+      <details name="check"><summary>Unplug the cable</summary><p>Start Pawscript once, so that its models are there. Unplug the cable or turn on airplane mode. Then open a video, track a shot and publish the script.</p></details>
+      <details name="check"><summary>Watch the connections</summary><p>Press the Windows key, type <code>resmon</code> and press Enter. Open the <b>Network</b> tab and work in Pawscript. <code>Pawscript.exe</code> appears there during a download, during an update check, and while it talks to a Stash server you connected.</p>
+        <p>The trackers run as <code>python.exe</code>, which connects to no other machine. <code>msedgewebview2.exe</code> is the part of Windows that draws the window, and a connected Valence hub shows there. Microsoft collects diagnostic data about it, and <a href="/guide/offline.html#what-windows-does">the guide says how to limit that</a>.</p></details>
+      <details name="check"><summary>Block it in the firewall</summary><p>Start Pawscript. Right-click the Start button, open <b>Terminal (Admin)</b> and run this. Windows 10 calls it <b>Windows PowerShell (Admin)</b>. The rule blocks its connections, and tracking, editing and publishing still work.</p>
+        <pre tabindex="0"><code data-cmd>New-NetFirewallRule -DisplayName "Pawscript offline" -Direction Outbound -Action Block -Program (Get-Process Pawscript).Path</code></pre>
+        <p>Make the rule again after an update of the installed app, because the update gets a new folder. A Valence hub that you connected stays reachable.</p>
+        <p class="after"><button class="btn line small" type="button" data-copy>Copy the command</button><a href="/guide/offline.html#block-it-in-the-firewall">How to take the rule away</a></p></details>
+      <details name="check"><summary>Read the check in the source</summary><p>In the installer and the zip, the tracker's Python refuses every connection to another machine and gives this error.</p>
+        <pre tabindex="0"><code>def _refuse(host):
+  raise OSError(f"Pawscript (shared build) never goes online; blocked a connection to {host}. " …</code></pre>
+        <p class="after"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/dev/share/sitecustomize.py#L22">sitecustomize.py, line 22</a></p></details>
+      <p class="links"><a href="/guide/offline.html">The whole list in the guide</a></p>
+    </details>
+    <div class="free" id="free">
+      <div class="n-till" data-till><div class="receipt" role="img" aria-label="A receipt for Pawscript. The whole program costs 0.00. Account, license key, trial, watermark, ads and telemetry: none. The total is 0.00.">
+        <p>Pawscript 0.3.0</p>
+        <dl><div><dt>Whole program</dt><dd>0.00</dd></div><div><dt>Account</dt><dd>none</dd></div><div><dt>License key</dt><dd>none</dd></div><div><dt>Trial period</dt><dd>none</dd></div><div><dt>Watermark</dt><dd>none</dd></div><div><dt>Ads</dt><dd>none</dd></div><div><dt>Telemetry</dt><dd>none</dd></div><div class="sum"><dt>Total</dt><dd>0.00</dd></div></dl>
+      </div></div>
+      <div>
+        <h2 id="h-free">No paid version</h2>
+        <p>You may use, copy, change and share Pawscript for any purpose. If you pass on a changed copy, you pass on its source code under the same license, <b>GPL-3.0-or-later</b>. The scripts you make are yours.</p>
+        <p class="links"><a href="https://github.com/openvalence/Pawscript">Read the source</a><a href="https://github.com/openvalence/Pawscript/blob/main/LICENSE">Read the license</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="speed" id="speed" aria-labelledby="h-speed">
+  <header class="head">
+    <h2 id="h-speed">Flow track reads an hour of video in 4 minutes</h2>
+    <p>It is the quick pass over a whole video. <b>Detect</b> comes first and takes 10 minutes, so a first draft of that hour is there after 14. Timed on a <b>Radeon RX&nbsp;9070&nbsp;XT</b>.</p>
+  </header>
+  <figure class="race" data-race>
+    <dl class="clocks">
+      <div><dt class="k you">Time passed</dt><dd data-t="watch">4:00</dd></div>
+      <div><dt class="k flow">Flow track has read</dt><dd data-t="flow">1:00:00</dd></div>
+    </dl>
+    <div class="hour" data-hour>
+      <i class="full"></i><canvas aria-hidden="true"></canvas><i class="played" data-one></i>
+      <span class="grab" data-grab aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></span>
+      <input type="range" min="0" max="240" step="1" value="240" data-when aria-label="Time on the clock">
+    </div>
+    <p class="ticks" data-ticks aria-hidden="true"><span>0</span><span>15</span><span>30</span><span>45</span><span>60 min</span></p>
+    <figcaption><span class="drag">Drag the blue handle to move the clock. </span><span class="made"><span data-fast hidden>Shown 30 times faster. </span>The strokes are an example.</span></figcaption>
+  </figure>
+  <div class="yours">
+    <button class="btn line" type="button" data-run>Stop the clock</button>
+    <label for="len">Your video <output for="len" data-min>60 minutes</output></label>
+    <input id="len" type="range" min="5" max="180" step="5" value="60">
+  </div>
+  <dl class="draft">
+    <div><dt class="k shots">Detect, about 6x real time</dt><dd data-shots>10 min</dd></div>
+    <div><dt class="k flow">Flow track, 15x real time</dt><dd data-flow>4 min</dd></div>
+    <div class="sum"><dt>First draft, both together</dt><dd data-draft>14 min</dd></div>
+  </dl>
+  <div class="and">
+    <p>Detect and Flow track together are over <b>5x faster than the tracking of version 0.2.1</b>, on the same videos and the same card.</p>
+    <p><b>Fusion track</b> takes about as long as the shot plays, or a few times that. On an <b>NVIDIA RTX 4090</b>, a 46 second clip took 28 seconds with 128 points. The default of 512 points takes longer.</p>
+    <details class="fold" data-fold open><summary>How it was measured</summary><p class="tiny">Detect and Flow track: six live action videos, 1 hour together, with the picture model on, which reads the strokes of filmed video. Fusion track: 1280 x 720 at 30 fps, two painted parts, loading the model included, one run.</p></details>
+  </div>
+</section>
+
+<section class="score" id="quality" aria-labelledby="h-score">
+  <header class="head">
+    <h2 id="h-score">How close the first pass gets</h2>
+    <p>A turn is the top or the bottom of a stroke. The turn score says how well the turns match a person's script in time, and 1.00 is a perfect match.</p>
+  </header>
+  <div class="match">
+    <fieldset>
+      <legend>Filmed video: 32 clips from six videos. Nothing was painted or corrected.</legend>
+      <label><input type="radio" name="ver" value="was"><span><b>0.58</b><small>Version 0.2.1, its own tracking</small></span></label>
+      <label><input type="radio" name="ver" value="is" checked><span><b>0.82</b><small>Version 0.3.0, Flow track with Live action on</small></span></label>
+    </fieldset>
+    <figure>
+      <div class="turns">
+        <svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+<g class="was"><path class="band" d="M24 0h32v300h-32zM284 0h32v300h-32zM374 0h32v300h-32zM624 0h32v300h-32zM724 0h32v300h-32zM834 0h32v300h-32zM934 0h32v300h-32z"/><path class="ln man" d="M0.0 83.0C13.3 83.0 26.7 42.5 40.0 42.5C70.7 42.5 101.3 120.8 132.0 120.8C159.7 120.8 187.3 41.6 215.0 41.6C243.3 41.6 271.7 122.6 300.0 122.6C330.0 122.6 360.0 43.4 390.0 43.4C411.7 43.4 433.3 84.8 455.0 84.8C476.7 84.8 498.3 50.6 520.0 50.6C560.0 50.6 600.0 124.4 640.0 124.4C673.3 124.4 706.7 40.7 740.0 40.7C776.7 40.7 813.3 119.0 850.0 119.0C883.3 119.0 916.7 45.2 950.0 45.2C966.7 45.2 983.3 83.0 1000.0 83.0"/><path class="ln flow" d="M0.0 233.0C16.0 233.0 32.0 202.4 48.0 202.4C90.7 202.4 133.3 260.0 176.0 260.0C204.7 260.0 233.3 198.8 262.0 198.8C277.7 198.8 293.3 258.2 309.0 258.2C333.0 258.2 357.0 206.0 381.0 206.0C471.0 206.0 561.0 263.6 651.0 263.6C678.3 263.6 705.7 200.6 733.0 200.6C747.3 200.6 761.7 242.0 776.0 242.0C788.0 242.0 800.0 218.6 812.0 218.6C821.7 218.6 831.3 261.8 841.0 261.8C855.3 261.8 869.7 222.2 884.0 222.2C894.7 222.2 905.3 245.6 916.0 245.6C924.7 245.6 933.3 202.4 942.0 202.4C961.3 202.4 980.7 233.0 1000.0 233.0"/><path class="dot" d="M40 42.5h.0M300 122.6h.0M390 43.3h.0M640 124.4h.0M740 40.7h.0M850 119h.0M950 45.2h.0M48 202.3h.0M309 258.2h.0M381 206h.0M651 263.6h.0M733 200.6h.0M841 261.8h.0M942 202.3h.0"/><path class="ring" d="M132 120.8h.0M215 41.5h.0M455 84.8h.0M520 50.5h.0M176 260h.0M262 198.8h.0M776 242h.0M812 218.6h.0M884 222.2h.0M916 245.6h.0"/><path class="hole" d="M132 120.8h.0M215 41.5h.0M455 84.8h.0M520 50.5h.0M176 260h.0M262 198.8h.0M776 242h.0M812 218.6h.0M884 222.2h.0M916 245.6h.0"/></g>
+<g class="is"><path class="band" d="M24 0h32v300h-32zM116 0h32v300h-32zM199 0h32v300h-32zM284 0h32v300h-32zM374 0h32v300h-32zM624 0h32v300h-32zM724 0h32v300h-32zM834 0h32v300h-32zM934 0h32v300h-32z"/><path class="ln man" d="M0.0 83.0C13.3 83.0 26.7 42.5 40.0 42.5C70.7 42.5 101.3 120.8 132.0 120.8C159.7 120.8 187.3 41.6 215.0 41.6C243.3 41.6 271.7 122.6 300.0 122.6C330.0 122.6 360.0 43.4 390.0 43.4C411.7 43.4 433.3 84.8 455.0 84.8C476.7 84.8 498.3 50.6 520.0 50.6C560.0 50.6 600.0 124.4 640.0 124.4C673.3 124.4 706.7 40.7 740.0 40.7C776.7 40.7 813.3 119.0 850.0 119.0C883.3 119.0 916.7 45.2 950.0 45.2C966.7 45.2 983.3 83.0 1000.0 83.0"/><path class="ln flow" d="M0.0 233.0C15.0 233.0 30.0 197.0 45.0 197.0C72.3 197.0 99.7 265.4 127.0 265.4C158.3 265.4 189.7 195.2 221.0 195.2C245.7 195.2 270.3 267.2 295.0 267.2C328.7 267.2 362.3 197.0 396.0 197.0C475.3 197.0 554.7 270.8 634.0 270.8C671.0 270.8 708.0 197.0 745.0 197.0C757.3 197.0 769.7 228.5 782.0 228.5C792.7 228.5 803.3 215.0 814.0 215.0C824.0 215.0 834.0 272.6 844.0 272.6C881.0 272.6 918.0 198.8 955.0 198.8C970.0 198.8 985.0 233.0 1000.0 233.0"/><path class="dot" d="M40 42.5h.0M132 120.8h.0M215 41.5h.0M300 122.6h.0M390 43.3h.0M640 124.4h.0M740 40.7h.0M850 119h.0M950 45.2h.0M45 197h.0M127 265.4h.0M221 195.2h.0M295 267.2h.0M396 197h.0M634 270.8h.0M745 197h.0M844 272.6h.0M955 198.8h.0"/><path class="ring" d="M455 84.8h.0M520 50.5h.0M782 228.5h.0M814 215h.0"/><path class="hole" d="M455 84.8h.0M520 50.5h.0M782 228.5h.0M814 215h.0"/></g>
+</svg>
+        <span class="lane-a">A person</span><span class="lane-b">Pawscript</span>
+        <em style="left:48.7%;top:1%">missed</em><em style="left:79.8%;top:50.5%">extra</em><em class="was" style="left:26.5%;top:50.5%">late</em>
+      </div>
+      <figcaption>
+        <p class="count"><span class="was">Of 11 turns, <b>7 match</b>. 4 are missed, and 6 are extra.</span><span class="is">Of 11 turns, <b>9 match</b>. 2 are missed, and 2 are extra.</span></p>
+        <p class="tiny"><i class="d"></i>Matches <i class="d no"></i>Does not match. The strokes are an example with this score.</p>
+      </figcaption>
     </figure>
-
-    <!-- Facts from the session brief (2026-12-03): flow tracker turn F1, dense flow cost, test count; TAPNext++ fps: docs/guide/tracking.md "GPU notes" -->
-    <div class="wrap stats">
-      <div class="card"><span class="big ramp">0.70</span><p>How well the turns the Flow field tracker finds match the turns in hand-made scripts, on videos it was not tuned on. A turn is a change of direction, and it matches if it is within 150 ms. The score is F1, so missed turns and extra turns both pull it down, and 1.0 is a perfect match.</p></div>
-      <div class="card"><span class="big ramp">0.145<small>ms</small></span><p>GPU time per frame pair for the Flow field tracker's dense optical flow.</p></div>
-      <div class="card"><span class="big ramp">25<small>fps</small></span><p>TAPNext++ point tracking at 1080p on an RTX 4090.</p></div>
-      <div class="card"><span class="big ramp">≈4,000</span><p>Automated tests in the repository.</p></div>
+  </div>
+  <div class="kinds">
+    <figure>
+      <h3>The turn score on animation</h3>
+      <div class="ruler" style="--a:.44;--b:.57"><span class="who">3D animation</span><div class="rule"><i></i><b class="was">0.44</b><b class="v3">0.57</b></div></div>
+      <div class="ruler" style="--a:.35;--b:.43"><span class="who">2D animation</span><div class="rule"><i></i><b class="was">0.35</b><b class="v3">0.43</b></div></div>
+      <p class="ends" aria-hidden="true"><span>0</span><span>1.00</span></p>
+      <figcaption><span class="key was">Version 0.2.1</span><span class="key is">Version 0.3.0</span></figcaption>
+    </figure>
+    <div class="note">
+      <p class="lead">The first pass is a draft. A person checks it, corrects it and finishes the script.</p>
+      <p>Animation needs more correction. Paint the parts there and press <kbd>T</kbd> for <b>Fusion track</b>.</p>
+      <details class="fold" data-fold open><summary>How it was measured</summary><p>The six live action videos and the method are public in the <a href="https://discuss.eroscripts.com/t/350564">EroScripts benchmark</a>, made by a member of that forum. Pawscript's maker ran both versions with that method, and Pawscript never learned from these videos. As in the benchmark's main table, a constant delay was taken out of each script before scoring. The animation numbers are the maker's own test on 18 other videos that Pawscript was never tuned on. Those scripts were scored as they came out.</p></details>
     </div>
-  </section>
+  </div>
+</section>
 
-  <!-- docs/guide/getting-started.md "Open a video" (axes) -->
-  <div class="ticker" aria-hidden="true"><div><span>Stroke</span><span>Roll</span><span>Pitch</span><span>Twist</span><span>Surge</span><span>Sway</span><span>Vib</span><span>Stroke</span><span>Roll</span><span>Pitch</span><span>Twist</span><span>Surge</span><span>Sway</span><span>Vib</span></div></div>
+<section class="card" id="requirements" aria-labelledby="h-card">
+  <header class="head">
+    <h2 id="h-card">What your PC needs</h2>
+    <p>Windows 10 or 11, 64-bit. The graphics card decides which trackers run. No admin rights are needed.</p>
+  </header>
+  <div class="pick" data-pick>
+    <table>
+      <thead><tr><th scope="col">Graphics card</th><th scope="col">What runs</th><th scope="col">Driver</th><th scope="col">First download</th><th scope="col">On disk</th></tr></thead>
+      <tbody>
+        <tr data-gpu="nv" data-gb="5.4"><th scope="row"><b>NVIDIA</b> <small>GTX 16, RTX 20 or newer</small></th><td data-h="What runs">Everything runs</td><td data-h="Driver">580 or newer</td><td data-h="First download">5.4 GB</td><td data-h="On disk">About 7 GB</td></tr>
+        <tr data-gpu="amd" data-gb="6.7"><th scope="row"><b>AMD Radeon</b> <small>RX 7000 or RX 9000</small></th><td data-h="What runs">Everything runs</td><td data-h="Driver">Adrenalin 26.11.2 or newer</td><td data-h="First download">6.7 GB</td><td data-h="On disk">About 11 GB</td></tr>
+        <tr data-gpu="igp" data-gb="6.7"><th scope="row"><b>Radeon 780M, 760M</b> <small>In a laptop or handheld</small></th><td data-h="What runs">Everything runs after one setting<span class="then">The setting: press <b>Use the AMD runtime</b> at the first start</span></td><td data-h="Driver">Adrenalin 26.11.2 or newer</td><td data-h="First download">6.7 GB</td><td data-h="On disk">About 11 GB</td></tr>
+        <tr data-gpu="no" data-gb="2.4"><th scope="row"><b>Another, or none</b> <small>Older cards, Intel</small></th><td data-h="What runs">Flow track and the editor run</td><td data-h="Driver">No minimum</td><td data-h="First download">2.4 GB</td><td data-h="On disk">About 4 GB</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="rest" data-rest><b>Without a listed card</b> you can cut, draft with <b>Flow track</b>, edit, review, publish and play scripts. <b>Fusion track</b>, <b>Suggest</b> and <b>Describe</b> need a listed card. Flow track runs without the picture model, so it is less exact on filmed video. <a href="/guide/tracking.html#script-without-a-supported-card">Script without a supported card</a></p>
+  <details class="fold" data-fold open><summary>Memory and disk</summary><p class="tiny">6 GB of video memory is enough for the default settings, and a card with 4 GB needs lower ones for <b>Fusion track</b>. The first download needs about 4 GB more disk while it unpacks. <b>Suggest</b> finds the parts in the picture, and <b>Describe</b> names the acts. Both need an optional download of 1.1 GB. <a href="/guide/requirements.html">All requirements</a></p></details>
+</section>
 
-  <section class="block wrap" aria-labelledby="s-features">
-    <p class="eyebrow">01 · Features</p>
-    <h2 id="s-features">Features</h2>
+<section class="get" id="download" aria-labelledby="h-get">
+  <div class="main">
+    <h2 id="h-get">Download Pawscript 0.3.0</h2>
+    <a class="btn huge" href="https://github.com/openvalence/Pawscript/releases/download/v0.3.0/Pawscript-0.3.0-windows-x64.msix" data-get><span class="pc">Download the installer</span><small class="pc">.msix, 83 MB</small><span class="ph" data-send>Send the link to your PC</span><small class="ph">pawscript.app</small></a>
+    <p class="rec pc" role="status" data-next><b>Recommended.</b> The installed app checks for updates and installs them with one button.</p>
+    <p class="rec ph"><b>The installer</b> (.msix, 83 MB) is recommended. The installed app checks for updates and installs them with one button.</p>
+    <p class="tiny pc">It starts from the Start menu. You can uninstall it cleanly from the Windows list of apps. For Windows 11, and Windows 10 from version 2004. <a href="#requirements">The first start downloads another 2.4 to 6.7 GB</a></p>
+    <p class="tiny links"><span>Released December 25, 2026</span> <a href="https://github.com/openvalence/Pawscript/releases/tag/v0.3.0">Release notes</a> <a href="https://github.com/openvalence/Pawscript/releases">All releases</a></p>
+  </div>
+  <div class="zip">
+    <h3>Portable zip</h3>
+    <p>Pawscript in one folder, without an installation. <span class="pc">Extract it to a local drive, outside OneDrive, and start <b>Pawscript.exe</b>. It checks for updates when you press <b>Check for updates</b>.</span><span class="ph">The zip is on the same page on your PC.</span></p>
+    <a class="btn line pc" href="https://github.com/openvalence/Pawscript/releases/latest/download/Pawscript.zip">Download the zip</a>
+<p class="tiny pc">.zip, 124 MB</p>
+  </div>
+  <p class="cmp">Both are the same signed program, with the same settings and projects. Only one can run at a time.</p>
+</section>
 
-    <!-- The fusion figure: fusion.js draws a real tracking run, body parts only, with the app's own fusion run on it (no
-         picture from the video). Facts: src/lib/fusion.js ROLE_BODY (ext 0.2 of core), FUSE (WIN_MS 2000, HOP_MS 500) -->
-    <div class="show">
-      <div class="show-copy">
-        <h3 id="fusion">Fusion</h3>
-        <p>A single tracked part loses the stroke whenever it leaves the frame, stalls or moves on its own, so Pawscript tracks several parts and fusion mixes them into one stroke.</p>
-      </div>
-      <figure class="panel card fz" data-fusion>
-        <div class="head"><span class="caps">fusion</span><span class="r">a tracking run, body parts only</span><span class="caps" data-fusion-step>1 / 2</span></div>
-        <div class="fz-stage"><canvas data-fusion-stage role="img" aria-label="Pawscript's tracking view of a run without the picture: every tracked point as a dot colored by its group, gray for the camera's own points, a ring and name for each body, dashed outlines and crosshairs for the pinned body parts, and on top the fusion view, a ring around each part as wide as its share with its percentage, dashed lines between paired parts, the stroke direction and the fused value. After each scene, six steps show how fusion made the script: the camera's motion taken out, each signal's motion and the axis it is read along, each signal's lag, its share every half second, the mix into one stroke, and the script's points."></canvas></div>
-        <div class="fz-say" aria-live="polite"><b data-fusion-title>Hands count for less</b> <span data-fusion-text></span></div>
-        <div class="rows" role="img" aria-label="Lanes: the fused stroke colored by speed, and each candidate's share of it over time.">
-          <div class="fused"><span class="caps">fused</span><div class="lane"><canvas data-fusion-lane="fused"></canvas></div></div>
-          <div class="share"><span class="caps">share</span><div class="lane"><canvas data-fusion-lane="share"></canvas></div></div>
+<section class="start" id="start" aria-labelledby="h-start">
+  <div class="top"><h2 id="h-start"><span data-lead>Your first draft in about</span> <span class="nb" data-total>11 minutes</span></h2>
+    <p class="line"><span data-video>For a 10 minute video, at</span> <span class="seg" role="group" aria-label="Speed of your internet connection, in Mbit/s"><button type="button" data-mbit="50" aria-pressed="false">50</button><button type="button" data-mbit="100" aria-pressed="true">100</button><button type="button" data-mbit="500" aria-pressed="false">500</button></span> Mbit/s</p></div>
+  <p class="tiny who">The download is counted <span data-who>for an NVIDIA card</span>. <a href="#requirements">Change the card</a> <span data-slow>The draft was timed on a Radeon RX 9070 XT. Other cards differ.</span></p>
+  <div class="time" aria-hidden="true" data-msix="82842092"><i class="s-file"></i><i class="s-dl" style="flex-grow:7.2"><span>Download <b data-dl>7 minutes</b></span></i><i class="s-un" style="flex-grow:1"><span>Unpack <b>1 minute</b></span></i><i class="s-dr" style="flex-grow:2.33"><span>First draft <b data-draft>2 min 20 s</b></span></i></div>
+  <ol>
+    <li class="s-file">
+      <div class="s-pic" role="img" aria-label="A drawing of the Windows installer. It shows the name Pawscript, the version, the line Uses all system resources and the button Install."><div class="win"><p class="w-t"><img src="/icons/icon-256.png?v=fc20adf1" width="34" height="34" alt="" loading="lazy">Install Pawscript?</p><p>Version 0.3.0<br>Uses all system resources</p><span class="w-b">Install</span></div></div>
+      <h3>Open the file, press Install</h3><p>The file arrives in <span data-inst>7 seconds</span>. The install window lists “Uses all system resources”, as it does for every desktop program installed this way. <a href="#blocked">If Windows shows a warning</a></p></li>
+    <li class="s-dl">
+      <div class="s-pic" role="img" aria-label="A drawing of the first start. It shows the size of the recommended download and the button Download."><div class="win"><p class="w-t"><img src="/icons/icon-256.png?v=fc20adf1" width="34" height="34" alt="" loading="lazy">Set up Pawscript</p><p class="w-r">Recommended download <b data-big>5.4 GB</b></p><span class="w-b">Download</span></div></div>
+      <h3>Press Download, once</h3><p>This fetches <span data-what>the tracker and its models</span>, <span data-size>5.4 GB for an NVIDIA card</span>. It takes <span data-dl>7 minutes</span>, and a minute more to unpack.</p></li>
+    <li class="s-dr">
+      <div class="s-pic strip" aria-hidden="true"><div class="s-cuts"><i style="flex:3"></i><i style="flex:2"></i><i style="flex:4"></i><i style="flex:1.4"></i><i style="flex:2.6"></i></div><div class="s-line"><svg class="still" viewBox="0 0 864 100" preserveAspectRatio="none" aria-hidden="true"><clipPath id="s7600"><path d="M0 -9H864V109H0z"/></clipPath><path clip-path="url(#s7600)" d="M-48 100C-23 100 1 0 26 0C42 0 58 100 74 100C78 100 82 100 86 100C101 100 116 0 131 0C132 0 133 0 134 0C141 0 147 0 154 0C170 0 186 8 202 19C212 26 223 86 234 86C238 86 242 86 246 86C252 86 257 86 262 86C266 86 269 69 272 62C284 37 295 0 307 0C316 0 324 23 333 39C341 55 350 100 358 100C363 100 367 97 371 94C388 83 405 0 422 0C441 0 459 91 477 97C481 99 485 100 490 100C496 100 502 65 509 51C517 32 526 0 534 0C554 0 573 44 592 44C606 44 620 44 634 44C649 44 663 0 678 0C679 0 681 0 682 0C693 0 705 77 717 77C727 77 738 7 749 7C759 7 770 77 781 77C793 77 804 7 816 7C827 7 837 77 848 77C860 77 871 7 883 7" vector-effect="non-scaling-stroke"/></svg></div></div>
+      <h3>Open a video, press Detect, then Flow track</h3><p>For filmed video, turn on <b>Live action</b> before Detect. <span data-both>Both take 2 min 20 s for a 10 minute video on a Radeon RX 9070 XT.</span> The tour shows how to go on from there.</p></li>
+  </ol>
+
+  <details class="folds" data-fold open>
+      <summary>If something stops you</summary>
+      <details id="blocked"><summary>Windows says it protected your PC</summary>
+        <p>Windows can show this for a program that few people have started yet. Check that the file came from this page or from the releases on GitHub. Then press <b>More info</b> and <b>Run anyway</b>.</p></details>
+      <details id="from-0-2-1"><summary>Coming from 0.2.1</summary>
+        <p>Your settings and projects stay, because both versions use the same folders. 0.3.0 needs a newer runtime, 2.4 GB for NVIDIA or 3.6 GB for AMD. The first start offers it, and <b>Not now</b> keeps the old one until the next start.</p>
+        <p><b>To keep the zip:</b> in 0.2.1, open <b>Help &gt; Check for updates</b> and press <b>Download and install</b>.</p>
+        <p><b>To change to the installer:</b> close 0.2.1, install 0.3.0 and start it. Models inside the old folder are downloaded again. Check that your projects open, then delete the old folder.</p>
+        <p>A project saved in 0.3.0 does not open in 0.2.1. Its history keeps the old file.</p></details>
+      <details><summary>Windows does not open the .msix file</summary><p>A part of Windows named App Installer is missing. Install <b>App Installer</b> from the Microsoft Store, or use the portable zip.</p></details>
+<details><summary>Check the file</summary><p>In PowerShell, <code>Get-FileHash</code> and the path of the file shows its SHA-256. A click selects a whole line here.</p>
+<p class="sum">Installer <code>ab3d8eeb4c5054818f95ebe133db3daaee5f3cc8c56c8e5992763e6891c00b3a</code></p>
+<p class="sum">Portable zip <code>400cd4899c7cab5126c1b6b421968a6e9fce5350a6b3e3e1044d3f867d193704</code></p>
+</details>
+      <details><summary>A PC without internet</summary><p>The first download can be made on another PC and copied over with the portable folder. <a href="/guide/requirements.html#a-pc-without-internet">The steps</a></p></details>
+  </details>
+</section>
+
+<section class="more" id="features" aria-labelledby="h-more">
+  <header class="head">
+    <h2 id="h-more">Shape a stroke without moving a point</h2>
+    <p>A <b>modifier</b> changes the tracked strokes or adds a motion to them. <span class="js-only">Pick one, and the block at the left moves with it. </span>The dashed line is the stroke without it.</p>
+  </header>
+  <figure class="bench" data-bench>
+    <div class="b-lane"><svg class="b-still" viewBox="0 0 1048 182" preserveAspectRatio="none" aria-hidden="true"><path d="M0.0 1.8C1.9 1.8 3.7 1.8 5.6 1.8C29.1 1.8 52.7 116.5 76.3 116.5C78.9 116.5 81.5 80.1 84.1 80.1C86.7 80.1 89.2 134.7 91.8 134.7C126.5 134.7 161.2 16.4 195.9 16.4C222.1 16.4 248.4 129.2 274.6 129.2C277.2 129.2 279.8 92.8 282.4 92.8C285.0 92.8 287.6 147.4 290.2 147.4C320.7 147.4 351.2 16.4 381.7 16.4C410.7 16.4 439.8 142.0 468.9 142.0C471.5 142.0 474.0 105.6 476.6 105.6C479.2 105.6 481.8 160.2 484.4 160.2C511.7 160.2 538.9 9.1 566.2 9.1C587.9 9.1 609.5 151.1 631.2 151.1C633.8 151.1 636.4 114.7 639.0 114.7C641.6 114.7 644.2 169.3 646.8 169.3C675.9 169.3 704.9 7.3 734.0 7.3C758.2 7.3 782.4 163.8 806.6 163.8C809.2 163.8 811.8 127.4 814.4 127.4C817.0 127.4 819.6 182.0 822.2 182.0C846.2 182.0 870.3 7.3 894.3 7.3C919.4 7.3 944.5 163.8 969.7 163.8C972.3 163.8 974.9 127.4 977.5 127.4C980.1 127.4 982.7 182.0 985.3 182.0C1006.2 182.0 1027.1 1.8 1048.0 1.8"/></svg><canvas aria-hidden="true"></canvas></div>
+    <div class="b-ctl">
+      <button class="play" type="button" data-stop aria-label="Pause the slider"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ii" d="M8 5v14M16 5v14"/><path class="tri" d="M7 4l13 8-13 8z"/></svg></button>
+      <p role="status" data-say><b>Slap</b> One rebound close to the bottom</p>
+      <label class="amt"><span>Amount</span><input type="range" min="0" max="3" step="1" value="3" data-amount aria-valuetext="100 %"><output data-percent>100 %</output></label>
+    </div>
+    <div class="looks" role="group" aria-label="The modifier on the stroke">
+        <button type="button" data-look="" data-tip="The strokes as the tracker made them" aria-pressed="false"><svg viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true"><path d="M-20.2 4.8C-11.9 4.8 -3.7 35.1 4.6 35.1C16.0 35.1 27.5 7.8 38.9 7.8C49.3 7.8 59.7 38.0 70.0 38.0C80.1 38.0 90.1 7.8 100.2 7.8C111.5 7.8 122.8 41.0 134.1 41.0"/></svg><b>As tracked</b><span>No modifier</span></button>
+    <button type="button" data-look="slap/hips" data-tip="One rebound close to the bottom" aria-pressed="true"><svg viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true"><path class="was" d="M-20.2 4.8C-11.9 4.8 -3.7 35.1 4.6 35.1C16.0 35.1 27.5 7.8 38.9 7.8C49.3 7.8 59.7 38.0 70.0 38.0C80.1 38.0 90.1 7.8 100.2 7.8C111.5 7.8 122.8 41.0 134.1 41.0"/><path d="M-0.6 30.9C0.3 30.9 1.2 22.5 2.0 22.5C2.9 22.5 3.7 35.1 4.6 35.1C16.0 35.1 27.5 7.8 38.9 7.8C47.6 7.8 56.2 33.8 64.9 33.8C65.7 33.8 66.6 25.4 67.5 25.4C68.3 25.4 69.2 38.0 70.0 38.0C80.1 38.0 90.1 7.8 100.2 7.8C109.8 7.8 119.4 36.8 129.0 36.8"/></svg><b>Slap</b><span>Hips</span></button>
+    <button type="button" data-look="wriggle/steady" data-tip="The same slip all along, in and out" aria-pressed="false"><svg viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true"><path class="was" d="M-20.2 4.8C-11.9 4.8 -3.7 35.1 4.6 35.1C16.0 35.1 27.5 7.8 38.9 7.8C49.3 7.8 59.7 38.0 70.0 38.0C80.1 38.0 90.1 7.8 100.2 7.8C111.5 7.8 122.8 41.0 134.1 41.0"/><path d="M-1.7 27.5C-0.6 27.5 0.4 23.3 1.5 23.3C2.5 23.3 3.5 35.1 4.6 35.1C6.0 35.1 7.3 31.7 8.7 31.7C9.7 31.7 10.7 33.4 11.7 33.4C12.7 33.4 13.7 27.1 14.7 27.1C15.8 27.1 16.8 30.9 17.8 30.9C18.8 30.9 19.8 22.1 20.8 22.1C21.8 22.1 22.8 26.3 23.8 26.3C24.8 26.3 25.8 17.4 26.8 17.4C27.8 17.4 28.9 21.6 29.9 21.6C30.9 21.6 31.9 12.4 32.9 12.4C33.9 12.4 34.9 16.6 35.9 16.6C36.9 16.6 37.9 7.8 38.9 7.8C40.2 7.8 41.4 11.6 42.6 11.6C43.6 11.6 44.5 9.5 45.4 9.5C46.3 9.5 47.2 16.6 48.1 16.6C49.0 16.6 50.0 12.4 50.9 12.4C51.8 12.4 52.7 22.1 53.6 22.1C54.5 22.1 55.4 17.9 56.4 17.9C57.3 17.9 58.2 27.5 59.1 27.5C60.0 27.5 60.9 23.3 61.8 23.3C62.7 23.3 63.6 32.6 64.5 32.6C65.5 32.6 66.4 28.4 67.3 28.4C68.2 28.4 69.1 38.0 70.0 38.0C71.2 38.0 72.4 34.2 73.6 34.2C74.5 34.2 75.4 36.3 76.3 36.3C77.2 36.3 78.1 29.2 78.9 29.2C79.8 29.2 80.7 33.4 81.6 33.4C82.5 33.4 83.4 23.7 84.3 23.7C85.1 23.7 86.0 27.9 86.9 27.9C87.8 27.9 88.7 18.3 89.6 18.3C90.5 18.3 91.3 22.5 92.2 22.5C93.1 22.5 94.0 13.2 94.9 13.2C95.8 13.2 96.7 17.4 97.5 17.4C98.4 17.4 99.3 7.8 100.2 7.8C101.6 7.8 102.9 11.6 104.3 11.6C105.3 11.6 106.3 9.9 107.3 9.9C108.3 9.9 109.2 17.4 110.2 17.4C111.2 17.4 112.2 13.2 113.2 13.2C114.2 13.2 115.2 23.3 116.2 23.3C117.2 23.3 118.2 19.1 119.2 19.1C120.2 19.1 121.2 29.2 122.2 29.2"/></svg><b>Wriggle</b><span>Steady</span></button>
+    <button type="button" data-look="flick/flutter" data-tip="Even dips at the top, as many as fit" aria-pressed="false"><svg viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true"><path class="was" d="M-20.2 4.8C-11.9 4.8 -3.7 35.1 4.6 35.1C16.0 35.1 27.5 7.8 38.9 7.8C49.3 7.8 59.7 38.0 70.0 38.0C80.1 38.0 90.1 7.8 100.2 7.8C111.5 7.8 122.8 41.0 134.1 41.0"/><path d="M-9.3 4.8C-4.6 4.8 -0.0 35.1 4.6 35.1C8.6 35.1 12.6 32.2 16.6 29.6C19.5 27.8 22.3 24.1 25.2 21.2C27.5 18.9 29.8 16.3 32.1 14.1C33.4 12.7 34.8 11.6 36.2 10.3C37.1 9.5 38.0 7.8 38.9 7.8C39.5 7.8 40.1 14.9 40.7 14.9C41.3 14.9 41.9 7.8 42.5 7.8C43.1 7.8 43.7 14.9 44.3 14.9C44.9 14.9 45.5 7.8 46.1 7.8C46.7 7.8 47.3 14.9 47.9 14.9C48.5 14.9 49.1 7.8 49.7 7.8C50.3 7.8 50.9 14.9 51.5 14.9C52.1 14.9 52.7 7.8 53.3 7.8C58.9 7.8 64.5 38.0 70.0 38.0C73.5 38.0 77.1 34.6 80.6 31.7C83.1 29.7 85.6 26.0 88.1 22.9C90.1 20.4 92.1 17.5 94.2 14.9C95.4 13.4 96.6 11.7 97.8 10.3C98.6 9.4 99.4 7.8 100.2 7.8C100.8 7.8 101.4 14.9 102.0 14.9C102.6 14.9 103.2 7.8 103.8 7.8C104.4 7.8 105.0 14.9 105.6 14.9C106.2 14.9 106.8 7.8 107.4 7.8C108.0 7.8 108.6 14.9 109.2 14.9C109.8 14.9 110.4 7.8 111.0 7.8C111.6 7.8 112.2 14.9 112.8 14.9C113.4 14.9 114.0 7.8 114.6 7.8C121.1 7.8 127.6 41.0 134.1 41.0"/></svg><b>Flick</b><span>Flutter</span></button>
+    <button type="button" data-look="shudder/hard" data-tip="Bigger, slower shakes around the deep end" aria-pressed="false"><svg viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true"><path class="was" d="M-20.2 4.8C-11.9 4.8 -3.7 35.1 4.6 35.1C16.0 35.1 27.5 7.8 38.9 7.8C49.3 7.8 59.7 38.0 70.0 38.0C80.1 38.0 90.1 7.8 100.2 7.8C111.5 7.8 122.8 41.0 134.1 41.0"/><path d="M-1.6 29.6C-0.6 29.6 0.5 22.9 1.5 22.9C2.5 22.9 3.6 35.1 4.6 35.1C5.8 35.1 7.1 23.7 8.4 23.7C9.6 23.7 10.8 30.5 12.1 30.5C13.3 30.5 14.6 18.7 15.9 18.7C17.1 18.7 18.3 25.4 19.6 25.4C26.0 25.4 32.5 7.8 38.9 7.8C44.3 7.8 49.7 27.5 55.0 27.5C56.3 27.5 57.5 20.8 58.8 20.8C60.0 20.8 61.3 32.6 62.5 32.6C63.8 32.6 65.0 25.8 66.3 25.8C67.5 25.8 68.8 38.0 70.0 38.0C71.3 38.0 72.5 25.8 73.8 25.8C75.0 25.8 76.3 32.6 77.5 32.6C78.8 32.6 80.0 20.8 81.3 20.8C82.5 20.8 83.8 27.5 85.0 27.5C90.1 27.5 95.1 7.8 100.2 7.8C106.5 7.8 112.8 29.2 119.1 29.2C120.4 29.2 121.6 22.5 122.9 22.5"/></svg><b>Shudder</b><span>Hard shudder</span></button>
+    <button type="button" data-look="double/other" data-tip="Every second stroke becomes two" aria-pressed="false"><svg viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true"><path class="was" d="M-20.2 4.8C-11.9 4.8 -3.7 35.1 4.6 35.1C16.0 35.1 27.5 7.8 38.9 7.8C49.3 7.8 59.7 38.0 70.0 38.0C80.1 38.0 90.1 7.8 100.2 7.8C111.5 7.8 122.8 41.0 134.1 41.0"/><path d="M-7.8 4.8C-3.7 4.8 0.5 35.1 4.6 35.1C16.0 35.1 27.5 7.8 38.9 7.8C49.3 7.8 59.7 38.0 70.0 38.0C80.1 38.0 90.1 7.8 100.2 7.8C105.9 7.8 111.5 41.0 117.2 41.0C121.7 41.0 126.1 7.8 130.6 7.8"/></svg><b>Double strokes</b><span>Every other</span></button>
+    <button type="button" data-look="pullout/stages" data-tip="Out a bit, rest, out a bit more" aria-pressed="false"><svg viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true"><path class="was" d="M0.0 4.4C0.2 4.4 0.4 4.4 0.6 4.4C0.9 4.4 1.1 4.8 1.3 4.8C1.5 4.8 1.7 4.8 1.9 4.8C4.8 4.8 7.7 35.1 10.5 35.1C14.5 35.1 18.5 7.8 22.4 7.8C26.0 7.8 29.6 38.0 33.2 38.0C36.7 38.0 40.2 7.8 43.7 7.8C47.6 7.8 51.5 41.0 55.5 41.0C58.6 41.0 61.7 6.1 64.8 6.1C67.9 6.1 71.0 43.1 74.1 43.1C77.4 43.1 80.7 5.7 84.0 5.7C87.4 5.7 90.8 46.0 94.1 46.0C96.9 46.0 99.7 5.7 102.4 5.7C105.9 5.7 109.3 46.0 112.8 46.0C115.2 46.0 117.6 4.4 120.0 4.4"/><path d="M0.0 4.4C2.0 7.9 4.0 12.8 6.0 16.6C7.2 19.0 8.4 21.4 9.7 23.3C10.8 25.1 11.9 26.7 13.0 27.9C13.6 28.6 14.3 29.1 14.9 29.6C15.4 30.1 15.9 30.6 16.4 30.9C17.2 31.3 18.1 31.7 19.0 31.7C27.0 31.7 35.1 31.7 43.2 31.7C43.8 31.7 44.4 31.5 45.0 31.3C45.7 31.0 46.5 30.3 47.2 29.6C48.0 28.9 48.7 28.0 49.5 27.1C51.3 24.9 53.2 22.3 55.0 20.4C55.7 19.8 56.3 19.1 56.9 18.7C57.5 18.3 58.1 17.9 58.8 17.9C67.6 17.5 76.4 17.8 85.2 17.4C85.8 17.4 86.4 16.9 87.0 16.6C87.6 16.3 88.3 15.8 88.9 15.3C91.7 13.1 94.6 9.6 97.4 6.9C98.1 6.4 98.7 5.6 99.3 5.3C99.9 4.9 100.5 4.6 101.2 4.4C101.8 4.2 102.4 4.0 103.0 4.0C107.7 4.0 112.4 4.0 117.1 4.0C117.3 4.0 117.4 4.0 117.5 4.0C117.6 4.0 117.8 4.0 117.9 4.0C118.0 4.0 118.1 4.0 118.3 4.0C118.4 4.0 118.5 4.0 118.6 4.0C118.8 4.0 118.9 4.0 119.0 4.0C119.1 4.0 119.3 4.0 119.4 4.0C119.5 4.0 119.6 4.0 119.7 4.0C119.8 4.0 119.9 4.0 120.0 4.0"/></svg><b>Pull out</b><span>In stages</span></button>
+    <button type="button" data-look="amplitude/build" data-tip="From half size to full across the span" aria-pressed="false"><svg viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true"><path class="was" d="M0.0 4.4C0.2 4.4 0.4 4.4 0.6 4.4C0.9 4.4 1.1 4.8 1.3 4.8C1.5 4.8 1.7 4.8 1.9 4.8C4.8 4.8 7.7 35.1 10.5 35.1C14.5 35.1 18.5 7.8 22.4 7.8C26.0 7.8 29.6 38.0 33.2 38.0C36.7 38.0 40.2 7.8 43.7 7.8C47.6 7.8 51.5 41.0 55.5 41.0C58.6 41.0 61.7 6.1 64.8 6.1C67.9 6.1 71.0 43.1 74.1 43.1C77.4 43.1 80.7 5.7 84.0 5.7C87.4 5.7 90.8 46.0 94.1 46.0C96.9 46.0 99.7 5.7 102.4 5.7C105.9 5.7 109.3 46.0 112.8 46.0C115.2 46.0 117.6 4.4 120.0 4.4"/><path d="M0.0 4.4C0.2 4.4 0.4 5.1 0.6 5.7C0.9 6.3 1.1 8.1 1.3 9.5C1.5 10.8 1.7 12.6 1.9 13.7C4.6 26.6 7.3 34.4 10.0 39.7C10.2 40.0 10.3 40.5 10.5 40.5C13.7 40.5 16.8 33.4 20.0 29.6C20.8 28.7 21.6 26.7 22.4 26.7C25.0 26.7 27.5 33.3 30.0 36.8C31.1 38.3 32.2 41.4 33.2 41.4C35.5 41.4 37.7 34.3 40.0 30.5C41.2 28.3 42.5 23.7 43.7 23.7C45.8 23.7 47.9 30.4 50.0 33.8C51.8 36.8 53.6 43.1 55.5 43.1C57.0 43.1 58.5 35.5 60.0 31.7C61.6 27.7 63.2 19.5 64.8 19.5C66.6 19.5 68.3 28.6 70.0 33.0C70.7 34.7 71.3 36.2 72.0 38.0C72.7 39.9 73.4 43.9 74.1 43.9C76.0 43.9 78.0 33.2 80.0 27.5C81.3 23.6 82.7 15.3 84.0 15.3C86.0 15.3 88.0 26.9 90.0 33.0C91.4 37.2 92.8 46.0 94.1 46.0C96.1 46.0 98.1 30.2 100.0 21.6C100.8 18.1 101.6 10.7 102.4 10.7C104.9 10.7 107.5 27.1 110.0 35.9C110.9 39.2 111.9 46.0 112.8 46.0C115.2 46.0 117.6 4.4 120.0 4.4"/></svg><b>Amplitude</b><span>Build up</span></button>
+    <button type="button" data-look="shape/square" data-tip="Quick moves with a rest at both ends" aria-pressed="false"><svg viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true"><path class="was" d="M-20.2 4.8C-11.9 4.8 -3.7 35.1 4.6 35.1C16.0 35.1 27.5 7.8 38.9 7.8C49.3 7.8 59.7 38.0 70.0 38.0C80.1 38.0 90.1 7.8 100.2 7.8C111.5 7.8 122.8 41.0 134.1 41.0"/><path d="M-2.8 35.1C-0.4 35.1 2.1 35.1 4.6 35.1C12.6 35.1 20.6 7.8 28.6 7.8C32.1 7.8 35.5 7.8 38.9 7.8C46.2 7.8 53.4 38.0 60.7 38.0C63.8 38.0 66.9 38.0 70.0 38.0C77.1 38.0 84.1 7.8 91.2 7.8C94.2 7.8 97.2 7.8 100.2 7.8C108.1 7.8 116.0 41.0 123.9 41.0"/></svg><b>Reshape</b><span>Stop-start</span></button>
         </div>
-        <figcaption>Two scenes from one of my own tracking runs, drawn the way Pawscript's tracking view draws them but without the picture. I kept only the body parts and ran fusion on them, so what you see is every tracked point, gray for the background, each part's outline and share of the stroke, and the fused stroke itself. After each scene the figure steps through how fusion got from the tracked parts to the script.</figcaption>
-      </figure>
-      <div class="show-more">
-        <p>Fusion groups each character's parts into a body and reads the motion between them, such as one body against the other or a part against a body. It scores each of those signals on how periodic it is, its signal over noise, how much of the time it is seen and the tracker's fit, and the best of them build a reference stroke. Every half second, over a 2 s window, each signal is weighted by how well it agrees with that reference, so a part that leaves the frame drops in weight there and the stroke carries on from the parts still moving.</p>
-        <div>
-          <p>Smart stroke then turns the fused signal into points. It places a point at each turn, where the signal turns back, and times the turn to a fraction of a frame from the parts that agree best at that moment. It is on by default for every new run that can fuse.</p>
-          <p>None of it is set and forget. Every part and pair shows its share of the stroke and whether it moves with or against it, and you can pin the ones you trust or leave one out. The source picker swaps the fused stroke for the shaft, a single part, a pair or a whole body without tracking again, and where the depth is off, you anchor a frame fully in or fully out and that section of the shot is solved again for the mix of parts that meets your anchors.</p>
-          <p class="links"><a href="/guide/tracking.html#fused">Fusion in the tracking guide</a></p>
-        </div>
-      </div>
+    <figcaption>Eight seconds of the sample project.</figcaption>
+  </figure>
+
+  <div class="toy" id="device"><h3>Plays on your device</h3>
+    <p>Pawscript plays the stroke on strokers and thrusting machines over Bluetooth, USB or a serial port. The Buttplug library that does this is built in. It also drives machines with a Valence hub, a controller that speaks the OpenValence protocol. <span class="keys"><kbd>Shift</kbd> <kbd>Esc</kbd></span> stops the device from every panel. <a href="/guide/playback.html#a-toy-over-bluetooth-or-usb">Connect a toy</a></p></div>
+
+  <div class="stage" data-stage>
+    <details name="more" data-fold open><summary><b>Autorange</b><span>Set how deep each act goes</span></summary><div class="pane"><figure class="film"><a class="film-v" href="/media/loop-autorange.mp4?v=0dca4107" style="--ar:1280/480"><img src="/media/loop-autorange.webp?v=6d7988dc" srcset="/media/loop-autorange-720.webp?v=3e41cef8 720w, /media/loop-autorange.webp?v=6d7988dc 1280w" sizes="(max-width: 860px) 240px, 60vw" width="1280" height="480" alt="The lower edge of a range band is dragged down on the stroke lane, and the strokes inside it get deeper." loading="lazy" decoding="async"></a><figcaption>Drag the band, and every stroke inside it follows. The tracked points stay as they are.</figcaption></figure></div></details>
+    <details name="more"><summary><b>Anchors</b><span>Mark a frame as fully in</span></summary><div class="pane"><figure class="film"><a class="film-v" href="/media/loop-anchor.mp4?v=6efa3212" style="--ar:1280/852"><img src="/media/loop-anchor.webp?v=5080f869" srcset="/media/loop-anchor-720.webp?v=2a4863d9 720w, /media/loop-anchor.webp?v=5080f869 1280w" sizes="(max-width: 860px) 240px, 60vw" width="1280" height="852" alt="An anchor is set on the deepest frame, and the stroke line moves down to meet it." loading="lazy" decoding="async"></a><figcaption>Press <kbd>Alt</kbd> <kbd>0</kbd> on the deepest frame. The strokes before and after it move with it.</figcaption></figure></div></details>
+    <details name="more"><summary><b>Points by hand</b><span>Move, scale, and about 50 transforms</span></summary><div class="pane"><figure class="film"><a class="film-v" href="/media/loop-refine.mp4?v=83a54872" style="--ar:1280/852"><img src="/media/loop-refine.webp?v=81421515" srcset="/media/loop-refine-720.webp?v=fd6ef498 720w, /media/loop-refine.webp?v=81421515 1280w" sizes="(max-width: 860px) 240px, 60vw" width="1280" height="852" alt="Strokes are selected with a box, moved, and made smaller in the Refine tab." loading="lazy" decoding="async"></a><figcaption><kbd>G</kbd> moves and <kbd>S</kbd> scales the selected points, as in Blender.</figcaption></figure></div></details>
+    <details name="more"><summary><b>More axes</b><span>Twist, roll, pitch, surge, sway, vibration</span></summary><div class="pane"><figure class="pic"><div class="film-v" style="--ar:1290/612"><img src="/media/multi-axis.webp?v=44a56377" width="1290" height="612" alt="The timeline with the stroke lane, and lanes for twist, roll and pitch under it." loading="lazy" decoding="async"></div><figcaption>Each axis has a lane and a file of its own. These three were drawn by hand. On a toy, Pawscript plays only the stroke.</figcaption></figure></div></details>
+    <details name="more"><summary><b>Review</b><span>Finds moves that are too fast</span></summary><div class="pane"><figure class="film"><a class="film-v" href="/media/loop-review.mp4?v=8b89f8fa" style="--ar:1280/800"><img src="/media/loop-review.webp?v=cb7b66bb" srcset="/media/loop-review-720.webp?v=a55717a7 720w, /media/loop-review.webp?v=cb7b66bb 1280w" sizes="(max-width: 860px) 240px, 60vw" width="1280" height="800" alt="A red tick marks a move that is too fast. It is selected and corrected, and the tick goes away." loading="lazy" decoding="async"></a><figcaption>It also counts the strokes, and compares the script with another one.</figcaption></figure></div></details>
+    <details name="more"><summary><b>Library</b><span>Every project, with its video and script</span></summary><div class="pane"><figure class="film"><a class="film-v" href="/media/loop-library.mp4?v=505e0dbc" style="--ar:1280/800"><img src="/media/loop-library.webp?v=b2baa2a3" srcset="/media/loop-library-720.webp?v=9261d15b 720w, /media/loop-library.webp?v=b2baa2a3 1280w" sizes="(max-width: 860px) 240px, 60vw" width="1280" height="800" alt="A card is selected on the Projects page, and the right side shows its video, its script and its details." loading="lazy" decoding="async"></a><figcaption>Projects save themselves as you work. Stash, a media server you run yourself, can be connected.</figcaption></figure></div></details>
+    <details name="more"><summary><b>Your layout</b><span>Move any panel, change any key</span></summary><div class="pane"><figure class="film"><a class="film-v" href="/media/loop-panels.mp4?v=ce108949" style="--ar:1280/800"><img src="/media/loop-panels.webp?v=6715b6a5" srcset="/media/loop-panels-720.webp?v=eb254cd5 720w, /media/loop-panels.webp?v=6715b6a5 1280w" sizes="(max-width: 860px) 240px, 60vw" width="1280" height="800" alt="The tab of a panel is dragged onto the left half of the video, where it gets an area of its own." loading="lazy" decoding="async"></a><figcaption>Keymaps for Blender and OpenFunscripter (OFS) are built in.</figcaption></figure></div></details>
+  </div>
+</section>
+
+<section class="help" id="help" aria-labelledby="h-help">
+  <header class="head">
+    <h2 id="h-help">Press F1 on anything</h2>
+    <div class="f1-say">
+      <button type="button" class="f1" data-f1 aria-label="F1: show the next help card">F1</button>
+      <p>A card says what the thing is and how to use it. <span class="f1-try"><span class="f1-point">Try it here: point at a marked place and press <kbd>F1</kbd>, or click it.</span><span class="f1-tap">Try it here: tap a marked place, or the key.</span></span></p>
     </div>
+  </header>
+  <div class="hp" data-win>
+    <div class="hp-v" tabindex="-1"><div class="hp-i">
+      <img src="/media/window.webp?v=a7b47dde" width="2040" height="1152" alt="The Track tab of Pawscript with the sample project: the picture with the tracked points at the top, the timeline with shots, modifiers and the stroke line below." loading="lazy" decoding="async">
+            <button type="button" class="spot" data-spot="fusion" style="left:14.78%;top:47.27%;width:8.14%;height:3.39%" aria-label="Help for: Fusion track"></button>
+      <button type="button" class="spot" data-spot="tremolo" style="left:78.99%;top:62.89%;width:12.25%;height:4.56%" aria-label="Help for: Tremolo"></button>
+      <button type="button" class="spot" data-spot="cut" style="left:61.03%;top:68.10%;width:2.06%;height:5.73%" aria-label="Help for: Cut"></button>
+      <button type="button" class="spot" data-spot="anchor" style="left:36.48%;top:90.19%;width:1.23%;height:2.18%" aria-label="Help for: Anchor"></button>
+      <button type="button" class="spot" data-spot="overview" style="left:7.65%;top:51.04%;width:92.35%;height:5.73%" aria-label="Help for: Overview"></button>
+      <button type="button" class="spot" data-spot="fold" style="left:53.85%;top:47.27%;width:4.80%;height:3.39%" aria-label="Help for: Fold"></button>
+      <button type="button" class="spot" data-spot="loop" style="left:28.53%;top:43.23%;width:1.91%;height:3.39%" aria-label="Help for: Loop playback"></button>
+      <button type="button" class="spot" data-spot="bake" style="left:11.76%;top:27.11%;width:3.64%;height:3.39%" aria-label="Help for: Bake"></button>
+          </div></div>
+    <article class="hc" data-card aria-live="polite"><header><h3>Fusion track</h3><kbd>T</kbd><p>Track tab, lane toolbar</p></header><div><p>A tracker that lays a grid of points over the picture and follows each one through the shot. Every painted part gets points of its own, which are followed both ways from the painted frame. The motion of the parts is then fused into one stroke.</p></div><a href="/guide/tracking-reference.html#fusion-track">Read more in the guide</a></article>
+  </div>
 
-    <ul class="facts">
-      <li class="card"><b>Tracking</b>
-        <!-- docs/guide/tracking.md "Trackers", "GPU notes", "Groups (Tab)" step 7, "From run to script: live and Bake"; optical flow: session brief -->
-        <p>Paint the parts on one frame, and TAPNext++ or SAM 2.1 tracks them through the shot. A finished run is live, which means it is the script of the shots it covers and every fix you make to it shows at once. Bake makes a shot's points permanent, so no later run or fusion change moves them.</p>
-        <p>The seeder trains on the parts you paint, and once it has at least 5 painted examples of a part from 2 videos, it suggests that part on new frames. The Flow field tracker uses no machine learning model at all; it runs a PCA over the dense optical flow of the whole picture, with the camera motion taken out, and adds the main component up into a position.</p>
-        <p class="links"><a href="/guide/tracking.html">Tracking guide</a></p></li>
-      <li class="card"><b>Lanes and axes</b>
-        <!-- docs/guide/editing.md "Transform tools reference" (50 tools; src/lib/edit/index.js OPS); getting-started.md "Open a video" (axes); keys.md "Keymaps" -->
-        <p>Stroke, roll, pitch, twist, surge, sway, vib and more. Each axis has its own lane and is written to its own funscript.</p>
-        <p>About 50 transform tools work on amplitude, time, density, speed, rhythm and variation, and each one shows a preview before it applies. There is a Blender keymap.</p>
-        <p class="links"><a href="/guide/editing.html">Editing guide</a></p></li>
-      <li class="card"><b>Review</b>
-        <!-- docs/guide/review.md "Problems" (reruns about 140 ms after an edit), "What it finds" (16 kinds, 13 with a fix), "Machine preview" -->
-        <p>The problem finder checks the script against a device profile, which holds a device's limits such as its maximum speed and the shortest gap between two points. It finds 16 kinds of problem, such as overspeed, points too close together and long gaps, fixes 13 of them in one step, and reruns about 140 ms after each edit.</p>
-        <p>The machine preview shows what the device will actually do with the script, from the velocity, acceleration and jerk limits of a profile with kinematics, such as the Nucleus Capstan.</p>
-        <p class="links"><a href="/guide/review.html">Review guide</a></p>
-        <figure class="shot card inset"><picture><source srcset="/images/pawscript/review-light.webp 1x, /images/pawscript/hi/review-light.webp 2x" media="(prefers-color-scheme: light)"><img src="/images/pawscript/review-dark.webp" srcset="/images/pawscript/review-dark.webp 1x, /images/pawscript/hi/review-dark.webp 2x" width="498" height="466" alt="The Pawscript Review tab's machine preview, showing the stroke position on a vertical rail with the speed readout, beside the Problems panel listing one speed-limit warning for the Generic stroker profile." loading="lazy" decoding="async"></picture>
-          <figcaption>The machine preview and the Problems panel.</figcaption></figure></li>
-      <li class="card"><b>Devices</b>
-        <!-- docs/guide/playback.md (Buttplug: BLE, serial, HID; Valence: segments stamped 100 ms ahead plus the hub's latency; panic stop from anywhere) -->
-        <p>A Buttplug server runs inside the app and drives toys over Bluetooth LE, serial and HID, in sync with the video.</p>
-        <p>On a Valence hub such as <a href="https://openvalence.org/nucleus/">Nucleus</a> or <a href="https://openvalence.org/neutrino/">Neutrino</a>, Pawscript sends timed segments stamped 100 ms ahead of the hub's clock, plus the hub's declared scheduling latency, and the hub plans the motion within its own limits.</p>
-        <p>The panic stop is Shift+Esc, and it works from anywhere in the app and also pauses the hub.</p>
-        <p class="links"><a href="/guide/playback.html">Device playback guide</a></p></li>
-    </ul>
+  <div class="ways">
+    <div class="w1"><h3>Questions and help</h3>
+      <p>Ask on the Discord, also about your first script. Bring a shot that does not track well, or say what Pawscript should do next.</p>
+      <p><a class="btn line" href="https://discord.gg/ETq8u4Wm5k">Join the Discord</a></p></div>
+    <div class="w2"><h3><a href="/guide/">Read the guide</a></h3><p>From the first video to every setting, with a search. It also comes with the program.</p></div>
+    <div><h3><a href="https://github.com/openvalence/Pawscript/issues">Report a bug</a></h3><p><b>Copy bug report</b> in the Help menu collects the details, without file names. Changes to the code are welcome too. <a href="https://github.com/openvalence/Pawscript/blob/main/CONTRIBUTING.md">How to contribute code</a></p></div>
+  </div>
+</section>
 
-    <div class="split flip">
-      <div>
-        <h3 id="draw">Draw a stroke</h3>
-        <p>Drag across the box from left to right with a mouse or a finger, and the page reduces the line to points with Ramer-Douglas-Peucker at a 3 px tolerance. Each segment is colored by its speed on Pawscript's speed ramp, from blue for slow to red for fast, and the rail beside it plays the points in a loop.</p>
-        <p>It is a demo in this page's JavaScript. Smart stroke in the app is separate code, and it works from the tracked signal.</p>
-      </div>
-      <figure class="panel card">
-        <div class="head"><span class="caps">drawn stroke</span><span class="r" data-pad-info></span></div>
-        <div class="pad"><canvas data-draw role="img" aria-label="A drawing pad. Drag across it to draw a stroke; it is simplified into points and colored by speed."></canvas><div class="rail"><div class="track"><span class="puck"></span></div></div></div>
-      </figure>
-    </div>
+<section class="player" id="pawplayer" aria-labelledby="h-player">
+  <div><h2 id="h-player">PawPlayer</h2>
+  <p>A video player and library for the people who play scripts, by the same maker. It draws the next strokes under the picture.</p>
+  <p>It is still being built for Windows and Android, so there is <b>no download yet</b>. Its <a href="https://github.com/openvalence/PawPlayer">source</a> is public.</p></div>
+  <div class="two">
+    <img src="/images/pawplayer/library.webp?v=c5da1832" srcset="/images/pawplayer/library-800.webp?v=bc22786b 800w, /images/pawplayer/library.webp?v=c5da1832 1600w" sizes="(max-width: 860px) 45vw, 304px" width="1600" height="900" alt="The PawPlayer library: the video played last in large at the top with its script as a strip, and rows of video cards below it." loading="lazy" decoding="async">
+    <img src="/images/pawplayer/player.webp?v=90404a1c" srcset="/images/pawplayer/player-800.webp?v=7ea0dd99 800w, /images/pawplayer/player.webp?v=90404a1c 1600w" sizes="(max-width: 860px) 45vw, 304px" width="1600" height="900" alt="PawPlayer playing a video: the next strokes as a curve colored by speed under the picture, and below it the whole script as a strip with the playhead." loading="lazy" decoding="async">
+  </div>
+</section>
 
-    <figure class="shot card wide"><picture><source srcset="/images/pawscript/lane-light.webp 1x, /images/pawscript/hi/lane-light.webp 2x" media="(prefers-color-scheme: light)"><img src="/images/pawscript/lane-dark.webp" srcset="/images/pawscript/lane-dark.webp 1x, /images/pawscript/hi/lane-dark.webp 2x" width="1280" height="293" alt="The stroke lane of the Pawscript Track tab with the sample project: the lane toolbar above the tracked script, drawn in speed colors over the tracker run." loading="lazy" decoding="async"></picture>
-      <figcaption>The stroke lane in the Track tab, with the sample project that ships with the app.</figcaption></figure>
-  </section>
-
-  <section class="block wrap" aria-labelledby="s-more">
-    <p class="eyebrow">02 · More features</p>
-    <h2 id="s-more">More features</h2>
-    <!-- docs/guide/tracking.md "Scenes, describe, loop"; getting-started.md "Open a video", "Save, commit, publish", "Themes and density"; graph.md; review.md "Statistics", "Compare"; docs/formats/pawpack.md -->
-    <ul class="facts many">
-      <li class="card"><b>2D, 3D and live action</b><p>Animation drawn on twos or threes is sampled once per drawing and interpolated, and exact loops are found and folded. A 3D turntable shot, where the camera orbits the characters, uses their motion against each other. The Live action switch turns off everything that assumes animation, for long takes from a real camera.</p></li>
-      <li class="card"><b>Scenes and cuts</b><p>Scene detection finds hard cuts, fades, dissolves and still frames. You add, merge and move cuts.</p></li>
-      <li class="card"><b>Scene tags</b><p>The shot tagger tags each scene, including its camera motion, and a new run uses the camera tag to pick its signal.</p></li>
-      <li class="card"><b>Autosave</b><p>Pawscript saves the project about a second after each change.</p></li>
-      <li class="card"><b>Commit and publish</b><p>A commit records the project with a note. Publish writes numbered funscripts beside the video.</p></li>
-      <li class="card"><b>Export</b><p>Export writes all axes, one axis, or a device-safe copy.</p></li>
-      <li class="card"><b>Packs</b><p>One <code>.pawpack</code> file holds the video, the scripts and the project.</p></li>
-      <li class="card"><b>Tabs</b><p>Several projects can be open at once, and a track keeps running in a hidden tab.</p></li>
-      <li class="card"><b>Node graph</b><p>Wire axes and tracker runs through nodes, and the document only changes when you bake.</p></li>
-      <li class="card"><b>Statistics and compare</b><p>Statistics show speeds and strokes per minute by chapter, and Compare diffs the script against a reference funscript.</p></li>
-      <li class="card"><b>Video formats</b><p>mp4, m4v, mkv, webm, mov and avi.</p></li>
-      <li class="card"><b>Themes</b><p>Dark, light and high contrast.</p></li>
-    </ul>
-  </section>
-
-  <section class="block wrap" aria-labelledby="s-req">
-    <p class="eyebrow">03 · Requirements</p>
-    <h2 id="s-req">System requirements</h2>
-    <!-- docs/guide/requirements.md "What you need", "Graphics memory per tracker setting"; AMD: docs/BUILDING.md (runtime-rocm), src/features/models/logic.js RUNTIME_WORDS -->
-    <ul class="facts">
-      <li class="card"><b>Windows</b><p>Windows 10 or 11, 64-bit, with about 15 GB free, which is about 10 GB for the folder and about 5 GB that the first start unpacks beside it. Pawscript is a portable folder, and it has to be on a local drive with a short path, because the app will not start inside OneDrive or another synced folder. On many PCs Desktop and Documents are inside OneDrive, so <code>C:\Pawscript</code> is the safe place.</p></li>
-      <li class="card"><b>NVIDIA</b><p>GTX 16xx or RTX 20xx and newer, driver 580 or newer, PyTorch on CUDA 13.0. The default settings use about 4 GB of video memory.</p></li>
-      <li class="card"><b>AMD</b><p>Radeon RX 9000 and RX 7000, and the Radeon 780M and 760M, on a PyTorch ROCm runtime. Adrenalin 26.11.2 or newer.</p></li>
-      <li class="card"><b>Without a supported card</b><p>The editor, playback and the CPU trackers work without one, whereas TAPNext++, SAM 2.1 and the shot tagger need the card.</p></li>
-    </ul>
-  </section>
-
-  <section class="block wrap" aria-labelledby="s-download">
-    <!-- dev/share/README.txt "GETTING IT", "UPDATING"; docs/guide/requirements.md "Windows protected your PC"; README.md "Privacy" items 6 and 7 -->
-    <div class="dl">
-      <div>
-        <p class="eyebrow">04 · Download</p>
-        <h2 id="s-download">Download</h2>
-        <p class="lead">This site never hosts binaries, and every release is on GitHub.</p>
-        <a class="btn go" href="https://github.com/openvalence/Pawscript/releases/latest"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Latest release on GitHub</a>
-      </div>
-      <div>
-        <ol class="steps">
-          <li><span>Download <code>Pawscript.zip</code> from the <a href="https://github.com/openvalence/Pawscript/releases/latest">latest release on GitHub</a>.</span></li>
-          <li><span>Extract the zip into a folder of its own on a local drive with a short path, such as <code>C:\Pawscript</code>, because the app will not start inside OneDrive or another synced folder.</span></li>
-          <li><span>Start <code>Pawscript.exe</code>. The exe is not code-signed, so SmartScreen may stop it, and then you click More info and Run anyway. The first start downloads the runtime, which is 2.3 GB, and the models you pick.</span></li>
-        </ol>
-        <p class="note"><b>Verify:</b> the runtime and the tracking models come from <code>dl.openvalence.org</code>, and the app checks each file against the SHA-256 in the manifest built into it.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="block wrap" aria-labelledby="s-pawplayer">
-    <!-- PawPlayer README.md "What it opens", "The library", "Device playback", "Desktop app"; pictures: its demo library (generated videos, made-up titles) -->
-    <p class="eyebrow">05 · PawPlayer</p>
-    <h2 id="s-pawplayer">PawPlayer</h2>
-    <div class="source">
-      <p>PawPlayer is a video player and library for funscripts, for the people who play them. It lists the videos in your folders and on your Stash server that have a script, and while one plays, its next strokes are drawn under the picture.</p>
-      <p>It opens a video with its funscripts, and the new <code>.paw</code> pack, which is one file with the video and every script made for it. It plays on strokers and on Valence hubs, and you set the range and the speed limit. Device playback is still being tested.</p>
-    </div>
-    <div class="pair">
-      <figure class="shot card"><img src="/images/pawplayer/player.webp?v=2" srcset="/images/pawplayer/player-800.webp?v=2 800w, /images/pawplayer/player.webp?v=2 1600w" sizes="(max-width: 900px) 100vw, 640px" width="1600" height="900" alt="PawPlayer playing a video: the next strokes as a curve colored by speed under the picture, and below it the whole script as a strip with the playhead." loading="lazy" decoding="async">
-        <figcaption>The player, with the next strokes and the whole script under the video.</figcaption></figure>
-      <figure class="shot card"><img src="/images/pawplayer/library.webp?v=2" srcset="/images/pawplayer/library-800.webp?v=2 800w, /images/pawplayer/library.webp?v=2 1600w" sizes="(max-width: 900px) 100vw, 640px" width="1600" height="900" alt="The PawPlayer library: the video played last in large at the top with its script as a strip, and below it rows of video cards, each with its title, its length and a small strip of its script." loading="lazy" decoding="async">
-        <figcaption>The library. Each card shows its script, so you can see how fast it gets before you play it.</figcaption></figure>
-    </div>
-    <p class="note"><b>Not released yet:</b> PawPlayer is being built for Windows and Android, and there is no download so far. Its source is on <a href="https://github.com/openvalence/PawPlayer">GitHub</a> under <span class="nb">GPL-3.0-or-later</span>, and the <a href="https://discord.gg/ETq8u4Wm5k">Discord</a> is where to follow it and say what it should do.</p>
-  </section>
-
-  <section class="block wrap" aria-labelledby="s-discord">
-    <div class="dl">
-      <div>
-        <p class="eyebrow">06 · Discord</p>
-        <h2 id="s-discord">Work on it together</h2>
-        <p class="lead">Pawscript and PawPlayer are both still being built, and the Discord is where you can be part of that.</p>
-        <a class="btn go" href="https://discord.gg/ETq8u4Wm5k">Join the Discord</a>
-        <p class="note">Adults only (18+), like the site.</p>
-      </div>
-      <div>
-        <ul class="asks">
-          <li><b>Get help</b><span>Ask when you are stuck on a shot, a setting or a device.</span></li>
-          <li><b>Suggest something</b><span>Say what is missing, or what takes too many steps.</span></li>
-          <li><b>Report a bug</b><span>Say what you did and what happened, and it can be fixed.</span></li>
-          <li><b>Talk about it</b><span>Trade ideas with people who script and people who play the scripts.</span></li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <section class="block wrap source" aria-labelledby="s-source">
-    <!-- README.md "Licensing"; LICENSE; docs/guide/cotracker.md -->
-    <div>
-      <p class="eyebrow">07 · Source</p>
-      <h2 id="s-source">Source and license</h2>
-    </div>
-    <div>
-      <p>The source is on <a href="https://github.com/openvalence/Pawscript">GitHub</a> under <span class="nb">GPL-3.0-or-later</span>. The file format specifications are <span class="nb">CC BY 4.0</span>. CoTracker3 is not included, because its license is non-commercial only.</p>
-      <p class="links"><a href="https://github.com/openvalence/Pawscript">Pawscript</a> · <a href="https://github.com/openvalence/PawPlayer">PawPlayer</a> · <a href="/guide/">Guide</a> · <a href="https://github.com/openvalence/Pawscript/releases/latest">Releases</a></p>
-    </div>
-  </section>
 </main>
 
 <footer class="foot">
-  <div class="wrap">
-    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
-    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
-    <a href="https://discord.gg/ETq8u4Wm5k">Discord</a>
-    <a href="/privacy.html">Privacy</a>
-    <span>© 2026 AtlanticTM</span>
-    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
-    <span class="fine">For adults only (18+). This site never hosts binaries, so downloads are on GitHub releases. The moving script is the sample project's stroke script (CC0). Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
-  </div>
+  <p class="adult">18+</p>
+  <p>Pawscript is made for explicit videos, so it is for adults only. It is made by AtlanticTM and is an <a href="https://openvalence.org/">OpenValence</a> project. The program is under <a href="https://github.com/openvalence/Pawscript/blob/main/LICENSE">GPL-3.0-or-later</a>, and its file formats are under CC BY 4.0.</p>
+  <p class="links"><a href="/guide/">Guide</a> <a href="/privacy.html">Privacy</a> <a href="https://github.com/openvalence/Pawscript">GitHub</a> <a href="https://github.com/openvalence/Pawscript/releases">Releases</a> <a href="https://discord.gg/ETq8u4Wm5k">Discord</a> <a href="/fonts/LICENSE">Font licenses</a></p>
 </footer>
-
-<aside class="side" aria-label="Sections">
-  <nav><a href="#s-features">01</a><a href="#s-more">02</a><a href="#s-req">03</a><a href="#s-download">04</a><a href="#s-pawplayer">05</a><a href="#s-discord">06</a><a href="#s-source">07</a></nav>
-  <div class="rail"><div class="track"><span class="puck" data-puck></span></div></div>
-</aside>
-<div class="status" aria-hidden="true">
-  <span>playhead <b data-read="t">0:15.2</b></span><span>pos <b data-read="p">--</b></span><span>speed <b data-read="v">--</b> u/s</span>
-  <span class="wide">sample.funscript · 86 points · CC0</span>
-  <span class="r"><span class="wide">v0.1.0 pre-release · </span>18+</span>
-</div>
 </body>
 </html>

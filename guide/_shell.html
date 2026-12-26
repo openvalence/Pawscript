@@ -1,0 +1,59 @@
+<!-- Written by _build.mjs from _shell.html: change it there. dev/guide-site.mjs fills {{title}} {{description}} {{canonical}} {{guide}}. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="{{canonical}}">
+<meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon-256.png?v=fc20adf1" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=8d2b3b4a">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
+<script>document.documentElement.classList.add('js',/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)?'phone':'desk')</script>
+<link rel="stylesheet" href="/css/base.css?v=d218a6e7">
+<link rel="stylesheet" href="guide.css">
+<script type="module" src="guide.js"></script>
+<script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/guide/*"},"eagerness":"moderate"}]}</script>
+<script src="https://stats.pawscript.app/stats.js" data-website-id="00ba2c3c-b44d-49f1-b845-d51da05bc30a" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="article">
+<meta property="og:url" content="{{canonical}}">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:image" content="https://pawscript.app/og.png?v=26510680">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pawscript, a funscript editor with motion tracking for Windows. Free, open source and offline.">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the text</a>
+<header class="bar">
+  <a class="brand" href="/"><img src="/icons/icon-64.webp?v=bff31bd7" width="26" height="26" alt="">Pawscript</a>
+  <nav aria-label="Site">
+    <a href="/#how">How it works</a>
+    <a href="/#offline">Offline</a>
+    <a href="/#speed">Speed</a>
+    <a href="/#requirements">Your PC</a>
+    <a class="keep" href="/guide/">Guide</a>
+    <a href="https://github.com/openvalence/Pawscript">Source</a>
+    <a href="https://discord.gg/ETq8u4Wm5k">Discord</a>
+  </nav>
+  <a class="btn small" href="/#download">Download</a>
+  <i class="here" aria-hidden="true"></i>
+</header>
+
+{{guide}}
+
+<footer class="foot">
+  <p class="adult">18+</p>
+  <p>Pawscript is made for explicit videos, so it is for adults only. It is made by AtlanticTM and is an <a href="https://openvalence.org/">OpenValence</a> project. The program is under <a href="https://github.com/openvalence/Pawscript/blob/main/LICENSE">GPL-3.0-or-later</a>, and its file formats are under CC BY 4.0.</p>
+  <p class="links"><a href="/guide/">Guide</a> <a href="/privacy.html">Privacy</a> <a href="https://github.com/openvalence/Pawscript">GitHub</a> <a href="https://github.com/openvalence/Pawscript/releases">Releases</a> <a href="https://discord.gg/ETq8u4Wm5k">Discord</a> <a href="/fonts/LICENSE">Font licenses</a></p>
+</footer>
+</body>
+</html>

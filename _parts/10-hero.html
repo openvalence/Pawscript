@@ -1,0 +1,34 @@
+<!-- 10 What it is. One pink line: left of it what the tracker sees, right of it the picture; under it, the stroke up to now.
+     The still below (two pictures and {{lane}}) is what a visitor without JavaScript sees; js/view.js draws over it. -->
+<section class="hero" aria-labelledby="h-what">
+  <div class="say">
+    <h1 id="h-what">Pawscript turns the motion in a video into a funscript.</h1>
+    <p class="one">A funscript is a file of positions from 0 to 100 that a stroker or a thrusting machine plays in time with a video. <span>The tracker follows the parts you paint and writes the strokes. You check, shape and publish them.</span></p>
+    <p class="nar">You paint the parts, and the tracker writes the strokes.</p>
+    <p class="go"><a class="btn" href="{{msix.url}}" data-get><span class="pc">Download the installer</span><small class="pc">Version {{version}}, {{msix.mb}}</small><span class="ph" data-send>Send the link to your PC</span><small class="ph">For Windows 10 and 11</small></a></p>
+    <p class="why pc" role="status" data-next>The installed app checks for updates and installs them with one button.</p>
+    <p class="ph">Or open <b class="all">pawscript.app</b> there. Adults only (18+).</p>
+    <p class="tiny"><span class="pc">For Windows 10 and 11. <span class="nb">Adults only (18+).</span> Also as a <a href="{{zip.url}}">portable zip</a>.<br></span><a href="#requirements">The first start downloads another {{gb}} GB</a></p>
+  </div>
+  <figure class="see" data-see="hero" data-split="0.56" data-pps="96">
+    <div class="frame" data-frame><img src="/media/clip.webp" width="960" height="540" alt="{{scene.clip}}" fetchpriority="high"><img class="seen" src="/media/seen.svg" width="1280" height="720" alt=""></div>
+    <div class="lane" data-lane>{{lane poster}}</div>
+    <canvas aria-hidden="true"></canvas>
+    <span class="grip" aria-hidden="true"><i>Tracker</i><svg viewBox="0 0 24 24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg><i>Picture</i></span>
+    <div class="zone" data-zone></div>
+    <input class="slide" type="range" min="0" max="100" step="1" value="56" aria-label="How much of the picture is shown as the tracker sees it, in percent">
+    <div class="ctl">
+      <button class="play" type="button" data-play aria-label="Pause the film"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ii" d="M8 5v14M16 5v14"/><path class="tri" d="M7 4l13 8-13 8z"/></svg></button>
+      <div class="seg" role="group" aria-label="What the film shows"><button type="button" data-to="0" aria-pressed="false">Picture</button><button type="button" data-to="56" aria-pressed="true">Both</button><button type="button" data-to="100" aria-pressed="false">Tracker</button></div>
+      <output class="read" aria-hidden="true"><b data-pos>100</b><span>position, 0 to 100</span></output>
+    </div>
+    <video data-clip src="/media/clip.mp4" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
+    <figcaption class="vh">The same clip in two views. Left of a pink line is what the tracker sees. The part of the {{scene.a}} that still shows is a solid shape with its length. The {{scene.b}} is an outline, and dots are the points the tracker follows. Right of the line is the picture. The stroke of the script is drawn below, up to the pink line.</figcaption>
+  </figure>
+  <ul class="plain">
+    <li><a href="#free"><b>Free</b> <span>No account, no paid version</span></a></li>
+    <li><a href="https://github.com/openvalence/Pawscript"><b>Open source</b> <span>The source is public, under the GPL</span></a></li>
+    <li><a href="#offline"><b>Offline</b> <span>Your videos stay on your PC.<i> Only model downloads and update checks go online.</i></span></a></li>
+  </ul>
+</section>
+

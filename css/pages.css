@@ -1,0 +1,32 @@
+/* pages.css: privacy.html and 404.html, on top of base.css. The names of the sections stand on the left, the text on the right. */
+.lead { font-size: clamp(18px, 1.6vw, 22px); line-height: 1.5; color: var(--tx); } .page.doc .lead { max-width: 60ch; margin-top: 22px; }
+.page.doc .links { margin-top: 26px; } .doc .links .btn + .btn { margin-left: -12px; }
+
+.page.privacy h1 { max-width: 14ch; } .privacy .top .tiny { margin-top: 20px; }
+.privacy .side { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2.6fr); gap: 0 clamp(32px, 5vw, 88px); padding-top: 36px; border-top: 1px solid var(--line-1); margin-inline: var(--m); padding-inline: 0; }
+.page.privacy h2 { position: sticky; top: calc(var(--bar) + 28px); align-self: start; margin: 0; font-size: clamp(28px, 2.6vw, 40px); }
+.privacy .side > div > :first-child { margin-top: 0; } .privacy h3 { margin-top: 44px; } .privacy .side p { max-width: 68ch; }
+.privacy .side code { overflow-wrap: anywhere; }
+.tbl { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 16px; line-height: 1.45; }
+.tbl :is(th, td) { padding: 12px 24px 12px 0; border-top: 1px solid var(--line-1); text-align: left; vertical-align: top; font-weight: 400; } .tbl thead th { padding-top: 0; border: 0; color: var(--tx-mut); font-size: 14px; } .tbl tbody th { color: var(--tx-hi); font-weight: 500; white-space: nowrap; }
+.keeps { margin-top: 14px; } .keeps > div { display: grid; grid-template-columns: 15em minmax(0, 1fr); gap: 4px 24px; padding: 12px 0; border-top: 1px solid var(--line-1); font-size: 16px; line-height: 1.45; } .keeps dt { color: var(--tx-hi); font-weight: 500; }
+
+/* the page that is not there: the stroke runs up to the playhead, and from there the line is level */
+.lost { position: relative; overflow: hidden; } .lost > section { position: relative; z-index: 1; }
+.end { --at: 68%; position: relative; margin-top: -52px; } .lost + .foot { margin-top: 0; }
+.end img { width: min(56vw, 860px); margin-left: calc(var(--at) - min(56vw, 860px) * .49); }
+.end .run { position: relative; height: clamp(90px, 11vw, 150px); border-top: 1px solid var(--line-1); background: linear-gradient(var(--line-1), var(--line-1)) 0 50% / 100% 1px no-repeat; }
+.end .run::before { content: ''; position: absolute; z-index: 1; left: var(--at); top: 0; bottom: 0; width: 2px; background: var(--highlight); }
+.end .still { position: absolute; right: calc(100% - var(--at)); top: 14%; width: 864px; height: 72%; overflow: visible; } .end .still path:not(.level) { fill: none; stroke: var(--spd-2); stroke-width: 2.5; stroke-linejoin: round; } .end .level { stroke: var(--ctl); stroke-width: 2; stroke-dasharray: 4 10; }
+@media (prefers-reduced-motion: no-preference) {
+  .end .still path:not(.level) { animation: draw 1.8s cubic-bezier(.3, .1, .3, 1) both; } .end .level { animation: draw 1.6s 1.8s linear both; }
+  @keyframes draw { from { clip-path: inset(-20px 100% -20px 0); } to { clip-path: inset(-20px -2% -20px 0); } }
+}
+
+@media (max-width: 860px) {
+  .privacy .side { grid-template-columns: minmax(0, 1fr); gap: 22px; padding-top: 28px; } .page.privacy h2 { position: static; }
+  .tbl, .tbl tbody { display: block; } .tbl thead { display: none; } .tbl tr { display: grid; gap: 4px; padding: 14px 0; border-top: 1px solid var(--line-1); } .tbl :is(th, td) { display: block; border: 0; padding: 0; } .tbl td { position: relative; padding-left: 4.2em; } .tbl td::before { content: attr(data-h); position: absolute; left: 0; color: var(--tx-mut); font-size: 14px; }
+  .keeps > div { grid-template-columns: minmax(0, 1fr); }
+  .end { margin-top: 10px; } .end img { width: 96vw; margin-left: calc(var(--at) - 96vw * .49); }
+}
+@media (max-width: 480px) { .doc .links .btn { flex: 1 1 100%; } .doc .links .btn + .btn { margin-left: 0; } }

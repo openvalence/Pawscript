@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Filled by tools/msix/pack.mjs. Windows keeps this file's address for the installed app; src-tauri/src/msix.rs reads
+     MainPackage from it. No update settings element: with one, Windows installs a new version of a desktop app without asking.
+     The app looks here itself (src/features/updates/boot.js) and offers the update. -->
+<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2018" Version="0.3.0.0" Uri="https://pawscript.app/Pawscript.appinstaller">
+  <MainPackage Name="OpenValence.Pawscript" Publisher="CN=Grayson Heath, O=Grayson Heath, L=Beaufort, S=sc, C=US" Version="0.3.0.0" ProcessorArchitecture="x64" Uri="https://github.com/openvalence/Pawscript/releases/download/v0.3.0/Pawscript-0.3.0-windows-x64.msix" />
+</AppInstaller>

@@ -1,0 +1,4 @@
+/* 97-pawplayer.css */
+.player { display: grid; grid-template-columns: 1fr minmax(0, 620px); gap: 24px 64px; align-items: center; } .player p { margin-top: 12px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .two img { border: 1px solid var(--line-3); }
+@media (max-width: 860px) { .player { grid-template-columns: 1fr; } .two { gap: 6px; } }

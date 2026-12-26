@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- The sharing picture. Open this page from the site's own address (it reads /media/seen.svg, clip.webp and demo.json) in a window of
+     1200 x 630 at a scale of 1, and save the screenshot as og.png. -->
+<html lang="en"><meta charset="utf-8"><title>og.png</title><link rel="stylesheet" href="/css/base.css">
+<style>
+  body { width: 1200px; height: 630px; overflow: hidden; background: #08090B; --x: 905px; }
+  .clip { position: absolute; left: 371px; top: 0; width: 920px; height: 517px; }
+  canvas { position: absolute; inset: 0; } 
+  .t { position: absolute; left: 56px; top: 44px; color: #ECEFF4; font-family: var(--head); }
+  .n { display: flex; align-items: center; gap: 22px; font: 780 88px/1 var(--head); font-stretch: 114%; letter-spacing: -.03em; }
+  .s { margin-top: 26px; font: 700 34px/1.18 var(--head); font-stretch: 106%; letter-spacing: -.01em; color: #C3C8D1; }
+  .f { margin-top: 44px; font: 760 38px/1.32 var(--head); font-stretch: 110%; letter-spacing: -.02em; }
+</style>
+<img class="clip" src="/media/clip.webp" alt=""><canvas width="1200" height="630"></canvas>
+<div class="t"><div class="n"><img src="/icons/icon-256.png" width="84" height="84" alt="">Pawscript</div>
+<div class="s">Turns the motion in a video<br>into a funscript.</div><div class="f">Free<br>Open source<br>Offline</div></div>
+<script type="module">
+  import { slopes, along, bend } from '/js/core.js';
+  const X = 905, L = 371, W = 920, H = 517, LANE = [520, 610], PPS = 118;
+  const load = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = u; });
+  const [seen, pic, D] = await Promise.all([load('/media/seen.svg'), load('/media/clip.webp'), fetch('/media/demo.json').then((r) => r.json()), document.fonts.ready]);
+  const AT = D.poster / D.fps * 1000, S = [-D.frames, 0].flatMap((o) => D.stroke.map(([f, p]) => [(f + o) / D.fps * 1000, p]));
+  const g = document.querySelector('canvas').getContext('2d'), CELL = 9, B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  g.fillStyle = '#08090B'; g.fillRect(0, 0, X, 630); g.fillRect(0, 498, 1200, 200); g.drawImage(seen, L, 0, W, H); g.fillRect(0, 0, 650, 190); g.fillRect(0, 190, 440, 440);   // no points of the backdrop behind the words
+  g.clearRect(X, 0, 1200, 498); g.fillStyle = '#08090B'; g.fillRect(0, 498, 1200, 200);
+  g.save(); g.beginPath(); for (let i = 1; i <= 9; i++) for (let j = 0; j * CELL < 498; j++) if ((B[(j & 3) * 4 + (i & 3)] + .5) / 16 > (i / 9) ** .7) g.rect(X - i * CELL, j * CELL, CELL, Math.min(CELL, 498 - j * CELL)); g.clip(); g.drawImage(pic, L, 0, W, H); g.restore();
+  const Y = (p) => LANE[1] - p / 100 * (LANE[1] - LANE[0]), PX = (t) => X + (t - AT) / 1000 * PPS, P = S, m = slopes(P), now = along(P, m, AT);
+  g.strokeStyle = '#1D2026'; g.lineWidth = 2; for (const v of [0, 50, 100]) { g.beginPath(); g.moveTo(0, Y(v)); g.lineTo(1200, Y(v)); g.stroke(); }
+  g.lineWidth = 5; g.lineCap = g.lineJoin = 'round'; const ramp = getComputedStyle(document.documentElement);
+  g.save(); g.beginPath(); g.rect(0, 0, X, 630); g.clip();
+  for (let k = 1; k < P.length && P[k - 1][0] < AT; k++) { const v = Math.abs(P[k][1] - P[k - 1][1]) / (P[k][0] - P[k - 1][0]) * 1000; g.strokeStyle = ramp.getPropertyValue(`--spd-${Math.min(8, v / 45 | 0)}`); g.beginPath(); g.moveTo(PX(P[k - 1][0]), Y(P[k - 1][1])); bend(g, P, m, k, PX, Y); g.stroke(); }
+  g.restore();
+  g.fillStyle = '#FF5CB3'; g.fillRect(X - 2, 0, 4, 630); g.beginPath(); g.arc(X, Y(now), 11, 0, 7); g.fill();
+  document.body.dataset.done = 1;
+</script>
+</html>

@@ -1,0 +1,54 @@
+<!-- 90 Download and start. Every size, version, date and checksum comes from _release.json. The minutes are worked out in js/90-download.js:
+     sizes by the connection, one minute to unpack, and 10 minutes of video at 6x (Detect) and 15x (Flow track) on an RX 9070 XT. -->
+<section class="get" id="download" aria-labelledby="h-get">
+  <div class="main">
+    <h2 id="h-get">Download Pawscript {{version}}</h2>
+    <a class="btn huge" href="{{msix.url}}" data-get><span class="pc">Download the installer</span><small class="pc">.msix, {{msix.mb}}</small><span class="ph" data-send>Send the link to your PC</span><small class="ph">pawscript.app</small></a>
+    <p class="rec pc" role="status" data-next><b>Recommended.</b> The installed app checks for updates and installs them with one button.</p>
+    <p class="rec ph"><b>The installer</b> (.msix, {{msix.mb}}) is recommended. The installed app checks for updates and installs them with one button.</p>
+    <p class="tiny pc">It starts from the Start menu. You can uninstall it cleanly from the Windows list of apps. For Windows 11, and Windows 10 from version 2004. <a href="#requirements">The first start downloads another {{gb}} GB</a></p>
+    <p class="tiny links"><span>Released {{day}}</span> <a href="{{tag}}">Release notes</a> <a href="https://github.com/openvalence/Pawscript/releases">All releases</a></p>
+  </div>
+  <div class="zip">
+    <h3>Portable zip</h3>
+    <p>Pawscript in one folder, without an installation. <span class="pc">Extract it to a local drive, outside OneDrive, and start <b>Pawscript.exe</b>. It checks for updates when you press <b>Check for updates</b>.</span><span class="ph">The zip is on the same page on your PC.</span></p>
+    <a class="btn line pc" href="{{zip.url}}">Download the zip</a>
+    {{?zip.mb}}<p class="tiny pc">.zip, {{zip.mb}}</p>
+  </div>
+  <p class="cmp">Both are the same signed program, with the same settings and projects. Only one can run at a time.</p>
+</section>
+
+<section class="start" id="start" aria-labelledby="h-start">
+  <div class="top"><h2 id="h-start"><span data-lead>Your first draft in about</span> <span class="nb" data-total>11 minutes</span></h2>
+    <p class="line"><span data-video>For a 10 minute video, at</span> <span class="seg" role="group" aria-label="Speed of your internet connection, in Mbit/s"><button type="button" data-mbit="50" aria-pressed="false">50</button><button type="button" data-mbit="100" aria-pressed="true">100</button><button type="button" data-mbit="500" aria-pressed="false">500</button></span> Mbit/s</p></div>
+  <p class="tiny who">The download is counted <span data-who>for an NVIDIA card</span>. <a href="#requirements">Change the card</a> <span data-slow>The draft was timed on a Radeon RX 9070 XT. Other cards differ.</span></p>
+  <div class="time" aria-hidden="true" data-msix="{{msix.size}}"><i class="s-file"></i><i class="s-dl" style="flex-grow:7.2"><span>Download <b data-dl>7 minutes</b></span></i><i class="s-un" style="flex-grow:1"><span>Unpack <b>1 minute</b></span></i><i class="s-dr" style="flex-grow:2.33"><span>First draft <b data-draft>2 min 20 s</b></span></i></div>
+  <ol>
+    <li class="s-file">
+      <div class="s-pic" role="img" aria-label="A drawing of the Windows installer. It shows the name Pawscript, the version, the line Uses all system resources and the button Install."><div class="win"><p class="w-t"><img src="/icons/icon-256.png" width="34" height="34" alt="" loading="lazy">Install Pawscript?</p><p>Version {{version}}<br>Uses all system resources</p><span class="w-b">Install</span></div></div>
+      <h3>Open the file, press Install</h3><p>The file arrives in <span data-inst>7 seconds</span>. The install window lists “Uses all system resources”, as it does for every desktop program installed this way. <a href="#blocked">If Windows shows a warning</a></p></li>
+    <li class="s-dl">
+      <div class="s-pic" role="img" aria-label="A drawing of the first start. It shows the size of the recommended download and the button Download."><div class="win"><p class="w-t"><img src="/icons/icon-256.png" width="34" height="34" alt="" loading="lazy">Set up Pawscript</p><p class="w-r">Recommended download <b data-big>5.4 GB</b></p><span class="w-b">Download</span></div></div>
+      <h3>Press Download, once</h3><p>This fetches <span data-what>the tracker and its models</span>, <span data-size>5.4 GB for an NVIDIA card</span>. It takes <span data-dl>7 minutes</span>, and a minute more to unpack.</p></li>
+    <li class="s-dr">
+      <div class="s-pic strip" aria-hidden="true"><div class="s-cuts"><i style="flex:3"></i><i style="flex:2"></i><i style="flex:4"></i><i style="flex:1.4"></i><i style="flex:2.6"></i></div><div class="s-line">{{lane 7600}}</div></div>
+      <h3>Open a video, press Detect, then Flow track</h3><p>For filmed video, turn on <b>Live action</b> before Detect. <span data-both>Both take 2 min 20 s for a 10 minute video on a Radeon RX 9070 XT.</span> The tour shows how to go on from there.</p></li>
+  </ol>
+
+  <details class="folds" data-fold open>
+      <summary>If something stops you</summary>
+      <details id="blocked"><summary>Windows says it protected your PC</summary>
+        <p>Windows can show this for a program that few people have started yet. Check that the file came from this page or from the releases on GitHub. Then press <b>More info</b> and <b>Run anyway</b>.</p></details>
+      <details id="from-0-2-1"><summary>Coming from 0.2.1</summary>
+        <p>Your settings and projects stay, because both versions use the same folders. {{version}} needs a newer runtime, 2.4 GB for NVIDIA or 3.6 GB for AMD. The first start offers it, and <b>Not now</b> keeps the old one until the next start.</p>
+        <p><b>To keep the zip:</b> in 0.2.1, open <b>Help &gt; Check for updates</b> and press <b>Download and install</b>.</p>
+        <p><b>To change to the installer:</b> close 0.2.1, install {{version}} and start it. Models inside the old folder are downloaded again. Check that your projects open, then delete the old folder.</p>
+        <p>A project saved in {{version}} does not open in 0.2.1. Its history keeps the old file.</p></details>
+      <details><summary>Windows does not open the .msix file</summary><p>A part of Windows named App Installer is missing. Install <b>App Installer</b> from the Microsoft Store, or use the portable zip.</p></details>
+      {{?msix.sha256}}<details><summary>Check the file</summary><p>In PowerShell, <code>Get-FileHash</code> and the path of the file shows its SHA-256. A click selects a whole line here.</p>
+      {{?msix.sha256}}<p class="sum">Installer <code>{{msix.sha256}}</code></p>
+      {{?zip.sha256}}<p class="sum">Portable zip <code>{{zip.sha256}}</code></p>
+      {{?msix.sha256}}</details>
+      <details><summary>A PC without internet</summary><p>The first download can be made on another PC and copied over with the portable folder. <a href="/guide/requirements.html#a-pc-without-internet">The steps</a></p></details>
+  </details>
+</section>

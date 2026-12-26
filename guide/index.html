@@ -4,137 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pawscript guide</title>
-<meta name="description" content="How to use Pawscript, the free funscript editor and tracker for Windows: from a video to a written funscript, every tab, key and panel.">
+<meta name="description" content="Pawscript turns the motion in a video into a funscript, the file that a stroker or a thrusting machine plays.">
 <link rel="canonical" href="https://pawscript.app/guide/">
 <meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
-<!-- The guide, from docs/guide/README.md in the Pawscript repository. Same look as index.html; guide.js places the
-     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
 <link rel="icon" href="/favicon.ico" sizes="32x32">
-<link rel="icon" href="/icons/icon-256.png" type="image/png">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" href="/icons/icon-256.png?v=fc20adf1" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=8d2b3b4a">
 <link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/guide/guide.css">
-<script src="/guide/guide.js" defer></script>
+<script>document.documentElement.classList.add('js',/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)?'phone':'desk')</script>
+<link rel="stylesheet" href="/css/base.css?v=d218a6e7">
+<link rel="stylesheet" href="guide.css">
+<script type="module" src="guide.js"></script>
+<script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/guide/*"},"eagerness":"moderate"}]}</script>
 <script src="https://stats.pawscript.app/stats.js" data-website-id="00ba2c3c-b44d-49f1-b845-d51da05bc30a" data-domains="pawscript.app" data-do-not-track="true" defer></script>
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://pawscript.app/guide/">
 <meta property="og:site_name" content="Pawscript">
 <meta property="og:title" content="Pawscript guide">
-<meta property="og:description" content="How to use Pawscript, the free funscript editor and tracker for Windows: from a video to a written funscript, every tab, key and panel.">
-<meta property="og:image" content="https://pawscript.app/og.png">
+<meta property="og:description" content="Pawscript turns the motion in a video into a funscript, the file that a stroker or a thrusting machine plays.">
+<meta property="og:image" content="https://pawscript.app/og.png?v=26510680">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pawscript, a funscript editor with motion tracking for Windows. Free, open source and offline.">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
-
+<a class="skip" href="#content">Skip to the text</a>
 <header class="bar">
-  <div class="wrap">
-    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
-    <nav class="nav" aria-label="Site">
-      <a href="/#s-features">Features</a>
-      <a href="/#s-req">Requirements</a>
-      <a href="/guide/">Guide</a>
-      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
-      <a class="ov" href="https://openvalence.org/">OpenValence</a>
-    </nav>
-    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
-  </div>
+  <a class="brand" href="/"><img src="/icons/icon-64.webp?v=bff31bd7" width="26" height="26" alt="">Pawscript</a>
+  <nav aria-label="Site">
+    <a href="/#how">How it works</a>
+    <a href="/#offline">Offline</a>
+    <a href="/#speed">Speed</a>
+    <a href="/#requirements">Your PC</a>
+    <a class="keep" href="/guide/">Guide</a>
+    <a href="https://github.com/openvalence/Pawscript">Source</a>
+    <a href="https://discord.gg/ETq8u4Wm5k">Discord</a>
+  </nav>
+  <a class="btn small" href="/#download">Download</a>
+  <i class="here" aria-hidden="true"></i>
 </header>
 
-<div class="wrap gd">
-  <nav class="gd-nav" aria-label="Guide pages">
-    <p>Start</p>
-    <a href="/guide/" aria-current="page">Overview</a>
-    <a href="/guide/quick-start.html">Quick start</a>
-    <a class="ch" href="/guide/quick-start-setup.html">Setup</a>
-    <a class="ch" href="/guide/quick-start-animation.html">Animation</a>
-    <a class="ch" href="/guide/quick-start-live-action.html">Live action</a>
-    <a class="ch" href="/guide/quick-start-acts.html">Acts and layers</a>
-    <a href="/guide/requirements.html">Requirements</a>
-    <a href="/guide/getting-started.html">Getting started</a>
-    <p>The work</p>
-    <a href="/guide/tracking.html">Tracking</a>
-    <a href="/guide/editing.html">Editing points</a>
-    <a href="/guide/generators.html">Generators and the plan</a>
-    <a href="/guide/review.html">Review</a>
-    <a href="/guide/playback.html">Device playback</a>
-    <a href="/guide/graph.html">Node graph</a>
-    <p>Reference</p>
-    <a href="/guide/keys.html">Keys</a>
-    <a href="/guide/workflows.html">Workflows</a>
-  </nav>
+<div class="gd-bar"><button type="button" popovertarget="gd-nav">Guide pages</button><button type="button" popovertarget="gd-toc">On this page</button><button type="button" class="gd-find" aria-label="Search the guide"></button></div>
+<div class="gd">
+<nav class="gd-nav" id="gd-nav" popover aria-label="Guide pages">
+<button type="button" class="gd-find">Search the guide<kbd aria-hidden="true">/</kbd></button>
+<a href="./" aria-current="page">Start</a>
+<p id="gd-g0">Learn it</p>
+<ul aria-labelledby="gd-g0"><li><a href="requirements.html">Install and requirements</a></li><li><a href="quick-start.html">Quick start</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="speed.html">How fast it is</a></li><li><a href="painting.html">Painting parts</a></li><li><a href="tracking.html">Tracking</a></li><li><a href="fix-tracking.html">When a track is wrong</a></li><li><a href="good-script.html">What makes a good script</a></li><li><a href="animation.html">Script an animated video</a></li><li><a href="live-action.html">Script a live action video</a></li><li><a href="autorange.html">Autorange</a></li><li><a href="modifiers.html">Modifiers</a></li><li><a href="editing.html">Editing</a></li><li><a href="review.html">Review</a></li><li><a href="playback.html">Preview and devices</a></li><li><a href="publish.html">Save, publish and export</a></li><li><a href="tips.html">Tips</a></li></ul>
+<p id="gd-g1">Look something up</p>
+<ul aria-labelledby="gd-g1"><li><a href="faq.html">Questions and answers</a></li><li><a href="acts.html">Acts and how to script them</a></li><li><a href="interface.html">The window</a></li><li><a href="timeline.html">The timeline</a></li><li><a href="keys.html">Keys</a></li><li><a href="commands.html">Commands</a></li><li><a href="actions-list.html">Actions and tags</a></li><li><a href="modifiers-reference.html">Modifier reference</a></li><li><a href="tracking-reference.html">Tracking reference</a></li><li><a href="transforms.html">Transforms</a></li><li><a href="library.html">Projects and library</a></li><li><a href="files.html">Files and folders</a></li><li><a href="offline.html">What goes online</a></li><li><a href="settings.html">Settings and layout</a></li><li><a href="settings-reference.html">Every setting</a></li><li><a href="messages.html">Messages</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="glossary.html">Words</a></li><li><a href="cotracker.html">CoTracker3</a></li></ul>
+</nav>
+<main class="gd-main" id="content">
 
-  <main class="doc">
-    <p class="eyebrow">Guide</p>
-    <h1>The Pawscript guide</h1>
-    <p class="lede">Pawscript is an offline funscript editor and tracker. The video sits on top, the lanes below it, with a playhead across them and the number keys placing points, and this guide walks through each part of it.</p>
-
-    <!-- docs/guide/README.md "Pages" -->
-    <h2 id="pages">Pages</h2>
-    <p>If you are new, start with the quick start: its chapters take you from installing Pawscript to a published <code>.funscript</code>, with one tutorial for animation and one for live action, and a picture of the wrong way and the right way at the steps where people usually go wrong. A short version is in the app under <kbd>F1</kbd>.</p>
-    <div class="gd-cards">
-      <a href="/guide/quick-start.html"><b>Quick start</b><span>From installing it to a published funscript, in chapters: setup, animation, live action, acts and layers.</span></a>
-      <a href="/guide/requirements.html"><b>Requirements</b><span>What your PC needs, graphics memory per tracker setting, and what to do when something goes wrong.</span></a>
-      <a href="/guide/getting-started.html"><b>Getting started</b><span>Installing, opening a video, the layout, and how saving, committing and publishing work.</span></a>
-      <a href="/guide/tracking.html"><b>Tracking</b><span>The Scenes and Track tabs: shots, trackers, painting the parts to track, runs, and turning a run into script.</span></a>
-      <a href="/guide/editing.html"><b>Editing points</b><span>Placing, moving and selecting points, the clipboard, transforms and their parameters, recording.</span></a>
-      <a href="/guide/generators.html"><b>Generators and the plan</b><span>Plan segments, kinds and recipes, generator parameters, and Generate.</span></a>
-      <a href="/guide/review.html"><b>Review</b><span>The problem finder and its fixes, statistics, comparing against a ghost, device profiles and the heatmap.</span></a>
-      <a href="/guide/playback.html"><b>Device playback</b><span>Buttplug toys and Valence hubs in sync with the video, pairing, pause and halt.</span></a>
-      <a href="/guide/graph.html"><b>Node graph</b><span>Wire types, the node reference, probing a wire, snapshots and baking.</span></a>
-      <a href="/guide/keys.html"><b>Keys</b><span>Every default binding by context, which key wins, and how to change them.</span></a>
-      <a href="/guide/workflows.html"><b>Workflows</b><span>End-to-end recipes: loops, long multi-scene videos, fixing a script for a device, a fast first pass.</span></a>
-    </div>
-
-    <!-- docs/guide/README.md "Four things to know first" -->
-    <h2 id="first">Four things to know first</h2>
-    <h3 id="position">Position: 0 is in, 100 is out</h3>
-    <p><code>pos 0</code> is deepest, fully in, and <code>pos 100</code> is out. The number keys follow it: <kbd>0</kbd> places 0, <kbd>5</kbd> places 50 and <kbd>Shift</kbd>+<kbd>0</kbd> places 100. Every lane, tracker, generator and graph node uses this scale.</p>
-    <h3 id="tabs">The tabs are the stages of the job</h3>
-    <p>There are four tabs, in the order you use them:</p>
-    <table>
-      <tr><th>Tab</th><th>Key</th><th>What you do there</th></tr>
-      <tr><td>Scenes</td><td><kbd>Ctrl</kbd>+<kbd>1</kbd></td><td>Detect and describe scenes, fix cuts, shots and loops.</td></tr>
-      <tr><td>Track</td><td><kbd>Ctrl</kbd>+<kbd>2</kbd></td><td>Track the motion and turn it into script.</td></tr>
-      <tr><td>Refine</td><td><kbd>Ctrl</kbd>+<kbd>3</kbd></td><td>Edit the points by hand.</td></tr>
-      <tr><td>Review</td><td><kbd>Ctrl</kbd>+<kbd>4</kbd></td><td>Find problems and check the script against a device.</td></tr>
-    </table>
-    <p>In Track, you set a range with <kbd>I</kbd> and <kbd>O</kbd>, or click a shot, and press <kbd>T</kbd> to track it with a grid of points over the whole frame. <kbd>Ctrl</kbd>+<kbd>T</kbd> tracks only a region you drew, or uses SAM. A run plays in your script straight away, so you see the result while you work. <kbd>F</kbd> flips its direction, <kbd>Alt</kbd>+<kbd>0</kbd> and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> anchor its depth, and <kbd>Shift</kbd>+<kbd>B</kbd> bakes a shot when you want its points fixed.</p>
-    <h3 id="saving">Saving, committing and publishing</h3>
-    <p>The project, <code>clip.pawproj</code> beside the video, saves itself about a second after every change, so there is no Save and no question when you close. <kbd>Ctrl</kbd>+<kbd>S</kbd> commits instead: a named point in the project history (<code>clip.pawhistory\</code>) with an optional note, listing what changed since the last commit.</p>
-    <p>Publish (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd>) writes every axis that has points as a funscript beside the video (<code>clip.funscript</code>, <code>clip.roll.funscript</code> and so on), stamped with a version: v1, v2, and up. That is the file players read, and only Publish and Export (<kbd>Ctrl</kbd>+<kbd>E</kbd>) write it. The status bar says which version is published and how many edits the project has had since. If a funscript there was not written by Pawscript, it is kept as <code>name.bak</code> the first time it is overwritten.</p>
-    <p>Several projects open as tabs, and <kbd>Ctrl</kbd>+<kbd>Tab</kbd> goes round them.</p>
-    <h3 id="settings">Settings</h3>
-    <p>Settings (<kbd>Ctrl</kbd>+<kbd>,</kbd>, or File &gt; Settings) is a panel with every preference, grouped and searchable, and a change applies at once. They live in <code>%APPDATA%\app.pawscript\settings.json</code>, never in a project, and Help &gt; About Pawscript shows the real paths.</p>
-    <p>Everything in the menus is also in the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>) under the same title, and <kbd>F1</kbd> opens the quick start and the shortcuts, with the keys that apply right now on top.</p>
-    <p class="links">This guide follows the one in the repository: <a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">docs/guide on GitHub</a>.</p>
-
-    <nav class="gd-pager" aria-label="Next page"><a href="/guide/quick-start.html"><span>Next</span>Quick start</a></nav>
-  </main>
-
-  <nav class="gd-toc" aria-label="On this page">
-    <p>On this page</p>
-    <a href="#pages">Pages</a>
-    <a href="#first">Four things to know first</a>
-    <a class="sub" href="#position">Position</a>
-    <a class="sub" href="#tabs">The tabs</a>
-    <a class="sub" href="#saving">Saving</a>
-    <a class="sub" href="#settings">Settings</a>
-  </nav>
+<h1 id="pawscript-guide">Pawscript guide</h1>
+<p class="gd-lede">Pawscript turns the motion in a video into a funscript, the file that a stroker or a thrusting machine plays. It follows the bodies in the picture, draws their motion as a line, and has the tools to check, correct and shape that line.</p>
+<figure><div class="gd-pic" style="--w:1280px;--ar:1.6000"><div class="gd-film"><video src="img/loop-overview.mp4" poster="img/loop-overview.webp" width="1280" height="800" muted loop playsinline controls preload="none" loading="lazy" aria-label="A video is opened, its shots are found, Flow track draws the line, two parts are painted and tracked, and the line plays with the picture"></video></div></div><figcaption>The whole job on the sample clip. When the rod goes into the sleeve, the line goes down.</figcaption></figure><p>Pawscript is free and open source, and it runs on your own PC. <a href="offline.html">What goes online</a> names every connection it can make.</p><h2 id="start-here">Start here<a class="gd-a" href="#start-here" aria-label="Link to this place">#</a></h2><div class="gd-tbl c2"><table><thead><tr><th scope="col">Situation</th><th scope="col">Read</th></tr></thead><tbody><tr id="start-here/pawscript-is-not-installed-yet"><th scope="row">Pawscript is not installed yet<a class="gd-a" href="#start-here/pawscript-is-not-installed-yet" aria-label="Link to this place">#</a></th><td><a href="requirements.html">Install and requirements</a></td></tr><tr id="start-here/you-have-never-made-a-script"><th scope="row">You have never made a script<a class="gd-a" href="#start-here/you-have-never-made-a-script" aria-label="Link to this place">#</a></th><td><a href="quick-start.html">Quick start</a>, first with the sample clip and then with your own video</td></tr><tr id="start-here/the-pc-has-no-supported-graphics-card"><th scope="row">The PC has no supported graphics card<a class="gd-a" href="#start-here/the-pc-has-no-supported-graphics-card" aria-label="Link to this place">#</a></th><td><a href="tracking.html#script-without-a-supported-card">Script without a supported card</a></td></tr><tr id="start-here/a-shot-came-out-wrong"><th scope="row">A shot came out wrong<a class="gd-a" href="#start-here/a-shot-came-out-wrong" aria-label="Link to this place">#</a></th><td><a href="fix-tracking.html">When a track is wrong</a>, sorted by what the shot looks like</td></tr><tr id="start-here/a-script-is-right-and-still-feels-flat"><th scope="row">A script is right and still feels flat<a class="gd-a" href="#start-here/a-script-is-right-and-still-feels-flat" aria-label="Link to this place">#</a></th><td><a href="modifiers.html">Modifiers</a></td></tr><tr id="start-here/you-know-another-script-editor"><th scope="row">You know another script editor<a class="gd-a" href="#start-here/you-know-another-script-editor" aria-label="Link to this place">#</a></th><td><a href="editing.html#if-you-have-edited-funscripts-before">If you have edited funscripts before</a></td></tr><tr id="start-here/a-button-or-a-mark-is-unclear"><th scope="row">A button or a mark is unclear<a class="gd-a" href="#start-here/a-button-or-a-mark-is-unclear" aria-label="Link to this place">#</a></th><td>Point at it and press <kbd><kbd>F1</kbd></kbd>, or look in <a href="interface.html">The window</a></td></tr></tbody></table></div><p>Inside the app, <kbd><kbd>F1</kbd></kbd> explains the thing under the pointer. Press it again to open this guide there.</p><h2 id="how-a-script-is-made">How a script is made<a class="gd-a" href="#how-a-script-is-made" aria-label="Link to this place">#</a></h2><p>Every video goes through the same five stages, and each stage works on the result of the one before it.</p><div class="gd-tbl c3 gd-rows"><table><thead><tr><th scope="col">Stage</th><th scope="col">What happens</th><th scope="col">Page</th></tr></thead><tbody><tr id="how-a-script-is-made/1-shots"><th scope="row">1. Shots<a class="gd-a" href="#how-a-script-is-made/1-shots" aria-label="Link to this place">#</a></th><td><strong>Detect</strong> finds the cuts in the video, and you correct the ones it got wrong</td><td data-h="Page"><a href="timeline.html#shots-and-cuts">The timeline</a></td></tr><tr id="how-a-script-is-made/2-track"><th scope="row">2. Track<a class="gd-a" href="#how-a-script-is-made/2-track" aria-label="Link to this place">#</a></th><td><strong>Flow track</strong> drafts the whole video, and <strong>Fusion track</strong> (<kbd><kbd>T</kbd></kbd>) follows the parts you paint</td><td data-h="Page"><a href="tracking.html">Tracking</a></td></tr><tr id="how-a-script-is-made/3-correct"><th scope="row">3. Correct<a class="gd-a" href="#how-a-script-is-made/3-correct" aria-label="Link to this place">#</a></th><td>One key turns over a shot that runs backward, and an anchor sets its depth</td><td data-h="Page"><a href="fix-tracking.html">When a track is wrong</a></td></tr><tr id="how-a-script-is-made/4-shape"><th scope="row">4. Shape<a class="gd-a" href="#how-a-script-is-made/4-shape" aria-label="Link to this place">#</a></th><td>Autorange sets how deep each act goes, and modifiers add slaps, tongues and throbs</td><td data-h="Page"><a href="modifiers.html">Modifiers</a></td></tr><tr id="how-a-script-is-made/5-publish"><th scope="row">5. Publish<a class="gd-a" href="#how-a-script-is-made/5-publish" aria-label="Link to this place">#</a></th><td>You watch it once, then write the <code>.funscript</code> beside the video</td><td data-h="Page"><a href="publish.html">Save, publish and export</a></td></tr></tbody></table></div><h2 id="learn-it">Learn it<a class="gd-a" href="#learn-it" aria-label="Link to this place">#</a></h2><p>These pages follow the work from start to end, and each one can also be read alone.</p><ul class="gd-list"><li id="learn-it/install-and-requirements"><a href="requirements.html">Install and requirements</a><span>The PC, the installer, the first start, updates and removal</span></li><li id="learn-it/quick-start"><a href="quick-start.html">Quick start</a><span>A first script, from the sample clip to a video of your own</span></li><li id="learn-it/how-it-works"><a href="how-it-works.html">How it works</a><span>How a picture becomes a stroke, seen as the tracker sees it</span></li><li id="learn-it/how-fast-it-is"><a href="speed.html">How fast it is</a><span>How long each job takes, on which card, and how to shorten it</span></li><li id="learn-it/painting-parts"><a href="painting.html">Painting parts</a><span>Mark the parts the tracker follows</span></li><li id="learn-it/tracking"><a href="tracking.html">Tracking</a><span>Track a shot, then the next ones</span></li><li id="learn-it/when-a-track-is-wrong"><a href="fix-tracking.html">When a track is wrong</a><span>What a bad shot looks like, and the key to press</span></li><li id="learn-it/what-makes-a-good-script"><a href="good-script.html">What makes a good script</a><span>What to aim for, and the check before publishing</span></li><li id="learn-it/script-an-animated-video"><a href="animation.html">Script an animated video</a><span>Loops, repeated drawings, X-ray views, shots of a few frames</span></li><li id="learn-it/script-a-live-action-video"><a href="live-action.html">Script a live action video</a><span>Long takes, a camera in the hand, contact that is out of sight</span></li><li id="learn-it/autorange"><a href="autorange.html">Autorange</a><span>How deep each act goes</span></li><li id="learn-it/modifiers"><a href="modifiers.html">Modifiers</a><span>Slaps, tongues, throbs, knots, slow pulls, orgasms</span></li><li id="learn-it/editing"><a href="editing.html">Editing</a><span>Corrections without points, then with points</span></li><li id="learn-it/review"><a href="review.html">Review</a><span>Find problems, read the numbers, compare with another script</span></li><li id="learn-it/preview-and-devices"><a href="playback.html">Preview and devices</a><span>Watch or feel the script before it is published</span></li><li id="learn-it/save-publish-and-export"><a href="publish.html">Save, publish and export</a><span>What a player needs, and the <code>.paw</code> file</span></li><li id="learn-it/tips"><a href="tips.html">Tips</a><span>Short advice for each part of the window</span></li></ul><h2 id="look-something-up">Look something up<a class="gd-a" href="#look-something-up" aria-label="Link to this place">#</a></h2><p>These pages are complete lists. If you know the name of a thing, search for it: the <strong>Guide</strong> panel in the program and <a href="https://pawscript.app/guide">pawscript.app/guide</a> both search every page.</p><ul class="gd-list"><li id="look-something-up/questions-and-answers"><a href="faq.html">Questions and answers</a><span>Short answers to what people ask first</span></li><li id="look-something-up/acts-and-how-to-script-them"><a href="acts.html">Acts and how to script them</a><span>What to paint and how deep to go, for each act</span></li><li id="look-something-up/the-window"><a href="interface.html">The window</a><span>Every area, button and row</span></li><li id="look-something-up/the-timeline"><a href="timeline.html">The timeline</a><span>Shots, cuts, actions, loops and selection</span></li><li id="look-something-up/keys"><a href="keys.html">Keys</a><span>Every key</span></li><li id="look-something-up/commands"><a href="commands.html">Commands</a><span>Every command, also the ones without a key</span></li><li id="look-something-up/actions-and-tags"><a href="actions-list.html">Actions and tags</a><span>Every action, moment and shot tag</span></li><li id="look-something-up/modifier-reference"><a href="modifiers-reference.html">Modifier reference</a><span>Every modifier with its values and handles</span></li><li id="look-something-up/tracking-reference"><a href="tracking-reference.html">Tracking reference</a><span>Every tracker, its settings, and the controls of a run</span></li><li id="look-something-up/transforms"><a href="transforms.html">Transforms</a><span>Every tool of the Transform panel</span></li><li id="look-something-up/projects-and-library"><a href="library.html">Projects and library</a><span>The Projects page, folders, the library and Stash</span></li><li id="look-something-up/files-and-folders"><a href="files.html">Files and folders</a><span>What is written where, and how to move to another PC</span></li><li id="look-something-up/what-goes-online"><a href="offline.html">What goes online</a><span>Every connection, when it is made, and how to check it</span></li><li id="look-something-up/settings-and-layout"><a href="settings.html">Settings and layout</a><span>The settings that matter, tabs and panels</span></li><li id="look-something-up/every-setting"><a href="settings-reference.html">Every setting</a><span>All settings, in the order of the panel</span></li><li id="look-something-up/messages"><a href="messages.html">Messages</a><span>What a message means and what to do</span></li><li id="look-something-up/troubleshooting"><a href="troubleshooting.html">Troubleshooting</a><span>When the program itself does not work</span></li><li id="look-something-up/words"><a href="glossary.html">Words</a><span>The words of Pawscript, from A to Z</span></li><li id="look-something-up/cotracker3"><a href="cotracker.html">CoTracker3</a><span>A tracker that is not included</span></li></ul><h2 id="help-inside-the-program">Help inside the program<a class="gd-a" href="#help-inside-the-program" aria-label="Link to this place">#</a></h2><p>The guide comes with the program, so it also opens without a connection.</p><ol><li>Hold the pointer over a button, a row or a setting.</li><li>Press <kbd><kbd>F1</kbd></kbd>. A card beside it says what the thing does and how to use it.</li><li>Press <kbd><kbd>F1</kbd></kbd> again to open the guide at that place.</li></ol><figure><div class="gd-pic" style="--w:1280px;--ar:1.5130"><div class="gd-film"><video src="img/loop-help.mp4" poster="img/loop-help.webp" width="1280" height="846" muted loop playsinline controls preload="none" loading="lazy" aria-label="F1 is pressed with the pointer on a control, and a card with its help opens beside it"></video></div></div></figure><p><strong>Take the tour</strong> in the <strong>Help</strong> menu leads through a first script on the sample clip.</p><h2 id="ask-or-report-a-fault">Ask, or report a fault<a class="gd-a" href="#ask-or-report-a-fault" aria-label="Link to this place">#</a></h2><p>Questions are answered on the <a href="https://discord.gg/ETq8u4Wm5k">Discord server</a>. Faults and wishes go to the <a href="https://github.com/openvalence/Pawscript/issues">issues page on GitHub</a>, which is public. <strong>Copy bug report</strong> in the Help menu puts the version, the Windows version, the graphics card and the last errors on the clipboard. It leaves out file names, and nothing is sent until you paste it somewhere.</p>
+<nav class="gd-pager" aria-label="Previous and next page"><a class="next" href="requirements.html"><span>Next</span>Install and requirements</a></nav>
+<p class="gd-src"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/README.md">This page on GitHub</a> <a href="https://github.com/openvalence/Pawscript/issues">Report a mistake</a></p>
+</main>
+<nav class="gd-toc" id="gd-toc" popover aria-label="On this page"><p>On this page</p><ul><li><a href="#start-here">Start here</a></li><li><a href="#how-a-script-is-made">How a script is made</a></li><li><a href="#learn-it">Learn it</a></li><li><a href="#look-something-up">Look something up</a></li><li><a href="#help-inside-the-program">Help inside the program</a></li><li><a href="#ask-or-report-a-fault">Ask, or report a fault</a></li></ul></nav>
 </div>
 
 <footer class="foot">
-  <div class="wrap">
-    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
-    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
-    <a href="/privacy.html">Privacy</a>
-    <span>© 2026 AtlanticTM</span>
-    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
-    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
-  </div>
+  <p class="adult">18+</p>
+  <p>Pawscript is made for explicit videos, so it is for adults only. It is made by AtlanticTM and is an <a href="https://openvalence.org/">OpenValence</a> project. The program is under <a href="https://github.com/openvalence/Pawscript/blob/main/LICENSE">GPL-3.0-or-later</a>, and its file formats are under CC BY 4.0.</p>
+  <p class="links"><a href="/guide/">Guide</a> <a href="/privacy.html">Privacy</a> <a href="https://github.com/openvalence/Pawscript">GitHub</a> <a href="https://github.com/openvalence/Pawscript/releases">Releases</a> <a href="https://discord.gg/ETq8u4Wm5k">Discord</a> <a href="/fonts/LICENSE">Font licenses</a></p>
 </footer>
 </body>
 </html>

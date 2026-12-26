@@ -1,0 +1,57 @@
+<!-- 30 The job, in the order a person does it. Without JavaScript: six steps with a film or a still each. With it (js/30-how.js): the
+     steps as a Shots row, one large film, and the sample's own line under it. The buttons run the step on that line.
+     Step 3 is the tracker's view of the clip (js/view.js), one layer more with each button. Sources: docs/guide/how-it-works.md, dev/demo-rod.mjs -->
+<section class="how" id="how" aria-labelledby="h-how">
+  <header class="head">
+    <h2 id="h-how">From a video to a script</h2>
+    <p>Pawscript makes and edits scripts for 2D animation, 3D animation and live action. It also <a href="#device">plays them on your device</a>. If you only want to play scripts, a script player is enough.</p>
+  </header>
+  <div class="job" data-job>
+    <div class="track">
+      <div class="steps" role="tablist" aria-label="Steps">
+        <button type="button" role="tab" id="tab-1" aria-controls="step-1" aria-selected="true"><i>1</i> Shots</button><button type="button" role="tab" id="tab-2" aria-controls="step-2" aria-selected="false" tabindex="-1"><i>2</i> Draft</button><button type="button" role="tab" id="tab-3" aria-controls="step-3" aria-selected="false" tabindex="-1"><i>3</i> Parts</button><button type="button" role="tab" id="tab-4" aria-controls="step-4" aria-selected="false" tabindex="-1"><i>4</i> Flip</button><button type="button" role="tab" id="tab-5" aria-controls="step-5" aria-selected="false" tabindex="-1"><i>5</i> Shape</button><button type="button" role="tab" id="tab-6" aria-controls="step-6" aria-selected="false" tabindex="-1"><i>6</i> Publish</button>
+      </div>
+      <canvas aria-hidden="true" data-line></canvas>
+      <p class="tiny" data-note>&nbsp;</p>
+    </div>
+    <ol>
+      <li class="on" id="step-1">{{film loop-detect | The cuts of the video appear on the Shots row of the timeline.}}
+        <div class="step"><h3>Find the shots</h3>
+          <p>Drop a video on the window. If it is filmed, turn on <b>Live action</b>. Then press <b>Detect</b>.</p>
+          <p><b>Pawscript</b> finds the cuts, so that each shot can be tracked and corrected on its own.</p>
+          <button class="btn line" type="button" data-do>Detect</button></div></li>
+      <li id="step-2">{{film loop-flow | Flow track is pressed in the Shots tab, and the stroke line appears over the whole video.}}
+        <div class="step"><h3>Draft the whole video</h3>
+          <p>Press <b>Flow track</b>. There is nothing to paint.</p>
+          <p><b>Pawscript</b> reads the motion of the whole picture and draws a first line. Some shots come out right at once, and the others are tracked again in step 3.</p>
+          <button class="btn line" type="button" data-do>Flow track</button></div></li>
+      <li id="step-3"><figure class="film see" data-see="walk" data-split="0" data-step="1" data-pps="84">
+          <div class="frame" data-frame><img src="/media/seen.svg" width="1280" height="720" alt="{{scene.seen}}" loading="lazy"></div>
+          <div class="lane" data-lane>{{lane poster}}</div>
+          <canvas aria-hidden="true"></canvas>
+          <div class="ctl"><div class="seg" role="group" aria-label="What the picture shows"><button type="button" data-at="1" aria-pressed="true">Paint</button><button type="button" data-at="2" aria-pressed="false">Points</button><button type="button" data-at="3" aria-pressed="false">Length</button><button type="button" data-at="4" aria-pressed="false">Stroke</button></div>
+            <button class="play" type="button" data-play aria-label="Pause the film"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ii" d="M8 5v14M16 5v14"/><path class="tri" d="M7 4l13 8-13 8z"/></svg></button></div>
+        </figure>
+        <div class="step"><h3>Paint the parts that move</h3>
+          <p>Brush over the {{scene.a}} and the {{scene.b}} on one frame, then press <kbd>T</kbd> for <b>Fusion track</b>.</p>
+          <p><b>Pawscript</b> follows points on each part and measures how much of the {{scene.a}} still shows. It mixes both into one stroke, from 0 for all the way in to 100 for all the way out. <a href="/guide/how-it-works.html">How the trackers work</a></p>
+          <button class="btn line" type="button" data-do data-key="t">Fusion track <kbd>T</kbd></button></div></li>
+      <li id="step-4">{{film loop-flip | F is pressed, and the strokes of the shot turn over.}}
+        <div class="step"><h3>Flip a shot that runs backward</h3>
+          <p>Play each shot. The line should fall on the way in. If it rises, press <kbd>F</kbd>.</p>
+          <p><b>Pawscript</b> flips every stroke of the shot. No point has to be touched.</p>
+          <button class="btn line" type="button" data-do data-key="f">Flip <kbd>F</kbd></button></div></li>
+      <li id="step-5">{{film loop-modifier | A slap is laid over the strokes of a shot, and one of its handles is dragged.}}
+        <div class="step"><h3>Shape it</h3>
+          <p>Set how deep each act goes. Then lay modifiers over the strokes, such as a slap, a wriggle or a pull out.</p>
+          <p><b>Pawscript</b> keeps the tracked line underneath, so every change can be taken back.</p>
+          <button class="btn line" type="button" data-do aria-pressed="true">Modifiers</button></div></li>
+      <li id="step-6">{{film loop-publish | Publish is pressed. A message names the file that was written, clip.funscript.}}
+        <div class="step"><h3>Publish it</h3>
+          <p>Watch it once more, save the state with <b>Commit</b> and press <b>Publish</b>, or <span class="nb"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd></span>.</p>
+          <p><b>Pawscript</b> writes the <code>.funscript</code> beside the video. Players find it there by its name.</p>
+          <button class="btn line" type="button" data-do>Publish</button></div></li>
+    </ol>
+  </div>
+</section>
+

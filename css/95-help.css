@@ -1,0 +1,24 @@
+/* 95-help.css: the window with its marked places, the card of the program, and the ways to other people */
+.f1-say { display: flex; align-items: center; gap: 24px; } .f1 { flex: none; width: 84px; height: 78px; border: 1px solid var(--ctl); border-bottom-width: 9px; border-radius: 7px; background: var(--bg-card); color: var(--tx-hi); font: 700 28px/1 var(--mono); cursor: pointer; } .f1:hover { border-color: var(--tx-hi); } .f1.down { border-bottom-width: 2px; margin-top: 7px; height: 71px; background: var(--highlight); color: var(--on-pink); border-color: var(--highlight); }
+html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor: default; } @media (hover: hover) { .f1-tap { display: none; } } @media (hover: none) { .f1-point { display: none; } }
+.hp { position: relative; margin: 22px auto 0; display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 24px; align-items: start; } .hp-v { border: 1px solid var(--line-2); overflow: hidden; } .hp-i { position: relative; } .hp img { width: 100%; }
+.spot { position: absolute; padding: 0; border: 1px solid #FF5CB3; border-radius: 3px; background: none; cursor: help; } .spot::before { content: ''; position: absolute; inset: -6px; } .spot::after { content: 'F1'; position: absolute; right: -1px; bottom: 100%; padding: 2px 5px 1px; background: #FF5CB3; color: #08090B; font: 700 11px/1.3 var(--mono); border-radius: 2px 2px 0 0; opacity: 0; }
+.spot:is(:hover, :focus-visible, .on) { background: rgba(255, 92, 179, .16); box-shadow: 0 0 0 3px rgba(255, 92, 179, .3); outline: 0; z-index: 1; } .spot:is(:hover, :focus-visible, .on)::after { opacity: 1; }
+/* the card has the colors of the program in its dark theme, as the picture has */
+.hc { --c-tx: #C3C8D1; --c-hi: #ECEFF4; background: #111318; border: 1px solid #33373E; border-top: 2px solid #4DA6FF; border-radius: 3px; color: var(--c-tx); font-size: 15px; line-height: 1.5; } .js .hc:not(.open) { visibility: hidden; }
+.hc header { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 12px 16px 11px; border-bottom: 1px solid #1D2026; background: radial-gradient(#4DA6FF 1px, transparent 1.4px) 0 0 / 7px 7px #111318; background-blend-mode: normal; } .hc header::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(17, 19, 24, .72), #111318 62%); } .hc header > * { position: relative; }
+.page .hc h3 { font-size: 18px; color: var(--c-hi); } .hc header p { flex-basis: 100%; font-size: 13.5px; color: #9197A3; } .hc kbd, .hc b, .hc code { color: var(--c-hi); } .hc kbd { border-color: #666B75; } .hc kbd + kbd { margin-left: 3px; }
+.hc > div { padding: 11px 16px 4px; } .hc > div > * + * { margin-top: 8px; } .page .hc :is(ol, ul) { padding-left: 20px; } .page .hc ol { list-style: decimal; } .page .hc ul { list-style: square; } .hc section { padding-top: 8px; border-top: 1px solid #1D2026; } .hc section::before { content: 'TIP'; font-size: 12.5px; letter-spacing: .08em; color: #9197A3; }
+.hc > a, .hc div a { color: #4DA6FF; } .hc > a { display: inline-block; padding: 10px 16px 14px; } .hc :is(a:hover) { color: #FF5CB3; } 
+.ways { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 28px 56px; margin-top: 28px; } .ways p { margin-top: 8px; } .ways .btn { margin-top: 10px; } .ways .w1 h3 { font-size: 22px; }
+.ways h3 a { display: inline-block; padding: 6px 0; margin: -6px 0; }
+@media (max-width: 1080px) { .hp { grid-template-columns: minmax(0, 1fr); } .hp-v { order: 2; } .hc { min-height: 200px; } .ways { grid-template-columns: 1fr 1fr; } .ways .w1 { grid-column: 1 / -1; } }
+@media (max-width: 860px) {
+  .f1-say { gap: 18px; } .f1 { width: 72px; height: 68px; font-size: 24px; } .f1.down { height: 61px; }
+  .ways { grid-template-columns: 1fr; gap: 10px; margin-top: 20px; } .ways .w2 p { display: none; } .ways p { margin-top: 4px; }
+}
+@media (max-width: 700px) {   /* the lower half of the window, large enough to read, and it moves sideways */
+  .hp { margin: 24px calc(var(--m) * -1) 0; max-width: none; } .hp-v { border-inline: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .hp-v::-webkit-scrollbar { display: none; } .hp-i { width: 1000px; margin-top: -262px; }
+  .hp-v { height: 270px; overflow-y: hidden; } .spot::before { inset: -14px; } .spot:is([data-spot=anchor], [data-spot=fold]) { display: none; } .spot.far { display: none; }
+  .hp { gap: 14px; } .hp-v { order: 0; } .hc { margin: 0 var(--m); min-height: 350px; } .spot::after { display: none; }
+}

@@ -4,88 +4,122 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy: Pawscript</title>
-<meta name="description" content="How Pawscript and pawscript.app handle your data: no telemetry, online only when you click, and self-hosted visitor statistics without cookies.">
+<meta name="description" content="What Pawscript and pawscript.app send, and what stays on your PC. The program has no telemetry and no account. The site sets no cookies.">
 <link rel="canonical" href="https://pawscript.app/privacy.html">
 <meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
-<link rel="icon" href="/icons/icon-256.png" type="image/png">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" href="/icons/icon-256.png?v=fc20adf1" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=8d2b3b4a">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css">
+<script>document.documentElement.classList.add('js',/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)?'phone':'desk')</script>
+<link rel="stylesheet" href="/css/base.css?v=d218a6e7">
+<link rel="stylesheet" href="/css/pages.css?v=25692b33">
 <script src="https://stats.pawscript.app/stats.js" data-website-id="00ba2c3c-b44d-49f1-b845-d51da05bc30a" data-domains="pawscript.app" data-do-not-track="true" defer></script>
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pawscript.app/privacy.html">
+<meta property="og:site_name" content="Pawscript">
+<meta property="og:title" content="Privacy: Pawscript">
+<meta property="og:description" content="What Pawscript and pawscript.app send, and what stays on your PC. The program has no telemetry and no account. The site sets no cookies.">
+<meta property="og:image" content="https://pawscript.app/og.png?v=26510680">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pawscript, a funscript editor with motion tracking for Windows. Free, open source and offline.">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
-
+<a class="skip" href="#content">Skip to the text</a>
 <header class="bar">
-  <div class="wrap">
-    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
-    <nav class="nav" aria-label="Site">
-      <a href="/#s-features">Features</a>
-      <a href="/#s-req">Requirements</a>
-      <a href="/guide/">Guide</a>
-      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
-      <a class="ov" href="https://openvalence.org/">OpenValence</a>
-    </nav>
-    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
-  </div>
+  <a class="brand" href="/"><img src="/icons/icon-64.webp?v=bff31bd7" width="26" height="26" alt="">Pawscript</a>
+  <nav aria-label="Site">
+    <a href="/#how">How it works</a>
+    <a href="/#offline">Offline</a>
+    <a href="/#speed">Speed</a>
+    <a href="/#requirements">Your PC</a>
+    <a class="keep" href="/guide/">Guide</a>
+    <a href="https://github.com/openvalence/Pawscript">Source</a>
+    <a href="https://discord.gg/ETq8u4Wm5k">Discord</a>
+  </nav>
+  <a class="btn small" href="/#download">Download</a>
+  <i class="here" aria-hidden="true"></i>
 </header>
 
-<main>
-  <!-- Sources: Pawscript README.md "Privacy" and "Where the app writes" (main 552fe4d); openvalence.org/privacy.html "Visitor statistics",
-       "EU visitors", "Who serves it" (same Umami server); the Cloudflare beacon is what the live site served on 2026-12-04. -->
-  <section class="block wrap doc" aria-labelledby="s-privacy">
-    <h1 id="s-privacy">Privacy</h1>
-    <p class="date">Effective December 4, 2026.</p>
-    <p class="lead">Pawscript has no telemetry, no crash reporting, no account and no license check, and it only goes online when you click to download models or check for an update, so your videos, projects and scripts stay on your PC. This site sets no cookies and counts visits with Umami, which I host myself.</p>
+<main id="content" class="page doc privacy">
+<section class="top">
+  <h1 id="s-privacy">Your videos stay on your PC.</h1>
+  <p class="lead">Pawscript has no telemetry, no crash reports, no account and no license check. It goes online to download the tracker and its models, and to check for a new version. It connects to a Stash server or a Valence hub only if you set one up. This site sets no cookies.</p>
+  <p class="tiny">Privacy of Pawscript and pawscript.app, effective December 25, 2026.</p>
+</section>
 
-    <h2>The app</h2>
+<section class="side" id="program">
+  <h2>The program</h2>
+  <div>
     <h3>What it sends</h3>
-    <p>Pawscript goes online in two cases, and both only when you click.</p>
-    <ul>
-      <li><b>Models and the runtime.</b> Settings &gt; Models and the first-start screen send HTTPS GET requests to <code>dl.openvalence.org/pawscript/v1/</code> for its manifest and the files you picked. The app sends no id and no cookie, so the server sees your IP address, the file you asked for and the user agent <code>Pawscript/&lt;version&gt;</code>. Every file is checked against the SHA-256 in the manifest built into the app before it is kept.</li>
-      <li><b>Updates.</b> Help &gt; Check for updates asks GitHub for the latest release's <code>latest.json</code>, and Download and install fetches the update it names, which only installs if its signature matches the public key built into the app. The check at start is off by default, under Settings &gt; Updates.</li>
-    </ul>
-    <p>Apart from those two, the only connection that leaves your PC goes to a Valence hub on your own network when you press Connect, and Pawscript sends it this install's random 8-byte instance id, the name Pawscript, a paired token once the hub grants one, and the motion. The Buttplug server runs inside the app and talks to toys over Bluetooth LE, serial and HID; it listens on no port, and the device names it reads are shown in the Device panel and stored nowhere. The shared build's Python cannot open a network connection at all, so the trackers download nothing on their own.</p>
+    <table class="tbl">
+      <thead><tr><th scope="col">Where</th><th scope="col">When</th><th scope="col">What is sent</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><code>dl.openvalence.org</code></th><td data-h="When">You press <b>Download</b> on the first start, or download or check a model in the settings.</td><td data-h="Sent">A request for a file, with the version of Pawscript.</td></tr>
+        <tr><th scope="row"><code>pawscript.app</code></th><td data-h="When">The installed app asks 5 seconds after the start, once a day at most, and when you press <b>Check for updates</b>.</td><td data-h="Sent">A request for one file, with the version of Pawscript.</td></tr>
+        <tr><th scope="row"><code>github.com</code><br>and its download server <code>release-assets.<wbr>githubusercontent.com</code></th><td data-h="When">You press <b>Check for updates</b> in the portable zip, or <b>Download and install</b> in either version. In the installed app, Windows then fetches the update.</td><td data-h="Sent">A request for a file.</td></tr>
+        <tr><th scope="row">Your Stash media server</th><td data-h="When">You connected one.</td><td data-h="Sent">Your API key, searches, file hashes and the details you save.</td></tr>
+        <tr><th scope="row">Your Valence hub</th><td data-h="When">You connected one.</td><td data-h="Sent">The name Pawscript, a random ID made on this PC, the pairing token and the motion.</td></tr>
+      </tbody>
+    </table>
+    <p>The requests hold no ID, no cookie and nothing about you or your files. As with any download, the server sees your internet address. A downloaded file is kept only if its checksum is right, and an update is installed only if its signature is valid.</p>
+    <p>To stop the check at the start, turn off <b>Check for updates at start</b> under <b>Settings &gt; Updates</b>. In the portable zip it is off by default.</p>
+    <p>Toys are played over Bluetooth, USB or a serial port, straight from Pawscript. The names of devices that a scan finds are shown and not stored. The trackers have no connection at all: in the installer and the portable zip, their Python refuses to reach another machine.</p>
+    <p>Windows draws the window of Pawscript with Microsoft Edge WebView2. That part belongs to Microsoft and has diagnostic data of its own. <a href="/guide/offline.html#what-windows-does">What Windows does</a> says how to limit it.</p>
 
-    <h3>What it stores</h3>
-    <p>Settings, recent files and the window position are in <code>%APPDATA%\app.pawscript</code>. Autosave snapshots, backups of saved files, the media cache (2 GiB at most by default) and the WebView2 profile are in <code>%LOCALAPPDATA%\app.pawscript</code>. Next to your own files Pawscript only writes what a save writes: the funscripts, the <code>.pawproj</code> with its <code>.pawruns</code>, and a <code>.bak</code> the first time it overwrites a file it did not write.</p>
-    <p>The usage log records the commands and tracking actions you use so that Help &gt; Usage report can show them to you, and it stays in the WebView2 profile and one JSONL file per day in <code>%LOCALAPPDATA%\app.pawscript</code>, where nothing reads it but you. Help &gt; Clear usage log empties it, and setting <code>usage.log</code> to false stops it.</p>
-    <p>Every connection and every path, with the source file behind each, is in the <a href="https://github.com/openvalence/Pawscript#privacy">README's Privacy section</a>, and the source is public, so every claim here can be checked in the code.</p>
+    <h3>What it keeps on your PC</h3>
+    <dl class="keeps">
+      <div><dt>Settings and recent files</dt><dd><code>%APPDATA%\<wbr>app.pawscript.portable</code></dd></div>
+      <div><dt>Autosaves, backups, cache and logs</dt><dd><code>%LOCALAPPDATA%\<wbr>app.pawscript.portable</code></dd></div>
+      <div><dt>Projects in the library</dt><dd><code>%LOCALAPPDATA%\<wbr>Pawscript\<wbr>Library</code></dd></div>
+      <div><dt>The Stash API key</dt><dd>Windows Credential Manager</dd></div>
+      <div><dt>Projects and scripts</dt><dd>Beside your video, if you do not use the library</dd></div>
+    </dl>
+    <p>The usage log records the commands you use and what you correct after a track, with file names. It stays on the PC, in one file for each day. To stop it, turn off <b>Usage log</b> under <b>Settings &gt; General</b>. You can delete the files at any time.</p>
+    <p class="links"><a href="/guide/offline.html">Every connection, and how to check it</a> <a href="/guide/files.html">Every file it writes</a> <a href="https://github.com/openvalence/Pawscript#privacy">The source files behind it</a></p>
+  </div>
+</section>
 
-    <h2>This site</h2>
-    <p>pawscript.app is static files. It sets no cookies and writes nothing to your browser's storage, because the theme follows your system setting and the drawing pad runs in the page. Fonts and images are served from the site itself, and the downloads are on GitHub, which sees those requests.</p>
+<section class="side" id="site">
+  <h2>This site</h2>
+  <div>
+    <p>pawscript.app is a set of plain files. It sets no cookies and stores nothing in your browser. The fonts, pictures and films come from the site itself. The downloads are on GitHub, which sees the requests for them.</p>
 
     <h3>Visitor statistics</h3>
-    <p>Visits are counted with Umami, an open-source analytics tool I host myself, at home in the United States, on the same server as openvalence.org's statistics; this site reaches it at <code>stats.pawscript.app</code>. No analytics company is involved, and the data stays on that server: not sold, not shared, not used for ads.</p>
-    <ul>
-      <li><b>Recorded per page view:</b> page address, referring page, browser, operating system, device type, screen size, language, country and region.</li>
-      <li><b>IP address:</b> used to derive country and region, then discarded without being written to the database.</li>
-      <li><b>Visitor ID:</b> a one-way hash of IP, browser and site, salted with a secret that rotates monthly, so it can't link you across months, across sites or back to you.</li>
-      <li><b>Opt out:</b> send Do Not Track, block the script with a content blocker, or set <code>umami.disabled</code> to <code>1</code> in this site's local storage, and no records are created.</li>
-    </ul>
+    <p>Visits are counted with Umami, an open source tool, at <code>stats.pawscript.app</code>. The maker of Pawscript runs that server at home in the United States. The numbers stay there, and they are not sold, shared or used for ads.</p>
+    <dl class="keeps">
+      <div><dt>Counted for each page</dt><dd>Its address and title, the page you came from, browser, operating system, kind of device, screen size, language, country and region</dd></div>
+      <div><dt>Your internet address</dt><dd>Used to find the country and region. It is not stored.</dd></div>
+      <div><dt>Visitor number</dt><dd>A hash of the address, the browser and the site, with a secret that changes every month. It cannot be turned back into you, or linked to another month or another site.</dd></div>
+    </dl>
+    <p>Nothing is counted if your browser sends <b>Do Not Track</b> or blocks the script. The site works the same without it.</p>
 
-    <h3>Who serves it</h3>
-    <p>GitHub Pages hosts the files and Cloudflare runs the domain, and both may keep standard server logs (IP address, pages requested, browser) under their own policies, <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a> and <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>, which I have no access to. Cloudflare also adds its Web Analytics beacon to each page, which reports page views and load timing to Cloudflare without cookies.</p>
+    <h3>Who delivers it</h3>
+    <p>GitHub Pages hosts the files, and Cloudflare runs the domain. Both can keep server logs with your internet address, the page and the browser. <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a> and <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a> apply to them. Cloudflare also adds its Web Analytics script to the pages. It reports page views and load times to Cloudflare, without cookies.</p>
 
-    <h3>EU visitors</h3>
-    <p>Nothing is written to your device, so there is no cookie banner. Deriving country and region from your IP rests on legitimate interest (GDPR Article 6(1)(f)) with the minimum data needed, and the records hold no identifier that links back to you, so there is no per-person record to look up, export or delete.</p>
+    <h3>Visitors from the EU</h3>
+    <p>The site stores nothing on your device, so it shows no cookie banner. Finding the country and region from your address rests on legitimate interest, GDPR Article 6(1)(f). The records hold nothing that leads back to a person, so there is no record of you to look up, export or delete.</p>
+  </div>
+</section>
 
-    <h2>Changes and contact</h2>
-    <p>If any of this changes, this page changes with it and the date at the top moves; the page is a file in a public repository, so <a href="https://github.com/openvalence/Pawscript/commits/gh-pages/privacy.html">its history</a> is the changelog. Write to <a href="mailto:privacy@openvalence.org">privacy@openvalence.org</a> with questions, or with anything here that does not match what the code does, and if the two disagree, the code is right and this page gets fixed.</p>
-  </section>
+<section class="side" id="contact">
+  <h2>Changes and contact</h2>
+  <div>
+    <p>When something here changes, this page and its date change with it. The page is a file in a public repository, and <a href="https://github.com/openvalence/Pawscript/commits/gh-pages/privacy.html">its history</a> shows every version.</p>
+    <p>Questions go to <a href="mailto:privacy@openvalence.org">privacy@openvalence.org</a>. Write there too if a sentence on this page does not match what the program does.</p>
+  </div>
+</section>
 </main>
 
+
 <footer class="foot">
-  <div class="wrap">
-    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
-    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
-    <a href="/privacy.html" aria-current="page">Privacy</a>
-    <span>© 2026 AtlanticTM</span>
-    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
-    <span class="fine">For adults only (18+). This site never hosts binaries, so downloads are on GitHub releases. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
-  </div>
+  <p class="adult">18+</p>
+  <p>Pawscript is made for explicit videos, so it is for adults only. It is made by AtlanticTM and is an <a href="https://openvalence.org/">OpenValence</a> project. The program is under <a href="https://github.com/openvalence/Pawscript/blob/main/LICENSE">GPL-3.0-or-later</a>, and its file formats are under CC BY 4.0.</p>
+  <p class="links"><a href="/guide/">Guide</a> <a href="/privacy.html">Privacy</a> <a href="https://github.com/openvalence/Pawscript">GitHub</a> <a href="https://github.com/openvalence/Pawscript/releases">Releases</a> <a href="https://discord.gg/ETq8u4Wm5k">Discord</a> <a href="/fonts/LICENSE">Font licenses</a></p>
 </footer>
 </body>
 </html>

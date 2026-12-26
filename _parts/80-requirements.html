@@ -1,0 +1,21 @@
+<!-- 80 Will it run. The table is the only place with the numbers (FACTS.md, docs/guide/requirements.md): js/80-requirements.js makes the
+     choice of a card from it, and js/90-download.js takes the size of the first download (data-gb). Without the script the table stays. -->
+<section class="card" id="requirements" aria-labelledby="h-card">
+  <header class="head">
+    <h2 id="h-card">What your PC needs</h2>
+    <p>Windows 10 or 11, 64-bit. The graphics card decides which trackers run. No admin rights are needed.</p>
+  </header>
+  <div class="pick" data-pick>
+    <table>
+      <thead><tr><th scope="col">Graphics card</th><th scope="col">What runs</th><th scope="col">Driver</th><th scope="col">First download</th><th scope="col">On disk</th></tr></thead>
+      <tbody>
+        <tr data-gpu="nv" data-gb="5.4"><th scope="row"><b>NVIDIA</b> <small>GTX 16, RTX 20 or newer</small></th><td data-h="What runs">Everything runs</td><td data-h="Driver">580 or newer</td><td data-h="First download">5.4 GB</td><td data-h="On disk">About 7 GB</td></tr>
+        <tr data-gpu="amd" data-gb="6.7"><th scope="row"><b>AMD Radeon</b> <small>RX 7000 or RX 9000</small></th><td data-h="What runs">Everything runs</td><td data-h="Driver">Adrenalin 26.11.2 or newer</td><td data-h="First download">6.7 GB</td><td data-h="On disk">About 11 GB</td></tr>
+        <tr data-gpu="igp" data-gb="6.7"><th scope="row"><b>Radeon 780M, 760M</b> <small>In a laptop or handheld</small></th><td data-h="What runs">Everything runs after one setting<span class="then">The setting: press <b>Use the AMD runtime</b> at the first start</span></td><td data-h="Driver">Adrenalin 26.11.2 or newer</td><td data-h="First download">6.7 GB</td><td data-h="On disk">About 11 GB</td></tr>
+        <tr data-gpu="no" data-gb="2.4"><th scope="row"><b>Another, or none</b> <small>Older cards, Intel</small></th><td data-h="What runs">Flow track and the editor run</td><td data-h="Driver">No minimum</td><td data-h="First download">2.4 GB</td><td data-h="On disk">About 4 GB</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="rest" data-rest><b>Without a listed card</b> you can cut, draft with <b>Flow track</b>, edit, review, publish and play scripts. <b>Fusion track</b>, <b>Suggest</b> and <b>Describe</b> need a listed card. Flow track runs without the picture model, so it is less exact on filmed video. <a href="/guide/tracking.html#script-without-a-supported-card">Script without a supported card</a></p>
+  <details class="fold" data-fold open><summary>Memory and disk</summary><p class="tiny">6 GB of video memory is enough for the default settings, and a card with 4 GB needs lower ones for <b>Fusion track</b>. The first download needs about 4 GB more disk while it unpacks. <b>Suggest</b> finds the parts in the picture, and <b>Describe</b> names the acts. Both need an optional download of 1.1 GB. <a href="/guide/requirements.html">All requirements</a></p></details>
+</section>

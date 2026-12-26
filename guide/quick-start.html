@@ -4,160 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quick start: Pawscript guide</title>
-<meta name="description" content="From a video to a published funscript with Pawscript: what you will do, which path to take, and the words the chapters use.">
+<meta name="description" content="This page goes from an installed Pawscript to a published script.">
 <link rel="canonical" href="https://pawscript.app/guide/quick-start.html">
 <meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
-<!-- The guide, from docs/guide/quick-start.md and the pages and code each section names in the Pawscript repository. Same look as index.html; guide.js places the
-     numbered labels on the screenshots (shots/, real views of the app with a Big Buck Bunny clip, CC BY 3.0). -->
 <link rel="icon" href="/favicon.ico" sizes="32x32">
-<link rel="icon" href="/icons/icon-256.png" type="image/png">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" href="/icons/icon-256.png?v=fc20adf1" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=8d2b3b4a">
 <link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/ChakraPetch-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/guide/guide.css">
-<script src="/guide/guide.js" defer></script>
+<script>document.documentElement.classList.add('js',/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)?'phone':'desk')</script>
+<link rel="stylesheet" href="/css/base.css?v=d218a6e7">
+<link rel="stylesheet" href="guide.css">
+<script type="module" src="guide.js"></script>
+<script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/guide/*"},"eagerness":"moderate"}]}</script>
 <script src="https://stats.pawscript.app/stats.js" data-website-id="00ba2c3c-b44d-49f1-b845-d51da05bc30a" data-domains="pawscript.app" data-do-not-track="true" defer></script>
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://pawscript.app/guide/quick-start.html">
 <meta property="og:site_name" content="Pawscript">
 <meta property="og:title" content="Quick start: Pawscript guide">
-<meta property="og:description" content="From a video to a published funscript with Pawscript: what you will do, which path to take, and the words the chapters use.">
-<meta property="og:image" content="https://pawscript.app/og.png">
+<meta property="og:description" content="This page goes from an installed Pawscript to a published script.">
+<meta property="og:image" content="https://pawscript.app/og.png?v=26510680">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pawscript, a funscript editor with motion tracking for Windows. Free, open source and offline.">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
-
+<a class="skip" href="#content">Skip to the text</a>
 <header class="bar">
-  <div class="wrap">
-    <a class="brand" href="/"><img src="/icons/icon-256.png" width="28" height="28" alt="">Pawscript</a>
-    <nav class="nav" aria-label="Site">
-      <a href="/#s-features">Features</a>
-      <a href="/#s-req">Requirements</a>
-      <a href="/guide/">Guide</a>
-      <a href="https://github.com/openvalence/Pawscript">GitHub</a>
-      <a class="ov" href="https://openvalence.org/">OpenValence</a>
-    </nav>
-    <a class="btn go sm" href="/#s-download"><svg class="ico" aria-hidden="true"><use href="/icons/ui.svg#down"/></svg>Download</a>
-  </div>
+  <a class="brand" href="/"><img src="/icons/icon-64.webp?v=bff31bd7" width="26" height="26" alt="">Pawscript</a>
+  <nav aria-label="Site">
+    <a href="/#how">How it works</a>
+    <a href="/#offline">Offline</a>
+    <a href="/#speed">Speed</a>
+    <a href="/#requirements">Your PC</a>
+    <a class="keep" href="/guide/">Guide</a>
+    <a href="https://github.com/openvalence/Pawscript">Source</a>
+    <a href="https://discord.gg/ETq8u4Wm5k">Discord</a>
+  </nav>
+  <a class="btn small" href="/#download">Download</a>
+  <i class="here" aria-hidden="true"></i>
 </header>
 
-<div class="wrap gd">
-  <nav class="gd-nav" aria-label="Guide pages">
-    <p>Start</p>
-    <a href="/guide/">Overview</a>
-    <a href="/guide/quick-start.html" aria-current="page">Quick start</a>
-    <a class="ch" href="/guide/quick-start-setup.html">Setup</a>
-    <a class="ch" href="/guide/quick-start-animation.html">Animation</a>
-    <a class="ch" href="/guide/quick-start-live-action.html">Live action</a>
-    <a class="ch" href="/guide/quick-start-acts.html">Acts and layers</a>
-    <a href="/guide/requirements.html">Requirements</a>
-    <a href="/guide/getting-started.html">Getting started</a>
-    <p>The work</p>
-    <a href="/guide/tracking.html">Tracking</a>
-    <a href="/guide/editing.html">Editing points</a>
-    <a href="/guide/generators.html">Generators and the plan</a>
-    <a href="/guide/review.html">Review</a>
-    <a href="/guide/playback.html">Device playback</a>
-    <a href="/guide/graph.html">Node graph</a>
-    <p>Reference</p>
-    <a href="/guide/keys.html">Keys</a>
-    <a href="/guide/workflows.html">Workflows</a>
-  </nav>
-
-  <main class="doc">
-    <p class="eyebrow">Guide · Quick start</p>
-    <h1>Quick start</h1>
-    <p class="lede">Pawscript turns a video into a draft script, and you shape the draft into the script you publish. These chapters take you from installing it to a published funscript, with a picture for every step.</p>
-
-    <!-- index.html lede; docs/guide/tracking.md "From run to script: live and Bake"; getting-started.md "Save, commit, publish" -->
-    <p>The tracker follows the parts you paint and fuses their motion into one stroke, which is the draft. You check it against the video, fix what it got wrong with a key or a drag, and publish. The project keeps every run and every edit beside the video, so you can come back later, refine it and publish the next version.</p>
-
-    <!-- docs/guide/README.md "The tabs are the stages of the job"; a new project opens on Scenes: Pawscript commit 9d6cf599 -->
-    <h2 id="stages">Four tabs, in the order you use them</h2>
-    <figure class="uiv" data-shot="window">
-      <div class="uiv-pic"><img src="/guide/shots/window.webp" width="1600" height="900" alt="The whole Pawscript window: the menus and stage tabs on top, the video, the Actions and shots row, the stroke lane and the status bar." loading="lazy"></div>
-      <ol class="uiv-keys">
-        <li data-r="stage-tabs"><b>Scenes · Track · Refine · Review</b>: the stages of the job, <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>4</kbd>. A new project opens on Scenes.</li>
-        <li data-r="video"><b>Video</b>: where you check every step against the picture.</li>
-        <li data-r="scenes-row"><b>Actions and shots</b>: the shots between the cuts, and the actions that say what happens when.</li>
-        <li data-r="script-lane"><b>Stroke lane</b>: the script. A tracked shot plays here as soon as its run finishes.</li>
-        <li data-r="status-bar"><b>Status bar</b>: the progress of a job, and which version is published.</li>
-      </ol>
-    </figure>
-    <ol class="steps">
-      <li><b>Scenes</b> (<kbd>Ctrl</kbd>+<kbd>1</kbd>): find the cuts and mark the actions.</li>
-      <li><b>Track</b> (<kbd>Ctrl</kbd>+<kbd>2</kbd>): paint the parts on one frame, track the shot, then flip and anchor it where it is wrong.</li>
-      <li><b>Refine</b> (<kbd>Ctrl</kbd>+<kbd>3</kbd>): shape the draft with modifiers, and by hand where you want to.</li>
-      <li><b>Review</b> (<kbd>Ctrl</kbd>+<kbd>4</kbd>): check it against your device, then publish with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd>.</li>
-    </ol>
-
-    <h2 id="path">Pick your path</h2>
-    <p>Set up once, then follow the tutorial for your footage. Both tutorials end with a published funscript, and the chapter on acts and layers applies to either.</p>
-    <div class="gd-cards">
-      <a href="/guide/quick-start-setup.html"><b>Setup</b><span>Install, the first start, Settings › Models, and what works without each model or a GPU.</span></a>
-      <a href="/guide/quick-start-animation.html"><b>Animation</b><span>A 2D or 3D animated video, from the cuts to a published funscript.</span></a>
-      <a href="/guide/quick-start-live-action.html"><b>Live action</b><span>Footage from a real camera: the Live action switch, the camera choice, long takes.</span></a>
-      <a href="/guide/quick-start-acts.html"><b>Acts and layers</b><span>An act that turns into another, two acts at once, cutaways, and the orgasm on top.</span></a>
-    </div>
-    <!-- docs/guide/tracking.md "Scenes, describe, loop" (Detect, Live action), "Trackers" shared params (held_retime, loop_fold); src/features/tracking/live-action.js -->
-    <p>Animation and live action differ in how Pawscript reads the cuts, the camera and repeated drawings, which is why each has its own tutorial:</p>
-    <table>
-      <thead><tr><th></th><th>Animation</th><th>Live action</th></tr></thead>
-      <tbody>
-        <tr><td>Live action switch</td><td>Off</td><td>On, before you press Detect</td></tr>
-        <tr><td>Detect finds</td><td>Hard cuts, camera moves (kept in one scene), fades to black, dissolves and stills</td><td>Hard cuts only: one frame where the whole picture jumps, with shots of 2 s or more</td></tr>
-        <tr><td>Repeated frames and loops</td><td>Searched for, so painted parts copy to repeats and a loop can be tiled</td><td>Not searched for</td></tr>
-        <tr><td>Held drawings (on twos)</td><td>One sample per drawing, interpolated</td><td>Not looked for</td></tr>
-        <tr><td>Camera</td><td>A camera tag per shot, from Detect</td><td>One choice for every shot: Static, Handheld or POV</td></tr>
-      </tbody>
-    </table>
-
-    <!-- src/features/timeline/regions.js (actions, scenes as the shots under one main action); tracking.md "From run to script"; getting-started.md "Save, commit, publish"; README.md position -->
-    <h2 id="words">The words these chapters use</h2>
-    <table>
-      <thead><tr><th>Word</th><th>What it means</th></tr></thead>
-      <tbody>
-        <tr><td>Shot</td><td>A span between two cuts, numbered along the Actions and shots row. A solid line is a cut, and a dotted line is a camera move inside one take.</td></tr>
-        <tr><td>Action</td><td>What is happening (fellatio, a handjob, penetration ...), as a time range that does not depend on where the cuts are.</td></tr>
-        <tr><td>Scene</td><td>The shots under one main action. The Scene chip in the lane toolbar names it.</td></tr>
-        <tr><td>Run</td><td>One tracking pass. It plays as the script straight away, which is what live means here.</td></tr>
-        <tr><td>Bake</td><td>Makes a shot's points permanent, so a re-track no longer moves them. You never have to.</td></tr>
-        <tr><td>Publish</td><td>Writes the <code>.funscript</code> beside the video, as v1, v2 and so on. Players read that file.</td></tr>
-        <tr><td>Position</td><td>0 is fully in and 100 is fully out, on every lane.</td></tr>
-      </tbody>
-    </table>
-    <p><kbd>F1</kbd> opens a short quick start inside the app, with the shortcuts beside it.</p>
-
-    <nav class="gd-pager" aria-label="Previous and next page"><a href="/guide/"><span>Previous</span>Overview</a><a href="/guide/quick-start-setup.html"><span>Next</span>Setup</a></nav>
-  </main>
-
-  <nav class="gd-toc" aria-label="On this page">
-    <p>On this page</p>
-    <a href="#stages">Four tabs, in the order you use them</a>
-    <a href="#path">Pick your path</a>
-    <a href="#words">The words these chapters use</a>
-  </nav>
+<div class="gd-bar"><button type="button" popovertarget="gd-nav">Guide pages</button><button type="button" popovertarget="gd-toc">On this page</button><button type="button" class="gd-find" aria-label="Search the guide"></button></div>
+<div class="gd">
+<nav class="gd-nav" id="gd-nav" popover aria-label="Guide pages">
+<button type="button" class="gd-find">Search the guide<kbd aria-hidden="true">/</kbd></button>
+<a href="./">Start</a>
+<p id="gd-g0">Learn it</p>
+<ul aria-labelledby="gd-g0"><li><a href="requirements.html">Install and requirements</a></li><li><a href="quick-start.html" aria-current="page">Quick start</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="speed.html">How fast it is</a></li><li><a href="painting.html">Painting parts</a></li><li><a href="tracking.html">Tracking</a></li><li><a href="fix-tracking.html">When a track is wrong</a></li><li><a href="good-script.html">What makes a good script</a></li><li><a href="animation.html">Script an animated video</a></li><li><a href="live-action.html">Script a live action video</a></li><li><a href="autorange.html">Autorange</a></li><li><a href="modifiers.html">Modifiers</a></li><li><a href="editing.html">Editing</a></li><li><a href="review.html">Review</a></li><li><a href="playback.html">Preview and devices</a></li><li><a href="publish.html">Save, publish and export</a></li><li><a href="tips.html">Tips</a></li></ul>
+<p id="gd-g1">Look something up</p>
+<ul aria-labelledby="gd-g1"><li><a href="faq.html">Questions and answers</a></li><li><a href="acts.html">Acts and how to script them</a></li><li><a href="interface.html">The window</a></li><li><a href="timeline.html">The timeline</a></li><li><a href="keys.html">Keys</a></li><li><a href="commands.html">Commands</a></li><li><a href="actions-list.html">Actions and tags</a></li><li><a href="modifiers-reference.html">Modifier reference</a></li><li><a href="tracking-reference.html">Tracking reference</a></li><li><a href="transforms.html">Transforms</a></li><li><a href="library.html">Projects and library</a></li><li><a href="files.html">Files and folders</a></li><li><a href="offline.html">What goes online</a></li><li><a href="settings.html">Settings and layout</a></li><li><a href="settings-reference.html">Every setting</a></li><li><a href="messages.html">Messages</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="glossary.html">Words</a></li><li><a href="cotracker.html">CoTracker3</a></li></ul>
+</nav>
+<main class="gd-main" id="content">
+<p class="gd-crumb"><a href="./">Guide</a> <span class="gd-to">›</span> Learn it</p>
+<h1 id="quick-start">Quick start</h1>
+<p class="gd-lede">This page goes from an installed Pawscript to a published script. Steps 1 to 8 use a sample clip that comes with the program, and step 9 does the same with a video of your own.</p>
+<p>A script is a line of positions over time, where 0 is fully in and 100 is fully out. The sample shows an off-white rod that goes into a blue-gray sleeve and comes out again. The rod all the way in is 0, and the rod all the way out is 100.</p><figure><div class="gd-pic" style="--w:1280px;--ar:1.6000"><div class="gd-film"><video src="img/loop-overview.mp4" poster="img/loop-overview.webp" width="1280" height="800" muted loop playsinline controls preload="none" loading="lazy" aria-label="A video is opened, its shots are found, Flow track draws the line, two parts are painted and tracked, and the line plays with the picture"></video></div></div><figcaption>The whole job. The line goes down when the rod goes in.</figcaption></figure><p><kbd><kbd>F1</kbd></kbd> explains what the pointer is on. <strong>Open the sample project</strong> in the Help menu shows a finished project.</p><p>These times help to plan the work. <a href="speed.html">How fast it is</a> has more of them.</p><div class="gd-tbl c2"><table><thead><tr><th scope="col">Job</th><th scope="col">How long it takes</th></tr></thead><tbody><tr id="quick-start/detect-finding-the-shots"><th scope="row"><strong>Detect</strong>, finding the shots<a class="gd-a" href="#quick-start/detect-finding-the-shots" aria-label="Link to this place">#</a></th><td>About a sixth of the video's length on a Radeon RX 9070 XT</td></tr><tr id="quick-start/flow-track-a-draft-of-the-whole-video"><th scope="row"><strong>Flow track</strong>, a draft of the whole video<a class="gd-a" href="#quick-start/flow-track-a-draft-of-the-whole-video" aria-label="Link to this place">#</a></th><td>On the same card, 4 minutes for one hour of video</td></tr><tr id="quick-start/fusion-track-one-shot-with-painted-parts"><th scope="row"><strong>Fusion track</strong>, one shot with painted parts<a class="gd-a" href="#quick-start/fusion-track-one-shot-with-painted-parts" aria-label="Link to this place">#</a></th><td>About as long as the shot plays, or a few times that. A 12 second shot takes seconds to a minute</td></tr></tbody></table></div><p>Fusion track needs a <a href="requirements.html#graphics-cards">supported graphics card</a>. Without one, leave out steps 5 and 6. The tour does the same, and every other step works on any PC. For your own video, <a href="tracking.html#script-without-a-supported-card">Script without a supported card</a> then takes the place of the painting in step 9.</p><h2 id="1-start-with-the-sample">1. Start with the sample<a class="gd-a" href="#1-start-with-the-sample" aria-label="Link to this place">#</a></h2><ol><li>Open the <strong>Help</strong> menu and pick <strong>Take the tour</strong>. It opens a fresh copy of the sample clip that has no script yet. A tour that you left before goes on where it was.</li><li>Press <kbd><kbd>Space</kbd></kbd> to play it, and <kbd><kbd>Space</kbd></kbd> again to stop.</li></ol><p>The clip is 46 seconds long, has three shots and has no sound. A small panel names each step of the tour in the same order as this page, and the tour can be left at any point.</p><p><strong>Open the sample project</strong> in the same menu opens a finished version of the clip, to look around in.</p><p>Mistake: moving the pointer over the stroke lane or the <strong>Frames</strong> row while you look at a frame. The playhead follows the pointer there, so keep the pointer over the video, or turn off <strong>Scrub on hover</strong> in the View menu.</p><h2 id="2-find-the-shots">2. Find the shots<a class="gd-a" href="#2-find-the-shots" aria-label="Link to this place">#</a></h2><p>A shot is the stretch between two cuts. The tracker starts over at every cut, so the cuts have to be right before anything is tracked.</p><ol><li>Open the <strong>Shots</strong> tab (<kbd><kbd>Ctrl</kbd>+<kbd>1</kbd></kbd>).</li><li>Press <strong>Detect</strong> in the Shots panel.</li></ol><figure><div class="gd-pic" style="--w:1280px;--ar:1.5023"><div class="gd-film"><video src="img/loop-detect.mp4" poster="img/loop-detect.webp" width="1280" height="852" muted loop playsinline controls preload="none" loading="lazy" aria-label="Detect runs, and the cuts appear on the Shots row"></video></div></div></figure><p>The Shots row now has three shots, with cuts at 0:13 and 0:27.</p><p>The first <strong>Detect</strong> also loads the tracker, and the tour shows the help key meanwhile. If you do not know what a button does, hold the pointer over it and press <kbd><kbd>F1</kbd></kbd>. A card beside it explains it, and a second <kbd><kbd>F1</kbd></kbd> opens this guide at that place.</p><p>Mistake: keeping a cut in the middle of a pan or a zoom. The camera moves there, but the shot goes on. To remove such a cut, double-click its grip, the small head that appears on the line when you point at the cut.</p><h2 id="3-draft-the-whole-video">3. Draft the whole video<a class="gd-a" href="#3-draft-the-whole-video" aria-label="Link to this place">#</a></h2><p>Press <strong>Flow track</strong> in the Shots panel. The Track tab opens, and the line is drawn over the whole video.</p><figure><div class="gd-pic" style="--w:1280px;--ar:1.5023"><div class="gd-film"><video src="img/loop-flow.mp4" poster="img/loop-flow.webp" width="1280" height="852" muted loop playsinline controls preload="none" loading="lazy" aria-label="Flow track runs, and the stroke line grows from the start of the video to its end"></video></div></div></figure><p>Flow is the quick pass. It reads the motion of the whole picture and needs no painting. Because it cannot tell one body from the other, its direction and its depth have to be checked.</p><p>Mistake: publishing the draft without watching it. Some shots come out right at once and some do not.</p><h2 id="4-compare-the-line-with-the-picture">4. Compare the line with the picture<a class="gd-a" href="#4-compare-the-line-with-the-picture" aria-label="Link to this place">#</a></h2><p>Check the direction before anything else, because one wrong direction spoils every stroke in the shot.</p><ol><li>Click the first shot on the Shots row.</li><li>Press <kbd><kbd>Ctrl</kbd>+<kbd>Space</kbd></kbd> to play it, and watch the rod and the line together.</li><li>If the line goes up when the rod goes in, press <kbd><kbd>F</kbd></kbd>. The shot turns over.</li><li>Do the same for the other two shots.</li></ol><figure><div class="gd-pic" style="--w:1280px;--ar:1.5023"><div class="gd-film"><video src="img/loop-flip.mp4" poster="img/loop-flip.webp" width="1280" height="852" muted loop playsinline controls preload="none" loading="lazy" aria-label="F is pressed, and the line of a shot that ran backward turns over"></video></div></div></figure><figure><div class="gd-pic" style="--w:1600px;--ar:1.8161"><a class="gd-pic-a" href="img/directions.webp"><img src="img/directions.webp" width="1600" height="881" alt="The same strokes three times under the same four frames: right, upside down, and turned over halfway" fetchpriority="high" decoding="async"></a></div><figcaption>The first line is right. The second needs <kbd><kbd>F</kbd></kbd>. The third turns over halfway: press <kbd><kbd>K</kbd></kbd> on that frame, then <kbd><kbd>F</kbd></kbd> on the wrong half.</figcaption></figure><p>In the Track tab, the marks of the tracker lie over the picture. To see the shot without them, play it in the Review tab (<kbd><kbd>Ctrl</kbd>+<kbd>4</kbd></kbd>).</p><p>Mistake: moving points one by one. Try the keys on this page first, since each of them corrects many strokes at once.</p><h2 id="5-paint-two-parts">5. Paint two parts<a class="gd-a" href="#5-paint-two-parts" aria-label="Link to this place">#</a></h2><p>Flow reads the whole picture, whereas <strong>Fusion</strong> follows the parts you paint and mixes their motion into one stroke. On most shots this gives the better line. The parts are painted once, on one frame of the shot.</p><ol><li>Open the <strong>Track</strong> tab (<kbd><kbd>Ctrl</kbd>+<kbd>2</kbd></kbd>) and click the first shot. The playhead goes to its start, where the rod is all the way out.</li><li>If the rod is in the sleeve on the frame you see, step with the arrow keys to one where it is out.</li><li>Press <kbd><kbd>Tab</kbd></kbd>. The Groups tool opens at the left of the video.</li><li>Drag over the rod until all of it is covered, its round end too.</li><li>Drag over the sleeve. A stroke that starts on an empty spot begins a new part.</li><li>Hold the pointer over the rod and press <kbd><kbd>Shift</kbd>+<kbd>A</kbd></kbd>, then <kbd><kbd>2</kbd></kbd>. Type <code>penis</code> and press <kbd><kbd>Enter</kbd></kbd>.</li><li>Hold the pointer over the sleeve and press <kbd><kbd>Shift</kbd>+<kbd>A</kbd></kbd>, then <kbd><kbd>1</kbd></kbd>. Type <code>torso</code> and press <kbd><kbd>Enter</kbd></kbd>.</li></ol><figure><div class="gd-pic" style="--w:1280px;--ar:1.5023"><div class="gd-film"><video src="img/loop-paint.mp4" poster="img/loop-paint.webp" width="1280" height="852" muted loop playsinline controls preload="none" loading="lazy" aria-label="The brush paints the rod and then the sleeve, and both parts get a name"></video></div></div></figure><p>The rod stands for a penis, and the sleeve for the body it goes into. They get the names that the same parts have in a real scene. <kbd><kbd>2</kbd></kbd> is <strong>Top</strong>, the one who gives, and <kbd><kbd>1</kbd></kbd> is <strong>Bottom</strong>, the one who receives.</p><p><kbd><kbd>Shift</kbd></kbd> and a drag erases. <kbd><kbd>[</kbd></kbd> and <kbd><kbd>]</kbd></kbd> change the size of the brush.</p><p>Mistake: leaving a part without a name. It shows as <code>? 1</code> and is not tracked.</p><h2 id="6-track-the-shot">6. Track the shot<a class="gd-a" href="#6-track-the-shot" aria-label="Link to this place">#</a></h2><ol><li>Press <kbd><kbd>T</kbd></kbd> for <strong>Fusion track</strong>. The Groups tool closes, and the status bar shows the percentage and the time left.</li><li>When the line is drawn, play the shot again and compare the line with the rod.</li><li>If the line runs backward, press <kbd><kbd>F</kbd></kbd>.</li></ol><figure><div class="gd-pic" style="--w:1280px;--ar:1.3333"><div class="gd-film"><video src="img/loop-track.mp4" poster="img/loop-track.webp" width="1280" height="960" muted loop playsinline controls preload="none" loading="lazy" aria-label="Points and outlines follow the rod and the sleeve while the stroke line grows below"></video></div></div></figure><p>The new strokes take the place of the draft in this shot, and the other shots keep theirs. The first track after a start takes longer than the next ones, because the model has to load. To stop a track, press the cross beside its progress in the status bar.</p><p>The small strokes at the start of this shot only go in a little, but the line draws them in the middle. Choose another source for the depth:</p><ol><li>Click the chip with the small square in the bar under the line. It reads <strong>mix</strong>.</li><li>Click <strong>pick</strong> beside <strong>depth</strong>. The depth now comes from the one signal that the tracker chose, and the small strokes move to the top.</li></ol><p>If the direction is right and the depth still is not, set an anchor, which ties the line to a frame whose depth you know:</p><ol><li>Stop on a frame where the rod is in as far as it goes, and press <kbd><kbd>Alt</kbd>+<kbd>0</kbd></kbd>.</li><li>Stop on a frame where it is all the way out, and press <kbd><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd></kbd>.</li></ol><p>The line then meets those two frames, and the strokes around them move with it. The same key on the same frame takes the anchor away.</p><p>Mistake: pressing <kbd><kbd>T</kbd></kbd> with an old range set. If the time ruler shows a range, only that range is tracked. Click the shot first, which sets the range to it.</p><h2 id="7-add-a-modifier">7. Add a modifier<a class="gd-a" href="#7-add-a-modifier" aria-label="Link to this place">#</a></h2><p>A modifier adds what a track leaves out, such as a slap, a tongue or a throb. It changes how the strokes play and leaves the points as they are.</p><ol><li>Click the shot, so that the modifier covers all of it.</li><li>Open the <strong>Modifiers</strong> panel in the left dock, under the wave icon.</li><li>Under <strong>On each stroke</strong>, hold the pointer on the picture named <strong>Hips</strong>, one of the Slaps. The line shows what it does.</li><li>Click the picture to add it. Dragging it onto a shot works too.</li><li>Play the shot. Every deep turn now has a short rebound.</li></ol><figure><div class="gd-pic" style="--w:1280px;--ar:1.6000"><div class="gd-film"><video src="img/loop-modifier.mp4" poster="img/loop-modifier.webp" width="1280" height="800" muted loop playsinline controls preload="none" loading="lazy" aria-label="A look is dragged from the Modifiers panel onto a shot, and one of its handles is dragged"></video></div></div></figure><p>The keyboard adds the same one: click the shot, press <kbd><kbd>Shift</kbd>+<kbd>A</kbd></kbd>, type <code>slap</code> and press <kbd><kbd>Enter</kbd></kbd>. The Groups tool must be closed, because <kbd><kbd>Shift</kbd>+<kbd>A</kbd></kbd> names a part while it is open. <kbd><kbd>Ctrl</kbd>+<kbd>Z</kbd></kbd> takes the modifier away again.</p><p>Mistake: adding a modifier to strokes that run the wrong way. It cannot correct them, so check the direction first.</p><h2 id="8-publish-the-script">8. Publish the script<a class="gd-a" href="#8-publish-the-script" aria-label="Link to this place">#</a></h2><ol><li>Press <kbd><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd></kbd>. A message names the file and its version, such as v1.</li><li>Press <strong>Show in folder</strong> in the message.</li></ol><figure><div class="gd-pic" style="--w:1280px;--ar:1.5023"><div class="gd-film"><video src="img/loop-publish.mp4" poster="img/loop-publish.webp" width="1280" height="852" muted loop playsinline controls preload="none" loading="lazy" aria-label="Publish is pressed, and a message says which funscript was written"></video></div></div></figure><p>The <code>.funscript</code> lies beside the clip and has the same name, which is how a player finds it. This is the last step of the tour.</p><p>Mistake: sharing the <code>.pawproj</code> file. It holds the project and a player cannot read it. Only <strong>Publish</strong> and <strong>Export</strong> write a script.</p><h2 id="9-script-your-own-video">9. Script your own video<a class="gd-a" href="#9-script-your-own-video" aria-label="Link to this place">#</a></h2><p>The steps are the same. This section says what a real video needs on top of them.</p><h3 id="open-it">Open it<a class="gd-a" href="#open-it" aria-label="Link to this place">#</a></h3><p>On the Projects page, press <strong>Open video or project…</strong> (<kbd><kbd>Ctrl</kbd>+<kbd>O</kbd></kbd>), or drop the file on the window. If a script from another program is beside the video, Pawscript asks what it is for. <strong>Edit</strong> loads it as your script, <strong>Reference</strong> draws it as a line to compare with, and <strong>Ignore</strong> leaves it out.</p><p>The project saves itself about a second after every change. If the video stutters, open the proxy menu under the video, which reads <strong>Original</strong>, and pick a size under <strong>Make a proxy</strong>. Pawscript then plays a smaller copy. The tracker still reads the original.</p><h3 id="find-the-shots">Find the shots<a class="gd-a" href="#find-the-shots" aria-label="Link to this place">#</a></h3><p>For filmed video, turn on <strong>Live action</strong> in the Shots panel before you press <strong>Detect</strong>. Then play the video, and step with the arrow keys where a cut looks wrong.</p><div class="gd-tbl c2"><table><thead><tr><th scope="col">What is wrong</th><th scope="col">What to do</th></tr></thead><tbody><tr id="find-the-shots/a-cut-is-missing"><th scope="row">A cut is missing<a class="gd-a" href="#find-the-shots/a-cut-is-missing" aria-label="Link to this place">#</a></th><td>Stop on the first frame of the new shot and press <kbd><kbd>K</kbd></kbd> in the Shots tab</td></tr><tr id="find-the-shots/a-cut-is-false"><th scope="row">A cut is false<a class="gd-a" href="#find-the-shots/a-cut-is-false" aria-label="Link to this place">#</a></th><td>Double-click its grip, the small head on its line</td></tr><tr id="find-the-shots/a-cut-is-a-frame-off"><th scope="row">A cut is a frame off<a class="gd-a" href="#find-the-shots/a-cut-is-a-frame-off" aria-label="Link to this place">#</a></th><td>Click its grip, then press <kbd><kbd>,</kbd></kbd> or <kbd><kbd>.</kbd></kbd></td></tr><tr id="find-the-shots/the-shot-shows-a-face-or-the-room"><th scope="row">The shot shows a face or the room<a class="gd-a" href="#find-the-shots/the-shot-shows-a-face-or-the-room" aria-label="Link to this place">#</a></th><td>Select it and press <kbd><kbd>Alt</kbd>+<kbd>C</kbd></kbd>. As a cutaway, it is not tracked</td></tr></tbody></table></div><p>If the PC has a supported card, press <strong>Describe all</strong>. It needs the Hydra 3.5 tagger, an <a href="requirements.html#models-later">optional model</a> of 1.1&nbsp;GB. The tagger names the act in each shot on the Actions row, and an act with a <code>?</code> waits for you to click it and name it. This step can be left out, because a shot can also be tracked without an act.</p><h3 id="draft-then-choose">Draft, then choose<a class="gd-a" href="#draft-then-choose" aria-label="Link to this place">#</a></h3><p>Press <strong>Flow track</strong>, and turn over the shots that run backward with <kbd><kbd>F</kbd></kbd>. Then paint the shots where a better line counts most: the long ones, the climax, and those where the draft does not match the picture.</p><h3 id="paint-what-makes-the-stroke">Paint what makes the stroke<a class="gd-a" href="#paint-what-makes-the-stroke" aria-label="Link to this place">#</a></h3><p>Paint as few parts as the stroke needs. More than three are rarely needed:</p><ul><li>for penetration, the Top's <strong>penis</strong> and the Bottom's <strong>torso</strong>, painted over the hips and the lower belly;</li><li>for a blowjob, the <strong>penis</strong> alone, and after the track the <a href="fix-tracking.html#compare-the-sources">source</a> <strong>Shaft</strong>;</li><li>for a toy, the toy alone;</li><li>for a penis that is hidden most of the time, both torsos.</li></ul><p>Pick a frame where the parts are whole and nothing covers them. Then name each one, for example <kbd><kbd>Shift</kbd>+<kbd>A</kbd></kbd>, <kbd><kbd>2</kbd></kbd>, <code>pe</code>, <kbd><kbd>Enter</kbd></kbd> for the Top penis. <a href="painting.html">Painting parts</a> covers the other acts.</p><h3 id="track-and-correct-each-shot">Track and correct each shot<a class="gd-a" href="#track-and-correct-each-shot" aria-label="Link to this place">#</a></h3><p>Press <kbd><kbd>T</kbd></kbd>, play the shot, and take the first line of this table that fits.</p><div class="gd-tbl c2"><table><thead><tr><th scope="col">What you see</th><th scope="col">What to do</th></tr></thead><tbody><tr id="track-and-correct-each-shot/the-line-goes-out-when-the-body-goes-in"><th scope="row">The line goes out when the body goes in<a class="gd-a" href="#track-and-correct-each-shot/the-line-goes-out-when-the-body-goes-in" aria-label="Link to this place">#</a></th><td><kbd><kbd>F</kbd></kbd></td></tr><tr id="track-and-correct-each-shot/it-is-right-at-first-and-then-runs-backward"><th scope="row">It is right at first and then runs backward<a class="gd-a" href="#track-and-correct-each-shot/it-is-right-at-first-and-then-runs-backward" aria-label="Link to this place">#</a></th><td><kbd><kbd>K</kbd></kbd> on that frame, then <kbd><kbd>F</kbd></kbd> on the wrong half</td></tr><tr id="track-and-correct-each-shot/it-is-never-deep-enough-or-too-deep"><th scope="row">It is never deep enough, or too deep<a class="gd-a" href="#track-and-correct-each-shot/it-is-never-deep-enough-or-too-deep" aria-label="Link to this place">#</a></th><td><kbd><kbd>Alt</kbd>+<kbd>0</kbd></kbd> on a frame that is fully in, <kbd><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd></kbd> on one that is fully out</td></tr><tr id="track-and-correct-each-shot/the-strokes-do-not-match-the-picture-at-all"><th scope="row">The strokes do not match the picture at all<a class="gd-a" href="#track-and-correct-each-shot/the-strokes-do-not-match-the-picture-at-all" aria-label="Link to this place">#</a></th><td>Paint the parts on a clearer frame and press <kbd><kbd>T</kbd></kbd></td></tr><tr id="track-and-correct-each-shot/every-shot-is-equally-deep-also-a-gentle-one"><th scope="row">Every shot is equally deep, also a gentle one<a class="gd-a" href="#track-and-correct-each-shot/every-shot-is-equally-deep-also-a-gentle-one" aria-label="Link to this place">#</a></th><td>Name the acts, then turn on <a href="autorange.html">Autorange</a> with <kbd><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></kbd></td></tr></tbody></table></div><p><kbd><kbd>Ctrl</kbd>+<kbd>Z</kbd></kbd> takes back each of these. <a href="fix-tracking.html">When a track is wrong</a> lists more faults.</p><p>The next shot of the same action needs less painting. Click it and press <kbd><kbd>Tab</kbd></kbd>. If its parts are already there, dotted, check them and press <kbd><kbd>Enter</kbd></kbd> to keep them. If there are none, press <kbd><kbd>C</kbd></kbd> and click the most similar frame in the strip. After a change of position, paint the parts again.</p><p>A shot does not have to be baked, because one that is not baked publishes the same way. <kbd><kbd>Shift</kbd>+<kbd>B</kbd></kbd> bakes a finished shot, which fixes its points so that a later track leaves them alone. <strong>Unbake</strong> in the Track menu undoes it.</p><h3 id="watch-it-all-then-publish">Watch it all, then publish<a class="gd-a" href="#watch-it-all-then-publish" aria-label="Link to this place">#</a></h3><ol><li>Look through the list of shots in the Shots panel (<kbd><kbd>Ctrl</kbd>+<kbd>1</kbd></kbd>). It says <strong>not tracked</strong> on each shot that is left.</li><li>Press <kbd><kbd>Home</kbd></kbd>, then <kbd><kbd>Space</kbd></kbd>, and watch the whole video at normal speed.</li><li>Press <kbd><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd></kbd>.</li></ol><p>If a funscript from another program already has the name, Pawscript asks before it writes. With <strong>Replace</strong>, the old file is kept as <code>clip.funscript.bak</code>. To feel the script, connect a toy as in <a href="playback.html#a-toy-over-bluetooth-or-usb">Preview and devices</a>, or open the video in a player that reads funscripts. <kbd><kbd>Ctrl</kbd>+<kbd>E</kbd></kbd> exports a copy to another folder. <kbd><kbd>Ctrl</kbd>+<kbd>S</kbd></kbd> makes a commit, a point in the project's history that you can go back to.</p><p>Mistake: judging the line alone. A clean line can still run against the picture, and only watching shows it.</p><p>Next: <a href="painting.html">Painting parts</a> shows how to paint faster and what to paint for each act. <a href="good-script.html#check-before-you-publish">The check before you publish</a> is a list to go through first. <a href="tips.html">Tips</a> has short advice for each part of the window.</p>
+<nav class="gd-pager" aria-label="Previous and next page"><a class="prev" href="requirements.html"><span>Previous</span>Install and requirements</a><a class="next" href="how-it-works.html"><span>Next</span>How it works</a></nav>
+<p class="gd-src"><a href="https://github.com/openvalence/Pawscript/blob/main/docs/guide/quick-start.md">This page on GitHub</a> <a href="https://github.com/openvalence/Pawscript/issues">Report a mistake</a></p>
+</main>
+<nav class="gd-toc" id="gd-toc" popover aria-label="On this page"><p>On this page</p><ul><li><a href="#1-start-with-the-sample">1. Start with the sample</a></li><li><a href="#2-find-the-shots">2. Find the shots</a></li><li><a href="#3-draft-the-whole-video">3. Draft the whole video</a></li><li><a href="#4-compare-the-line-with-the-picture">4. Compare the line with the picture</a></li><li><a href="#5-paint-two-parts">5. Paint two parts</a></li><li><a href="#6-track-the-shot">6. Track the shot</a></li><li><a href="#7-add-a-modifier">7. Add a modifier</a></li><li><a href="#8-publish-the-script">8. Publish the script</a></li><li><a href="#9-script-your-own-video">9. Script your own video</a><ul><li><a href="#open-it">Open it</a></li><li><a href="#find-the-shots">Find the shots</a></li><li><a href="#draft-then-choose">Draft, then choose</a></li><li><a href="#paint-what-makes-the-stroke">Paint what makes the stroke</a></li><li><a href="#track-and-correct-each-shot">Track and correct each shot</a></li><li><a href="#watch-it-all-then-publish">Watch it all, then publish</a></li></ul></li></ul></nav>
 </div>
 
 <footer class="foot">
-  <div class="wrap">
-    <a class="sib" href="https://openvalence.org/">An OpenValence project · openvalence.org</a>
-    <a href="https://github.com/openvalence/Pawscript">GitHub</a>
-    <a href="/privacy.html">Privacy</a>
-    <span>© 2026 AtlanticTM</span>
-    <span>Pawscript <span class="nb">GPL-3.0-or-later</span> · file formats <span class="nb">CC BY 4.0</span></span>
-    <span class="fine">For adults only (18+). The screenshots show a clip of Big Buck Bunny, © 2008 Blender Foundation, <a href="https://peach.blender.org/">peach.blender.org</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Fonts: Archivo, Chakra Petch and Martian Mono, <a href="/fonts/LICENSE">SIL Open Font License 1.1</a>.</span>
-  </div>
+  <p class="adult">18+</p>
+  <p>Pawscript is made for explicit videos, so it is for adults only. It is made by AtlanticTM and is an <a href="https://openvalence.org/">OpenValence</a> project. The program is under <a href="https://github.com/openvalence/Pawscript/blob/main/LICENSE">GPL-3.0-or-later</a>, and its file formats are under CC BY 4.0.</p>
+  <p class="links"><a href="/guide/">Guide</a> <a href="/privacy.html">Privacy</a> <a href="https://github.com/openvalence/Pawscript">GitHub</a> <a href="https://github.com/openvalence/Pawscript/releases">Releases</a> <a href="https://discord.gg/ETq8u4Wm5k">Discord</a> <a href="/fonts/LICENSE">Font licenses</a></p>
 </footer>
-<script>
-  // the quick start was one page until 2026-12; its old anchors go to the step in the animation tutorial
-  (() => {
-    const to = { open: 'open', cuts: 'cuts', paint: 'paint', track: 'track', fix: 'check', bake: 'bake', 'next-shot': 'next-shot', preview: 'preview', write: 'publish' }[location.hash.slice(1)];
-    if (to) location.replace('/guide/quick-start-animation.html#' + to);
-  })();
-</script>
 </body>
 </html>

@@ -1,0 +1,35 @@
+/* 30-how.css: the job. Without the script a plain list of six; .js shows one step at a time: the Shots row, the film with its text, the line.
+   --z and --at: on a phone a film shows the part of the window its step is about. */
+.job { margin-top: 28px; } .job ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 32px; counter-reset: s; }
+.job li { counter-increment: s; } .step h3 { margin-top: 16px; } .step h3::before { content: counter(s) ' '; color: var(--tx-mut); font-weight: 400; } .step p { margin-top: 8px; } .step > button { margin-top: 20px; } .step .btn kbd { color: inherit; border-color: currentColor; }
+html:not(.js) :is(.track, .step > button) { display: none; }
+.js .job { --fh: clamp(300px, calc(100svh - 384px), 860px); display: grid; grid-template: 'tabs tabs' auto 'film step' var(--fh) 'line line' auto 'note note' auto / minmax(50%, min(63%, calc(var(--fh) * 1.5))) minmax(340px, 1fr); margin-inline: calc(-1 * var(--m)); }
+.js .job :is(.track, ol, li) { display: contents; } .steps { grid-area: tabs; } .job [data-line] { grid-area: line; } .job [data-note] { grid-area: note; }
+.js .job .film { grid-area: film; min-width: 0; } .js .job li:not(.on) .film { display: none; } .js .step { grid-area: step; } .js li:not(.on) .step { visibility: hidden; }   /* all six texts share one cell, so its size never changes */
+.js .job .film-v { aspect-ratio: auto; height: 100%; border-width: 0 1px 0 0; } .js .job .film-v :is(img, video) { object-position: var(--at, 0 100%); }
+#step-1 .film { --at: 0 0; } #step-6 .film { --at: 50% 40%; }
+.job .film-b svg { top: 10px; bottom: auto; }   /* the lower half of a film is what its step is about */
+.js .step { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 16px var(--m) 16px 40px; }
+.js .step h3 { margin: 0 0 6px; font-size: clamp(26px, 2.2vw, 32px); font-weight: 760; } .js .step h3::before { content: none; } .js .step p { font-size: 17.5px; margin-top: 10px; }
+.step .btn[aria-pressed]::before { content: ''; width: 14px; height: 14px; border: 1px solid currentColor; } .step .btn[aria-pressed=true]::before { background: var(--highlight); border-color: var(--highlight); }
+.steps { display: grid; grid-template-columns: repeat(6, 1fr); border-block: 1px solid var(--line-1); background: var(--bg-raised); }
+.steps button { position: relative; min-width: 0; min-height: 52px; padding: 0 0 0 16px; border: 0; background: none; color: var(--tx); font: 500 16px/1.2 var(--font); text-align: left; cursor: pointer; } .steps button + button { border-left: 1px solid var(--line-1); }
+.steps i { font: 500 .85em var(--mono); color: var(--tx-mut); margin-right: 4px; } .steps button:hover { background: var(--bg-hover); color: var(--tx-hi); } .steps button:focus-visible { outline-offset: -3px; z-index: 1; }
+.steps [aria-selected=true] { background: var(--bg-hover); color: var(--tx-hi); } .steps button::after { content: ''; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--highlight); transform: scaleX(0); transform-origin: 0; } .steps [aria-selected=true]::after { transform: scaleX(var(--u, 1)); }
+.job [data-line] { width: 100%; height: 104px; background: var(--bg-sunken); border-block: 1px solid var(--line-1); } .page .job [data-note] { max-width: none; min-height: 31px; padding: 10px var(--m) 0; }
+/* its own line is in the picture, so it takes the row of the sample's line too */
+.js .job #step-3 .film { grid-row: film-start / line-end; } .js .job:has(#step-3.on) [data-line] { visibility: hidden; } .step .next { display: none; }
+/* step 3: the tracker's view of the clip, its line, and a button for each layer */
+.job .see { display: grid; grid-template-rows: minmax(0, 1fr) 92px 52px; background: var(--bg-sunken); border-right: 1px solid var(--line-1); --bg: var(--bg-sunken); } .job .see .lane { border-top: 1px solid var(--line-1); } .job .see .ctl { height: 52px; justify-content: space-between; border-bottom: 0; background: var(--bg-raised); padding-inline: var(--m) 8px; }
+html:not(.js) .job .see { grid-template-rows: auto 72px; } html:not(.js) .job .see .frame { aspect-ratio: 16 / 9; }
+
+@media (max-height: 820px) and (min-width: 861px) { .job .see { grid-template-rows: minmax(0, 1fr) 68px 52px; } }
+@media (max-width: 1080px) { .js .job { grid-template-columns: minmax(0, 1fr) minmax(300px, 40%); } .js .step { padding-left: 26px; } .js .step p { font-size: 16px; } }
+@media (max-width: 860px) {
+  .job { margin-top: 22px; } .job ol { grid-template-columns: 1fr; gap: 34px; }
+  .js .job { --fh: min(75vw, 48svh); grid-template: 'tabs' auto 'film' var(--fh) 'line' auto 'note' auto 'step' auto / minmax(0, 1fr); } .js .step { display: block; padding: 12px var(--m) 0; }
+  .js .job .film-v { border-width: 0; } .js .job .film-v :is(img, video) { transform: scale(var(--z, 1.75)); transform-origin: var(--at, 0 100%); } #step-1 .film { --at: 0 8%; } #step-4 .film { --at: 12% 100%; } #step-5 .film { --at: 34% 100%; } #step-6 .film { --at: 100% 48%; } #step-2.press .film { --at: 0 0; } #step-2 video { transition: transform-origin .4s; }
+  .js .step h3 { font-size: 25px; } .js .step p { font-size: 16.5px; margin-top: 8px; } .js .step .btn { margin-top: 16px; min-width: 0; padding-inline: 18px; margin-right: 8px; } .js .step .next { display: inline-flex; }
+  .page .job [data-note] { min-height: 52px; } .steps button { padding: 6px 0; text-align: center; font-size: 13.5px; min-height: 54px; } .steps i { display: block; margin: 0 0 2px; } .job [data-line] { height: 76px; }
+  .job .see { grid-template-rows: minmax(0, 1fr) 62px 52px; }
+}

@@ -1,0 +1,72 @@
+<!-- { "title": "Privacy: Pawscript", "description": "What Pawscript and pawscript.app send, and what stays on your PC. The program has no telemetry and no account. The site sets no cookies." } -->
+<!-- Checked against: README "Privacy", docs/guide/offline.md, docs/guide/files.md, src-tauri/src/models.rs, msix.rs, update.rs, stash.rs,
+     src/features/updates/boot.js, src/app/usage.svelte.js, stats.pawscript.app/stats.js. The date moves with every change. -->
+<main id="content" class="page doc privacy">
+<section class="top">
+  <h1 id="s-privacy">Your videos stay on your PC.</h1>
+  <p class="lead">Pawscript has no telemetry, no crash reports, no account and no license check. It goes online to download the tracker and its models, and to check for a new version. It connects to a Stash server or a Valence hub only if you set one up. This site sets no cookies.</p>
+  <p class="tiny">Privacy of Pawscript and pawscript.app, effective December 25, 2026.</p>
+</section>
+
+<section class="side" id="program">
+  <h2>The program</h2>
+  <div>
+    <h3>What it sends</h3>
+    <table class="tbl">
+      <thead><tr><th scope="col">Where</th><th scope="col">When</th><th scope="col">What is sent</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><code>dl.openvalence.org</code></th><td data-h="When">You press <b>Download</b> on the first start, or download or check a model in the settings.</td><td data-h="Sent">A request for a file, with the version of Pawscript.</td></tr>
+        <tr><th scope="row"><code>pawscript.app</code></th><td data-h="When">The installed app asks 5 seconds after the start, once a day at most, and when you press <b>Check for updates</b>.</td><td data-h="Sent">A request for one file, with the version of Pawscript.</td></tr>
+        <tr><th scope="row"><code>github.com</code><br>and its download server <code>release-assets.<wbr>githubusercontent.com</code></th><td data-h="When">You press <b>Check for updates</b> in the portable zip, or <b>Download and install</b> in either version. In the installed app, Windows then fetches the update.</td><td data-h="Sent">A request for a file.</td></tr>
+        <tr><th scope="row">Your Stash media server</th><td data-h="When">You connected one.</td><td data-h="Sent">Your API key, searches, file hashes and the details you save.</td></tr>
+        <tr><th scope="row">Your Valence hub</th><td data-h="When">You connected one.</td><td data-h="Sent">The name Pawscript, a random ID made on this PC, the pairing token and the motion.</td></tr>
+      </tbody>
+    </table>
+    <p>The requests hold no ID, no cookie and nothing about you or your files. As with any download, the server sees your internet address. A downloaded file is kept only if its checksum is right, and an update is installed only if its signature is valid.</p>
+    <p>To stop the check at the start, turn off <b>Check for updates at start</b> under <b>Settings &gt; Updates</b>. In the portable zip it is off by default.</p>
+    <p>Toys are played over Bluetooth, USB or a serial port, straight from Pawscript. The names of devices that a scan finds are shown and not stored. The trackers have no connection at all: in the installer and the portable zip, their Python refuses to reach another machine.</p>
+    <p>Windows draws the window of Pawscript with Microsoft Edge WebView2. That part belongs to Microsoft and has diagnostic data of its own. <a href="/guide/offline.html#what-windows-does">What Windows does</a> says how to limit it.</p>
+
+    <h3>What it keeps on your PC</h3>
+    <dl class="keeps">
+      <div><dt>Settings and recent files</dt><dd><code>%APPDATA%\<wbr>app.pawscript.portable</code></dd></div>
+      <div><dt>Autosaves, backups, cache and logs</dt><dd><code>%LOCALAPPDATA%\<wbr>app.pawscript.portable</code></dd></div>
+      <div><dt>Projects in the library</dt><dd><code>%LOCALAPPDATA%\<wbr>Pawscript\<wbr>Library</code></dd></div>
+      <div><dt>The Stash API key</dt><dd>Windows Credential Manager</dd></div>
+      <div><dt>Projects and scripts</dt><dd>Beside your video, if you do not use the library</dd></div>
+    </dl>
+    <p>The usage log records the commands you use and what you correct after a track, with file names. It stays on the PC, in one file for each day. To stop it, turn off <b>Usage log</b> under <b>Settings &gt; General</b>. You can delete the files at any time.</p>
+    <p class="links"><a href="/guide/offline.html">Every connection, and how to check it</a> <a href="/guide/files.html">Every file it writes</a> <a href="https://github.com/openvalence/Pawscript#privacy">The source files behind it</a></p>
+  </div>
+</section>
+
+<section class="side" id="site">
+  <h2>This site</h2>
+  <div>
+    <p>pawscript.app is a set of plain files. It sets no cookies and stores nothing in your browser. The fonts, pictures and films come from the site itself. The downloads are on GitHub, which sees the requests for them.</p>
+
+    <h3>Visitor statistics</h3>
+    <p>Visits are counted with Umami, an open source tool, at <code>stats.pawscript.app</code>. The maker of Pawscript runs that server at home in the United States. The numbers stay there, and they are not sold, shared or used for ads.</p>
+    <dl class="keeps">
+      <div><dt>Counted for each page</dt><dd>Its address and title, the page you came from, browser, operating system, kind of device, screen size, language, country and region</dd></div>
+      <div><dt>Your internet address</dt><dd>Used to find the country and region. It is not stored.</dd></div>
+      <div><dt>Visitor number</dt><dd>A hash of the address, the browser and the site, with a secret that changes every month. It cannot be turned back into you, or linked to another month or another site.</dd></div>
+    </dl>
+    <p>Nothing is counted if your browser sends <b>Do Not Track</b> or blocks the script. The site works the same without it.</p>
+
+    <h3>Who delivers it</h3>
+    <p>GitHub Pages hosts the files, and Cloudflare runs the domain. Both can keep server logs with your internet address, the page and the browser. <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a> and <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a> apply to them. Cloudflare also adds its Web Analytics script to the pages. It reports page views and load times to Cloudflare, without cookies.</p>
+
+    <h3>Visitors from the EU</h3>
+    <p>The site stores nothing on your device, so it shows no cookie banner. Finding the country and region from your address rests on legitimate interest, GDPR Article 6(1)(f). The records hold nothing that leads back to a person, so there is no record of you to look up, export or delete.</p>
+  </div>
+</section>
+
+<section class="side" id="contact">
+  <h2>Changes and contact</h2>
+  <div>
+    <p>When something here changes, this page and its date change with it. The page is a file in a public repository, and <a href="https://github.com/openvalence/Pawscript/commits/gh-pages/privacy.html">its history</a> shows every version.</p>
+    <p>Questions go to <a href="mailto:privacy@openvalence.org">privacy@openvalence.org</a>. Write there too if a sentence on this page does not match what the program does.</p>
+  </div>
+</section>
+</main>

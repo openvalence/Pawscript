@@ -1,0 +1,15 @@
+{
+  "version": "0.3.0",
+  "date": "2026-12-25",
+  "tag": "https://github.com/openvalence/Pawscript/releases/tag/v0.3.0",
+  "msix": {
+    "url": "https://github.com/openvalence/Pawscript/releases/download/v0.3.0/Pawscript-0.3.0-windows-x64.msix",
+    "size": 82842092,
+    "sha256": "ab3d8eeb4c5054818f95ebe133db3daaee5f3cc8c56c8e5992763e6891c00b3a"
+  },
+  "zip": {
+    "url": "https://github.com/openvalence/Pawscript/releases/latest/download/Pawscript.zip",
+    "size": 124483264,
+    "sha256": "400cd4899c7cab5126c1b6b421968a6e9fce5350a6b3e3e1044d3f867d193704"
+  }
+}

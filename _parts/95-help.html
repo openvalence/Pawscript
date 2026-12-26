@@ -1,0 +1,35 @@
+<!-- 95 Help. The window and the cards in it are the program's own: _f1.mjs writes the picture, media/f1.json and what stands between the marks.
+     Without the script the first card stands under the picture. Sources: docs/guide/README.md "Help inside the program", CONTRIBUTING.md -->
+<section class="help" id="help" aria-labelledby="h-help">
+  <header class="head">
+    <h2 id="h-help">Press F1 on anything</h2>
+    <div class="f1-say">
+      <button type="button" class="f1" data-f1 aria-label="F1: show the next help card">F1</button>
+      <p>A card says what the thing is and how to use it. <span class="f1-try"><span class="f1-point">Try it here: point at a marked place and press <kbd>F1</kbd>, or click it.</span><span class="f1-tap">Try it here: tap a marked place, or the key.</span></span></p>
+    </div>
+  </header>
+  <div class="hp" data-win>
+    <div class="hp-v" tabindex="-1"><div class="hp-i">
+      <img src="/media/window.webp" width="2040" height="1152" alt="The Track tab of Pawscript with the sample project: the picture with the tracked points at the top, the timeline with shots, modifiers and the stroke line below." loading="lazy" decoding="async">
+      <!-- spots -->
+      <button type="button" class="spot" data-spot="fusion" style="left:14.78%;top:47.27%;width:8.14%;height:3.39%" aria-label="Help for: Fusion track"></button>
+      <button type="button" class="spot" data-spot="tremolo" style="left:78.99%;top:62.89%;width:12.25%;height:4.56%" aria-label="Help for: Tremolo"></button>
+      <button type="button" class="spot" data-spot="cut" style="left:61.03%;top:68.10%;width:2.06%;height:5.73%" aria-label="Help for: Cut"></button>
+      <button type="button" class="spot" data-spot="anchor" style="left:36.48%;top:90.19%;width:1.23%;height:2.18%" aria-label="Help for: Anchor"></button>
+      <button type="button" class="spot" data-spot="overview" style="left:7.65%;top:51.04%;width:92.35%;height:5.73%" aria-label="Help for: Overview"></button>
+      <button type="button" class="spot" data-spot="fold" style="left:53.85%;top:47.27%;width:4.80%;height:3.39%" aria-label="Help for: Fold"></button>
+      <button type="button" class="spot" data-spot="loop" style="left:28.53%;top:43.23%;width:1.91%;height:3.39%" aria-label="Help for: Loop playback"></button>
+      <button type="button" class="spot" data-spot="bake" style="left:11.76%;top:27.11%;width:3.64%;height:3.39%" aria-label="Help for: Bake"></button>
+      <!-- /spots -->
+    </div></div>
+    <article class="hc" data-card aria-live="polite"><!-- card --><header><h3>Fusion track</h3><kbd>T</kbd><p>Track tab, lane toolbar</p></header><div><p>A tracker that lays a grid of points over the picture and follows each one through the shot. Every painted part gets points of its own, which are followed both ways from the painted frame. The motion of the parts is then fused into one stroke.</p></div><a href="/guide/tracking-reference.html#fusion-track">Read more in the guide</a><!-- /card --></article>
+  </div>
+
+  <div class="ways">
+    <div class="w1"><h3>Questions and help</h3>
+      <p>Ask on the Discord, also about your first script. Bring a shot that does not track well, or say what Pawscript should do next.</p>
+      <p><a class="btn line" href="https://discord.gg/ETq8u4Wm5k">Join the Discord</a></p></div>
+    <div class="w2"><h3><a href="/guide/">Read the guide</a></h3><p>From the first video to every setting, with a search. It also comes with the program.</p></div>
+    <div><h3><a href="https://github.com/openvalence/Pawscript/issues">Report a bug</a></h3><p><b>Copy bug report</b> in the Help menu collects the details, without file names. Changes to the code are welcome too. <a href="https://github.com/openvalence/Pawscript/blob/main/CONTRIBUTING.md">How to contribute code</a></p></div>
+  </div>
+</section>

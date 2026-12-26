@@ -1,0 +1,30 @@
+/* 70-features.css: the bench (a lane, its controls, a wall of looks) and the stage (a list at the left, the film of the open entry at the right) */
+.bench { margin: 24px calc(var(--m) * -1) 0; } .b-lane { position: relative; height: 190px; border-block: 1px solid var(--line-1); overflow: hidden; } .b-lane canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.b-still { position: absolute; left: calc(var(--m) + 76px); top: 26px; width: 1048px; height: 138px; overflow: visible; fill: none; stroke: var(--spd-2); stroke-width: 2.5; stroke-linejoin: round; } .bench.on .b-still { visibility: hidden; }
+.b-ctl { display: flex; align-items: center; gap: 12px 24px; padding: 16px var(--m); } .page .b-ctl p { flex: 1; max-width: none; min-height: 1.55em; } .keys { white-space: nowrap; } .b-ctl p b { margin-right: 8px; font: 700 19px/1.3 var(--head); font-stretch: 106%; }
+.b-ctl .play { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--ctl); border-radius: 2px; background: none; color: var(--tx-hi); cursor: pointer; } .b-ctl .play:hover { border-color: var(--tx-hi); } .b-ctl .play svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.toy { display: flex; align-items: baseline; gap: 8px 40px; margin-top: 26px; padding-block: 16px; border-block: 1px solid var(--line-1); } .toy h3 { flex: none; } .page .toy p { max-width: 90ch; }
+.amt { display: flex; align-items: center; gap: 14px; } .amt input { width: 170px; height: 44px; margin: 0; accent-color: var(--highlight); cursor: pointer; } .amt output { width: 5.5ch; font: 500 15px/1 var(--mono); color: var(--tx-hi); } .amt.idle { opacity: .45; }
+html:not(.js) .js-only { display: none; } html:not(.js) .b-ctl { display: none; } html:not(.js) .looks { margin-top: 16px; } html:not(.js) .looks button { cursor: default; }
+.looks { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; padding-inline: var(--m); }
+.looks button { position: relative; padding: 10px 10px 11px; border: 1px solid var(--line-2); border-radius: 2px; background: var(--bg-raised); color: var(--tx-mut); text-align: left; font: 400 14px/1.3 var(--font); cursor: pointer; } .looks button:hover { border-color: var(--tx-mut); }
+.looks svg { width: 100%; height: 50px; margin-bottom: 8px; overflow: hidden; fill: none; stroke: var(--reality); stroke-width: 2; stroke-linejoin: round; } .looks path { vector-effect: non-scaling-stroke; } .looks .was { stroke: var(--ctl); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.looks b { display: block; font: 700 15px/1.25 var(--head); font-stretch: 100%; } .looks span { display: block; }
+.js .looks [aria-pressed=true] { border-color: var(--highlight); box-shadow: inset 0 3px var(--highlight); background: var(--bg-hover); } .js .looks [aria-pressed=true] svg { stroke: var(--highlight); }
+.bench figcaption { padding: 12px var(--m) 0; font-size: 14px; color: var(--tx-mut); }
+
+.stage { position: relative; margin-top: 28px; } .stage summary { display: block; padding: 14px 0 15px 22px; border-left: 2px solid var(--line-2); cursor: pointer; list-style: none; } .stage summary::-webkit-details-marker { display: none; }
+.stage summary b { display: block; font: 700 20px/1.3 var(--head); font-stretch: 106%; } .stage summary span { display: block; font-size: 15.5px; color: var(--tx-mut); } .stage summary:hover b { color: var(--highlight); } .stage [open] summary { border-color: var(--highlight); } .stage [open] summary span { color: var(--tx); }
+.stage .film { position: relative; } .stage .film .film-v { overflow: visible; } .stage .film-b svg { right: 0; bottom: -46px; background: none; color: var(--tx-hi); } .stage .film figcaption { padding-right: 52px; min-height: 40px; }
+@media (min-width: 861px) {
+  .stage { --w: 52%; min-height: calc((100vw - 2 * var(--m)) * .52 * .668 + 62px); }   /* the tallest film and its line, so that no entry runs into the next section */ .stage details { width: calc(100% - var(--w) - 40px); } .stage summary { padding-block: 6px 7px; }
+  .stage .pane { position: absolute; top: 0; right: 0; width: var(--w); }
+}
+@media (max-width: 1180px) { .looks { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 860px) {
+  .stage figcaption { padding-inline: var(--m); } .toy { display: block; } .toy p { margin-top: 6px; }
+  .bench { margin-top: 22px; } .b-lane { height: 146px; } .b-still { left: calc(var(--m) + 50px); top: 20px; width: 605px; height: 106px; }
+  .b-ctl { flex-wrap: wrap; padding-block: 12px; } .page .b-ctl p { flex: 1 1 0; line-height: 1.35; min-height: 3.9em; display: grid; align-content: center; } .amt { flex: 1 1 100%; min-width: 0; } .amt input { flex: 1; min-width: 0; }
+  .looks { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 30%; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: var(--m); scrollbar-width: none; } .looks button { padding: 8px 8px 9px; } .looks svg { height: 36px; margin-bottom: 6px; } .looks b { font-size: 14px; } .looks span { font-size: 13px; }
+  .stage summary { position: relative; padding: 6px 40px 7px 16px; } .stage summary b { font-size: 18px; line-height: 1.25; } .stage summary span { font-size: 14.5px; line-height: 1.35; } .stage summary::after { content: ''; position: absolute; right: 8px; top: 18px; width: 9px; height: 9px; border: solid var(--tx-mut); border-width: 0 2px 2px 0; transform: rotate(45deg); } .stage [open] summary::after { top: 23px; transform: rotate(225deg); } .stage .pane { padding: 4px 0 18px; margin-inline: calc(var(--m) * -1); } .stage .film-v { border-inline: 0; }
+}
