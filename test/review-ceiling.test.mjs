@@ -43,6 +43,15 @@ test('a segment over the ceiling reads "over the 800 pos/s ceiling"', () => {
   assert.match(speed()[0].message, /is over the 800 pos\/s ceiling/);
 });
 
+test('Copy statistics from the menu has the share over the ceiling, as the panel copies it', async () => {
+  const { app } = open({ axes: { stroke: [{ at: 0, pos: 0 }, { at: 1000, pos: 0 }, { at: 1050, pos: 100 }, { at: 3000, pos: 100 }, { at: 4000, pos: 0 }] } });
+  const cmds = (await server.ssrLoadModule('/src/features/review/commands.js')).default, was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let text = '';
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t) => { text = t; } } } });
+  try { await cmds.find((c) => c.id === 'review.copyStats').run(app); } finally { Object.defineProperty(globalThis, 'navigator', was); }
+  assert.match(text, /Over the ceiling +25% of segments/);
+});
+
 test('undoAction undoes its own edit, and nothing once the history moved on', () => {
   const { app } = open();
   const s0 = app.doc.axes.stroke;
