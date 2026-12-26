@@ -125,6 +125,7 @@ class Playback {
     this.status = 'starting'; this.error = ''; this.lost = '';
     try {
       await this.#bridge.start();
+      if (this.status === 'off') { await this.#bridge.shutdown().catch(() => null); return; }   // disconnected while it started
       this.status = 'on';
       this.#setDevices(await this.#bridge.devices());
       this.#runTimer();
@@ -136,7 +137,10 @@ class Playback {
     }
   }
   async disconnect() {
-    await this.stop(false);
+    const was = this.enabled, stopped = this.stop(false);
+    if (!this.valenceReady) this.enabled = false;   // before the wait: the timer would send the next move behind the stop
+    const why = await stopped;
+    if (why && was) this.#notStopped(why);
     this.status = 'off'; this.scanning = false;
     if (!this.valenceReady) { this.enabled = false; this.previewing = false; }
     this.#runTimer();

@@ -194,3 +194,25 @@ test('scheduler.stop: a known position is held there, at rest nothing is sent', 
   assert.equal(sent.at(-1).why, 'stop');
   assert.ok(Math.abs(sent.at(-1).pos - (L.lo + L.pos) / 2) < 1e-9, 'halfway: held halfway');
 });
+
+test('Disconnect while it plays: nothing is sent once the stop is on its way, and a stop that failed is said', async (ctx) => {
+  const { app, F, P } = await toy(ctx);
+  let n = -1;
+  F.stopAll = async () => { if (n < 0) n = F.log.length; await sleep(150); throw new Error('write timed out'); };
+  app.toasts.length = 0;
+  await P.disconnect();
+  assert.equal(F.log.length, n, 'no move after the stop');
+  assert.deepEqual([P.enabled, P.status, app.toasts], [false, 'off', ['Could not stop the device: write timed out. Turn it off']]);
+});
+
+test('Disconnect while the server still starts: it stays disconnected', async (ctx) => {
+  const app = fakeApp(), F = fakeBridge({ scanDelayMs: 5 }), P = playbackFor(app, { bridge: F });
+  ctx.after(() => P.destroy());
+  const start = F.start;
+  F.start = async () => { await sleep(60); return start(); };
+  const c = P.connect();
+  await sleep(10);
+  await P.toggleConnection();
+  await c; await sleep(30);
+  assert.deepEqual([P.status, P.connected, F.running, P.devices.length], ['off', false, false, 0]);
+});
