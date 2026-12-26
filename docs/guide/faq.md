@@ -109,7 +109,7 @@ This page has short answers to what people ask before and after they install Paw
 : Each axis has a lane of its own and its own file, such as `clip.roll.funscript`. Surge, sway, twist, roll and pitch can be read from a tracked shot with **Secondary axes from the run**, and every axis can be edited by hand. See [Other axes](editing.md#other-axes).
 
 **Watching the finished script**
-: Any program that plays funscripts can use the file, as long as the script and the video have the same name and lie in the same folder. Pawscript plays it too, on the screen and [on a device](playback.md). [PawPlayer](https://github.com/openvalence/PawPlayer/releases/latest), a player from the same project, plays it too. It is an early version, for Windows.
+: Any program that plays funscripts can use the file, as long as the script and the video have the same name and lie in the same folder. Pawscript plays it too, on the screen and [on a device](playback.md). [PawPlayer](https://github.com/openvalence/PawPlayer/releases/latest), a player from the same project, plays it too. It is an early version, for Windows and for 64-bit Android phones.
 
 **Playing on a device**
 : Pawscript plays the stroke on toys over Bluetooth, USB and serial, through Buttplug, and on Valence hubs. It does not play vibration or rotation on a toy. `Shift+Esc` stops the device. Read [Before a device moves](playback.md#before-a-device-moves) first.
