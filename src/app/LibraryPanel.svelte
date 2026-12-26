@@ -133,7 +133,8 @@
   const editable = $derived(!!info && (!!info.project || (!!c.scene && toStash)));
   let saving = $state(false);
   async function save() {
-    const i = info, det = cleanDetails(f), said = [];
+    // as it is now: another card can be picked, or more typed, while this is written
+    const i = info, form = { ...f }, was = JSON.parse(base), mine = edited(), det = cleanDetails(form), said = [];
     saving = true;
     try {
       if (i.project) {
@@ -145,7 +146,7 @@
       }
       if (client && i.scene) {
         try {
-          const sent = await client.saveScene(i.scene, sceneEdits(f, i.scene, JSON.parse(base)));
+          const sent = await client.saveScene(i.scene, sceneEdits(form, i.scene, was));
           if (sent) { said.push('the Stash scene'); i.scene = (await yes(client.scene(i.scene.id))) || i.scene; }
         } catch (e) {
           app.toast(`${said.length ? `Details saved to ${said.join(' and ')}. ` : ''}The Stash scene was not changed: ${e?.message || e}`, 'error', { timeout: 0 });
@@ -153,7 +154,7 @@
         }
       }
       if (i.project) { i.details = det; onsaved?.([[i.project, det]]); }
-      base = JSON.stringify(f);
+      if (info?.key === i.key) base = JSON.stringify({ ...JSON.parse(base), ...mine });
       app.toast(said.length ? `Details saved to ${said.join(' and ')}` : 'The Stash scene already has these details', 'ok');
     } finally { saving = false; }
   }
