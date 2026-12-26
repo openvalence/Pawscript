@@ -140,6 +140,9 @@ pub fn key_set(key: &str) -> Result<()> {
   if key.is_empty() {
     return Err(Error::invalid("The Stash API key is empty"));
   }
+  if !key.bytes().all(|b| b.is_ascii_graphic()) {
+    return Err(Error::invalid("That is not a Stash API key: it has a space, a line break or a special character in it. Copy the key from Stash again"));
+  }
   store::write(key)
 }
 pub fn key_clear() -> Result<()> {
@@ -328,11 +331,19 @@ fn part_of(p: &Path) -> PathBuf {
   PathBuf::from(s)
 }
 
-/// The file name in a Content-Disposition header, when it has one.
+/// The file name in a Content-Disposition header, when it has one. Stash writes it as Go does: bare, or in quotes with a
+/// backslash before a quote or a backslash; `filename*` (other alphabets) is not read, the size and the oshash still are.
 fn served_name(r: &reqwest::Response) -> Option<String> {
   let cd = r.headers().get(reqwest::header::CONTENT_DISPOSITION)?.to_str().ok()?;
-  let v = cd.split(';').map(str::trim).find_map(|p| p.strip_prefix("filename="))?;
-  Some(v.trim_matches('"').to_string())
+  let v = cd.split_once("filename=")?.1;
+  let Some(quoted) = v.strip_prefix('"') else {
+    return Some(v.split(';').next().unwrap_or(v).trim().to_string());
+  };
+  let (mut name, mut c) = (String::new(), quoted.chars());
+  while let Some(x) = c.next().filter(|&x| x != '"') {
+    name.extend(if x == '\\' { c.next() } else { Some(x) });
+  }
+  Some(name)
 }
 
 /// `/scene/{id}/stream` into `dest` (see the top of this file). `job`: canceled between chunks, the part kept for a
@@ -612,6 +623,35 @@ mod tests {
     let (url, _) = fake(stream(video(150_000), ""));
     assert_eq!(run(download(&url, "7", &dest, &want(200_003), &Job::default(), &quiet)).unwrap_err().code, "transcode");
     assert!(!dest.exists() && !part(&dest).exists());
+  }
+
+  /// Go's mime.FormatMediaType, which Stash names the file with: plain, quoted (a `;` may be inside), quotes escaped, or
+  /// `filename*` for other alphabets.
+  #[test]
+  fn download_takes_every_name_stash_serves() {
+    let t = tempfile::tempdir().unwrap();
+    for (i, (name, cd)) in [
+      ("clip.mp4", "inline; filename=clip.mp4"),
+      ("a; b.mp4", "inline; filename=\"a; b.mp4\""),
+      ("say \"hi\" \\o.mp4", "inline; filename=\"say \\\"hi\\\" \\\\o.mp4\""),
+      ("\u{732b}.mp4", "inline; filename*=utf-8''%E7%8C%AB.mp4"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+      let (url, _) = fake(stream(video(200_003), cd));
+      let dest = t.path().join(format!("{i}.mp4"));
+      let w = Want { basename: name.into(), ..want(200_003) };
+      let got = run(download(&url, "7", &dest, &w, &Job::default(), &quiet));
+      assert!(got.is_ok(), "{name}: {got:?}");
+    }
+  }
+
+  #[test]
+  fn a_key_no_header_can_carry_is_refused_before_it_is_saved() {
+    for bad in ["k1\nk2", "k\u{2026}1"] {
+      assert_eq!(key_set(bad).unwrap_err().code, "invalid_input", "{bad:?}");
+    }
   }
 
   #[test]
