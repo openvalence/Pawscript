@@ -8,6 +8,7 @@
   import Dialog from '../../ui/kit/Dialog.svelte';
   import Figure from './Figure.svelte';
   import { fileOf, filmOf, shapes } from './guide.js';
+  import { inView } from './inview.js';
 
   let { src, alt, film = null, points = null, hot = 0, onhot, large = false } = $props();
   const url = $derived(fileOf(src)), movie = $derived(film && fileOf(film));
@@ -19,12 +20,6 @@
   const shape = $derived(shapes[src] ?? 16 / 9);
   const known = (w, h) => { ready = true; if (w && h) shapes[src] = w / h; };
 
-  // it plays while it is on screen and nobody paused it
-  function seen(el) {
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && !paused) el.play().catch(() => {}); else el.pause(); });
-    io.observe(el);
-    return () => io.disconnect();
-  }
   function toggle() { paused = !paused; if (paused) video.pause(); else video.play().catch(() => {}); }
 </script>
 
@@ -33,7 +28,7 @@
     <a class="open" href={large ? undefined : url || movie} aria-label={large ? undefined : `Show large: ${alt}`} draggable="false" onclick={(e) => { e.preventDefault(); big = !large; }}>
       {#if movie}
         <!-- svelte-ignore a11y_media_has_caption -->
-        <video bind:this={video} src={play} poster={url || undefined} muted loop playsinline preload="auto" autoplay={!still} aria-label={alt} onloadedmetadata={(e) => known(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} {@attach seen}></video>
+        <video bind:this={video} src={play} poster={url || undefined} muted loop playsinline preload="auto" aria-label={alt} onloadedmetadata={(e) => known(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} {@attach (el) => inView(el, () => !paused)}></video>
       {:else}<img src={url} {alt} draggable="false" onload={(e) => known(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />{/if}
       {#each points || [] as r (r.n)}
         <span class="pt" class:hot={hot === r.n} style:left={pct(r.box[0])} style:top={pct(r.box[1])} style:width={pct(r.box[2])} style:height={pct(r.box[3])}
