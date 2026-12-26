@@ -36,6 +36,21 @@ test('the steps follow the work on the shot under the playhead', () => {
   assert.equal(stepOf(factsOf(T({ shots: list, marks: [base('oral', 0)] }), 1, pts(0, 5000), null)), 'track');
 });
 
+// 0.3.0 walk: parts painted on a shot that Flow track had drafted left the hint at "next", which never names T
+test('a Flow draft is no end of the work: its painted parts lead to T, and an unpainted one names the painting', () => {
+  const at = (groups, unplayed, more) => stepOf({ ...factsOf(T({ shots: [shot(0, 5000, { groups }), shot(5000, 10000)] }), 0, pts(0, 5000), { id: 'run1', script: pts(0, 5000), source: { kind: 'tracker', tracker: 'flow_field' } }, unplayed), ...more });
+  const named = [{ name: 'c2_penis', poly }], unnamed = [{ name: 'unassigned_1', poly }];
+  assert.equal(at([], true), 'check', 'just drafted: which way up is it');
+  assert.equal(at([], false), 'draft', 'drafted and played');
+  assert.equal(at(unnamed, false), 'name');
+  assert.equal(at(named, false), 'track', 'painted: T');
+  assert.equal(at(named, true), 'track', 'painted before the draft was played');
+  assert.equal(at(named, false, { noCard: true }), 'part');
+  assert.equal(at([], false, { noCard: true }), 'next', 'no card: no paint for a T that is off');
+  for (const id of ['tracking.groups', 'track.flipAtPlayhead', 'file.publish']) assert.ok(LINES.draft?.[1].includes(`{${id}}`), id);
+  assert.ok(LINES.track[1].includes('{track.gridFrame}'));
+});
+
 test('no card for Fusion track: the hint names what works here, never a paint for a T that is off', () => {
   const list = [shot(0, 5000), shot(5000, 10000)], at = (s = list, ...x) => stepOf({ ...factsOf(T({ shots: s }), 0, ...x), noCard: true });
   assert.equal(at(), 'flow');
