@@ -265,3 +265,14 @@ test('Cancel while a finished file is being checked: the next model is not start
   assert.equal(calls.download.length, 1);
   assert.match(S.models.error, /^Canceled/);
 });
+
+test('Cancel in Verify files or Choose files says nothing about a download', async () => {
+  const { app } = boot({ probe: NV, runtimes: [RT('runtime', { python: true }), RT('runtime-rocm')] });
+  app.backend.modelsVerify = app.backend.modelsImport = async () => { throw { code: 'canceled', message: 'Canceled' }; };
+  await S.refresh(app);
+  await S.verify(app);
+  assert.equal(S.models.error, 'Canceled');
+  const f = S.EMBEDDED.models.find((m) => m.kind !== 'runtime').files[0].path.split('/').pop();
+  await S.importFiles(app, [`D:/x/${f}`]);
+  assert.equal(S.models.error, 'Canceled');
+});

@@ -19,6 +19,8 @@ export const models = $state({ info: null, rt: null, gpu: null, facts: {}, verif
 export const folderOf = (app) => (app.settings.get('models.dir') || '').trim() || models.info?.defaultDir || '';
 export const list = () => rows(EMBEDDED, models.fetched);
 const pathsOf = (m) => (m ? m.files.map((f) => f.path) : []);
+/** Verify and Choose files: canceled, there is no download to carry on. */
+const plainWords = (e) => (e?.code === 'canceled' ? 'Canceled' : errorWords(e));
 const say = (message, error = '') => Object.assign(models, { message, error });
 
 /** What is on the disk now. false: no shell to ask (a plain browser). */
@@ -137,7 +139,7 @@ export async function verify(app) {
     models.verified = { ...models.verified, ...(await app.backend.modelsVerify(id, folderOf(app), paths, (p) => Object.assign(models.job, p))) };
     const bad = list().filter((r) => !isRuntime(r.model) && rowState(r, models.facts, models.verified) === 'damaged');   // as the row shows it: an intact older file with an update is not damaged
     say(bad.length ? `Damaged: ${bad.map((r) => r.model.title).join(', ')} (Re-download)` : 'Every file checks out');
-  } catch (e) { say('', errorWords(e)); }
+  } catch (e) { say('', plainWords(e)); }
   finally { models.job = null; }
   await refresh(app);
   return true;
@@ -177,7 +179,7 @@ export async function importFiles(app, paths, only = null) {
     const titles = [...new Set(items.map((x) => x.model.title))];
     const other = [...new Set(items.filter((x) => otherVersion(x.model, models.verified)).map((x) => x.model.title))];
     say(`${titles.join(', ')}: in place${other.length ? `; ${other.join(', ')} is a different version than the one tested` : ''}${unknown.length ? `; not used: ${unknown.join(', ')}` : ''}`);
-  } catch (e) { say('', errorWords(e)); }
+  } catch (e) { say('', plainWords(e)); }
   finally { models.job = null; }
   await refresh(app);
   app.backend.modelsChanged?.()?.catch?.(() => {});
