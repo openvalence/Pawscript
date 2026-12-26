@@ -62,7 +62,7 @@
     <span class="tx" {@attach tooltip('A stretch of a run you vouch for, saved in app data')}>Reference · run #{tr.run(e.runId)?.n ?? '?'} · {fmtTime(e.t0)}–{fmtTime(e.t1)} · {kept} s kept · drag = strike out · Enter saves · Esc cancels</span>
     <button class="chip" data-testid="ref-saved" onclick={(ev) => showContextMenu(ev.currentTarget, savedItems())} {@attach tooltip('The references saved for this video: go to one, or remove it')}>saved {tr.refList.length} ▾</button>
     <button class="chip on" onclick={() => tr.saveReference()} {@attach tooltip('Save the reference (Enter)')}>save</button>
-    <button class="chip" onclick={() => tr.cancelReference()} {@attach tooltip('Cancel (Esc)')}>×</button>
+    <button class="chip" aria-label="Cancel" onclick={() => tr.cancelReference()} {@attach tooltip('Cancel (Esc)')}>×</button>
   </div>
 {/if}
 

@@ -5,14 +5,32 @@
   saved to the owner's toys (settings machine.toys, kept across projects). Shown over the Machine view.
 -->
 <script>
+  import { onMount } from 'svelte';
   import { Button, TextField } from '../../ui/kit/index.js';
   import { cssVar } from '../../ui/kit/color.js';
+  import { nudge } from '../../ui/kit/math.js';
   import { traceSilhouette, toyFromTrace } from './toys.js';
 
   let { app, onsave, oncancel } = $props();
   let trace = $state.raw(null), name = $state(''), lengthMm = $state(180), flip = $state(false), error = $state(''), over = $state(false);
   let cv = $state(), w = $state(0), fileInput = $state(), dragging = false;
-  const H = 150;
+  const H = 150, MIN = 30, MAX = 600;   // the length, mm
+  let el = $state();
+  // the focus comes in, and goes back to what opened it unless a press took it elsewhere (the pressed button is gone with the view)
+  onMount(() => {
+    const opener = document.activeElement;
+    return () => { if ((!document.activeElement || document.activeElement === document.body) && opener?.isConnected) opener.focus({ preventScroll: true }); };
+  });
+  $effect(() => { trace; if (!el.contains(document.activeElement)) el.focus({ preventScroll: true }); });   // also when Choose picture goes away with its step: Escape has to land here
+  function key(e) { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); oncancel(); } }
+  /** The ruler's handle from the keyboard, as a kit slider moves. */
+  function rulerKey(e) {
+    const dir = { ArrowRight: 1, ArrowUp: 1, PageUp: 1, ArrowLeft: -1, ArrowDown: -1, PageDown: -1 }[e.key];
+    const v = dir ? nudge(lengthMm, dir, { min: MIN, max: MAX, step: 1 }, e.key.startsWith('Page') ? { coarse: true } : e) : { Home: MIN, End: MAX }[e.key];
+    if (v === undefined) return;
+    e.preventDefault(); e.stopPropagation();
+    lengthMm = Math.round(v);
+  }
 
   /** Picture bytes -> RGBA ImageData, at most 1200 px on the long side. */
   async function decode(blob) {
@@ -86,25 +104,25 @@
   function down(e) { if (!nearHandle(e)) return; dragging = true; cv.setPointerCapture(e.pointerId); e.preventDefault(); }
   function move(e) {
     cv.style.cursor = dragging || nearHandle(e) ? 'ew-resize' : '';
-    if (dragging) lengthMm = Math.round(Math.min(600, Math.max(30, (xOf(e) - 12) / k)));
+    if (dragging) lengthMm = Math.round(Math.min(MAX, Math.max(MIN, (xOf(e) - 12) / k)));
   }
   function save() { onsave(toyFromTrace(trace.radii, { length_mm: lengthMm, name: name.trim() || 'My toy', flip })); }
 </script>
 
-<div class="imp" role="dialog" aria-label="Import a toy" tabindex="-1"
+<div class="imp" role="dialog" aria-label="Import a toy" tabindex="-1" bind:this={el} onkeydown={key}
   ondragover={(e) => { e.preventDefault(); over = true; }} ondragleave={() => (over = false)} ondrop={drop} data-over={over || undefined}>
   <input type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" hidden bind:this={fileInput} onchange={picked} />
   {#if !trace}
     <div class="empty">
       <p>Pick or drop a silhouette picture of the toy (lying or standing along one axis, any plain background).</p>
       <div class="acts"><Button variant="primary" icon="image" onclick={choose}>Choose picture</Button><Button onclick={oncancel}>Cancel</Button></div>
-      {#if error}<p class="err">{error}</p>{/if}
+      {#if error}<p class="err" role="alert">{error}</p>{/if}
     </div>
   {:else}
     <p class="hint">Drag the ruler's handle to the toy's real length. Tip on the left, base on the right.</p>
     <div class="pv" bind:clientWidth={w}>
-      <canvas bind:this={cv} style:height="{H}px" aria-label="Traced toy, {Math.round(lengthMm)} mm"
-        onpointerdown={down} onpointermove={move} onpointerup={() => (dragging = false)} onpointercancel={() => (dragging = false)}></canvas>
+      <canvas bind:this={cv} style:height="{H}px" role="slider" tabindex="0" aria-label="Length of the toy" aria-valuemin={MIN} aria-valuemax={MAX} aria-valuenow={lengthMm} aria-valuetext="{lengthMm} mm"
+        onkeydown={rulerKey}        onpointerdown={down} onpointermove={move} onpointerup={() => (dragging = false)} onpointercancel={() => (dragging = false)}></canvas>
     </div>
     <div class="acts">
       <TextField size="sm" label="Toy name" bind:value={name} placeholder="Name" />
@@ -127,5 +145,7 @@
   .hint { margin: 0; font-size: var(--fs-2); color: var(--tx-mut); }
   .pv { width: 100%; }
   canvas { display: block; width: 100%; touch-action: none; }
+  canvas:focus-visible { outline: var(--ring-w) solid var(--focus); outline-offset: -1px; }
+  .imp { outline: none; }
   .err { color: var(--bad-ink); }
 </style>

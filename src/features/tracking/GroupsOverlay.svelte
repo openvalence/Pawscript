@@ -1423,8 +1423,8 @@
   .tb.on { color: var(--tx-hi); background: var(--sel-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx-hi) 30%, transparent); }
   .tb:disabled { opacity: .4; cursor: default; }
   .tb.info { color: var(--tx-mut); cursor: help; }
-  .tb.bad { color: var(--warn); }
-  .tb.warn { color: var(--warn); }
+  .tb.bad { color: var(--warn-ink); }
+  .tb.warn { color: var(--warn-ink); }
   .tb.prim { color: var(--accent, var(--tx-hi)); }
   .tb.val { touch-action: none; cursor: ns-resize; }
   .tb.val:has(.v) { grid-template-rows: 13px 9px; height: calc(var(--tb-h, 28px) + 2px); align-content: center; }
@@ -1434,7 +1434,7 @@
   .tb.whob { font-weight: 700; font-size: var(--fs-3); color: var(--c); }
   .badge { position: absolute; right: 0; bottom: 1px; min-width: 9px; padding: 0 2px; border-radius: var(--radius-pill); font-size: 9px; /* micro, below --fs-1: its box is fixed */ line-height: 11px; text-align: center; font-weight: 600;
     color: var(--tx-hi); background: color-mix(in srgb, var(--bg) 80%, transparent); }
-  .badge.warn { color: var(--warn); }
+  .badge.warn { color: var(--warn-ink); }
   /* beside the bar: the modifier's seed, the armed part, the notes card */
   /* clear of the bar (--gdock-w); the first-run hint is at the stage's foot meanwhile (--ob-h, onboard/NextStep.svelte) */
   .gside { --gpad: calc(var(--ring-w) + var(--ring-offset)); position: absolute; left: calc(var(--gdock-w, 36px) + 4px - var(--gpad)); top: calc(4px - var(--gpad)); z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: min(260px, calc(100% - var(--gdock-w, 36px) - 12px)); pointer-events: none; transition: opacity .12s; }
@@ -1514,7 +1514,7 @@
   .lead { margin-right: 2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .eye { flex: none; background: none; border: 0; padding: 1px 3px; color: var(--tx-mut); cursor: pointer; display: inline-flex; }
   .eye:hover { color: var(--tx-hi); }
-  .eye.del:hover { color: var(--warn); }
+  .eye.del:hover { color: var(--warn-ink); }
   .eye.shaft:not(.on) { opacity: .45; }
   .eye.shaft.on { color: var(--c); }
   .mag { display: inline-flex; align-items: center; gap: 2px; flex: none; touch-action: none; cursor: ns-resize; }
@@ -1522,7 +1522,7 @@
   .conf { flex: none; display: inline-block; width: 18px; height: 4px; margin: 0 3px; background: var(--line-1); border-radius: var(--radius); overflow: hidden; }
   .conf i { display: block; height: 100%; width: calc(var(--v) * 100%); background: var(--c); }
   .conf.tent i { opacity: .5; }
-  .eye.ok:hover { color: var(--ok, var(--tx-hi)); }
+  .eye.ok:hover { color: var(--ok-ink, var(--tx-hi)); }
   .seedrow { display: flex; align-items: flex-start; gap: var(--space-1); border-top: 1px solid var(--line-1); padding-top: 4px; }
   .seedd { flex: 1; min-width: 0; }
   .seedline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx-mut); cursor: pointer; }

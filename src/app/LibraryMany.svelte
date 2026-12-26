@@ -106,6 +106,6 @@
   .fields > .k-hint { line-height: var(--ctl-h-sm); }
   .chips { display: flex; flex-wrap: wrap; gap: var(--space-2, 4px); min-width: 0; }
   .chips :global(.part) { border-style: dashed; color: var(--tx-mut); }
-  .n { color: var(--tx-faint, var(--tx-mut)); font-size: var(--fs-1); }
+  .n { color: var(--tx-mut); font-size: var(--fs-1); }
   .say { min-height: 16px; font-size: var(--fs-1); }
 </style>

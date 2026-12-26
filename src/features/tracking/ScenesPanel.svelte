@@ -164,7 +164,7 @@
   .t { color: var(--tx-val); }
   .d { font-size: var(--fs-1); }
   .cam { flex: none; fill: none; stroke: var(--tx-mut); stroke-width: 1.6; }
-  .st { flex: none; margin-left: auto; font-size: var(--fs-1); white-space: nowrap; padding: 0 var(--space-2); border-radius: var(--radius); color: var(--tx-ghost); border: var(--bw) solid var(--line-1); }
+  .st { flex: none; margin-left: auto; font-size: var(--fs-1); white-space: nowrap; padding: 0 var(--space-2); border-radius: var(--radius); color: var(--tx-mut); border: var(--bw) solid var(--line-1); }
   .st-ghost { color: var(--tx-val); border-style: dashed; border-color: var(--line-3, var(--line-2)); }
   .st-accepted { color: var(--tx-hi); border-color: var(--sel-line); }
   .chip { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
