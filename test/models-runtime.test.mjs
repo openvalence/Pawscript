@@ -252,3 +252,16 @@ test('switching the runtime in Settings: an unpack that failed says why', async 
     assert.equal(S.models.job, null);
   }
 });
+
+test('Cancel while a finished file is being checked: the next model is not started', async () => {
+  const { app, calls } = boot({ probe: NV, runtimes: [RT('runtime', { zip: true }), RT('runtime-rocm')] });
+  const get = app.backend.modelsDownload;
+  app.backend.modelsCancel = async () => true;
+  app.backend.modelsDownload = async (...a) => { await get(...a); S.cancel(app); };   // the shell checks the file to its end and keeps it
+  await S.refresh(app);
+  const ids = S.EMBEDDED.models.filter((m) => m.required && m.kind !== 'runtime').map((m) => m.id);
+  assert.ok(ids.length > 1);
+  assert.equal(await S.download(app, ids), false);
+  assert.equal(calls.download.length, 1);
+  assert.match(S.models.error, /^Canceled/);
+});

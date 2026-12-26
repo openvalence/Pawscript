@@ -85,6 +85,7 @@ export async function download(app, ids) {
     // all of it has to fit, unpacked too, before the first gigabyte comes
     await be.modelsRoom?.(want.map(({ model: m }) => ({ dir: isRuntime(m) ? models.rt.dir : folderOf(app), files: (isRuntime(m) ? m.files : toFetch(m, models.facts, models.verified).files).map(strip) })));
     for (const { model } of want) {
+      if (models.job?.canceled) throw { code: 'canceled' };   // pressed while the last file was checked: the shell had nothing left to stop
       const rt = isRuntime(model);
       const { files, bytes } = rt ? { files: model.files, bytes: toFetch(model, models.facts).bytes } : toFetch(model, models.facts, models.verified);
       if (!files.length) continue;
@@ -107,7 +108,9 @@ export async function download(app, ids) {
 }
 
 export function cancel(app) {
-  if (models.job) app.backend.modelsCancel(models.job.id).catch(() => {});
+  if (!models.job) return;
+  models.job.canceled = true;
+  app.backend.modelsCancel(models.job.id).catch(() => {});
 }
 
 /** Deletes the files the manifest names for this row (never anything else in the folder). */
