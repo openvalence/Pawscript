@@ -246,7 +246,7 @@ export function resetBand(app, scope, p = null) {
     return true;
   }
   let [t0, t1] = [p.t0, p.t1];
-  if (scope === 'scene') [t0, t1] = p.bounds ?? [p.t0, p.t1];
+  if (scope === 'scene' && p.bounds) [t0, t1] = [p.bounds[0], p.bounds[1] - 1];   // its end is the next action's first ms, which is not this one's
   app.transact(scope === 'scene' ? 'Autorange: this action back to auto' : `Autorange: ${pname(p)} back to auto`, () => {
     writeOv(app, resetSpan(ovOf(app), t0, t1, envOf(app)));
     if (scope === 'scene' || p.baked) rangeBaked(app, t0, t1);

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { finalScript, layersOf, fxCtxOf, CEILING } from '../src/lib/finish.js';
 import { rangePlan, rangePass } from '../src/lib/autorange.js';
+import { moveLevel } from '../src/lib/autorange-env.js';
 import { applyFx, fxParams } from '../src/lib/fx.js';
 import { joinsOf } from '../src/lib/join.js';
 import { appDocFrom, projectDoc } from '../src/app/project-logic.js';
@@ -238,6 +239,26 @@ test('with Autorange off, a deleted shot or a reset of the bands leaves it off: 
   assert.equal(app2.doc.finish.autorange, false);
   assert.deepEqual(app2.doc.finish.bands, []);
   assert.deepEqual(finalScript(app2.doc, 'stroke', app2.finishEnv()), was);
+});
+
+test('Back to auto: this action leaves the next action alone: its hand-shaped band and its Bake', () => {
+  // two actions that touch at 20 s, the second with a band shaped by hand
+  const two = [sc(0, 20000, PEN), sc(20000, 40000, ['oral', 'penetration'])];
+  const mk = () => mkApp({ scenes: two, fx: [], finish: { autorange: true, joins: { off: true } } });
+  const at = (app, t) => R.envOf(app).pieces.find((q) => t >= q.t0 && t <= q.t1);
+  const app = mk();
+  R.editOv(app, 'shape', (ov, env) => moveLevel(ov, env, at(app, 30000), 'hi', -30));
+  const was = structuredClone(app.doc.finish.bands), final = finalScript(app.doc, 'stroke', app.finishEnv()).filter((p) => p.at >= 21000);
+  assert.equal(was[0].t0, 20000);
+  R.resetBand(app, 'scene', at(app, 10000));
+  assert.deepEqual(app.doc.finish.bands, was);
+  assert.deepEqual(finalScript(app.doc, 'stroke', app.finishEnv()).filter((p) => p.at >= 21000), final);
+  // the second one baked
+  const b = mk();
+  R.flatten(b, { t0: 20000, t1: 40000 });
+  assert.deepEqual(b.doc.finish.baked.map((x) => [x.t0, x.t1]), [[20000, 40000]]);
+  R.resetBand(b, 'scene', at(b, 10000));
+  assert.deepEqual((b.doc.finish.baked ?? []).map((x) => [x.t0, x.t1]), [[20000, 40000]]);
 });
 
 test('paw-2lp7.4: an old fill on an off-screen shot is the bridge now (not a fill); paw-x7w7: it plays live, and Flatten writes it with what plays', async () => {

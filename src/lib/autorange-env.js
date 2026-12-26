@@ -538,7 +538,7 @@ export function resetSpan(ov, t0, t1, env = null) {
   for (const b of ov.bands || []) {
     if (b.t1 < t0 || b.t0 > t1) { bands.push(b); continue; }
     if (b.t0 < t0) bands.push(carve([b], b.t0, t0 - 1, env?.auto).m);
-    if (b.t1 > t1) bands.push(carve([b], t1 + 1, b.t1, env?.auto).m);
+    if (b.t1 > t1 + 1) bands.push(carve([b], t1 + 1, b.t1, env?.auto).m);   // one ms left over is no piece
   }
   return put(ov, bands, (ov.keys || []).filter((k) => k.t < t0 || k.t > t1));
 }
