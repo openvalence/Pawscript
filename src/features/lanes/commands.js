@@ -309,11 +309,7 @@ function xform(app, kind, { dup = false } = {}) {
       return { d: r.d, pivot: pname, clamped: r.clamped.length };
     } else {
       const dt = clamp(Math.round(a.dt), lim.dtMin, lim.dtMax), dp = clamp(Math.round(a.dp), lim.dpMin, lim.dpMax);
-      let script = applyMove(s0, idx, dt, dp, mode);
-      if (dup) {   // the copies replace what lies under them (like a paste), but never the originals (Blender keeps them)
-        const have = new Set(script.map((x) => x.at)), lost = idx.map((i) => s0[i]).filter((x) => !have.has(x.at));
-        if (lost.length) script = [...script, ...lost].sort((x, y) => x.at - y.at);
-      }
+      const script = applyMove(s0, idx, dt, dp, mode);
       out = { script, idx: dup ? idx.map((i) => lowerBound(script, s0[i].at + dt)) : idx };
       a = { dt, dp };
     }

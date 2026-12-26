@@ -360,7 +360,7 @@
         fms: nav(), snap: snapOn(e), targets: drag.targets, tolMs: tolMs(), constrain: e.ctrlKey, dxPx: x - drag.x0, dyPx: y - drag.y0, minGap: 1, dur: dur() });
       const next = applyMove(drag.s0, drag.idx, r.dt, r.dp, drag.mode);
       let idx = drag.idx;
-      if (drag.mode === 'dup') { const k = lowerBound(next, drag.s0[drag.idx[0]].at + r.dt); idx = drag.idx.map((_, q) => k + q); }
+      if (drag.mode === 'dup') idx = drag.idx.map((i) => lowerBound(next, drag.s0[i].at + r.dt));   // an original may sit between two copies
       drag.result = { script: next, idx, dt: r.dt, dp: r.dp, target: r.target ? drag.s0[drag.anchor].at + r.dt : null };
       preview = { script: next, idx };
       const a = next[idx[drag.idx.indexOf(drag.anchor)] ?? idx[0]];

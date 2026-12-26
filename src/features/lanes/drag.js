@@ -38,7 +38,9 @@ export function applyMove(script, idx, dt, dp, mode) {
   if (mode === 'dup') {
     const copies = idx.map((i) => ({ at: script[i].at + dt, pos: script[i].pos + dp }));
     const a = lowerBound(script, copies[0].at), b = lowerBound(script, copies[copies.length - 1].at + 1);
-    return [...script.slice(0, a), ...copies, ...script.slice(b)];
+    // the copies replace what lies under them (like a paste), but never the originals (Blender keeps them); on the same time the copy wins
+    const at = new Set(copies.map((c) => c.at)), kept = idx.filter((i) => i >= a && i < b && !at.has(script[i].at)).map((i) => script[i]);
+    return [...script.slice(0, a), ...(kept.length ? [...copies, ...kept].sort((x, y) => x.at - y.at) : copies), ...script.slice(b)];
   }
   const out = script.slice();
   if (mode === 'push' && dt) {

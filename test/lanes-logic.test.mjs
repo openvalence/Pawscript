@@ -101,6 +101,8 @@ m = applyMove(s, [1, 2], 1000, 0, 'dup');
 assert.deepEqual(m.map((x) => x.at), [0, 100, 200, 300, 400, 1100, 1200]); assert.ok(isValid(m));
 m = applyMove(s, [0, 1], 250, 0, 'dup');
 assert.deepEqual(m.map((x) => x.at), [0, 100, 200, 250, 350, 400], 'dup replaces what was in the copy span'); assert.ok(isValid(m));
+m = applyMove(s, [0, 1, 2], 30, 0, 'dup');   // Alt+drag by less than the selection's length: the originals under the copies stay
+assert.deepEqual(m.map((x) => [x.at, x.pos]), [0, 1, 2].flatMap((i) => [[s[i].at, s[i].pos], [s[i].at + 30, s[i].pos]]).concat([[300, s[3].pos], [400, s[4].pos]]), 'dup never takes its originals'); assert.ok(isValid(m));
 
 // resolveMove: snapping, clamping onto frames, constraint, pos clamp
 const F = 1000 / 30;
