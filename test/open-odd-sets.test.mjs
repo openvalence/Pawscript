@@ -1,0 +1,57 @@
+// Opening: what was picked opens, and nothing that is open is replaced by it. The harness is one-project-one-tab's.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+let server, M, A, P, PC, TB;
+before(async () => {
+  const { createServer } = await import('vite');
+  server = await createServer({ root, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
+  [M, A, P, PC, TB] = await Promise.all(['/dev/mock-app.js', '/src/app/app.svelte.js', '/src/app/project.svelte.js', '/src/app/project-commands.js', '/src/features/timeline/boot.js'].map((p) => server.ssrLoadModule(p)));
+});
+after(() => server?.close());
+
+const ONE = 'C:/clips/one.mp4', TWO = 'C:/clips/two.mp4', fs = (pos) => JSON.stringify({ actions: [{ at: 0, pos: 0 }, { at: 500, pos }, { at: 900, pos: 5 }] });
+const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+const add = (app, at) => app.edit('Add point', 'stroke', [...(app.doc.axes.stroke || []), { at, pos: 50 }]);
+function windowOn() {
+  const be = M.mockBackend(), asked = [], toasts = [], storage = memStorage();
+  be.appPaths = async () => ({ data_dir: 'D:/one', cache_dir: 'D:/one/cache', library: 'L:/Lib' });
+  be.files.set(ONE, 'video one content'); be.files.set(TWO, 'video two content');
+  const mk = (opts) => {
+    const app = A.createApp({ backend: be, storage, ...opts });
+    app.toast = (m) => { toasts.push(m); };
+    app.choose = async (q) => { asked.push(q.title); return q.choices.some((c) => c.id === 'ghost') ? 'ghost' : q.choices[0].id; };
+    app.commands.register(PC.default, 'project');
+    app.project = P.createProject(app);
+    TB.default(app);
+    return app;
+  };
+  const first = mk({});
+  first.settings.set('project.newIn', 'beside');
+  first.tabs.make = () => mk({ settings: first.settings, usage: first.usage, tabs: first.tabs });
+  return { be, first, tabs: first.tabs, asked, toasts };
+}
+const newProject = async (tabs, video, at) => { assert.ok(await tabs.open([video])); add(tabs.current, at); assert.equal(await tabs.current.project.flush(), true); return tabs.current; };
+
+test('a pack dropped together with a script opens in a tab of its own, the open document stays', async () => {
+  const { be, tabs } = windowOn(), sum = (c) => c.repeat(64);
+  const m = { format: 'paw', version: '2.0', files: [{ name: 'f.mp4', role: 'video', size: 5, sha256: sum('a') }, { name: 'f.funscript', role: 'script', size: 5, sha256: sum('b') }, { name: 'f.bean', role: 'bean', size: 5, sha256: sum('c') }] };
+  be.packManifest = async () => m;
+  be.packUnpack = (p, dir) => { be.files.set(dir + '/f.mp4', 'video f'); be.files.set(dir + '/f.funscript', fs(90)); return { promise: Promise.resolve(m.files), cancel() {} }; };
+  be.files.set('C:/dl/f.funscript', fs(90));
+  const a = await newProject(tabs, ONE, 1000);
+  assert.ok(await tabs.open(['C:/dl/f.funscript', 'C:/dl/f.paw']));
+  assert.equal(a.doc.media?.path, ONE, 'the open document is still there');
+  assert.equal(tabs.list.length, 2);
+});
+
+test('a project picked together with a video that is open opens too', async () => {
+  const { be, tabs } = windowOn();
+  const a = await newProject(tabs, ONE, 1000), text = be.files.get('C:/clips/one.pawproj');
+  be.files.set('C:/alt/second.pawproj', typeof text === 'string' ? text : text.text);
+  assert.ok(await tabs.open([ONE, 'C:/alt/second.pawproj']));
+  assert.equal(tabs.current.project.path, 'C:/alt/second.pawproj');
+  assert.ok(tabs.list.some((t) => t.app === a));
+});

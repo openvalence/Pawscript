@@ -12,6 +12,7 @@ import { tick, untrack } from 'svelte';
 import { pathKey } from './home.js';
 import { classifyPaths, fileName, foreignScripts, stem } from './project-logic.js';
 import { shown } from '../lib/shown.svelte.js';
+import { isPackPath } from './pack.js';
 import { reopenGuarded } from './open-guard.js';
 import { guard } from './commands.js';
 
@@ -312,13 +313,13 @@ export class Tabs {
     this.#acted = true;
     const hit = list.length === 1 && this.appFor(list[0]);
     if (hit) return this.show(hit.tabId);
-    const c = classifyPaths(list), cur = this.current;
-    if (!c.projects.length && !c.videos.length && c.funscripts.length && !this.home && hasDoc(cur)) return cur.project.openPaths(list, opts);
+    const c = classifyPaths(list), cur = this.current, main = list.find(isPackPath) || c.projects[0];   // what openPaths opens of a mixed set: never into the shown document
+    if (!main && !c.videos.length && c.funscripts.length && !this.home && hasDoc(cur)) return cur.project.openPaths(list, opts);
     // a video that is open: that tab, and the scripts that came with it are imported there. One whose project is open (beside it, in
     // the library, in app data) is found by the open itself, which shows that tab (project.openProject)
-    const v = !c.projects.length && c.videos.length === 1 && this.appFor(c.videos[0]);
+    const v = !main && c.videos.length === 1 && this.appFor(c.videos[0]);
     if (v) { const more = foreignScripts(c); return this.show(v.tabId) && (!more.length || ((await this.whenOpen(v))?.project.openPaths(more) ?? false)); }
-    return this.openAs(list[0], (a) => a.project.openPaths(list, opts));
+    return this.openAs(main || list[0], (a) => a.project.openPaths(list, opts));
   }
   /** fn(app) opens key (a path) in a tab of its own; key open already, or still opening: only its tab shows. Its tab shows at
    *  once, turning while it opens (a big project's runs take seconds); the shown tab stays until it is open. -> bool */
