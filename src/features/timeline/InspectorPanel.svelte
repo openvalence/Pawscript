@@ -309,7 +309,6 @@
   .l { flex: none; width: var(--lab); font-size: var(--fs-1); font-weight: 600; color: var(--tx-mut); white-space: nowrap; }
   .v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .desc { margin-top: 0; margin-bottom: 0; font-size: var(--fs-2); color: var(--tx-val); line-height: 1.45; }
-  hr { margin-top: 0; margin-bottom: 0; border: 0; border-top: var(--bw) solid var(--line-1); }
   .nums { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: 22px; border-bottom: var(--bw) solid var(--line-1); padding-bottom: var(--space-2); font-size: var(--fs-1); color: var(--tx-mut); }
   .nums b { color: var(--tx-hi); font-weight: 600; }
   .nums :global(.warn) { color: var(--warn-ink); }
