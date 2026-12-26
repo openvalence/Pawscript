@@ -8,7 +8,7 @@
 
 import { fileName, dirName, stem, joinPath, pathKey, projectDoc, exportItems } from './project-logic.js';
 import { serialize as serializeProject, BUILTIN_PRESETS, axisPath } from '../lib/io/index.js';
-import { APP_VERSION, APP_BUILD, readProvenance, authorOf } from '../lib/provenance.js';
+import { APP_VERSION, APP_BUILD, readProvenance, authorOf, actionsOf } from '../lib/provenance.js';
 import { finalAxes, provOf, detailsOf } from '../lib/finish.js';
 import { encodeRunsAsync } from '../lib/runs-file.js';
 import { PACK, packManifest, checkPackFiles, checkPackManifest as checkPaw, safeName, parseBean, fromFunscript, VERSION } from '../lib/paw/vendor/paw.js';
@@ -231,7 +231,7 @@ export async function buildPack(app, { be, publish = null }) {
   if (!fp0) throw fail('no_fingerprint', "the video's length or frame rate is unknown, so no bean can name it");
   const { fp, why } = await withShots(app, fp0);   // spec/bean.md shots, for every bean of this video; never blocks the pack
   let own;
-  if (published?.length) own = { format: 'paw', version: VERSION, meta: pawMeta(detailsOf(app)), channels: Object.fromEntries(published.filter((s) => /^[a-z][a-z0-9_]{0,31}$/.test(s.axis)).map((s) => [s.axis, fromFunscript(s.raw).channels.stroke])) };
+  if (published?.length) own = { format: 'paw', version: VERSION, meta: pawMeta(detailsOf(app)), channels: Object.fromEntries(published.filter((s) => /^[a-z][a-z0-9_]{0,31}$/.test(s.axis)).map((s) => [s.axis, fromFunscript({ ...s.raw, actions: actionsOf(s.raw) }).channels.stroke])) };
   else {
     const p = pawOfApp(app);
     if (!p.check.same) throw fail('bean_off', `the bean would play up to ${p.check.maxDiff / 10} off the final script`);

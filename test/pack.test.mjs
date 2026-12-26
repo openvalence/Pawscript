@@ -366,3 +366,16 @@ test('a creator with a link in it: Export bean and Pack go out, the bean without
     assert.equal(JSON.parse(ofRole('script')[0].text).metadata.creator, creator);
   }
 });
+
+test('a script opened in the 2.0 layout (its points under channels.stroke), published, then packed: the bean plays the published script', async () => {
+  const { app, be, ofRole } = packing(), V = 'C:/gold/clip.mp4', F = 'C:/gold/clip.funscript';
+  be.files.set(V, 'v');
+  be.files.set(F, JSON.stringify({ version: '2.0', channels: { stroke: { actions: [{ at: 0, pos: 0 }, { at: 500, pos: 100 }, { at: 1000, pos: 20 }] } } }));
+  app.choose = async (o) => { for (const r of o.rows || []) r.value = 'edit'; return 'open'; };
+  assert.equal(await app.project.openPaths([V, F]), true);
+  app.doc.media = { ...app.doc.media, durationMs: 60000, fps: 30 };
+  assert.equal(await app.project.publish(), true, JSON.stringify(app.toasts.at(-1)));
+  assert.equal(await PK.packProject(app), true, JSON.stringify(app.toasts.at(-1)));
+  assert.match(app.toasts.at(-1).msg, /with the published v1/);
+  assert.deepEqual(PW.parseBean(ofRole('bean')[0].text).documents[0].paw.channels.stroke, [[0, 0], [500, 1000], [1000, 200]]);
+});

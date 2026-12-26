@@ -21,7 +21,7 @@ export const APP_BUILD = typeof __PAWSCRIPT_BUILD__ === 'object' && __PAWSCRIPT_
 const APP = 'Pawscript';
 
 /** The actions array of a funscript object (funlib 2.0 keeps the stroke under channels.stroke). */
-const actionsOf = (raw) => (Array.isArray(raw?.actions) ? raw.actions : Array.isArray(raw?.channels?.stroke?.actions) ? raw.channels.stroke.actions : []);
+export const actionsOf = (raw) => (Array.isArray(raw?.actions) ? raw.actions : Array.isArray(raw?.channels?.stroke?.actions) ? raw.channels.stroke.actions : []);
 
 /** FNV-1a 32 over "at:pos," of the actions as they are in the file -> 8 hex. */
 export function actionsHash(actions) {
