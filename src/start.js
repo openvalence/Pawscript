@@ -28,7 +28,7 @@ async function nativeStorage(backend) {
     }, warning };
   } catch (e) {
     console.warn('[settings] native settings unavailable, using localStorage:', e);
-    return { storage: localStorage, warning: null };
+    return { storage: localStorage, warning: `Your settings could not be read: ${e?.message || e}\nThe defaults are used for now and your settings file is unchanged. Close what holds the file, then start Pawscript again` };
   }
 }
 

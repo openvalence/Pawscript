@@ -36,3 +36,13 @@ test('a refused write of settings.json is said, and Retry writes the change', as
     assert.deepEqual(disk, { 'ui.theme': 'light', 'ui.density': 'compact' });
   } finally { console.warn = warn; }
 });
+
+test('a settings file that cannot be read at the start (another program holds it) is said: the defaults are not a reset', async () => {
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const { warning } = await nativeStorage({ settingsGet: async () => { throw { code: 'io', message: 'the file is in use' }; } });
+    assert.match(warning || '', /the file is in use/);
+    assert.match(warning, /start Pawscript again/i);
+  } finally { console.warn = warn; }
+});
