@@ -99,6 +99,17 @@ test('listLibrary: project folders with a readable source.json, media bytes summ
   assert.deepEqual(await listLibrary(be, 'E:/none'), [], 'no library yet: empty');
 });
 
+test('listLibrary: one folder that cannot be read leaves the others listed; none readable says why', async () => {
+  const be = M.mockBackend(), other = '00000000000000aa';
+  await writeSource(be, libFolder(ROOT, OSH), local);
+  await writeSource(be, libFolder(ROOT, other), { ...local, oshash: other, project: 'b.pawproj' });
+  const read = be.readText, denied = (hit) => { be.readText = async (p) => { if (hit(p)) throw Object.assign(new Error('denied'), { code: 'io' }); return read(p); }; };
+  denied((p) => p.includes(OSH));
+  assert.deepEqual((await listLibrary(be, ROOT)).map((e) => e.project), [`${ROOT}/${other}/b.pawproj`]);
+  denied(() => true);
+  await assert.rejects(listLibrary(be, ROOT), /denied/);
+});
+
 test('folderTaken: a project beside a source.json that cannot be made out is not free to write over', async () => {
   const be = M.mockBackend(), dir = libFolder(ROOT, OSH);
   be.files.set(`${dir}/${SOURCE_FILE}`, '\0\0\0\0');

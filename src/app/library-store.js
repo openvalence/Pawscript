@@ -79,16 +79,19 @@ export async function findLibraryProject(be, root, { oshash, q1 }) {
 
 const listOrNone = (be, dir, opts) => be.listDir(dir, opts).catch((e) => { if (e?.code === 'not_found') return []; throw e; });
 
-/** One level of the root: [{folder, oshash, project, source, mediaBytes}] for each oshash folder with a readable source.json. */
+/** One level of the root: [{folder, oshash, project, source, mediaBytes}] for each oshash folder with a readable source.json. A folder
+ *  that can't be read is left out, never the whole list; throws when that leaves nothing. */
 export async function listLibrary(be, root) {
   const out = [];
+  let err = null;
   for (const e of await listOrNone(be, root)) {
     const m = e.is_dir && FOLDER.exec(e.name);
     if (!m) continue;
-    const source = await sourceIn(be, e.path);
+    const source = await sourceIn(be, e.path).catch((x) => { err = x; return null; });
     if (!source) continue;
-    const mediaBytes = (await listOrNone(be, joinPath(e.path, 'media'))).reduce((n, f) => n + (f.is_dir ? 0 : f.size || 0), 0);
+    const mediaBytes = (await listOrNone(be, joinPath(e.path, 'media')).catch(() => [])).reduce((n, f) => n + (f.is_dir ? 0 : f.size || 0), 0);
     out.push({ folder: e.path, oshash: m[1], project: joinPath(e.path, source.project), source, mediaBytes });
   }
+  if (err && !out.length) throw err;
   return out;
 }
