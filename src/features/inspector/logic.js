@@ -188,8 +188,9 @@ export function previewStats(before, after) {
 
 const pick = (script, ats) => { const idx = []; for (const at of ats) { const i = indexAt(script, at); if (i >= 0) idx.push(i); } return idx.sort((a, b) => a - b); };
 
-/** kind: 'set' (pos=v) | 'offset' (pos+=v) | 'scale' (pos scaled by v% about the selection mean) | 'shift' (ms) | 'tscale' (time scaled by v% about first selected). */
-export function batchEdit(script, ats, kind, v) {
+/** kind: 'set' (pos=v) | 'offset' (pos+=v) | 'scale' (pos scaled by v% about the selection mean) | 'shift' (ms) | 'tscale' (time scaled by v% about first selected).
+ *  end: a shift stops with the last selected point there (the video's end). */
+export function batchEdit(script, ats, kind, v, end = Infinity) {
   const idx = pick(script, ats);
   if (!idx.length || !Number.isFinite(v)) return { script, ats: [...ats] };
   const sel = idx.map((i) => script[i]);
@@ -201,7 +202,8 @@ export function batchEdit(script, ats, kind, v) {
     moved = sel.map((a) => ({ at: a.at, pos: clampPos(mean + (a.pos - mean) * (v / 100)) }));
   } else if (kind === 'shift') {
     const lo = -sel[0].at; // never before 0
-    const d = Math.max(lo, Math.round(v));
+    const d = Math.min(Math.max(lo, Math.round(v)), Math.max(0, end - sel[sel.length - 1].at));
+    if (!d) return { script, ats: [...ats] };
     moved = sel.map((a) => ({ at: a.at + d, pos: a.pos }));
   } else if (kind === 'tscale') {
     const t0 = sel[0].at, f = Math.max(0.01, v / 100);

@@ -362,3 +362,25 @@ test('a locked lane keeps its points: transforms, batch rows, the point fields a
   assert.equal(app.doc.axes.stroke, was, 'All axes leaves the locked one alone');
   assert.notEqual(app.doc.axes.roll, roll);
 });
+
+// The lane's own paste, nudge and stretch never put a point past the video's end (cmdlogic.js clipToEnd); these did, and such a
+// point plays nowhere and makes the timeline longer than the video
+test('no transform, shift, typed time or snippet puts a point past the end of the video', () => {
+  const said = [], make = () => { const app = mockApp({ stroke: zig(5) }, { media: { path: 'v.mp4' } }); app.durationMs = 450; app.toast = (m) => said.push(m); app.doc.selection = { axis: 'stroke', ats: new Set([300, 400]) }; return app; };
+  const last = (app) => app.doc.axes.stroke.at(-1).at;
+  let app = make();
+  assert.deepEqual(applyBatch(app, 'shift', 200), [350, 450], 'a shift stops with the last point at the end, as the arrow keys do');
+  assert.equal(applyBatch(app, 'shift', 200), null);
+  assert.equal(applyBatch(app, 'shift', -100)[0], 250);
+  app = make();
+  assert.equal(applyPoint(app, 400, { at: 9000 }), 450);
+  app = make();
+  applyTransform(app, op('stretch'), { factor: 3, anchor: 'start' }, 'selection');
+  assert.equal(last(app), 300); assert.deepEqual([...app.doc.selection.ats], [300]);
+  assert.match(said.at(-1), /^1 point past the end of the video dropped$/);
+  app = make();
+  assert.equal(pasteSnippet(app, makeSnippet(S([0, 10], [100, 90]), 'S'), {}, 420), 1);
+  assert.equal(last(app), 420);
+  app = make(); app.doc.media = null;
+  assert.deepEqual(applyBatch(app, 'shift', 200), [500, 600], 'no video, no end');
+});

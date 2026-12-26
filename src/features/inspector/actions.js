@@ -1,5 +1,6 @@
 // Side-effecting helpers that act on the `app` object (still plain JS, node-testable with a mock app).
 import { resolveScope, runOp, diffScripts, coerceParams, batchEdit, movePoint, placeSnippet } from './logic.js';
+import { clipToEnd } from '../lanes/cmdlogic.js';
 import { cssVar } from '../../ui/kit/color.js';
 import { scriptOf, axesOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
 import { pointRange } from '../../lib/point-range.js';   // paw-suvv9: never a click range
@@ -52,6 +53,17 @@ const lockedWhy = (axis) => `${axis} is locked, or another lane is on Solo`;
 const locked = (app, axis) => app.laneEditable?.(axis) === false;
 const refused = (app, axis) => locked(app, axis) && (app.toast?.(lockedWhy(axis), 'quiet'), true);
 
+/** The video's end (ms), 0 without a video (lanes/commands.js videoEnd): no point goes past it, it would play nowhere. */
+const videoEnd = (app) => (app.doc.media && app.durationMs) || 0;
+/** r {script, ats} without the points it put past the video's end (as the lane's own paste and stretch), n = how many went. */
+function inVideo(app, before, r) {
+  const c = clipToEnd(r.script, before, videoEnd(app));
+  if (!c.dropped) return { ...r, n: 0 };
+  const have = new Set(c.script.map((a) => a.at));
+  return { ...r, script: c.script, ats: r.ats.filter((t) => have.has(t)), n: c.dropped };
+}
+const sayDropped = (app, n) => { if (n) app.toast?.(`${n} point${n === 1 ? '' : 's'} past the end of the video dropped`, 'warn'); };
+
 const isChange = (r) => { const d = diffScripts(r.before, r.script); return d.added || d.removed || d.moved; };
 
 /** Apply a transform as ONE undo entry. -> {ok, changed, message} */
@@ -65,7 +77,7 @@ export function applyTransform(app, op, rawParams, scopeId, label = op.title) {
     select(app, r.axis, r.ats);
     return { ok: true, changed: false, message: `${r.ats.length} point${r.ats.length === 1 ? '' : 's'} selected` };
   }
-  const all = results.filter(isChange), changed = all.filter((r) => !locked(app, r.axis));
+  const all = results.map((r) => inVideo(app, r.before, r)).filter(isChange), changed = all.filter((r) => !locked(app, r.axis));
   if (all.length && !changed.length) return { ok: false, changed: false, message: lockedWhy(all[0].axis) };
   if (!changed.length) return { ok: true, changed: false, message: `${op.title}: no change` };
   app.transact(label, () => {
@@ -73,6 +85,7 @@ export function applyTransform(app, op, rawParams, scopeId, label = op.title) {
     const mine = changed.find((r) => r.axis === app.doc.activeAxis);
     if (scopeId === 'selection' && mine && mine.ats.length) select(app, mine.axis, mine.ats);
   });
+  sayDropped(app, changed.reduce((n, r) => n + r.n, 0));
   return { ok: true, changed: true, message: `${label}${scopeId === 'all' ? ` (${changed.length} axes)` : ''}` };
 }
 
@@ -100,10 +113,11 @@ export function applyBatch(app, kind, v, { coalesce = false } = {}) {
   const r = pointRange(app);
   if (!ats.size && r) ats = new Set(script.filter((a) => a.at >= r.t0 && a.at <= r.t1).map((a) => a.at));
   if (!ats.size || refused(app, ax)) return null;
-  const res = batchEdit(script, ats, kind, v);
+  const res = inVideo(app, script, batchEdit(script, ats, kind, v, videoEnd(app) || Infinity));
   if (res.script === script) return null;
   const label = { set: 'Set position', offset: 'Offset position', scale: 'Scale position', shift: 'Shift time', tscale: 'Scale time' }[kind];
   app.transact(label, () => { app.edit(label, ax, res.script); select(app, ax, res.ats); }, { coalesce });
+  sayDropped(app, res.n);
   return res.ats;
 }
 
@@ -111,7 +125,8 @@ export function applyBatch(app, kind, v, { coalesce = false } = {}) {
 export function applyPoint(app, at, change, { coalesce = false } = {}) {
   const ax = app.doc.activeAxis, script = scriptOf(app, ax);
   if (refused(app, ax)) return at;
-  const res = movePoint(script, at, change);
+  const end = videoEnd(app);
+  const res = movePoint(script, at, end && change.at > end ? { ...change, at: end } : change);
   if (res.script === script) return at;
   const label = change.pos != null && change.at == null ? 'Set point position' : 'Move point';
   app.transact(label, () => { app.edit(label, ax, res.script); select(app, ax, res.ats); }, { coalesce });
@@ -139,8 +154,9 @@ export function pasteSnippet(app, snip, opts = {}, atMs = playheadFrameStart(app
   if (refused(app, ax)) return 0;
   const r = opts.fit ? pointRange(app) : null, fitMs = r ? r.t1 - r.t0 : 0;
   const at = r ? r.t0 : Math.round(atMs);
-  const res = placeSnippet(script, snip, at, { ...opts, fitMs });
+  const res = inVideo(app, script, placeSnippet(script, snip, at, { ...opts, fitMs }));
   const label = `Paste "${snip.name}"`;
   app.transact(label, () => { app.edit(label, ax, res.script); select(app, ax, res.ats); });
+  sayDropped(app, res.n);
   return res.ats.length;
 }
