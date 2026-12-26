@@ -36,8 +36,8 @@ export function scriptOf(app, axis = app.doc.activeAxis, raw = rawScriptOf(app, 
 export const rawScriptOf = (app, axis = app.doc.activeAxis) => app.liveOf?.(axis)?.script ?? app.doc.axes?.[axis] ?? EMPTY;
 /** The axis playback sends to the device (playback.svelte.js #script): stroke when there is one, else the active axis. */
 export const playedAxis = (app) => ('stroke' in (app.doc.axes || {}) || scriptOf(app, 'stroke').length ? 'stroke' : app.doc.activeAxis);
-/** Every axis of the document as scriptOf gives it: {axis: Script} (for code that reads a doc-shaped object). */
-export const axesOf = (app) => Object.fromEntries(Object.keys(app.doc.axes || {}).map((a) => [a, scriptOf(app, a)]));
+/** Every axis of the document as scriptOf gives it: {axis: Script} (for code that reads a doc-shaped object), a stroke only a run plays too. */
+export const axesOf = (app) => Object.fromEntries([...new Set([...(scriptOf(app, 'stroke').length ? ['stroke'] : []), ...Object.keys(app.doc.axes || {})])].map((a) => [a, scriptOf(app, a)]));
 /** The live part of `axis`: {script (= scriptOf), spans [{t0, t1, kind: 'run' | 'fill', id?, name, shot?}]} | null (nothing live). */
 export const liveOf = (app, axis = app.doc.activeAxis) => app.liveOf?.(axis) ?? null;
 

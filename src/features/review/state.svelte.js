@@ -8,7 +8,7 @@ import { ProblemIndex, countBy, markerItems } from './logic/problems.js';
 import { listProfiles, profileKey, activeProfile, strokeRangeOf, ceilingProfile, checkAgainst, GENERIC } from './logic/profiles.js';
 import { reviewMarkers } from './markers.svelte.js';
 import { clampView } from '../../lib/lane.js';
-import { scriptOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
+import { axesOf } from '../../lib/script-of.js';   // paw-x7w7: baked + live
 import { finalOf, CEILING } from '../../lib/finish.js';   // Review checks what plays (the final) against the ceiling
 import { cutsOf } from '../../lib/join.js';
 
@@ -40,7 +40,7 @@ class Review {
     this.#index = new ProblemIndex((s, p, c) => findProblems(s, p, c));
     this.#stop = $effect.root(() => {
       $effect(() => {                                   // recompute (debounced) when anything the finder depends on changes
-        const axes = Object.keys(app.doc.axes).map((a) => scriptOf(app, a)), active = app.doc.activeAxis, media = app.doc.media;
+        const axes = axesOf(app), active = app.doc.activeAxis, media = app.doc.media;
         this.profile; this.scope; this.checkDevice;
         void [app.doc.fx, app.doc.finish, app.doc.timeline, app.doc.shots];   // the final (what is checked) changes with its layers and the cuts
         void [app.settings.get('edit.cleanMicroMs'), app.settings.get('edit.cleanMicroPos')];   // the micro thresholds: a change re-checks
@@ -96,7 +96,7 @@ class Review {
     const thresholds = { microGapMs: set?.get?.('edit.cleanMicroMs') ?? 60, microPos: set?.get?.('edit.cleanMicroPos') ?? 6 };
     const cuts = cutsOf(app.doc.shots || []);
     const key = profileKey(prof) + '|' + this.#ctxVer + '|' + thresholds.microGapMs + '/' + thresholds.microPos + '|' + cuts.join(',');
-    const axes = this.scope === 'all' ? Object.keys(app.doc.axes) : [app.doc.activeAxis];
+    const axes = this.scope === 'all' ? Object.keys(axesOf(app)) : [app.doc.activeAxis];
     for (const a of [...this.#index.cache.keys()]) if (!axes.includes(a)) this.#index.clear(a);
     const ctx = { mediaDurationMs: app.doc.media?.durationMs, thresholds, cuts };
     const all = [];
