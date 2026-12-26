@@ -304,7 +304,7 @@ A suggestion can be kept when it covers the right part of the right body. Check 
 - a hand, foot or thigh, where left and right can be swapped;
 - a suggestion on the background.
 
-Suggestions under 80 % confidence are hidden, and **shown ≥** in the groups list changes that number. Lower it when a part is missing, and raise it when too many wrong ones show.
+Suggestions under 80 % confidence are hidden, and **confidence ≥** in the groups list changes that number. Lower it when a part is missing, and raise it when too many wrong ones show.
 
 If nothing is painted on the shot yet and the playhead is near its start, Suggest compares some frames there and can pick a better one. The parts are then on that frame. The card reads **Suggest picked frame** and its number, and **Go there** moves the playhead to it.
 
@@ -599,7 +599,7 @@ The controls are in a column at the left of the video. They fade while a stroke 
 : A suggestion that is left on the picture is tracked as well, so delete a wrong one with `Alt` and a click, then `X`.
 
 **An ignore region**
-: Gray stripes, labeled `Ig`. SAM leaves this area out when it draws the outline of a part. See [Paint what is to be ignored](#paint-what-is-to-be-ignored). `X` deletes it when it is selected.
+: Gray stripes, labeled `Ig`. SAM leaves this area out when it draws the outline of a part. It changes neither the points of **Fusion track** nor what **Flow track** reads. See [Paint what is to be ignored](#paint-what-is-to-be-ignored). `X` deletes it when it is selected.
 
 **A place without paint**
 : A stroke that starts here begins a new part. Drag to paint, and turn the wheel for the size of the brush. The middle circle of the brush is where the edge of the stroke lands. Hold `Space` and move the mouse to look at the frames around this one.
@@ -623,8 +623,8 @@ The parts on the frame that is shown, one on each row.
 **Swap**
 : Exchanges Bottom and Top for every part on this frame. If the shot has a second painted frame, press it there too.
 
-**shown ≥**
-: The lowest confidence of a suggestion that is shown. Called **Suggestion confidence** in Settings. Default 80. A lower number shows more suggestions and more wrong ones.
+**confidence ≥**
+: The lowest confidence of a suggestion that is shown, the same value as **Suggestion confidence** in Settings. Default 80. A lower number shows more suggestions and more wrong ones.
 
 **All**
 : The check accepts every suggestion, like `Enter`. The cross declines them, like `Shift+Enter`.
@@ -700,13 +700,13 @@ Some modifiers read the motion of one part, such as the penis for a **Throbbing*
 : The names on the picture. **Smart** writes full names on the selected and unsure parts and short ones on the rest. **All** writes every name in full, and **None** hides them.
 
 **Ask for the part after each new group**
-: Opens the part picker after each new part, so that every part is named while it is painted. Called **Name a group after painting** in Settings. Off by default.
+: Opens the part picker after each new part, so that every part is named while it is painted. Settings has the same switch. Off by default.
 
 **Points per group**
 : Number of points the tracker lays on each part. **auto** shares the points of the grid, at least 16 for each part. A fixed number adds that many for each part, which helps a small part and takes more video memory. The highest is 256. The [tracker settings](tracking-reference.md#fusion-track-settings) show the same value.
 
-**Paint margin**
-: How far inside the edge of the part an outline stops that was snapped, filled, grown or suggested. Called **Edge margin** in Settings. Default 15 %. Raise it when the tracker catches the background. Lower it for a thin part, which would lose too much of its area.
+**Edge margin**
+: How far inside the edge of the part an outline stops that was snapped, filled, grown or suggested. Settings has the same value. Default 15 %. Raise it when the tracker catches the background. Lower it for a thin part, which would lose too much of its area.
 
 **Suggestions**
 : What **Suggest** has learned from: the number of painted frames, or **not trained**. A click shows the details, such as the parts it knows and its score. With fewer than about 30 frames, expect rough suggestions.

@@ -47,7 +47,7 @@ The first start downloads the runtime and the models from `dl.openvalence.org`. 
 | It stops partway | Start the download again. It goes on where it stopped |
 | "did not check out" | The file was damaged on the way and is deleted. Start the download again, and only this file is fetched |
 | "... need 8.4 GB on C: and only 5.0 GB is free" | Free the amount it names, or press **Choose folder…** to keep the models on another drive |
-| The PC has no internet access | Download the model files on another PC, then drop them on the list or use **Bring model files you already have…** |
+| The PC has no internet access | Download the model files on another PC, then drop them on the list or use **Choose model files…** (`Ctrl+K`) |
 
 [Requirements](requirements.md#downloads) lists every download with its size.
 

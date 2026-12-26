@@ -181,11 +181,11 @@ A change applies at once, and an entry says so when it waits for the next track,
 **Clean joins**
 : Removes the tiny wiggles where two stretches of motion meet, such as at cuts, ghost copies and bakes. Off keeps every point there, which helps to find out where a wiggle comes from. Default on. **Joins** on the lane toolbar is the same switch.
 
-**Join glitch time**
-: Longest time between two turns that still counts as a glitch at a join, 0 to 500 ms, 60 ms by default. The turns must also differ by less than **Join glitch size**. A higher value also removes slower wiggles and can take a real quick stroke with them. **Review** uses the same value for its glitch problems.
+**Clean joins: wiggles shorter than**
+: Longest time between two turns that still counts as a wiggle at a join, 0 to 500 ms, 60 ms by default. The turns must also differ by less than **Clean joins: wiggles smaller than**. A higher value also removes slower wiggles and can take a real quick stroke with them. **Review** uses the same value for its glitch problems.
 
-**Join glitch size**
-: Largest position difference that counts as a glitch at a join, 0 to 50 positions, 6 by default. A higher value cleans rougher joins, and a lower one leaves small real strokes near a cut alone. **Review** uses the same value for its glitch problems.
+**Clean joins: wiggles smaller than**
+: Largest position difference that counts as a wiggle at a join, 0 to 50 positions, 6 by default. A higher value cleans rougher joins, and a lower one leaves small real strokes near a cut alone. **Review** uses the same value for its glitch problems.
 
 > **See also:** [Editing](editing.md), [Hand edits](keys.md#hand-edits)
 
@@ -261,7 +261,7 @@ These settings change the [painting](painting.md) tool and **Suggest**.
 **Groups bar opacity**
 : How solid the background of the painting bar is, 10 to 100 %, 48 % by default. A higher value makes its buttons easier to read on a bright picture. A lower one shows more of the picture behind the bar.
 
-**Name a group after painting**
+**Ask for the part after each new group**
 : The part picker opens after each new painted part, off by default. Turn it on if parts often stay unnamed, because a name tells the tracker what moves against what.
 
 **Tab moves the pointer to the picture**

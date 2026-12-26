@@ -170,8 +170,8 @@ Four groups are folded:
 
 ### Used most
 
-**Points**
-: Number of points that **Fusion track** lays over the picture. Called **Grid points** in Settings. Default 512, from 16 to 4096. More points follow small parts better and need more time and [video memory](#video-memory). Fewer points are faster and miss small parts.
+**Grid points**
+: Number of points that **Fusion track** lays over the picture. Settings has the same value. Default 512, from 16 to 4096. More points follow small parts better and need more time and [video memory](#video-memory). Fewer points are faster and miss small parts.
 
 **Cuts**
 : Where Fusion track starts over. Called **Cuts while tracking** in Settings.

@@ -31,7 +31,7 @@ export default {
     '.gpop:has(.gpl) .kit-popover-title': LIST,
     '.gpl > .row > .k-hint': `${LIST}/swap`,
     '[data-testid=groups-shown]': `${LIST}/the-number-shown`,
-    '[data-testid=groups-conf]': `${LIST}/shown-`,
+    '[data-testid=groups-conf]': `${LIST}/confidence-`,
     '[data-testid=groups-unassigned], [data-testid=groups-unassigned-toggle]': `${LIST}/unassigned`,
     '.grp .eye.ok': `${LIST}/the-check-mark`,
     '.grp .eye.shaft': `${LIST}/the-ruler`,

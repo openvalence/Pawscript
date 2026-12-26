@@ -53,8 +53,8 @@
         {#if !t && tr.listed && id !== 'track.flowPass'}<Button size="sm" variant="ghost" {...cmd(app, 'models.open')}>Models…</Button>{/if}
         {#if id === 'track.flowPass'}<Button size="sm" icon="play" {...cmd(app, id, undefined, { tip: 'A rough track of the whole video' })}>Flow track</Button>{/if}</div>
       {#if id === 'track.gridFrame'}
-        <div class="prow"><span class="lbl" {@attach tooltip(GRID_TIP)}>Points</span>
-          <Prop {app} key="tracking.gridPoints" label="Fusion track: grid points" tip={GRID_TIP} data-testid="track-points" />
+        <div class="prow"><span class="lbl" {@attach tooltip(GRID_TIP)}>Grid points</span>
+          <Prop {app} key="tracking.gridPoints" label="Grid points" tip={GRID_TIP} data-testid="track-points" />
         </div>
         <div class="prow"><span class="lbl" {@attach tooltip(CUTS_TIP)}>Cuts</span>
           <Prop {app} key="tracking.scenes" full label="Cuts" options={CUTS_OPTIONS} value={tr.scenesMode} data-testid="track-cuts" />

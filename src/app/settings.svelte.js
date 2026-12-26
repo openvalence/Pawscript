@@ -164,7 +164,7 @@ export const SCHEMA = {
   'tracking.groups.brush': { default: 0.04, min: 0.005, max: 0.25, step: 0.005, group: 'Painting parts', label: 'Brush size', doc: 'Radius as a share of the frame height, 0.04 is 4 %' },
   // GroupsOverlay.svelte .gdock: the bar's background over the picture (was 48 %, hard-coded); its icons stay solid
   'tracking.groups.barOpacity': { default: 48, min: 10, max: 100, step: 2, unit: '%', group: 'Painting parts', label: 'Groups bar opacity', doc: 'How solid the bar’s background is over the picture' },
-  'tracking.groups.askAfter': { default: false, group: 'Painting parts', label: 'Name a group after painting', doc: 'The part picker opens after each new group' },
+  'tracking.groups.askAfter': { default: false, group: 'Painting parts', label: 'Ask for the part after each new group', doc: 'The part picker opens as soon as a stroke makes one' },
   // paw-iwb7: asked for by the owner ("move my cursor to the paint area"): Tab over the timeline (hover scrub on) puts the OS pointer
   // on the picture, where the take was last painted, else its middle. The frame under the pointer is taken either way.
   'tracking.groups.tabPointer': { default: true, group: 'Painting parts', label: 'Tab moves the pointer to the picture', doc: 'Tab over the timeline: the pointer jumps onto the picture' },
@@ -298,9 +298,9 @@ export const SCHEMA = {
   // joins clean themselves: after a cut stitch, where a live run / fill / bridge joins the points around it (paw-x7w7), a
   // modifiers bake or a lane ghost copy, micro glitches near the join (blips, back-steps, stalls) go (core/script.js cleanMicro)
   'edit.cleanMicro':     { default: true, group: 'Editing', label: 'Clean joins', doc: 'Remove wiggles at stitches, live joins and bakes' },
-  'edit.cleanMicroMs':   { default: 60, valid: (v) => v >= 0 && v <= 500, min: 0, max: 500, step: 5, unit: 'ms', group: 'Editing', label: 'Join glitch time', doc: 'Wiggles with points closer than this are removed' },
+  'edit.cleanMicroMs':   { default: 60, valid: (v) => v >= 0 && v <= 500, min: 0, max: 500, step: 5, unit: 'ms', group: 'Editing', label: 'Clean joins: wiggles shorter than', doc: 'Wiggles with points closer than this are removed' },
   // bigger ones are real turns and stay
-  'edit.cleanMicroPos':  { default: 6, valid: (v) => v >= 0 && v <= 50, min: 0, max: 50, step: 1, unit: 'pos', group: 'Editing', label: 'Join glitch size', doc: 'Wiggles smaller than this are removed' },
+  'edit.cleanMicroPos':  { default: 6, valid: (v) => v >= 0 && v <= 50, min: 0, max: 50, step: 1, unit: 'pos', group: 'Editing', label: 'Clean joins: wiggles smaller than', doc: 'Wiggles smaller than this are removed' },
   // read when a tab opens (History is built then): restart
   'history.coalesceMs':  { default: 1000, valid: (v) => v >= 0, min: 0, max: 600000, step: 100, unit: 'ms', restart: true, group: 'Projects & tabs', label: 'Merge repeated nudges', doc: 'Nudges this close are one undo step, for tabs opened later' },
   'history.capActions':  { default: 4_000_000, valid: (v) => v > 0, min: 100000, max: 100_000_000, step: 100000, restart: true, unit: 'points', group: 'Projects & tabs', label: 'Undo memory', doc: 'Points the undo history may hold, for tabs opened later' },

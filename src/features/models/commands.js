@@ -19,7 +19,7 @@ export default [
   { id: 'models.cancel', title: 'Cancel the model download', group: 'models', when: guard(() => !!models.job?.id, 'Nothing is downloading'), run: (app) => cancel(app) },
   { id: 'models.checkUpdates', title: 'Check for model updates', group: 'models', tip: 'Asks the models server; nothing is downloaded', when: idle, run: (app) => { openSettingsAt(app, 'Models'); return checkUpdates(app); } },
   { id: 'models.verify', title: 'Verify the model files (SHA-256)', group: 'models', when: both(idle, guard(() => !!models.info?.exists, 'Nothing downloaded in the models folder yet')), run: (app) => { openSettingsAt(app, 'Models'); return verify(app); } },
-  { id: 'models.chooseFiles', title: 'Bring model files you already have…', group: 'models', aliases: ['import model', 'taggerine'], when: idle, run: (app) => { openSettingsAt(app, 'Models'); return chooseFiles(app); } },
+  { id: 'models.chooseFiles', title: 'Choose model files…', group: 'models', aliases: ['bring model files you already have', 'import model', 'taggerine'], when: idle, run: (app) => { openSettingsAt(app, 'Models'); return chooseFiles(app); } },
   { id: 'models.openFolder', title: 'Open the models folder', group: 'models', when: guard(() => !!models.info?.exists, 'Nothing downloaded in the models folder yet'), run: (app) => openFolder(app) },
   { id: 'models.chooseFolder', title: 'Choose the models folder…', group: 'models', when: idle, run: (app) => chooseFolder(app) },
   { id: 'models.folderNextToApp', title: 'Models folder: with the app', group: 'models', when: both(idle, guard((app) => !!(app.settings.get('models.dir') || '').trim(), 'The models are already kept with the app')), run: (app) => setFolder(app, '') },

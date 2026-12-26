@@ -23,9 +23,9 @@ export default {
     { at: '.tmpop', title: 'tracker settings', topic: T + 'settings-of-the-trackers', in: [T + 'settings-of-the-trackers'] },
   ],
   things: {
-    '[data-testid=track-points], [data-testid=track-points] *': T + 'used-most/points',
+    '[data-testid=track-points], [data-testid=track-points] *': T + 'used-most/grid-points',
     '[data-testid=track-cuts], [data-testid=track-cuts] *, .tmpop [data-prop="tracking.scenes"]': T + 'used-most/cuts',
-    '.tmpop [data-prop="tracking.gridPoints"]': T + 'used-most/points',
+    '.tmpop [data-prop="tracking.gridPoints"]': T + 'used-most/grid-points',
     [`${SEC(GRID)} .kit-pf-row[data-key=model]`]: T + 'used-most/model-input-size',
     [`${SEC(GRID)} .kit-pf-row[data-key^=axis]`]: T + 'direction-anchors-and-depth/stroke-axis',
     ...Object.fromEntries(Object.entries(VALUES).flatMap(([id, keys]) => rows(SEC(id), keys.at, keys))),
