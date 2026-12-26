@@ -232,12 +232,15 @@ export default [
   { id: 'track.simplifyCancel', title: 'Drop the simplify preview', keys: ['Escape'], hidden: true, when: (app) => !!P(app)?.simplify, run: (app) => T(app).simplifyCancel() },
   // paw-wg2d: anchors at the playhead's frame (lib/anchors.js): fusion solves the shot backwards to them; the same key on that
   // frame again takes the anchor off (the Tracker row's marks: drag = move frame by frame, Delete = remove)
-  ...[[0, 'anchorIn', 'fully in (pos 0)', 'Alt+0'], [100, 'anchorOut', 'fully out (pos 100)', 'Alt+Shift+0'], [50, 'anchorMid', 'the middle (pos 50)', 'Alt+M']].map(([pos, id, label, key]) => (
-    { id: `tracking.${id}`, title: `Anchor: ${label} on this frame (again: off)`, keys: [key], menu: 'Track', group: 'direction',
+  // owner, 2026-12-26: a bottom / top marks where a stroke turns and leaves the depth alone; the depth pair (Alt+1 / Alt+2) says it, in any shot
+  ...[[0, 'anchorIn', 'a stroke’s bottom', ['Alt+0']], [100, 'anchorOut', 'a stroke’s top', ['Alt+9', 'Alt+Shift+0']], [50, 'anchorMid', 'the middle (pos 50)', ['Alt+M']]].map(([pos, id, label, keys]) => (
+    { id: `tracking.${id}`, title: `Anchor: ${label} on this frame (again: off)`, keys, menu: 'Track', group: 'direction',
       when: guard((app) => !!app.doc.media && (app.doc.shots || []).some((s) => s.start_ms <= playheadFrameStart(app.player) && s.end_ms > playheadFrameStart(app.player)), (app) => whyOf(app, vid) || 'Put the playhead inside a shot'), run: (app) => T(app).anchorAt(pos) })),
-  // paw-azd: the shaft depth's calibration marks on the shot at the playhead (also on the video: click the "in" gauge)
-  { id: 'tracking.shaftOut', title: 'Shaft: fully out here (depth mark)', keys: ['Alt+1'], menu: 'Track', group: 'direction', when: guard((app) => track(app) && !!P(app)?.shaftRun(playheadFrameStart(app.player)), (app) => whyOf(app, track) || 'Put the playhead in a shot tracked with a shaft'), run: (app) => T(app).markShaft('out') },
-  { id: 'tracking.shaftHilt', title: 'Shaft: hilted here (depth mark)', keys: ['Alt+2'], menu: 'Track', group: 'direction', when: guard((app) => track(app) && !!P(app)?.shaftRun(playheadFrameStart(app.player)), (app) => whyOf(app, track) || 'Put the playhead in a shot tracked with a shaft'), run: (app) => T(app).markShaft('hilt') },
+  // paw-azd: the depth of the shot at the playhead (shot-edits.js depthAt): the shaft's calibration marks where it is read (also on the video:
+  // click the "in" gauge), an anchor with a depth anywhere else
+  ...[['out', 'shaftOut', 'fully out', 'Alt+1'], ['hilt', 'shaftHilt', 'fully in', 'Alt+2']].map(([kind, id, label, key]) => (
+    { id: `tracking.${id}`, title: `Depth: ${label} on this frame (again: off)`, keys: [key], menu: 'Track', group: 'direction',
+      when: guard((app) => track(app) && !!app.doc.media && (app.doc.shots || []).some((s) => s.start_ms <= playheadFrameStart(app.player) && s.end_ms > playheadFrameStart(app.player)), (app) => whyOf(app, track) || 'Put the playhead inside a shot'), run: (app) => T(app).depthAt(kind) })),
   // paw-4c48.15: the shaft's data under the Tracker lane (ShaftData.svelte): off by default, no room when off
   { id: 'tracking.shaftData', title: 'Shaft: show / hide its data', menu: 'View', group: 'preview', when: guard((app) => !!P(app)?.runs.some((r) => !r.restored && shaftNames(r).length), 'Track a shot with a shaft first'), run: (app) => app.settings.set('tracking.shaftData', !app.settings.get('tracking.shaftData', false)) },
   // for other features (see api.js): args {runId, t0, t1, sign} / {t0, t1}

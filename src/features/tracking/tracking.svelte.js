@@ -898,7 +898,9 @@ class Tracking {
   // scenes as the drag leaves them) with the fusion drag's trace-only compose; the release is one undo step ----
   /** The anchors as drawn (a drag's preview while one moves): [{shot, ms, pos}]. */
   get anchors() { return anchorsOf({ shots: this.detailPreview || this.scenes }); }
-  anchorAt(pos, t) { return shotEdits.anchorAt(this, pos, t); }
+  anchorAt(pos, t, o) { return shotEdits.anchorAt(this, pos, t, o); }
+  depthAt(kind, t) { return shotEdits.depthAt(this, kind, t); }
+  setAnchorDepth(a, on) { return shotEdits.setAnchorDepth(this, a, on); }
   moveAnchor(a, toMs, opts) { return shotEdits.moveAnchor(this, a, toMs, opts); }
   clearAnchors(i) { return shotEdits.clearAnchors(this, i); }
 

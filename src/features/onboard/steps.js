@@ -49,7 +49,7 @@ export const LINES = {
   part: ['track', 'Track part {track.run} follows one painted part. Fusion track is off, because it needs a supported graphics card.'],
   // paw-x7w7: a run plays live, so app.script covers the shot at once and 'accept' shows only while a run covers under half
   // of it; 'next' carries the check, Bake and Publish.
-  accept: ['track', 'This shot plays in your script. {track.flipAtPlayhead} flips it, {tracking.anchorIn} / {tracking.anchorOut} anchor fully in / out here.'],
+  accept: ['track', 'This shot plays in your script. {track.flipAtPlayhead} flips it, {tracking.shaftHilt} / {tracking.shaftOut} set fully in / out here.'],
   check: ['track', 'Play the shot with {player.toggle}. The line goes down when the body goes in. If it goes up there, {track.flipAtPlayhead} turns the shot over.'],
   draft: ['track', 'Flow track drafted this shot. {track.flipAtPlayhead} turns it over. For a better line, press {tracking.groups} and paint its parts. {file.publish} publishes the .funscript.'],
   next: ['track', '{track.flipAtPlayhead} flips a tracked shot, {tracking.bake} bakes it for good. Click the next shot to go on. {file.publish} publishes the .funscript.'],

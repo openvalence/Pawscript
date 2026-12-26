@@ -1294,7 +1294,7 @@ export function fusedChannel(run, { aspect = 16 / 9, derives = [], trackedAxis =
     const sgn = (ms) => ((signs ? signs(Math.max(0, k), ms) : 1) < 0 ? -1 : 1);
     // paw-8i5g: + the shaft's hilted / fully out marks (lib/anchors.js withShaftMarks: not on a licking-only shot)
     const acts = d?.acts || [], lick = lickOnly(acts), marks = withShaftMarks(d?.anchors, d?.shaft, acts).filter((a) => !part || (a.ms >= part.t0 && a.ms < part.t1));
-    const anchors = marks.length ? marks.map((a) => { const sg = sgn(a.ms); return { ms: a.ms, pos: a.pos, sign: sg, y: sg > 0 ? a.pos / 100 : 1 - a.pos / 100 }; }) : null;
+    const anchors = marks.length ? marks.map((a) => { const sg = sgn(a.ms); return { ms: a.ms, pos: a.pos, sign: sg, y: sg > 0 ? a.pos / 100 : 1 - a.pos / 100, ...(a.turn ? { turn: true } : {}) }; }) : null;
     const f = fuseScene(run, idx, { aspect, axis: d?.axis || trackedAxis, fuse: d?.fuse, acts: d?.acts, roles: d?.roles || null, orient: o, sceneSign: scenes[Math.max(0, k)]?.sign ?? 1, live, turn, loopMs: loops?.[Math.max(0, k)] || 0, anchors });
     info[Math.max(0, k)] = f ? f.info : null;
     if (!f) continue;

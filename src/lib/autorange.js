@@ -267,7 +267,8 @@ export function rangePlan(T, script = [], { profile = null, policy = {}, fx = T?
     // fused scale of the whole shot (fusion.js marksTeach), so the band reaches 0 / 100 at a marked end over the whole shot (the
     // machine's floor still applies) and the depth map keeps the marked end where the stroke already has it (autorange-env.js
     // pieceMap). A hand-set band (manual) still wins
-    const an = !final ? withShaftMarks(shotAnchors(c.s), c.s.derive?.shaft, c.tags).filter((a) => a.ms >= c.t0 && a.ms < c.t1) : [];
+    const an = !final ? withShaftMarks(shotAnchors(c.s), c.s.derive?.shaft, c.tags)
+      .filter((a) => !a.turn && a.ms >= c.t0 && a.ms < c.t1) : [];
     const marked = { in: an.some((a) => a.pos === 0), out: an.some((a) => a.pos === 100) };
     if (marked.in) { b.lo = b.lo1 = 0; notes.push('fully in from the marks'); }
     if (marked.out) { b.hi = b.hi1 = 100; notes.push('fully out from the marks'); }

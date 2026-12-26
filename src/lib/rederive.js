@@ -512,7 +512,7 @@ export function deriveChannels(run, derives = [], { aspect = 16 / 9, force = fal
 function anchorsOfHalf(run, cut, shots, s) {
   const APART_MS = 500, len = (a, b) => (b ?? Infinity) - (a ?? -Infinity);
   const apart = (c) => c && Math.min(c[1] ?? Infinity, cut.t1 ?? Infinity) - Math.max(c[0] ?? -Infinity, cut.t0 ?? -Infinity) < Math.min(APART_MS, len(...c) / 2, len(cut.t0, cut.t1) / 2);
-  const an = anchorsIn(shots, s.start_ms, s.end_ms).filter((a) => !cut || !apart(a.cut)).map(({ ms, pos }) => ({ ms, pos }));
+  const an = anchorsIn(shots, s.start_ms, s.end_ms).filter((a) => !cut || !apart(a.cut)).map(({ ms, pos, turn }) => ({ ms, pos, ...(turn ? { turn } : {}) }));
   if (!cut?.flipAt || !an.length) return an;
   const now = dirSpans(run, 'flips'), beyond = (a) => a.ms < (cut.t0 ?? -Infinity) || a.ms >= (cut.t1 ?? Infinity), turned = (a) => beyond(a) && flippedAt(cut.flipAt, a.ms) !== flippedAt(now, a.ms);
   if (!an.some(turned)) return an;

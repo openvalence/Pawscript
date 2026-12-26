@@ -50,7 +50,8 @@ const TRACK = [
   ['tracking.groupsDepth', 'Groups: measure the part’s depth on the next Fusion track'],
   [['timeline.key.prevSeed', 'timeline.key.nextSeed'], 'previous / next painted frame, or start frame of a run (round the video)'],
   ['tracking.axisDraw', 'draw the stroke axis'],
-  [['tracking.shaftOut', 'tracking.shaftHilt'], 'shaft fully out / hilted here'],
+  [['tracking.anchorIn', 'tracking.anchorOut'], 'a stroke’s bottom / top is here'],
+  [['tracking.shaftOut', 'tracking.shaftHilt'], 'fully out / fully in here'],
   ...ROWS,
 ];
 // the Groups tool changes what most keys mean (1-4 name the part, [ ] size the brush); shown while it is open (placeOf)

@@ -21,8 +21,10 @@
   import { tooltip } from '../../ui/kit/tooltip.js';
   import { editorItem } from '../../ui/kit/editor-item.svelte.js';
   import { nearestHandle, GAIN, FINE } from '../../ui/kit/curve.js';
-  import { trackingFor, ANCHOR_CMD } from './tracking.svelte.js';
-  import { ANCHOR_WORD } from '../../lib/anchors.js';
+  import { trackingFor } from './tracking.svelte.js';
+  import { anchorCmd } from './shot-edits.js';
+  import { anchorWord } from '../../lib/anchors.js';
+  import { posAt } from '../../lib/core/script.js';
   import { runChipTip } from './runs-panel.js';
   import { chipTag } from './group-labels.js';
   import { SPAN_COLOR, LIVE_COLOR, PAIR_COLOR, semColor, semPaint, whoColor, paint as tok } from './colors.js';
@@ -678,15 +680,16 @@
   }
   const polItems = (st) => [{ label: 'Extend to the start of the shot', run: () => polExtend(st, 0) }, { label: 'Extend to the end of the shot', run: () => polExtend(st, 1) }, { label: 'Remove', shortcut: 'Delete', run: () => polRemove(st) }];
 
-  // ---- paw-wg2d: anchors (lib/anchors.js; Alt+0 / Alt+Shift+0 / Alt+M at the playhead): a mark per anchor at its frame, as high
-  //      as its pos (fully out at the top, fully in at the bottom). Drag = move it frame by frame inside its shot (the fused
+  // ---- paw-wg2d: anchors (lib/anchors.js): a mark per anchor at its frame. One that says a depth sits as high as its pos (fully out at the
+  //      top, fully in at the bottom), one that marks a turn alone on the line itself, a triangle to the side the stroke comes from. Drag = move it frame by frame inside its shot (the fused
   //      trace follows live, one undo step on release); click = go to its frame (then Delete removes it, as a flipped stretch);
   //      right-click = its options ----
   const anchorMarks = $derived(tr.anchors.filter((a) => a.ms >= app.view.start && a.ms <= app.view.start + app.view.span));
   let anchorDrag = null, anchorRaf = 0;
-  const anchorKey = (pos) => app.commands.keysFor(ANCHOR_CMD[pos])?.[0] || '';
-  const anchorTip = (a) => [`Anchor: ${ANCHOR_WORD[a.pos]} at ${fmtTime(a.ms)} (shot ${shotLabel(tr.scenes, a.shot)})`, a.pos === 50 ? 'The fused script reads the middle here' : `The fused script turns here, reading ${ANCHOR_WORD[a.pos]}`,
-    'Drag moves it; click goes there; Delete removes it', anchorKey(a.pos) ? `${anchorKey(a.pos)} on its frame also removes it` : ''].filter(Boolean).join('\n');
+  const anchorKey = (a) => app.commands.keysFor(anchorCmd(a))?.[0] || '';
+  const anchorTip = (a) => [`Anchor: ${anchorWord(a)} at ${fmtTime(a.ms)} (shot ${shotLabel(tr.scenes, a.shot)})`, a.pos === 50 ? 'The script reads the middle here' : a.turn ? 'The stroke turns here, its depth stays' : `The stroke turns here, ${anchorWord(a)}`,
+    'Drag moves it; click goes there; Delete removes it', anchorKey(a) ? `${anchorKey(a)} on its frame also removes it` : ''].filter(Boolean).join('\n');
+  const anchorLevel = (a) => { const y = a.turn ? posAt(app.script || [], a.ms) : a.pos; return Number.isFinite(y) ? y : a.pos; };
   const anchorTop = (pos) => (embedded ? `${posToY(ph, pos)}px` : `${6 + (1 - pos / 100) * Math.max(0, h - 12)}px`);   // combined lane: on the points' scale
   function anchorDown(e, a) {
     if (e.button !== 0) return;
@@ -715,7 +718,7 @@
   }
   // paw-5z78: a focused anchor (clicked) is the editor selection: left / right move it a frame inside its shot (one undo step each)
   const anchorItem = (k) => () => ({ nudge: (dx) => { const a = anchorMarks[k], g = gridOf(app.player); if (a && dx && g) tr.moveAnchor(a, frameTime(frameAt(a.ms, g) + dx, g)); } });
-  const anchorItems = (a) => [{ label: `Remove this anchor (${ANCHOR_WORD[a.pos]})`, help: 'tracking-reference#direction-anchors-and-depth/anchor', shortcut: 'Delete', run: () => tr.moveAnchor(a, null) }, { label: `Remove every anchor of shot ${shotLabel(tr.scenes, a.shot)}`, help: 'tracking-reference#direction-anchors-and-depth/anchor', run: () => tr.clearAnchors(a.shot) }];
+  const anchorItems = (a) => [...(a.pos === 50 ? [] : [{ type: 'checkbox', label: `Set the depth too (${a.pos ? 'fully out' : 'fully in'})`, checked: !a.turn, help: 'tracking-reference#direction-anchors-and-depth/anchor', run: () => tr.setAnchorDepth(a, !!a.turn) }]), { label: `Remove this anchor (${anchorWord(a)})`, help: 'tracking-reference#direction-anchors-and-depth/anchor', shortcut: 'Delete', run: () => tr.moveAnchor(a, null) }, { label: `Remove every anchor of shot ${shotLabel(tr.scenes, a.shot)}`, help: 'tracking-reference#direction-anchors-and-depth/anchor', run: () => tr.clearAnchors(a.shot) }];
 
   // ---- paw-o3o6t: on the Track tab the run piece's controls are one fixed row under the lane (`runRow`: never over the points)
   //      and are handed over (tr.runBar) to the Inspector's run piece (paw-igadz, timeline/InspectorPanel.svelte; a double-click on
@@ -837,7 +840,7 @@
     {#if shaftOn && embedded}<ShaftStrip {app} run={pickRun} layered bottom={edge} />{/if}
     {#if whyTip}<div class="whytip num" role="tooltip" style:left="{Math.min(w - 260, Math.max(0, whyTip.x - 120))}px" style:top="{Math.max(0, whyTip.y - 34)}px">{whyTip.text}</div>{/if}
     {#each anchorMarks as a, k (k)}<!-- by index: a mark keeps its element (and its pointer capture) while it is dragged -->
-      <button class="anc" data-pos={a.pos} data-testid="anchor-mark" style:left={L(a.ms)} style:top={anchorTop(a.pos)} aria-label="Anchor {ANCHOR_WORD[a.pos]} at {fmtTime(a.ms)}"
+      <button class="anc" class:turn={a.turn} data-pos={a.pos} data-testid="anchor-mark" style:left={L(a.ms)} style:top={anchorTop(anchorLevel(a))} aria-label="Anchor {anchorWord(a)} at {fmtTime(a.ms)}"
         {@attach tooltip(anchorTip(a))} {@attach contextMenu(() => anchorItems(a))} onpointerdown={(e) => anchorDown(e, a)} onkeydown={(e) => anchorKeyDown(e, a)} {@attach editorItem(anchorItem(k))}></button>
     {/each}
     {#if empty && !embedded}
@@ -1147,6 +1150,10 @@
   .anc { position: absolute; z-index: 2; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; padding: 0; transform: rotate(45deg); border: 1px solid var(--bg-sunken); background: var(--series-sky); cursor: ew-resize; touch-action: none; }
   .anc[data-pos='0'] { background: var(--series-vermilion); }
   .anc[data-pos='50'] { background: var(--series-lime); }
+  /* a turn alone: a triangle that points at it, on the line's outer side */
+  .anc.turn { width: 12px; height: 9px; margin: 3px 0 0 -6px; transform: none; border: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .anc.turn[data-pos='100'] { margin-top: -12px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  .anc.turn:hover { box-shadow: none; background: var(--tx-hi); }
   .anc:hover { box-shadow: 0 0 0 1px var(--tx-hi); }
   .anc:focus-visible, .anc:focus { outline: var(--ring-w, 2px) solid var(--focus); outline-offset: 1px; }
   .polh { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; touch-action: none; }

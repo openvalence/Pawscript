@@ -18,7 +18,7 @@ import { hasIn, scriptOf } from '../../lib/script-of.js';
 import { rangesIn, rangeAt } from '../../lib/run-ranges.js';
 import { runsPath } from '../../lib/runs-file.js';
 import { shotLabel } from '../timeline/shots.js';
-import { putAnchor, moveAnchor as anchorMoved, shotAnchors, anchorEffect, ANCHOR_WORD } from '../../lib/anchors.js';
+import { putAnchor, moveAnchor as anchorMoved, anchorDepth as depthSet, shotAnchors, anchorEffect, anchorWord } from '../../lib/anchors.js';
 import { fmtTime } from '../../lib/funscript.js';
 import { halfRange } from './runs-store.js';
 import { derivesT, renormOf, trackSource, rederive, liveDrag, liveEnd, fuseMade } from './signal-store.js';
@@ -29,6 +29,9 @@ const SIMPLIFY = 'detail-simplify';   // paw-izk: Simplify to this detail's prev
 export const SMART_AB = 'smart-ab';    // paw-e3i: the shot's points without Smart stroke, drawn over them for an A/B (a preview, never saved)   // the bridge ghost (source kind 'bridge-preview': drawn as a preview, never saved)
 /** paw-wg2d: the command of each anchor kind (its key goes in the toast). */
 export const ANCHOR_CMD = { 0: 'tracking.anchorIn', 50: 'tracking.anchorMid', 100: 'tracking.anchorOut' };
+const DEPTH_CMD = { 0: 'tracking.shaftHilt', 100: 'tracking.shaftOut' };
+/** The command that sets (and takes off) an anchor like a. */
+export const anchorCmd = (a) => (a.pos === 50 || a.turn ? ANCHOR_CMD : DEPTH_CMD)[a.pos];
 
 /** The folder the records live in (null outside the app). */
 export async function refDir(tr) {
@@ -249,14 +252,15 @@ export function detailOverrides(tr, i) {
   const t0 = T.shots[r[0]].start_ms, t1 = T.shots[r[1]].end_ms;
   return tr.allDetailOverrides.filter((s) => s.t1 > t0 && s.t0 < t1).map((s) => ({ ...s, shot: T.shots.findIndex((x) => x.start_ms === s.t0 && x.end_ms === s.t1) }));
 }
-/** An anchor of pos at the playhead's frame; the same kind there again takes it off. One undo step. */
-export function anchorAt(tr, pos, t = playheadFrameStart(tr.app.player)) {
-  const app = tr.app, at = rangeAt(tr.runRanges, t), half = at && tr.cutOf(at.run), r = putAnchor(tr.scenes, t, pos, (app.player.frameMs || 1000 / 30) / 2, half && [half.t0 ?? null, half.t1 ?? null]);
+/** An anchor of pos at the playhead's frame; the same kind there again takes it off. One undo step. depth: the stroke is fully in / out there
+ *  (the shot's scale follows); without it the anchor marks where a stroke turns. */
+export function anchorAt(tr, pos, t = playheadFrameStart(tr.app.player), { depth = false } = {}) {
+  const app = tr.app, at = rangeAt(tr.runRanges, t), half = at && tr.cutOf(at.run), r = putAnchor(tr.scenes, t, pos, (app.player.frameMs || 1000 / 30) / 2, half && [half.t0 ?? null, half.t1 ?? null], depth);
   if (!r) { app.toast('Anchors go on a shot: put the playhead on a frame inside one', 'warn'); return false; }
-  const word = ANCHOR_WORD[pos], n = shotAnchors(r.list[r.shot]).length, key = app.commands?.keysFor?.(ANCHOR_CMD[pos])?.[0] || '';
+  const like = { pos, turn: !depth && pos !== 50 }, word = anchorWord(like), n = shotAnchors(r.list[r.shot]).length, key = app.commands?.keysFor?.(anchorCmd(like))?.[0] || '';
   const id = (at && tr.run(at.run) ? at.run : tr.deriveRun(r.shot)?.id);
   app.transact(r.did === 'remove' ? `Anchor removed (${word})` : `Anchor: ${word}`, () => { app.doc.shots = r.list; });
-  app.usage?.note('tracking:anchor', { pos, did: r.did, shot: r.shot, n });
+  app.usage?.note('tracking:anchor', { pos, depth, did: r.did, shot: r.shot, n });
   const fused = !!id && tr.shotSource(tr.run(id), r.shot) === 'fused';   // the run playing at the anchor's frame
   // paw-tymw: anchors act per section and change nothing where the automatic mix already agrees (paw-ze8n): composed now
   // (the effect then finds it done), so the toast says when this one changed nothing, and why
@@ -273,7 +277,20 @@ export function moveAnchor(tr, a, toMs, { commit = true } = {}) {
   if (!commit) { tr.detailPreview = list; liveDrag(tr, null); return; }
   tr.detailPreview = null; liveEnd(tr);
   if (list === tr.scenes || JSON.stringify(list) === JSON.stringify(tr.scenes)) return;
-  tr.app.transact(ms == null ? `Anchor removed (${ANCHOR_WORD[a.pos]})` : `Anchor moved (${ANCHOR_WORD[a.pos]})`, () => { tr.app.doc.shots = list; });
+  tr.app.transact(ms == null ? `Anchor removed (${anchorWord(a)})` : `Anchor moved (${anchorWord(a)})`, () => { tr.app.doc.shots = list; });
+}
+/** Fully in ('hilt') / fully out ('out') at the playhead's frame: the depth of the shot; the same there again takes it off. The Shaft source has
+ *  one calibration mark of each kind, and Fused with a shaft in it reads that as its first; every other one is an anchor that says a depth. */
+export function depthAt(tr, kind, t = playheadFrameStart(tr.app.player)) {
+  const r = tr.shaftRun(t), i = tr.scenes.findIndex((s) => s.start_ms <= t && s.end_ms > t), src = r && i >= 0 ? tr.shotSource(r, i) : null;
+  const mark = src ? tr.shotDerive(i, r.id)?.shaft?.[kind] : null;
+  if (mark != null && Math.abs(mark - t) <= (tr.app.player.frameMs || 1000 / 30) / 2) { tr.setDerive(i, { shaft: { [kind]: undefined } }, { label: 'Depth mark removed' }); return true; }
+  if (src === 'shaft' || (src === 'fused' && mark == null)) { tr.markShaft(kind, t); return true; }
+  return anchorAt(tr, kind === 'hilt' ? 0 : 100, t, { depth: true });
+}
+/** Anchor a says a depth as well (on), or marks its turn alone: one undo step. */
+export function setAnchorDepth(tr, a, on) {
+  tr.app.transact(on ? 'Anchor: sets the depth too' : 'Anchor: marks the turn alone', () => { tr.app.doc.shots = depthSet(tr.scenes, a, on); });
 }
 /** Every anchor of shot i off: one undo step. */
 export function clearAnchors(tr, i) {
