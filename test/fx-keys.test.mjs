@@ -8,6 +8,7 @@ import { FX_KINDS, FX_KIND_IDS, envOf, envDots, withEnv, envIsFlat, amountOf, wi
 import { parse as parseProject, serialize } from '../src/lib/io/project.js';
 import { appDocFrom, projectDoc } from '../src/app/project-logic.js';
 import { editFx, linkFx, duplicateFx, setFxParams } from '../src/features/timeline/fx-edit.js';
+import { moveEnvDot } from '../src/lib/fx-handles.js';
 
 const M = (kind, o = {}) => ({ id: 'a', kind, t0: 0, t1: 10000, params: {}, ...o });
 const saw = (n, ms = 500, lo = 10, hi = 90) => Array.from({ length: n }, (_, i) => ({ at: i * ms, pos: i % 2 ? lo : hi }));
@@ -116,4 +117,13 @@ test('a project carries every key through save and open', () => {
   const file = serialize(projectDoc({ ...appDocFrom(parseProject(JSON.stringify({ format: 'pawproj', version: 5, axes: {}, shots: [], marks: { v: 1, list: [] } }))), axes: { stroke: saw(40) }, fx }));
   // opened, a script edit gets its mark on the Actions row (`on`, paw-bmlb6.3); nothing else about it changes
   assert.deepEqual(appDocFrom(parseProject(file)).fx.map(({ on: _, ...e }) => e), fx);
+});
+
+test('a dot nearer its neighbor than the usual gap (a build over 1 % of a long modifier) stays in its place in the row when it is dragged', () => {
+  const e = { id: 'a', kind: 'offset', t0: 0, t1: 60000, params: { amount: -20, envIn: 0.01 } }, D = envDots(e);
+  D.forEach(([u], i) => {
+    const up = moveEnvDot(D, i, u, 0.4);
+    assert.deepEqual(up.map((d) => d[0]), D.map((d) => d[0]), `dot ${i} dragged up only`);
+    for (const to of [0, 1]) { const us = moveEnvDot(D, i, to, 0.4).map((d) => d[0]); assert.ok(us.every((x, j) => !j || x > us[j - 1]), `dot ${i} to ${to}: ${us}`); }
+  });
 });
