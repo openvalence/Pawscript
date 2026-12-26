@@ -879,8 +879,8 @@
   <Toolbar label="The run piece's controls" class="runrow k-runbar pick" data-testid="run-controls" oncontextmenu={rowMenu}>
     {#if pickRun && (piece || ctl.has('modifier'))}
       <span class="rhead" data-testid="run-controls-label" style:color={tr.ghost(pickRun.id)?.color || pickRun.color}>{@render runChip()}</span>
-      {#if held}<Button size="sm" class="patched" icon="warning" data-testid="run-patched" tip={`A Patch holds the points on ${held.pct} % of this shot\nThe run's settings and new tracks don't show under it\nClick to mute the Patch`} onclick={() => muteFx(app, held.ids)}>Patch on top</Button>{/if}
       {#each runGroups.filter((g) => inRow(g.key)) as g (g.key)}<span class="g" data-group={g.key}>{@render g.snip('row')}</span>{/each}
+      {#if held}<Button size="sm" class="patched" icon="warning" data-testid="run-patched" tip={`A Patch holds the points on ${held.pct} % of this shot\nThe run's settings and new tracks don't show under it\nClick to mute the Patch`} onclick={() => muteFx(app, held.ids)}>Patch on top</Button>{/if}
     {:else}
       <span class="none" data-testid="run-controls-none">{tr.runs.length ? 'No run plays at the playhead' : 'No run yet'}</span>
     {/if}
