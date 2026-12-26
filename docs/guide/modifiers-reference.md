@@ -398,7 +398,7 @@ The stroke slips back a little and catches up, several times on its way. The tur
 
 | Value | What it changes | Range | Default |
 |---|---|---|---|
-| **Slips per second** | How fast the slips follow each other. More of them feel finer, fewer feel like single licks | 1 to 30 | 7 |
+| **Slips per second** | How fast the slips follow each other. More of them feel finer, fewer feel like single licks | 1 to 25 | 7 |
 | **Slips back by (start)** | Size of the slips where the stroke starts | 0 to 40 | 3 |
 | **Slips back by (end)** | Size of the slips where the stroke ends. If it is larger than the start, the slips grow | 0 to 40 | 12 |
 | **Starts into the stroke** | How far into the stroke the first slip comes. A larger value leaves the start of the stroke smooth | 0 to 90 % | 0 % |
@@ -575,7 +575,7 @@ A fast shake over the whole line. It also shakes where the line holds still, and
 
 | Value | What it changes | Range | Default |
 |---|---|---|---|
-| **Shakes per second** | Rate. A high rate with a small size feels like a buzz, a low one with a large size like rocking | 1 to 30 | 8 |
+| **Shakes per second** | Rate. A high rate with a small size feels like a buzz, a low one with a large size like rocking | 1 to 25 | 8 |
 | **Shake size** | How far each shake goes from end to end | 0 to 40 | 20 |
 
 - **On the lane**: size, rate.

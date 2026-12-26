@@ -209,11 +209,14 @@ const PAD = 12, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const xOf = (u) => PAD + u * (CW - 2 * PAD), uOf = (x) => (x - PAD) / (CW - 2 * PAD);
 const yOf = (pos) => PAD + (1 - pos / 100) * (CH - 2 * PAD), posOf = (y) => 100 * (1 - (y - PAD) / (CH - 2 * PAD));
 const pct = (v) => `${Math.round(v * 100)}%`;
+/** The most a number field takes: the schema's max, for Tremolo's and Wriggle's rate the most that plays (tremoloTop, where the lane's handle
+ *  stops). The schema keeps its 30: a stored rate that follows something plays as it did. */
+export const fieldMax = (kind, s) => (s.key === 'rate' && (kind === 'tremolo' || kind === 'wriggle') ? Math.min(s.max, tremoloTop(CEILING.minGapMs)) : s.max);
 /** A param's limits and `reset`: what a double-click on its handle writes: a new effect's value (freshParams), else the schema's default
  *  (null for an optional one: as tracked). None for a key the schema lacks. */
 const lim = (key, kind) => {
   const s = fxSchema(kind).find((q) => q.key === key) || {}, fresh = freshParams(kind);
-  return { min: s.min, max: s.max, step: s.step, ...(s.key ? { reset: key in fresh ? fresh[key] : s.default ?? null } : {}) };
+  return { min: s.min, max: fieldMax(kind, s), step: s.step, ...(s.key ? { reset: key in fresh ? fresh[key] : s.default ?? null } : {}) };
 };
 /** How a schema unit reads to a person: a depth in pos is a plain 0 to 100, a share of something a percent (the field shows the value x
  *  scale), a size `×`. -> {unit, scale}. */
@@ -489,7 +492,7 @@ function twinOf(kind, p, s) {
   const base = { key: s.key, label: s.label, reset: lim(s.key, kind).reset };
   if (s.type === 'choice') return { ...base, type: 'choice', value: p[s.key] ?? s.default, choices: s.choices.map((c) => (typeof c === 'string' ? { value: c, label: c.charAt(0).toUpperCase() + c.slice(1) } : c)) };
   const u = unitOf(s.unit), seed = Math.round((((s.min ?? 0) + (s.max ?? 100)) / 2) / (s.step || 1)) * (s.step || 1);
-  return { ...base, value: s.optional ? p[s.key] ?? null : p[s.key] ?? s.default ?? s.min, min: s.min, max: s.max, step: s.step, unit: u.unit, scale: u.scale, ...(s.optional ? { optional: true, seed } : {}) };
+  return { ...base, value: s.optional ? p[s.key] ?? null : p[s.key] ?? s.default ?? s.min, min: s.min, max: fieldMax(kind, s), step: s.step, unit: u.unit, scale: u.scale, ...(s.optional ? { optional: true, seed } : {}) };
 }
 /** The fields of a kind's numbers: one per handle plus EXTRA[kind] (null = as tracked shows the default); a kind drawn on its sample gets
  *  every number of its schema, the amount over the span aside (its own editor). Its choices are the card's own buttons (choicesOf). */
