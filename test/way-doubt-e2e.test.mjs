@@ -56,7 +56,7 @@ describe('way doubt e2e', { skip: SKIP }, () => {
     await page.waitForFunction(() => app.player.timeMs >= 3000 && app.player.timeMs < 7000, null, { timeout: 5000 });
     assert.equal(await page.evaluate(() => JSON.stringify(Array.from(TR.runs[0].points.pos))), was);
     assert.deepEqual(await asks(), [1, 2]);
-    await page.waitForFunction(() => /runs backward here, F flips the shot/.test(document.body.innerText), null, { timeout: 5000 });
+    await page.waitForFunction(() => /is inverted here, F flips the shot/.test(document.body.innerText), null, { timeout: 5000 });
     await shot('2-click');
     await page.keyboard.press('f');
     await page.waitForFunction(() => TR.wayDoubts.length === 1, null, { timeout: 5000 });
