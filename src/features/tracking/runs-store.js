@@ -16,7 +16,6 @@ import { encodeRunsAsync, decodeRunsAsync, drive, runsPath, runsFileKey, lazyFra
 import { cowShell, writeRunsCow, withoutBad, readInParts } from '../../lib/runs-cow.js';
 import { startWrite } from '../../app/writing.svelte.js';
 import { deriveAxes, dropAxes, isAxesGhost } from './axes-derive.js';
-import { SECONDARY } from '../../lib/six-axis.js';
 import { fmtTime } from '../../lib/funscript.js';
 import { rangesToEdit, shotsOrWhole, emptyOn } from './plays-store.js';
 import { ctx, linksWithin, rederive, recompose } from './signal-store.js';
@@ -111,10 +110,11 @@ export function loadRunsFile(tr, autosaveDir = null) {
     tr.fileRuns = patched.filter((r) => !tr._dropped.has(r.id));
     tr.restoreRuns();
     rederive(tr);   // paw-otoh: composed now as the document says (its Detail, overrides), not only at the first edit
-    // the secondary axes are not saved and play live on their lanes: made again, or such a lane is empty now and in what is published (not in a
+    // the secondary axes are not saved and play live on their lanes: made again, or such a lane is empty now and in what is published, and a
+    // shot with no lane for them yet reads as never measured (not in a
     // released version's file, which had none: bakeLive)
     const T = tr.app.doc;
-    if (!T.project?.meta?.migratedFrom && SECONDARY.some((x) => x in T.axes)) await drive((function* () { for (const id of new Set(tr.runRanges.map((r) => r.run))) { if (seq !== tr.runsSeq) return; deriveAxes(tr.app, tr, [id]); yield; } })());
+    if (!T.project?.meta?.migratedFrom) await drive((function* () { for (const id of new Set(tr.runRanges.map((r) => r.run))) { if (seq !== tr.runsSeq) return; deriveAxes(tr.app, tr, [id]); yield; } })());
   } finally { if (seq === tr.runsSeq && tr._runsPending) { tr._runsPending = false; queueFills(tr); } } })();
 }
 /** A run read from the runs file, composed: lane (and rel: channels) derived, not stored; paw-vtec: a run with a

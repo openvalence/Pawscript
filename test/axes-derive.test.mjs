@@ -119,6 +119,26 @@ test('a project opened again plays its secondary axes: their lanes hold what the
     assert.equal(live(tr2), was);
   } finally { await server.close(); }
 });
+test('a project saved with measured axes but no lanes for them has them when it is opened again: the shot shows them, and a lane added then plays', async () => {
+  const { server, app, tr, X } = await setup(['rear']);
+  try {
+    const PATH = 'C:/v/clip.pawproj', be = app.backend, seen = (a, t) => JSON.stringify({ ...X.shotAxes(a, t, 0).axes, missing: X.shotAxes(a, t, 0).missing });
+    app.doc.project = { path: PATH };
+    const was = seen(app, tr);
+    assert.ok(X.shotAxes(app, tr, 0).missing.includes('sway'), 'measured, no lane');
+    await app.blocksSaved(PATH);
+    const P = await server.ssrLoadModule('/src/app/project-logic.js'), M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js');
+    const pd = { ...JSON.parse(JSON.stringify(P.projectDoc(app.doc, { blocks: app.saveBlocks(), blockKeys: [...app.blocks.keys()] }))), meta: { version: 5 } };
+    const app2 = M.createMockApp({ doc: P.appDocFrom(pd, { path: PATH }), keys: false, backend: be }), tr2 = T.trackingFor(app2);
+    app2.loadBlocks(pd.extra);
+    tr2.openVideo(app2.doc.media.path);
+    await tr2.runsLoad;
+    assert.equal(seen(app2, tr2), was);
+    assert.deepEqual(Object.keys(app2.doc.axes), ['stroke'], 'opening adds no lane');
+    X.addAxisLanes(app2);
+    assert.ok(tr2.liveOf('sway').script.length > 4);
+  } finally { await server.close(); }
+});
 test('the angle decides the lanes: no angle = guessed side (estimates only); side measures pitch, a flip negates', async () => {
   const { server, app, tr, X } = await setup(null);
   try {
