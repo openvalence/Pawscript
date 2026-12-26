@@ -48,11 +48,6 @@ pub fn run() {
   if std::path::Path::new("/proc/driver/nvidia").exists() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
     std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
   }
-  // an AppImage's launcher starts the app in the image; a file named beside its caller is meant from there
-  #[cfg(target_os = "linux")]
-  if let Some(from) = std::env::var_os("OWD") {
-    let _ = std::env::set_current_dir(from);
-  }
   let context = tauri::generate_context!();
   #[cfg(windows)]
   app::name_other_copy(&context.config().identifier, env!("CARGO_PKG_VERSION"));
@@ -76,7 +71,7 @@ pub fn run() {
     .manage(app::CloseGuard::default())
     // paw-855t: the seeder's old flat label layout becomes dataset v1 once, and v2 is the new default (datasets.rs; nothing is deleted)
     .setup(|app| {
-      app::look_for(app.handle(), std::env::args().collect(), std::env::current_dir().unwrap_or_default());
+      app::look_for(app.handle(), std::env::args().collect(), place::started_in());
       portable::start(); // the shared build unpacks runtime.zip / code.zip beside the exe once (paw-i7s); a dev build has none
       update::clean_after_update();
       pawplayer::clean_at_start(app.handle());

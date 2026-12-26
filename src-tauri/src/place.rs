@@ -80,6 +80,13 @@ pub fn app_dir() -> PathBuf {
   exe
 }
 
+/// The folder the app was called from, for a file named beside it. An AppImage's launcher starts the app in the image instead, and it has to
+/// stay there (the bundled WebKit finds its helper programs from it): the caller's folder is in OWD, or still in PWD.
+pub fn started_in() -> PathBuf {
+  let called = std::env::var_os("APPDIR").and_then(|_| std::env::var_os("OWD").or_else(|| std::env::var_os("PWD"))).map(PathBuf::from);
+  called.filter(|p| p.is_absolute()).or_else(|| std::env::current_dir().ok()).unwrap_or_default()
+}
+
 /// Where the zips are unpacked and the runtime is downloaded to: writable, and this copy's own.
 pub fn dir() -> PathBuf {
   #[cfg(not(windows))]
