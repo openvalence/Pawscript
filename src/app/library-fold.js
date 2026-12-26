@@ -47,6 +47,7 @@ export function movedKey(app, from, to) {
   if (Array.isArray(recent) && recent.some((e) => is(e?.path))) s.set('recent', recent.filter((e) => pathKey(e?.path || '') !== pathKey(to)).map((e) => (is(e?.path) ? { ...e, path: to, name: fileName(to) } : e)));
   const lib = readLibrary(s.get('library')), next = moveItem(lib, from, to);
   if (next !== lib) s.set('library', next);
+  app.tabs?.moved?.(from, to);
   const st = s.storage;
   if (!st) return;
   try {
@@ -80,6 +81,8 @@ export async function movedRefs(be, dataDir, from, to) {
 async function moveOne(app, { root, dataDir, unsaved, bin = false }, p) {
   const be = app.backend, no = (why, error) => ({ why, error });
   if (unsaved.has(pathKey(p))) return no('it has changes that are not written yet, open it once');   // app data holds newer work for it, found by this path: it stays until that is written
+  const tab = app.tabs?.appFor?.(p), parked = tab && app.tabs.parked?.[tab.tabId];   // a parked tab holds only its path, which follows (movedKey); at a start it stays until a start where it is not open
+  if (tab && !(bin && parked && !parked.loading)) return no('it is open in a tab');   // before the lock: this window's own lock is no other window
   let media, id;
   try { media = JSON.parse(await be.readText(p))?.media; } catch { return no('it could not be read'); }
   const video = media?.path;
@@ -93,7 +96,6 @@ async function moveOne(app, { root, dataDir, unsaved, bin = false }, p) {
   let hist = null;
   for (const h of [historyDir(p), joinPath(dataDir, 'history/' + thumbKey(p))]) if (await isDir(be, h)) { hist = h; break; }
   if (hist && (await lockHeld(be, joinPath(hist, 'lock.json'), { ...(await lockOwner(be)), app: dataDir }))) return no('it is open in another Pawscript window');
-  if (app.tabs?.isOpen?.(p)) return no('it is open in a tab');   // a tab (open or parked) names it: it moves at a start where it is not open
   const place = await libraryPlace(be, root, id);
   if (!place.folder) return no('its video already has a project in the library');
   const to = joinPath(place.folder, fileName(p)), pairs = [[p, to]];
@@ -137,7 +139,8 @@ export async function besideProjects(app, live = () => true) {
   return out;
 }
 
-/** These projects into the library, one after another; the old files go to the Recycle Bin. onstep(n, path): before the nth; stopped():
+/** These projects into the library, one after another; the old files go to the Recycle Bin. One that is open in this window is written, moved and
+ *  opened again in its tab (moveToLibrary). onstep(n, path): before the nth; stopped():
  *  looked at between two. -> {moved, stayed: [{path, why}], left: [old copies that could not be deleted]} */
 export async function moveProjects(app, list, { onstep = () => {}, stopped = () => false } = {}) {
   const be = app.backend, out = { moved: 0, stayed: [], left: [] }, paths = await be.appPaths();
@@ -145,7 +148,8 @@ export async function moveProjects(app, list, { onstep = () => {}, stopped = () 
   for (const [i, path] of list.entries()) {
     if (stopped()) break;
     onstep(i, path);
-    const r = await moveOne(app, where, path).catch((e) => ({ why: errText(e) }));   // a drive that goes away in the middle
+    const tab = app.tabs?.appFor?.(path), open = tab?.project?.path && pathKey(tab.project.path) === pathKey(path);
+    const r = await (open ? tab.project.moveToLibrary({ batch: true }) : moveOne(app, where, path)).catch((e) => ({ why: errText(e) }));   // a drive that goes away in the middle
     if (r.why) out.stayed.push({ path, why: r.why }); else { out.moved++; out.left.push(...r.left); }
   }
   return out;

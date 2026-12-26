@@ -252,6 +252,10 @@ export class Tabs {
     const k = pathKey(path);
     return this.list.map((t) => t.app).find((a) => { const d = a.doc; return a !== but && [d.project?.path, a.project?.opening, d.media?.path, d.project?.base, this.parked[a.tabId]?.key].some((p) => p && pathKey(p) === k); }) || null;
   }
+  /** A project's files moved: a parked tab opens it from there. */
+  moved(from, to) {
+    for (const [id, P] of Object.entries(this.parked)) if (P.key && pathKey(P.key) === pathKey(from)) this.parked = { ...this.parked, [id]: { ...P, key: to, name: stemOf(to) } };
+  }
   /** Is this path an open document (its project, video or funscript base)? */
   isOpen(path) { return !!this.appFor(path); }
   /** app once its document is there: a tab not loaded yet opens when it is shown. -> app | null (it did not open) */

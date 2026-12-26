@@ -1163,27 +1163,30 @@ class Project {
 
   /** paw-tghb8: File > Move to library, asked first. The .pawproj, its .pawruns and its history folder move into the library
    *  folder of its video; the video and the funscripts Publish wrote beside it stay, recorded as published earlier
-   *  (extra.publishedEarlier), never as save targets. A failed step moves back what moved. -> bool */
-  async moveToLibrary() {
+   *  (extra.publishedEarlier), never as save targets. A failed step moves back what moved. -> bool
+   *  batch (the setup's move, library-fold.js moveProjects): nothing is asked, the old files go to the Recycle Bin, and what came of it is
+   *  returned in place of a toast -> {left} (moved) | {why} */
+  async moveToLibrary({ batch = false } = {}) {
     const app = this.app, be = app.backend, from = this.path, video = app.doc.media?.path, root = await this.#libraryRoot();
-    if (!from || !video || this.isLibrary) return false;
-    if (!root) { app.toast('Not moved: this build of Pawscript has no library folder', 'error'); return false; }
-    if (this.busy) { app.toast('Busy: ' + this.busy, 'quiet'); return false; }
-    if (this.readOnly) { app.toast(`Not moved: ${L.fileName(from)} is ${this.readOnly}`, 'warn'); return false; }
+    const no = (why, ...toast) => { if (batch) return { why }; app.toast(...toast); return false; };
+    if (!from || !video || this.isLibrary) return batch ? { why: 'it has no video' } : false;
+    if (!root) return no('there is no library folder', 'Not moved: this build of Pawscript has no library folder', 'error');
+    if (this.busy) return no(`it is busy: ${this.busy}`, 'Busy: ' + this.busy, 'quiet');
+    if (app.jobBusy?.()) return no('a track or another job is running on it', `Not moved: a track or another job is running on ${L.fileName(from)}`, 'warn');   // it is opened again after the move, which would end the job
+    if (this.readOnly) return no(`it is ${this.readOnly}`, `Not moved: ${L.fileName(from)} is ${this.readOnly}`, 'warn');
     const name = L.fileName(from);
-    if (!(await app.confirm({ title: 'Move to library?', message: `${name}, its runs and its history move into the library at ${root}. The video and the funscripts published beside it stay where they are.`, ok: 'Move', help: 'messages#m/move-to-library' }))) return false;
+    if (!batch && !(await app.confirm({ title: 'Move to library?', message: `${name}, its runs and its history move into the library at ${root}. The video and the funscripts published beside it stay where they are.`, ok: 'Move', help: 'messages#m/move-to-library' }))) return false;
     await this.flush();
-    if (app.doc.dirty) { app.toast(`Not moved: ${name} could not be written first (${this.writeError || 'failed'})`, 'error'); return false; }
+    if (app.doc.dirty) return no(`it could not be written first (${this.writeError || 'failed'})`, `Not moved: ${name} could not be written first (${this.writeError || 'failed'})`, 'error');
     let id;
     try { id = { oshash: await be.fileOshash(video), q1: (await be.fileFingerprint(video))?.fingerprint || null }; }
-    catch (e) { app.toast(`Not moved: couldn't read ${L.fileName(video)} to find its library folder: ${errText(e)}`, 'error'); return false; }
+    catch (e) { return no('its video could not be read', `Not moved: couldn't read ${L.fileName(video)} to find its library folder: ${errText(e)}`, 'error'); }
     const place = await libraryPlace(be, root, id);
     if (place.taken) {
       const open = () => (app.tabs?.open ? app.tabs.open([place.taken]) : this.openProject(place.taken));
-      app.toast(`This video already has a library project, ${L.fileName(place.taken)}`, 'warn', { timeout: 12000, action: { label: 'Open it', run: open } });
-      return false;
+      return no('its video already has a project in the library', `This video already has a library project, ${L.fileName(place.taken)}`, 'warn', { timeout: 12000, action: { label: 'Open it', run: open } });
     }
-    if (!place.folder) { app.toast(`Not moved: the library folders for ${L.fileName(video)} already hold another video's project`, 'error'); return false; }
+    if (!place.folder) return no('its library folder holds the project of another video', `Not moved: the library folders for ${L.fileName(video)} already hold another video's project`, 'error');
     const pub = this.published, earlier = [];
     if (pub) for (const [axis, f] of Object.entries(app.doc.files || {})) if (f?.path && (await this.#exists(f.path))) earlier.push({ path: f.path, axis, version: pub.version });
     const to = L.joinPath(place.folder, name), runs = (p) => L.stem(p) + '.pawruns', pairs = [[from, to]];
@@ -1195,16 +1198,16 @@ class Project {
       await this.#unlock();
       if (await Promise.resolve(be.stat(hist)).then((s) => s?.exists).catch(() => false)) pairs.push([hist, historyDir(to)]);
       await be.makeDir(place.folder);
-      left = await moveAll(be, pairs, () => writeSource(be, place.folder, { v: 1, oshash: id.oshash, project: name, video: { kind: 'local', path: video } }));
+      left = await moveAll(be, pairs, () => writeSource(be, place.folder, { v: 1, oshash: id.oshash, project: name, video: { kind: 'local', path: video } }), batch);
     } catch (e) {
       this.busy = '';
       // the project or its runs moved and could not be moved back (a share gone meanwhile): the open document writes both here again
       if (!(await this.#exists(from)) || (pairs.some(([p]) => p === runs(from)) && !(await this.#exists(runs(from))))) { const tr = first(trackingMods, 'peekTracking')?.(app); if (tr) tr.runsDirty = true; app.history.markDirty(); }
       await this.checkLock();
-      app.toast(`Not moved to the library: ${errText(e)}`, 'error', { timeout: 0 });
-      return false;
+      return no(errText(e), `Not moved to the library: ${errText(e)}`, 'error', { timeout: 0 });
     }
-    if (left.length) app.toast(`Moved ${name} into the library. ${leftText(left)}`, 'warn', { timeout: 0 });   // said now: the steps below may stop early
+    const moved = batch ? { left } : false;   // batch: from here on it is moved, whatever the steps below say by themselves
+    if (left.length && !batch) app.toast(`Moved ${name} into the library. ${leftText(left)}`, 'warn', { timeout: 0 });   // said now: the steps below may stop early
     // from here the document is the moved file: every write (the tick, unload, a retry) goes there and never recreates `from`
     this.#shas[L.pathKey(to)] = this.#shas[L.pathKey(from)];
     app.doc.project = { ...app.doc.project, path: to };
@@ -1217,15 +1220,16 @@ class Project {
     if (app.doc.dirty) {
       app.toast(`Moved ${name} into the library at ${to}. The changes made during the move are not written there yet`, 'warn', { timeout: 0, tip: to });
       await this.checkLock();
-      return false;
+      return moved;
     }
-    if (!(await this.openProject(to, { force: true }))) return false;
+    if (!(await this.openProject(to, { force: true }))) return moved;
     if (earlier.length) {
       app.doc.project = { ...app.doc.project, extra: { ...(app.doc.project?.extra || {}), publishedEarlier: earlier } };
       app.history.markDirty();
       await this.flush();
     }
     app.tabs?.note?.();
+    if (batch) return moved;
     if (!left.length) app.toast(`Moved ${name} into the library`, 'ok', { tip: to });
     return true;
   }

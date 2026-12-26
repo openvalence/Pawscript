@@ -83,10 +83,10 @@ test('Cancel stops after the one that is being moved; the rest stay and a second
   assert.equal((await F.moveProjects(app, (await F.besideProjects(app)).list)).moved, 2);
 });
 
-test('one that is open, open in another window, read-only, newer in app data, without its video or whose video has moved stays whole and is named; the others go', async () => {
+test('one that is just being opened, open in another window, read-only, newer in app data, without its video or whose video has moved stays whole and is named; the others go', async () => {
   const { be, app, make } = setup();
-  const p = Object.fromEntries(['open', 'locked', 'readonly', 'newer', 'novideo', 'copied', 'taken', 'good'].map((k) => [k, make('C:/a/' + k)]));
-  app.tabs.parked = { ...app.tabs.parked, [app.tabId]: { key: p.open, name: 'open', loading: false } };
+  const p = Object.fromEntries(['opening', 'locked', 'readonly', 'newer', 'novideo', 'copied', 'taken', 'good'].map((k) => [k, make('C:/a/' + k)]));
+  app.tabs.parked = { ...app.tabs.parked, [app.tabId]: { key: p.opening, name: 'opening', loading: true } };
   be.files.set('C:/a/locked.pawhistory/lock.json', JSON.stringify({ id: 'other', app: 'X:/elsewhere', at: Date.now() }));
   const stat = be.stat.bind(be);
   be.stat = async (x) => ({ ...(await stat(x)), readonly: x === p.readonly });
@@ -100,9 +100,38 @@ test('one that is open, open in another window, read-only, newer in app data, wi
   const r = await F.moveProjects(app, Object.values(p));
   assert.equal(r.moved, 1);
   assert.deepEqual(Object.fromEntries(r.stayed.map((x) => [x.path.slice(5, -8), x.why])), {
-    open: 'it is open in a tab', locked: 'it is open in another Pawscript window', readonly: 'it is read-only', newer: 'it has changes that are not written yet, open it once',
+    opening: 'it is open in a tab', locked: 'it is open in another Pawscript window', readonly: 'it is read-only', newer: 'it has changes that are not written yet, open it once',
     novideo: 'its video could not be read', copied: 'its video was moved since, open it and use Move to library', taken: 'its video already has a project in the library' });
   for (const [k, v] of before) if (!/\/good\./.test(k) || /\.(mp4|funscript)$/.test(k)) assert.equal(be.files.get(k), v, k);
+});
+
+// owner 2026-12-26: "this is the currently open project", named as open in another window and left behind
+test('the project open in this window is written, moved and open again in its tab; a parked tab follows', async () => {
+  const { be, app, toasts, make } = setup();
+  const [open, other] = ['C:/a/open', 'C:/a/other'].map((s) => make(s));
+  be.files.delete('C:/a/open.funscript');
+  assert.equal(await app.project.openProject(open), true);
+  await app.project.checkLock();
+  assert.ok(be.files.has('C:/a/open.pawhistory/lock.json'), 'this window holds its lock');
+  app.edit('Points', 'stroke', [{ at: 700, pos: 0 }, { at: 1400, pos: 100 }, { at: 2100, pos: 0 }]);   // not written yet
+  app.jobBusy = () => true;
+  const mid = await F.moveProjects(app, [open]);
+  assert.deepEqual([mid.moved, mid.stayed, app.project.path], [0, [{ path: open, why: 'a track or another job is running on it' }], open], 'a running track is not lost');
+  app.jobBusy = () => false;
+  toasts.length = 0;
+  assert.deepEqual(await F.moveProjects(app, [open, other]), { moved: 2, stayed: [], left: [] });
+  assert.match(app.project.path, /^D:\/lib\/.*\/open\.pawproj$/);
+  assert.equal(app.doc.axes.stroke.length, 3, 'the edit made before the move is there');
+  assert.equal(JSON.parse(be.files.get(app.project.path)).axes.stroke.length, 3, 'and in the moved file');
+  assert.deepEqual(under(be, 'C:/a').filter((k) => /\/open\./.test(k) && !/\.bak$/.test(k)), ['C:/a/open.mp4']);   // .bak: the made-up file was not Pawscript's own
+  assert.ok(be.recycled.has(open), 'the old file is in the Recycle Bin');
+  assert.deepEqual(toasts.filter((t) => t.kind !== 'quiet').map((t) => t.msg), [], 'the list says it, no message of its own');
+
+  const parked = make('C:/a/parked');
+  app.tabs.parked = { ...app.tabs.parked, extra: { key: parked, name: 'parked', loading: false } };
+  app.tabs.apps = [...app.tabs.apps, { tabId: 'extra', doc: { axes: {} }, project: {} }];
+  assert.equal((await F.moveProjects(app, [parked])).moved, 1);
+  assert.match(app.tabs.parked.extra.key, /^D:\/lib\/.*\/parked\.pawproj$/, 'its tab opens it from there');
 });
 
 test('a folder that refuses: nothing of that project is moved, the next one is', async () => {

@@ -474,7 +474,7 @@ The first start after an update to 0.3.1 asks for the **Project location**. **He
 
 Each project is copied and checked first. Then its old files go to the Recycle Bin. A network drive has no Recycle Bin, so the old files are deleted there. Videos and scripts stay where they are, and nothing is moved before you press **Move**.
 
-A project stays if it is open, if it is read-only, or if its video or its drive is not there. Close it or connect the drive, then open **Help > Setup** and press **Move** again.
+A project that is open in this window is saved, moved and stays open. A project is not moved if it is open in another Pawscript window, if it is read-only, if a job runs on it, or if its video or its drive is not there. The list at the end names each one with the reason. To move it later, open **Help > Setup** and press **Move** again.
 
 ## Remove the original video
 
