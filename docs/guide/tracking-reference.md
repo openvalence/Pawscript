@@ -552,6 +552,8 @@ The controls of the shot that the selected piece plays, or the piece at the play
   - **pair** takes it from the distance between the two bodies.
   - **shaft**, or the name of a measured part, takes it from how much of that part is out.
 
+  A source that cannot be used in the shot is gray, and its tooltip gives the reason.
+
 **where**
 : The depth the strokes are centered on. The size of the strokes does not change.
   - **center** uses the middle of the range.
