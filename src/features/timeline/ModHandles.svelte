@@ -29,7 +29,7 @@
   import { snapPlan, dragLabel } from './action-rail.js';
   import { markLabel } from './families.js';
   import { lookKind } from '../../lib/fx-looks.js';
-  import { handlePatch, handleTimeAfter, spurtsInPlay, spurtHandlesOf, unitOf } from './fx-edit.js';
+  import { fieldMax, handlePatch, handleTimeAfter, spurtsInPlay, spurtHandlesOf, unitOf } from './fx-edit.js';
   import { modMenuItems } from './mod-menu.js';
   import { showContextMenu } from '../../ui/kit/contextmenu.js';
   import NumberField from '../../ui/kit/NumberField.svelte';
@@ -226,7 +226,7 @@
   const AS_TRACKED = new Set(['lo', 'hi', 'loEnd', 'hiEnd']);   // Reshape's band: null = the strokes' own
   /** The one param a typed value goes to: the handle's own id when its patch has it, else its only one. null: more than one. */
   const keyOfHandle = (h) => { const ks = keysOf(h); return ks.includes(h.key ?? h.id) ? (h.key ?? h.id) : ks.length === 1 ? ks[0] : null; };
-  const specOf = (h, key) => fxSchema(h.fx?.kind ?? sel.e.kind).find((q) => q.key === key) ;
+  const specOf = (h, key) => { const kind = h.fx?.kind ?? sel.e.kind, s = fxSchema(kind).find((q) => q.key === key); return s && { ...s, max: fieldMax(kind, s) }; };
   // right-click on a handle: back to default, as tracked, type a value, delete a pulse, then the effect's own rows
   export function menu(e, x, y) {
     const r = on && !drag && sel ? hit(x, y) : null, L = !r && on && !drag ? lineAt(x, y) : null;
