@@ -14,13 +14,13 @@
   let { app, shot, run, auto = null, size = 132 } = $props();
   // svelte-ignore state_referenced_locally
   const tr = trackingFor(app);
-  const stored = $derived.by(() => { const p = shot >= 0 && run ? tr.fuseControls(shot, run).pad : null; return { x: p?.x || 0, y: p?.y || 0 }; });
+  const stored = $derived.by(() => { const p = shot >= 0 && run ? tr.fuseControls(shot, run).pad : null; return { x: p?.x || 0, y: p?.y || 0, m: p?.m }; });
   let drag = $state(null), raf = 0, box = $state();
   const cur = $derived(drag?.cur || stored);
   // owner Dec 18 (ten pad moves, the same output): the trace is one leading row (fusion.js carrier), so off center the pad says
   // when the row that leads at the center still leads: the trace barely changes there
   const info = $derived(shot >= 0 && run ? tr.fuseInfo(shot, tr.run(run)) : null);
-  const still = $derived((cur.x || cur.y) && info?.carrier && info.carrier.id === info.autoCarrier?.id ? info.carrier.label : '');
+  const still = $derived((cur.x || cur.y) && info?.carrier && (cur.m || drag ? info.same : info.carrier.id === info.autoCarrier?.id) ? info.carrier.label : '');   // m: the pad as a mix (fusion.js padMix), same = that side holds nothing else
   const FINE = 0.25;
   const r2 = (v) => Math.round(v * 100) / 100, c1 = (v) => r2(Math.max(-1, Math.min(1, v)));
   const at = (v) => `${((v + 1) / 2) * 100}%`, top = (v) => `${((1 - v) / 2) * 100}%`;
@@ -76,7 +76,7 @@
   <span class="r">absolute</span>
   <span class="b">core</span>
   <span class="v num">{text(cur)}</span>
-  <span class="still" data-testid="fuse-pad-still">{still ? `${still} still leads, as at the center, so the trace barely changes` : ''}</span>
+  <span class="still" data-testid="fuse-pad-still">{still ? `Nothing else is painted for this side: ${still} leads there too` : ''}</span>
 </div>
 
 <style>

@@ -40,6 +40,7 @@
   import { CAM_DEFAULT, deriveBlock } from '../../lib/rederive.js';
   import { SCOPE_OPTIONS } from './DeriveStrip.svelte';
   import { onThemeChange } from '../../ui/kit/tokens.js';
+  import { depthWhy } from '../../lib/fusion.js';
   import { shaftDirection, directionText, shaftOf, partNames, partSource, partOf, partWord } from '../../lib/shaft.js';
   import ShaftStrip from './ShaftStrip.svelte';
   import ShaftData from './ShaftData.svelte';
@@ -211,12 +212,21 @@
   const depthOn = $derived(!!pickRun && ctl.has('pad') && pickScene >= 0 && shotSrc === 'fused');
   const depthInfo = $derived(depthOn ? pickRun.channels.fused?.info?.[pickRunScene]?.depth ?? null : null);   // the run the chips edit (pickRun), not the range under the playhead
   // paw-miltm: no chip picked, fusion may have seated the shot on the pick by itself (depthInfo.auto): that chip shows lit
-  const depthNow = $derived(depthOn ? tr.fuseControls(pickScene, pickRun.id).depth || (depthInfo?.auto ? 'pick' : 'fusion') : 'fusion');
+  const depthNow = $derived(depthOn && !depthInfo?.why ? tr.fuseControls(pickScene, pickRun.id).depth || (depthInfo?.auto ? 'pick' : 'fusion') : 'fusion');   // one that cannot be used here: the mix's own plays, and lights
+  // asked once the popover is open: which of them can carry this shot's strokes at all
+  let depthSaid = {};
+  const depthNo = $derived.by(() => {
+    if (!fusedOpen || !depthOn || !pickRun.channels.fused) return {};
+    if (tr.derivePreview) return depthSaid;   // not per frame of a drag: a few ms on a minute, 150 on ten
+    const o = { aspect: tr.aspect, calib: tr.shotDerive(pickScene, pickRun.id)?.shaft, periodMs: pickRun.channels.fused.info?.[pickRunScene]?.periodMs || 0 };
+    return (depthSaid = Object.fromEntries(DEPTHS.filter((m) => m !== 'fusion').map((m) => [m, depthWhy(pickRun, pickRunScene, m, o)])));
+  });
   const pickName = $derived(pickDec?.chosen ?? pickRun?.params?.primary ?? '');
   const DEPTH_WHAT = { pick: "Depth: the tracker's pick", pair: "Depth: the two bodies' distance along the stroke", shaft: 'Depth: how much of the shaft is out' };
   const depthWhat = (m) => DEPTH_WHAT[m] || (partOf(m) ? `Depth: how much of the ${partWord(partOf(m))} is out` : m);
   const DEPTH_WORD = { fusion: 'the mix', pick: "the tracker's pick", pair: 'the pair', shaft: 'the shaft' };
-  const depthBlock = (m) => (!pickRun || m === 'fusion' ? '' : m === 'pick' ? (pickName && pickName !== 'fused' && pickRun.channels[pickName] ? '' : 'This run has no tracker pick to take depth from') : m === 'pair' ? (pickRun.channels.who_pair_proj ? '' : 'Needs two characters tracked as a pair') : partOf(m) ? (shaftOf(pickRun, pickRunScene, { part: partOf(m) }) ? '' : `SAM measured no ${partWord(partOf(m))} in this shot`) : shaftOf(pickRun, pickRunScene) ? '' : 'No shaft reading in this shot\nPaint the penis and track again');
+  const depthBlock = (m) => depthMissing(m) || (depthNo[m] ? `Not used in this shot: ${depthNo[m]}` : '');
+  const depthMissing = (m) => (!pickRun || m === 'fusion' ? '' : m === 'pick' ? (pickName && pickName !== 'fused' && pickRun.channels[pickName] ? '' : 'This run has no tracker pick to take depth from') : m === 'pair' ? (pickRun.channels.who_pair_proj ? '' : 'Needs two characters tracked as a pair') : partOf(m) ? (shaftOf(pickRun, pickRunScene, { part: partOf(m) }) ? '' : `SAM measured no ${partWord(partOf(m))} in this shot`) : shaftOf(pickRun, pickRunScene) ? '' : 'No shaft reading in this shot\nPaint the penis and track again');
   const depthTip = (m) => {
     if (m === 'fusion') return "Depth: the mix's own level and size\nDefault; the pick takes over when its level sinks\nunder small strokes, and then it shows lit";
     const b = depthBlock(m), now = depthNow === m && depthInfo ? (depthInfo.used ? `\nIn use: seated on ${Math.round(100 * depthInfo.used)} % of the shot (r ${depthInfo.r})` : `\nNot used here: ${depthInfo.why}; the mix's own`) : '';

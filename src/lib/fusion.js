@@ -80,7 +80,9 @@ export const FUSE = {
   AGREE: [-0.1, 0.6],     // a part's agreement with the rest of its body -> its say in the body
   FLOOR: 0.05,            // no membership goes below this: nothing is switched off by the data alone
   REF_SHARP: 2,           // the reference stroke weighs rows by weight^this: the most trusted rows define the stroke, not a blend between phases
-  PAD_GAIN: 4,            // the pad at an edge multiplies the rows of that kind by this and divides the opposite ones
+  PAD_GAIN: 4,            // a pad saved up to 0.3.0 (no m): at an edge it multiplies the rows of that kind by this and divides the opposite ones
+  PAD_NEAR: 0.6,          // the pad (padMix): how far from the handle's side (pad units) a row still counts
+  PAD_LOOSE: 0.2,         // ... and what is left of a row's say there when it does not move with the stroke
   NEAR_FH: 0.15,          // solo: an extremity this much farther from the genitals than the nearest has 1/e of its prior
   NEAR_CLEAR: 3,          // ... and counts by how clearly it beats next to the body's own beat, ratio ^ this (2 to 4 score alike)
   NEAR_PAIRED: 0.3,       // ... and its rows count this much when the tags name an act of two (one character painted: the hand is less likely the stroke than the body)
@@ -1002,15 +1004,44 @@ function weigh(A, ctl) {
     }
   }
   if (DEBUG.on) DEBUG.last = { A, wq: WQ, sign: [...sign], L };
-  const raw = v.slice(), found = signalTurns(A.t, v), tu = found.turns, lv = lagRange(A.t, raw, dt, tu);   // paw-0sn8: HOW reads the parts at the unrefined signal's turns (a rounder turn is no rest); paw-bc9d: lv = the parts' search range against it
-  if (ctl.J?.refine > 0) {
-    const Pm = refinePeriod(v, A.t, dt, tu);
-    if (Pm) { refine(v, dt, Pm * ctl.J.refine, tu); refine(tim, dt, Pm * ctl.J.refine, tu); }
-  }
+  const { raw, found, lv } = finish(A, v, tim, ctl.J);
   return { v, raw, found, conf, tim, sign, ph, mPhase, mCoh, P, live, lim, windows, share: tot.map((x) => x / all), lv, pinsOff: pins.size > 0 && !pinOn, carrier: ci >= 0 ? ci : null };
 }
 /** paw-8i5g: how clean a row is as the carrier: its rhythm (velocity autocorrelation peak, unsaturated) x its stroke steadiness x
  *  signal over noise x presence x fit. */
+/** A mix's signal finished: its turns, the unrefined copy HOW reads, the smoothing between turns (in place on v and tim). */
+function finish(A, v, tim, J) {
+  const raw = v.slice(), found = signalTurns(A.t, v), tu = found.turns, lv = lagRange(A.t, raw, A.dt, tu);   // paw-0sn8: HOW reads the parts at the unrefined signal's turns (a rounder turn is no rest); paw-bc9d: lv = the parts' search range against it
+  if (J?.refine > 0) {
+    const Pm = refinePeriod(v, A.t, A.dt, tu);
+    if (Pm) { refine(v, A.dt, Pm * J.refine, tu); refine(tim, A.dt, Pm * J.refine, tu); }
+  }
+  return { raw, found, lv };
+}
+/** The pad as a mix (pad.m; owner 2026-12-18 and 2026-12-26: most of the pad gave one and the same line, for it only weighed who may lead, and the
+ *  leader is one row). The center is the automatic choice exactly. Off it the signal goes over, in proportion to how far out the handle is, to
+ *  the rows of that side: relative / absolute by `abs`, core / extremities by `ext`, near ones first (PAD_NEAR), clean ones that move with the
+ *  stroke before the rest. At the edge only they play. Every row keeps the way up it has at the center, so the pad never turns a shot over.
+ *  -> res with its own v, tim, raw and shares, and same: nothing on that side but what already leads. A pad saved without m weighs as before. */
+function padMix(A, res, pad, J) {
+  const { rows, m } = A, far = Math.max(Math.abs(pad.x || 0), Math.abs(pad.y || 0)), K = A.facts;
+  if (!(far > 0)) return res;
+  const ex = (pad.x || 0) / far, ey = (pad.y || 0) / far, amp = rows.map((r) => medAbs(r.f));
+  const w = rows.map((r, i) => (res.live[i] && amp[i] > 1e-9 ? carrierScore(r) * (FUSE.PAD_LOOSE + (1 - FUSE.PAD_LOOSE) * res.mCoh[i]) * Math.exp(-(((ex - (2 * r.abs - 1)) ** 2 + (ey - (2 * r.ext - 1)) ** 2) / (2 * FUSE.PAD_NEAR ** 2))) : 0));
+  const all = w.reduce((x, y) => x + y, 0);
+  if (!(all > 0)) return res;
+  const pull = new Float64Array(m).fill(NaN), sum = new Float64Array(m), den = new Float64Array(m);
+  rows.forEach((r, i) => {
+    if (!(w[i] > 1e-4 * all)) return;
+    const on = K.seen(i), g = (w[i] * res.sign[i]) / amp[i];
+    for (let q = 0; q < m; q++) { const x = r.f[q], k = on[q]; if (k > 0 && x === x) { sum[q] += g * k * x; den[q] += w[i] * k; } }
+  });
+  for (let q = 0; q < m; q++) if (den[q] > 0) pull[q] = sum[q] / den[q];
+  const over = (a) => { const s = medAbs(a); return Float64Array.from(a, (x, q) => (pull[q] === pull[q] ? (x === x ? (1 - far) * x + far * s * pull[q] : s * pull[q]) : x)); };
+  const v = over(res.raw), tim = over(res.tim), f = finish(A, v, tim, J);
+  const share = res.share.map((x, i) => (1 - far) * x + (far * w[i]) / all), top = share.reduce((b, x, i) => (x > share[b] ? i : b), 0);
+  return { ...res, v, tim, raw: f.raw, found: f.found, lv: f.lv, share, carrier: far > 0.5 ? top : res.carrier, same: (corr(v, res.v) || 0) > 0.995 };
+}
 const carrierScore = (r) => (fin(r.rhythm) ? r.rhythm : 0) * (r.steady || 0) * r.qNoise * r.pres * r.fitMean;
 /** How steady a signal's strokes are: p25 / p75 of its half-stroke sizes at the strokes step's turns (1 = every stroke alike; a
  *  row that adds wiggles or swings its amplitude stroke to stroke reads low). 0 under 6 turns. */
@@ -1129,7 +1160,8 @@ function fuseMix(run, idx, { aspect, axis, fuse, acts, roles = null, orient, loo
   // part left out, every relationship left out or at x0 -> the automatic mix plays, said so (info.none)
   if (!A.rows.length && exParts.length) { A = analyze(run, idx, { ...opt, exclude: new Set() }); none = true; }
   if (!A.rows.length) return null;
-  const ctl = { prior: fuse?.prior ?? 1, pad: fuse?.pad || null, w: fuse?.w || null, pins, excl, J };
+  const pad = fuse?.pad?.m ? fuse.pad : null;   // the pad as a mix: over the finished automatic one (padMix)
+  const ctl = { prior: fuse?.prior ?? 1, pad: pad ? null : fuse?.pad || null, w: fuse?.w || null, pins, excl, J };
   let res = none ? null : weigh(A, ctl);
   if (!res && (pins.size || excl.size || ctl.w)) { res = weigh(A, { ...ctl, pins: new Set(), excl: new Set(), w: null }); none = true; }
   const dbg = DEBUG.last;
@@ -1148,19 +1180,22 @@ function fuseMix(run, idx, { aspect, axis, fuse, acts, roles = null, orient, loo
   // all their points); a shot that played another channel is matched to that one when it switches (runs-channel.js
   // channelPatch, paw-s80k)
   const ref = orient && ch[orient] ? idx.map((j) => ch[orient].v[j]) : null;
-  const { v, conf, tim, sign } = res;
+  if (pad && !none) res = { ...res, v: res.v.slice(), tim: res.tim.slice(), raw: res.raw.slice(), sign: [...res.sign] };   // (the automatic one is kept: turned over and mixed on a copy)
+  let { v, conf, tim, sign } = res;
   const li = res.share.reduce((b, x, i) => (b < 0 || x > res.share[b] ? i : b), -1), lr = A.rows[li];
   // paw-8i5g: a bulge zone in the mix is the most direct reading of the direction: farther from the entry = deeper = in
   const bi = A.rows.findIndex((r, i) => r.kind === 'bulge' && res.share[i] >= FUSE.BULGE_SHARE), bd = bi >= 0 ? (A.bulge ??= bulgeDepth(run, A.t, { aspect }) || false) : null;
   const D = !bd && !/^who_p/.test(orient || '') && lr?.B && sideWho(lr.A) && sideWho(lr.B) && sideWho(lr.A) !== sideWho(lr.B) ? (lr.apart ??= separation(lr, A.m) || false) : null;
   const way = bd ? -(corr(v, bd.d) || 0) * (sceneSign < 0 ? -1 : 1) : D ? (corr(v, D) || 0) * (sceneSign < 0 ? -1 : 1) : ref ? corr(v, ref) || 0 : 0;
   if (way < 0) { for (let q = 0; q < v.length; q++) { v[q] = -v[q]; tim[q] = -tim[q]; res.raw[q] = -res.raw[q]; } for (let i = 0; i < sign.length; i++) sign[i] = -sign[i]; }
+  if (pad && !none) { res = padMix(A, res, pad, J); ({ v, tim } = res); }
   const info = explain(A, res, neutral, ctl, fuse);
+  if (res.same) info.same = true;   // the pad found nothing on its side but what leads already
   info.scene.tags = tags; info.scene.off = off; info.orient = bd ? 'bulge' : D ? 'bodies' : ref ? 'pick' : null;
   if (A.loop) info.loop = A.loop;   // paw-zhn4: an exact loop of loopMs holding k strokes: the rhythm read at the stroke (ms)
   if (none) info.none = true;   // paw-0yfp: nothing the owner kept contributes: the automatic mix plays (its shares shown)
   else if (res.pinsOff) info.pinsOff = true;   // every pin is off: the pins do not narrow the mix
-  return { A, res, found: way < 0 ? null : res.found, v, conf, tim, info };
+  return { A, res, found: way < 0 && !pad ? null : res.found, v, conf, tim, info };
 }
 /** A mix -> what fuseScene gives, with its own info and HOW. */
 function withHow(X, live, M) {
@@ -1253,6 +1288,19 @@ function explain(A, res, neutral, ctl, fuse) {
   };
 }
 
+/** The channel the tracker picked for run scene k (what the depth chip 'pick' reads), else the bodies' distance. */
+const pickOf = (run, k) => [(run.notes || []).find((x) => x?.code === 'primary' && (x.scene_index ?? 0) === Math.max(0, k))?.data?.chosen, 'who_pair_proj', run.params?.primary].find((c) => c && run.channels[c] && c !== 'fused');
+/** Why the depth reference `from` cannot carry run scene k's fused strokes ('' = it can): what fusedChannel would find if it were set, asked before the
+ *  chip is offered (owner 2026-12-26: two of four lit up and did nothing). */
+export function depthWhy(run, k, from, { aspect = 16 / 9, calib = null, periodMs = 0 } = {}) {
+  const c = run?.channels?.fused, sc = run?.scenes || [];
+  if (!c) return '';
+  const idx = [];
+  for (let j = 0; j < c.t.length; j++) if (Math.max(0, sceneAt(sc, c.t[j])) === Math.max(0, k)) idx.push(j);
+  const t = idx.map((j) => c.t[j]), v = Float64Array.from(idx, (j) => c.v[j]);
+  const ref = depthRef(run, k, idx, c.t, from, { pick: pickOf(run, k), calib, aspect, scale: bodyScale(run, idx, c.t, aspect), motion: { t: Float64Array.from(t), v } });
+  return ref.x ? seatDepth(t, v, ref.x, { periodMs }).why || '' : ref.why;
+}
 const PART_R = 0.3;   // |r| from which two signals of one shot say how they lie to each other (runs-channel.js MATCH_R)
 /** A part's explanation with its signal the other way up (a copy: the info is cached). */
 const turnedInfo = (I) => {
@@ -1281,14 +1329,13 @@ export function fusedChannel(run, { aspect = 16 / 9, derives = [], trackedAxis =
   const v = new Float32Array(n).fill(NaN), conf = new Float32Array(n), timing = new Float32Array(n).fill(NaN), infos = [], how = { turns: [], halves: [] };
   const level = new Float32Array(n).fill(NaN), depths = [], timed = new Map(), parts = [];   // timed: run scene -> the [lo, hi] of its timing series
   let kept = false;
-  const chosen = (k) => (run.notes || []).find((x) => x?.code === 'primary' && (x.scene_index ?? 0) === Math.max(0, k))?.data?.chosen;
   const jobs = [...per].flatMap(([k, idx]) => {
     const d = derives[k] ?? (k < 0 ? derives[0] : null) ?? null;
     return [[k, idx, d, null], ...(d?.parts || []).map((p) => [k, idx.filter((j) => T[j] >= p.t0 && T[j] < p.t1), { ...d, acts: p.acts, actSpans: p.actSpans, roles: p.roles }, p])];
   });
   for (const [k, idx, d, part] of jobs) {
     const info = part ? [] : infos, depth = part ? [] : depths;   // a part's own record (merged below)
-    const o = [chosen(k), 'who_pair_proj', run.params?.primary].find((c) => c && run.channels[c] && c !== 'fused');
+    const o = pickOf(run, k);
     // paw-wg2d: the run scene's anchors (derive.anchors: pos 0 = fully in) as values of this signal, which plays its scene's
     // way up (signs(k, ms): the scene sign x the owner's whole-scene flip x a flipped stretch over ms; +1 when not given)
     const sgn = (ms) => ((signs ? signs(Math.max(0, k), ms) : 1) < 0 ? -1 : 1);

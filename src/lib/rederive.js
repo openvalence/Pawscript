@@ -197,7 +197,7 @@ export function fuseClean(f) {
   if (pin.length) out.pin = pin;
   if (ao.length) out.actsOff = ao;   // paw-439e: act tags of the scene that do not apply to this shot / run
   const p = f.pad;
-  if (p && typeof p === 'object') { const x = fin(+p.x) ? r2(clamp(+p.x, -1, 1)) : 0, y = fin(+p.y) ? r2(clamp(+p.y, -1, 1)) : 0; if (x || y) out.pad = { x, y }; }
+  if (p && typeof p === 'object') { const x = fin(+p.x) ? r2(clamp(+p.x, -1, 1)) : 0, y = fin(+p.y) ? r2(clamp(+p.y, -1, 1)) : 0; if (x || y) out.pad = { x, y, ...(p.m ? { m: 1 } : {}) }; }
   if (fin(+f.prior) && f.prior !== null && +f.prior !== 1) out.prior = r2(clamp(+f.prior, 0, 1));
   const w = f.w && typeof f.w === 'object' ? Object.entries(f.w).filter(([k, v]) => typeof k === 'string' && k && fin(+v) && v !== null && Math.abs(+v - 1) > 1e-3) : [];
   if (w.length) out.w = Object.fromEntries(w.sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, r2(clamp(+v, 0, 8))]));

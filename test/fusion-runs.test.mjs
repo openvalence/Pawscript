@@ -48,8 +48,8 @@ test('several shots in one run scene: every shot reads and writes the settings t
   const n0 = a.app.history.index;
   a.tr.setFuse(0, { pad: { x: 1, y: -1 } }, { run: id });   // the first shot, not the one under the middle
   assert.equal(a.app.history.index, n0 + 1, 'one undo step');
-  assert.deepEqual(composedFuse(a, id), { pad: { x: 1, y: -1 } }, 'the edit on shot 1 reaches the compose (it went to shot 1 only)');
-  for (const i of [0, 1, 2]) assert.deepEqual(a.tr.fuseControls(i, id), { pad: { x: 1, y: -1 } }, `the panel on shot ${i + 1} shows it`);
+  assert.deepEqual(composedFuse(a, id), { pad: { x: 1, y: -1, m: 1 } }, 'the edit on shot 1 reaches the compose (it went to shot 1 only)');
+  for (const i of [0, 1, 2]) assert.deepEqual(a.tr.fuseControls(i, id), { pad: { x: 1, y: -1, m: 1 } }, `the panel on shot ${i + 1} shows it`);
   a.app.undo();
   assert.equal(composedFuse(a, id), null, 'undo: back on every shot');
   assert.deepEqual(a.tr.fuseControls(0, id), {});

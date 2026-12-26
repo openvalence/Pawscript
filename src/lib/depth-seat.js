@@ -495,7 +495,8 @@ export function depthRef(run, k, idx, T, from, { pick = null, calib = null, aspe
   if (from === 'shaft' || partOf(from)) {   // paw-4c48.19: a depth part ('part:<name>') reads the same way
     const part = partOf(from), sd = shaftDepth(run, k, idx.map((j) => T[j]), calib, { aspect, motion, part });   // paw-4c48: its scale agrees with the stroke being seated
     if (!sd) return { why: part ? `no ${partWord(part)} measured in this shot (turn it on in the Groups tool and re-track)` : 'no shaft pass in this shot (paint the penis and re-track)' };
-    if (sd.share < SHARE_MIN) return { why: `the ${part ? partWord(part) : 'shaft'} is confident on ${Math.round(100 * sd.share)} % of the shot only` };
+    // he asked for it: what is seen is enough from MIN_SEEN on, the rest sits at its middle level (seatDepth's coverage). SHARE_MIN is for what turns on by itself
+    if (sd.share < DEPTH.MIN_SEEN) return { why: `the ${part ? partWord(part) : 'shaft'} is clear on ${Math.round(100 * sd.share)} % of the shot only` };
     return { x: sd.depth, name: `sem_${sd.name}_len` };
   }
   const name = from === 'pick' ? (pick && pick !== 'fused' && ch[pick] ? pick : null) : from === 'pair' ? (ch.who_pair_proj ? 'who_pair_proj' : null) : null;

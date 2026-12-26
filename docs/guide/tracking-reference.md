@@ -770,13 +770,13 @@ The **Fused** signal is a mix of relationships, each of which is a part on its o
 *The line changes while the mix is dragged.*
 
 **The pad**
-: Weighs the mix. Drag to move the handle, hold `Shift` for small steps, and double-click for the center. The faint ring is the automatic choice.
+: Weighs the mix. Drag to move the handle, hold `Shift` for small steps, and double-click for the center. The center is the automatic mix. The further out the handle is, the more the parts on that side take over, and at an edge only they play. The faint ring shows where the automatic mix sits.
   - **relative**, at the left, favors parts measured against each other. Move toward it when the camera or both bodies move.
   - **absolute**, at the right, favors parts on their own.
   - **core**, at the bottom, favors hips, thighs and torso. Move toward it when an arm or a head disturbs.
   - **extremities**, at the top, favors hands and heads. Move toward it for a handjob or fellatio.
 
-If a line under the pad says that a part still leads, moving the handle changes little there. Weigh the relationships instead.
+If a line under the pad says that nothing else is painted for a side, moving the handle there changes nothing. Paint a part of that kind and track it, or weigh the relationships instead.
 
 **smooth**
 : Smooths the signal between the turns. On by default. Turns, impacts and holds keep their place.

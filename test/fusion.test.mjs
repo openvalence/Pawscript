@@ -419,7 +419,27 @@ test('the scene period is the stroke period, also where extra parts sway or the 
 // Owner project Dec 18: "Fusion: pad" moved ten times on shot 11 and the output was the same (r 1.00). The trace is one carrier
 // row (paw-8i5g), so the pad only changes it by handing the lead to another row; info.autoCarrier says which row leads at the
 // center, so the pad can say when it sits where the same row still leads.
-test('the pad changes the trace only where another row takes the lead; info.autoCarrier names the one at the center', () => {
+// The owner, 2026-12-26: "none of the fusion controls work quite right": 17 of 25 pad places gave one and the same line on their shot.
+test('the pad as a mix (m): the center is the automatic line, every way out moves it, further out moves it further, never turned over', () => {
+  for (const id of ['fellatio-head', 'handjob', 'rimming-head']) {
+    const s = CASES.find((c) => c.id === id).make(), d0 = s.derives?.[0] || {};
+    const at = (x, y) => fusedChannel(s.run, { aspect: s.aspect, derives: [{ ...d0, fuse: { ...(d0.fuse || {}), ...(x || y ? { pad: { x, y, m: 1 } } : {}) } }] });
+    const c = at(0, 0), off = (f) => { let a = 0, n = 0; for (let i = 0; i < c.v.length; i++) if (c.v[i] === c.v[i] && f.v[i] === f.v[i]) { a += Math.abs(c.v[i] - f.v[i]); n++; } return a / n; };
+    const amp = Math.max(...Array.from(c.v).filter((x) => x === x)) - Math.min(...Array.from(c.v).filter((x) => x === x));
+    let moved = 0;
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const half = at(x / 2, y / 2), full = at(x, y);
+      assert.ok(corr(Array.from(full.v), Array.from(c.v)) > 0, `${id} ${x},${y}: the same way up`);
+      assert.ok(off(half) <= off(full) + 1e-9, `${id} ${x},${y}: half way moves it less`);
+      assert.ok(full.info[0].same || off(full) > 0.002 * amp, `${id} ${x},${y}: moves it, or says that it cannot (${(off(full) / amp).toFixed(4)})`);
+      if (!full.info[0].same) moved++;
+    }
+    assert.ok(moved >= 2, `${id}: ${moved} of 4 ways do something`);
+    assert.deepEqual(Array.from(at(0, 0).v), Array.from(c.v), 'and the center stays the automatic line after all that');
+  }
+});
+
+test('the pad of a project saved up to 0.3.0 changes the trace only where another row takes the lead; info.autoCarrier names the one at the center', () => {
   const s = CASES.find((c) => c.id === 'fellatio-head').make(), d0 = s.derives?.[0] || {};
   const at = (pad) => fusedChannel(s.run, { aspect: s.aspect, derives: [{ ...d0, fuse: { ...(d0.fuse || {}), pad } }] });
   const info = (f) => f.info[0], mx = (a, b) => Math.max(...Array.from(a.v, (x, i) => (x === x && b.v[i] === b.v[i] ? Math.abs(x - b.v[i]) : 0)));

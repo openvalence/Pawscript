@@ -455,7 +455,7 @@ export function setFuse(tr, i, patch, { commit = true, run = tr.deriveRun(i)?.id
   if (commit) liveEnd(tr); else liveDrag(tr, run);
   tr._fused = run ?? null;
   const next = { ...tr.fuseControls(i, run) };
-  for (const [k, v] of Object.entries(patch)) { if (v === null) delete next[k]; else next[k] = v; }
+  for (const [k, v] of Object.entries(patch)) { if (v === null) delete next[k]; else next[k] = k === 'pad' ? { ...v, m: 1 } : v; }   // m: the pad as a mix (fusion.js padMix); one saved without it plays as it did until he moves it
   return !!tr.setDerive(i, { fuse: next }, { commit, scope: tr.deriveScope, label, run }) || commit;
 }
 export function liveDrag(tr, run) {
