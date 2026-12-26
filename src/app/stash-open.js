@@ -12,10 +12,11 @@ import { fileName, joinPath } from './project-logic.js';
 const errText = (e) => e?.message || String(e);
 const downloading = new Set();   // oshashes being downloaded: a second click must not write the same .part
 const mapped = (app, card) => mapPath(app.settings.get('stash.paths') || [], card.stashPath);
-const mediaOf = (root, card) => joinPath(joinPath(libFolder(root, card.oshash), 'media'), card.basename);
+// a Stash on Linux takes names Windows refuses (with a ':' the file would even vanish behind a shorter name)
+const mediaOf = (root, card) => joinPath(joinPath(libFolder(root, card.oshash), 'media'), card.basename.replace(/[\\/:<>"|?*\x00-\x1f]/g, '_'));
 
 /** Is the scene open in a tab (its file in place or its download)? root: the library folder. The Projects page's 'open'. */
-export const sceneOpen = (app, card, root) => [mapped(app, card), root && card.oshash && mediaOf(root, card)].some((p) => p && app.tabs?.isOpen(p));
+export const sceneOpen = (app, card, root) => [mapped(app, card), root && card.basename && card.oshash && mediaOf(root, card)].some((p) => p && app.tabs?.isOpen(p));
 
 const adds = new Map();   // oshash -> the Add to running for it
 const opens = new Map();   // oshash -> the open of it still running (its tab turns)
@@ -44,6 +45,7 @@ async function openScene(app, card, { add = false, onProgress } = {}) {
   const into = (key, fn) => (!app.tabs ? fn(app) : add ? app.tabs.background(fn) : app.tabs.openAs(key, fn));
   const root = (await Promise.resolve(be.appPaths?.()).catch(() => null))?.library;
   if (!root) { app.toast(`Can't open ${name}: this Pawscript has no library folder for Stash scenes`, 'error'); return false; }
+  if (!card.basename) { app.toast(`Can't open ${card.title}: Stash has no file for this scene`, 'error'); return false; }
   if (!card.oshash) { app.toast(`Can't open ${name}: Stash has no oshash for it yet, so run a scan in Stash first`, 'error'); return false; }
 
   const local = mapped(app, card);

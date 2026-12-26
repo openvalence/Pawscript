@@ -57,6 +57,8 @@ const sameSet = (a, b) => { const x = new Set((a || []).map(low)), y = new Set((
 const rootPath = (p) => { const t = p.replace(/[\\/]+$/, ''); return !t || /^[A-Za-z]:$/.test(t) ? t + (p.match(/[\\/]/)?.[0] ?? '') : t; };
 const winPath = (p) => /^[A-Za-z]:|\\/.test(p);   // a Windows path: its case does not matter
 const reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// what is inside a Stash folder: a Stash on Windows writes its paths with backslashes, in any case
+const rootRegex = (p) => (winPath(p) ? `^(?i:${trim(p).split('/').map(reEscape).join('[\\\\/]')})[\\\\/]` : `^${reEscape(trim(p))}/`);
 const oshashOf = (f) => f?.fingerprints?.find((x) => x.type === 'oshash')?.value ?? null;
 const fileOut = (f) => ({ id: f.id, path: f.path, basename: f.basename, size: Number(f.size), oshash: oshashOf(f), sceneIds: (f.scenes ?? []).map((s) => s.id) });
 
@@ -65,7 +67,7 @@ export function sceneCard(scene, viewRoot) {
   const f = scene.files?.[0] ?? {}, root = viewRoot ? trim(viewRoot) : null;
   return {
     id: scene.id,
-    title: scene.title || f.basename,
+    title: scene.title || f.basename || `Scene ${scene.id}`,   // Stash keeps a scene whose file is gone
     basename: f.basename,
     size: f.size == null ? null : Number(f.size),
     durationMs: f.duration ? Math.round(f.duration * 1000) : null,
@@ -84,7 +86,7 @@ export function stashClient(be, url) {
   /** Files under a Stash folder (its path as Stash writes it); perPage -1 is all. */
   const filesUnder = async (root, perPage) => {
     const d = await gql(`query($file_filter: FileFilterType, $filter: FindFilterType) { findFiles(file_filter: $file_filter, filter: $filter) { files { ${FILE} } } }`,
-      { file_filter: { path: { value: `^${reEscape(trim(root))}/`, modifier: 'MATCHES_REGEX' } }, filter: { per_page: perPage } });
+      { file_filter: { path: { value: rootRegex(root), modifier: 'MATCHES_REGEX' } }, filter: { per_page: perPage } });
     return d.findFiles.files.map(fileOut);
   };
   /** The id of the tag, performer or studio of this name or alias (case ignored), created when Stash has none yet. */
@@ -192,12 +194,13 @@ export const pawViewRoot = (roots = []) => roots.find((r) => /^\/pawview(\/|$)/i
 
 /** Longest pair whose `from` side holds `p`, with that prefix swapped for its `to` side. */
 function swap(pairs, p, from, to, ci) {
+  if (!p) return null;   // a scene without a file
   const path = slash(p);
   let best = null;
   for (const pair of pairs) {
     if (!fullPair(pair)) continue;
     const root = trim(pair[from]);
-    if (inside(path, root, ci) && (!best || root.length > trim(best[from]).length)) best = pair;
+    if (inside(path, root, ci || winPath(pair[from])) && (!best || root.length > trim(best[from]).length)) best = pair;
   }
   return best && trim(best[to]) + path.slice(trim(best[from]).length);
 }
