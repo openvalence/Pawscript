@@ -65,8 +65,10 @@ async function grid(app) {
   if (s.listed || s.trackers.length || s.error) return why();
   if (s.queued) return;
   s.queued = 'grid';
+  const path = s.videoPath;
   app.toast('Loading the trackers: Fusion track starts when they are in', 'quiet');
   try { s.ensureListed(); await s.listingNow(); } finally { s.queued = ''; }
+  if (s.videoPath !== path) return;   // another video was opened meanwhile: the press was not for it
   return s.canGrid ? s.gridFrame({ span }) : why();
 }
 // effects are live (lib/finish.js): nothing else to take; a fill waiting under the playhead / range is enough (paw-essc)

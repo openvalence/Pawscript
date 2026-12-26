@@ -158,6 +158,7 @@ class Tracking {
   /** paw-b4iv.5: the shots the last T left out, grouped by kind (lib/track-plan.js leftOutGroups), shown as chips under the notice; null = none. */
   leftOut = $state.raw(null);
   stopping = $state(false);        // cancel() was asked; the job has not ended yet
+  _waits = false;                  // a Track waits for the last job to end (track-store.svelte.js jobOver)
   hasFrames = false;               // it is past its preparations (jobs-store.js BEFORE): there is something to keep
   keeps = false;                   // the running job can stop and keep what it has (paw-0z9: a Track of his)
   startedAt = $state(0);           // Date.now() when the current job started (elapsed time in the panel)
