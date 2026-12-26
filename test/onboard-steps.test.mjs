@@ -43,6 +43,10 @@ test('no card for Fusion track: the hint names what works here, never a paint fo
   assert.equal(at(list, pts(0, 5000), { id: 'run1', script: pts(0, 5000) }, true), 'check', 'after Flow track the check and the rest are the same');
   assert.equal(at([wholeShot(9000)]), 'cuts');
   for (const s of ['flow', 'part']) assert.doesNotMatch(LINES[s][1], /track\.gridFrame/);
+  const say = (noDescribe) => lineOf('cuts', 'scenes', () => ['X'], { noDescribe }).map((p) => p.t ?? '').join('');
+  assert.match(say(false), /Describe all/);
+  assert.doesNotMatch(say(true), /Describe/, 'its button is off on this PC');
+  assert.match(say(true), /^In the Shots panel, Detect finds the cuts\. /);
 });
 
 // QA walk: right after a video opened the hint said "Ctrl 2 Track tab: click the shot, ... paint", skipping Detect and Describe:

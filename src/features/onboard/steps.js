@@ -52,10 +52,12 @@ export const LINES = {
 };
 const TABS = { scenes: ['mode.scenes', 'Shots tab'], track: ['mode.track', 'Track tab'] };
 
-/** -> [{t} | {keys}] for the step, in the tab `mode`; keysFor(id) -> [binding] (an unbound command's key is left out). */
-export function lineOf(step, mode, keysFor) {
-  const [tab, text] = LINES[step] || [];
+/** -> [{t} | {keys}] for the step, in the tab `mode`; keysFor(id) -> [binding] (an unbound command's key is left out); noDescribe: its
+ *  button is off on this PC, so the line leaves it out. */
+export function lineOf(step, mode, keysFor, { noDescribe = false } = {}) {
+  let [tab, text] = LINES[step] || [];
   if (!text) return null;
+  if (noDescribe) text = text.replace(' and Describe all marks the actions', '');
   const out = [];
   const key = (id) => { const k = keysFor(id)?.[0]; if (k) out.push({ keys: k }); return !!k; };
   if (tab !== mode) { if (key(TABS[tab][0])) out.push({ t: ' ' }); out.push({ t: TABS[tab][1] + ': ' }); }

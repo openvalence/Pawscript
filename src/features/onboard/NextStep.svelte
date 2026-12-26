@@ -17,7 +17,7 @@
   const at = $derived.by(() => {
     const tr = peekTracking(app), T = app.doc.timeline, i = tr?.currentScene ?? -1, s = T.shots[i];
     const ghost = tr && s ? tr.ghost(tr.shotRunOf?.(s)?.id ?? '') : null;
-    return { T, i, ghost, noCard: !!tr?.listed && !tr.gridTracker, live: ghost && tr.bakeState(i).state === 'live' ? `${ghost.id} @ ${s.start_ms}` : '' };
+    return { T, i, ghost, noCard: !!tr?.listed && !tr.gridTracker, noDescribe: !!tr?.listed && !tr.describeParams, live: ghost && tr.bakeState(i).state === 'live' ? `${ghost.id} @ ${s.start_ms}` : '' };
   });
   const step = $derived(hintStep(app.settings, { ...factsOf(at.T, at.i, app.script, at.ghost, !!at.live && !played.has(at.live)), noCard: at.noCard }, { media: !!app.doc.media }));
   const live = $derived(at.live);   // its text only: `at` is a new object at each tick, which would end the check at the first one
@@ -28,7 +28,7 @@
   const busy = $derived(peekTracking(app)?.busy === 'track');
   const on = $derived((app.settings.values, hintsOn(app.settings) && !!app.doc.media));
   // while a track runs the row stays (nothing under it moves) and says so
-  const line = $derived(!on ? null : tourOn(app) ? [{ t: 'The guided tour shows the next step' }] : busy ? [{ t: 'Tracking. The next step shows here when it is done.' }] : step ? lineOf(step, app.mode, (id) => app.commands.keysFor(id)) : [{ t: 'You hid the hint for this step' }]);
+  const line = $derived(!on ? null : tourOn(app) ? [{ t: 'The guided tour shows the next step' }] : busy ? [{ t: 'Tracking. The next step shows here when it is done.' }] : step ? lineOf(step, app.mode, (id) => app.commands.keysFor(id), at) : [{ t: 'You hid the hint for this step' }]);
   const toRow = (node) => { document.querySelector('[data-hint-row]')?.append(node); return () => node.remove(); };   // moved out of its parent, so it leaves the row itself (paw-ww27e)
 </script>
 
