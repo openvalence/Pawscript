@@ -628,7 +628,7 @@ The **Shape** section holds the sizes of the rod. The sleeve is solved against t
 | **Glans girth** | Around the glans, halfway between the tip and the corona |
 | **Tip** | How blunt the tip is, from **pointed** to **blunt**. Compare the outline with yours |
 | **Corona** | How far the ridge stands out from the shaft. Measure across the ridge and across the shaft, and take half of the difference |
-| **Back edge** | How sharply the corona drops off behind. |
+| **Back edge** | How sharply the corona drops off behind |
 | **Tuck** | How far the shaft dips right behind the corona. Measure across the shaft and across the dip, and take half of the difference |
 | **Tuck length** | How long the dip is, from the corona to where the shaft is full again |
 | **Skin** | How thick the loose skin is. Pinch a fold and take half of it |

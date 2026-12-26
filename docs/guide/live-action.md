@@ -28,7 +28,7 @@ On a Radeon RX 9070 XT, finding the cuts runs at about 6 times real time and **F
 > Tab: **Shots**  
 > Panel: **Shots**  
 
-> **Note:** Turn it on before **Detect** and **Describe all**. The switch does not change cuts and strokes that are already there. If it was turned on later, run both again, and then **Flow track**. A message says so.
+> **Note:** Turn it on before **Detect** and **Describe all**. The switch does not change cuts and strokes that are already there. If it was turned on later, run both again, and then **Flow track**. The message that shows names only **Detect** and **Flow track**.
 
 **Live action**
 : Tells Pawscript that the video is filmed. It changes what is looked for and how the strokes are read, as in the table below. It belongs to the project, and undo takes it back. Leave it off for drawn and rendered animation.
