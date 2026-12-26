@@ -22,12 +22,12 @@ export const HOLD_MS = 1000;
 const JOIN_MS = 250;   // two parts' stretches this close in one scene: one "?"
 const N = /^sem_([a-z0-9_]+?)_n$/;
 
-/** A run's lost stretches: [{t0, t1, parts: [names], scene}] in time order (cached per channels object). */
+/** A run's lost stretches: [{t0, t1, parts: [names], scene}] in time order (cached per channels object and scenes: a cut moved keeps the channels). */
 const cache = new WeakMap();
 export function lostStretches(run) {
   const chs = run?.channels;
   if (!chs) return [];
-  if (cache.has(chs)) return cache.get(chs);
+  if (cache.get(chs)?.scenes === run.scenes) return cache.get(chs).out;
   const scenes = run.scenes?.length ? run.scenes : run.range ? [{ start_ms: run.range.start, end_ms: run.range.end }] : [];
   const raw = [];
   for (const [name, ch] of Object.entries(chs)) {
@@ -57,7 +57,7 @@ export function lostStretches(run) {
     if (p && q.t0 <= p.t1 + JOIN_MS) { p.t1 = Math.max(p.t1, q.t1); if (!p.parts.includes(q.part)) p.parts.push(q.part); } else out.push({ t0: q.t0, t1: q.t1, parts: [q.part], scene: q.scene });
   }
   out.sort((x, y) => x.t0 - y.t0);
-  cache.set(chs, out);
+  cache.set(chs, { scenes: run.scenes, out });
   return out;
 }
 
