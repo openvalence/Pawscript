@@ -8,6 +8,8 @@ from contextlib import contextmanager
 
 import numpy as np
 
+from pawtrack import gpu
+
 # label -> real Hydra 3.5 tag names (checked against the model's label list). No e621 tag for head/face/muzzle or
 # plain hands: head = mouth parts, hand = fingers ("paws" also fires on hindpaws, so it is left out).
 VOCAB = {
@@ -354,7 +356,7 @@ def shape_regions(bgr, regions, rec, heat=None, shape=None):
     if sam:
         import torch
         pred = _sam()
-        with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+        with torch.inference_mode(), gpu.autocast(torch):
             pred.set_image(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
     out = {}
     for name, b in bl.items():
@@ -366,7 +368,7 @@ def shape_regions(bgr, regions, rec, heat=None, shape=None):
                                   [np.unravel_index(np.argmax(hs[o]), hs[o].shape) for o in bl if o != name])
             ph, pw = b.shape
             xy = np.c_[(pts[:, 1] + 0.5) / pw * W, (pts[:, 0] + 0.5) / ph * H]
-            with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+            with torch.inference_mode(), gpu.autocast(torch):
                 ms, _, _ = pred.predict(point_coords=xy, point_labels=lab, multimask_output=True)
             m = max((fit_mask(c > 0, SEED_W, gh) for c in ms), key=lambda c: (c & bg).sum() / max((c | bg).sum(), 1))
             if m.sum() > SHAPE_MAX * bpx:
@@ -446,7 +448,7 @@ def track_masks(frames, masks0, step=None):
     keys = list(range(0, len(frames), step))
     got = {0: {n: np.asarray(masks0[n], bool) for n in names}}
     first, carry, todo = prep(frames[0]), None, keys[1:]
-    with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+    with torch.inference_mode(), gpu.autocast(torch):
         while todo:
             chunk, todo = todo[:TRACK_CHUNK], todo[TRACK_CHUNK:]
             head = [first] + ([carry[0]] if carry else [])
@@ -615,7 +617,7 @@ def sam_bodies(bgr, rec, k=2):
     H, W = bgr.shape[:2]
     gh = max(8, round(SEED_W * H / W))
     pred, out = _sam(), []
-    with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+    with torch.inference_mode(), gpu.autocast(torch):
         pred.set_image(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
         for r in rec.values():
             ms, sc, _ = pred.predict(point_coords=np.array([[r["peak"][0] * W, r["peak"][1] * H]]),

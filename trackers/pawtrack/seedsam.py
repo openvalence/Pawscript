@@ -21,6 +21,8 @@ Painted regions are for TRACKING and are never touched: these masks are only sug
 """
 import numpy as np
 
+from pawtrack import gpu
+
 # ------------------------------------------------------------------ constants (named; measured in experiments/seeder-probe/RESULTS.md)
 INNER_REL = 0.5        # extra positives lie in the blob's interior: edge distance >= this x its maximum
 SEP_INT = 0.5          # ... and at least this x sqrt(blob area) from the points already taken
@@ -455,7 +457,7 @@ def sam_predict(pred, rgb, size, key=None):
             kw["box"] = box * np.array([W, H, W, H], np.float32)
         if prior is not None:
             kw["mask_input"] = prior[None].astype(np.float32)
-        with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+        with torch.inference_mode(), gpu.autocast(torch):
             ms, sc, _ = pred.predict(multimask_output=not single, **kw)
         return np.stack([cv2.resize(np.asarray(m, np.float32), size, interpolation=cv2.INTER_AREA) for m in ms]), np.asarray(sc, float)
     return predict

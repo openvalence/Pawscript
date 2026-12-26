@@ -91,6 +91,21 @@ def pick(torch, ok):
                                         props[i].total_memory))
 
 
+def half(torch):
+    """The number format the big models run in on this card (paw-jdxv0): bf16 where the card has it. A GTX 16, RTX 20 or Quadro RTX (Turing)
+    only emulates it, 4 to 11 times slower than its fp16 (measured on a Quadro RTX 5000), and torch calls that supported. The GTX 16 cards
+    are known for NaNs out of fp16 convolutions: fp32 there, still about twice as fast as the emulation."""
+    if not torch.cuda.is_available() or torch.cuda.is_bf16_supported(including_emulation=False):
+        return torch.bfloat16
+    return torch.float32 if "GTX 16" in torch.cuda.get_device_name() else torch.float16
+
+
+def autocast(torch):
+    """torch.autocast on the card in half()'s format (fp32: off)."""
+    d = half(torch)
+    return torch.autocast("cuda", dtype=d, enabled=d != torch.float32)
+
+
 def short_dir(d):
     """d (made when missing), by its short 8.3 name when it holds a letter outside ASCII, as under a user folder named
     Jörg, or is over 130 characters. MIOpen opens no database under such a letter (every convolution failed on AMD),

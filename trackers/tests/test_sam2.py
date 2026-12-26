@@ -180,14 +180,14 @@ def test_batched_objects_keep_the_masks(tmp_path):
 
 
 @gpu
-def test_bf16_weights_keep_the_masks_and_scores(tmp_path, monkeypatch):
-    """paw-ky19b: SAM's Linear / Conv weights cast to bf16 once at load (sam2_mask._bf16_weights) give the very masks and
+def test_half_weights_keep_the_masks_and_scores(tmp_path, monkeypatch):
+    """paw-ky19b: SAM's Linear / Conv weights cast to bf16 once at load (sam2_mask._half_weights) give the very masks and
     scores autocast's per-call cast gave: the same bf16 values into the same kernels."""
     from pawtrack.trackers import sam2_mask
     go = rod_raw(tmp_path)
     sam2_mask._PRED.clear()
     with monkeypatch.context() as m:
-        m.setattr(sam2_mask, "_bf16_weights", lambda model, torch: None)
+        m.setattr(sam2_mask, "_half_weights", lambda model, torch: None)
         off = go()
     sam2_mask._PRED.clear()   # loaded again, cast this time
     on = go()

@@ -19,7 +19,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from pawtrack import MODELS_DIR
+from pawtrack import MODELS_DIR, gpu
 from pawtrack.maskruns import Line, Runs
 from pawtrack.registry import param, register
 from pawtrack.trackers import low_motion_note
@@ -400,7 +400,7 @@ def _track_painted(pred, prep, Frames, frames, objs, p, H, W, torch, dev):
     away = [(prep(still[t]), [None] * asked + [o["at"].get(t) for o in objs[asked:]]) for t in sorted({t for o in objs[asked:] for t in o["at"]} & set(still))]
     ts, body, fixed = [f0[0]], [seed[0]], {}
     fixf, carry, last, ends, area0, tprev = None, None, None, [None] * n, [None] * n, f0[0]   # carry: the last frame the part was on, last: of those that went out
-    amp = torch.autocast("cuda", dtype=torch.bfloat16) if dev == "cuda" else nullcontext()
+    amp = gpu.autocast(torch) if dev == "cuda" else nullcontext()
     with torch.inference_mode(), amp:
         while True:
             for t, img in islice(it, max(0, p["chunk_frames"] - len(body))):
@@ -504,13 +504,13 @@ def _park(k):
         _PARKED[k] = pred.to("cpu")
 
 
-def _bf16_weights(model, torch):
-    """paw-ky19b: on CUDA every SAM call runs under bf16 autocast, which casts each Linear / Conv weight and bias to bf16 on
+def _half_weights(model, torch):
+    """paw-ky19b: on CUDA every SAM call runs under autocast (gpu.half: bf16, or fp16), which casts each Linear / Conv weight and bias on
     every call (its cast cache is off under inference_mode): ~570 cast kernels a frame, half of the pass's launches. Cast
-    once here instead: the same bf16 values reach the same kernels, so the same masks (only autocast ever runs these)."""
+    once here instead: the same values reach the same kernels, so the same masks (only autocast ever runs these)."""
     for m in model.modules():
         if isinstance(m, (torch.nn.Linear, torch.nn.Conv1d, torch.nn.Conv2d, torch.nn.ConvTranspose2d)):
-            m.to(torch.bfloat16)
+            m.to(gpu.half(torch))
 
 
 COMPILED = (("image_encoder", False), ("memory_encoder", None), ("sam_prompt_encoder", None), ("sam_mask_decoder", None),
@@ -523,7 +523,6 @@ def _compile(pred):
     IoU 0.98 / depth r 0.995 against eager, inside SAM's own run-to-run spread (a chunk one frame shorter: r 0.989). Its
     max-autotune mode compiles for many minutes for no measured gain; reduce-overhead (CUDA graphs) gained 3 % and needs
     every output cloned (sam2 keeps them across frames)."""
-    from pawtrack import gpu
     if not gpu.compile_ok():
         return
     for name, dyn in COMPILED:
@@ -574,7 +573,7 @@ def track(frames, roi, p):
             else:
                 pred = build_sam2_video_predictor(MODELS[p["model"]][0], str(_checkpoint(p["model"])), device=dev)
                 if dev == "cuda":
-                    _bf16_weights(pred, torch)
+                    _half_weights(pred, torch)
                     _compile(pred)
             _PRED[p["model"], dev] = pred
     pred = _PRED[p["model"], dev]
@@ -623,7 +622,7 @@ def track(frames, roi, p):
     ts, body = [f0[0]], [first]
     carry, ends = None, None  # (frame tensor, mask) of the last emitted frame
     raws, c0 = [], None
-    amp = torch.autocast("cuda", dtype=torch.bfloat16) if dev == "cuda" else nullcontext()
+    amp = gpu.autocast(torch) if dev == "cuda" else nullcontext()
     with torch.inference_mode(), amp:
         while True:
             for t, img in islice(it, p["chunk_frames"] - len(body)):

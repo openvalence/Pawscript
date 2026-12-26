@@ -133,9 +133,9 @@ def to_tensor(bgr, hw, device):
 
 
 def load(path=None):
-    """The resident backbone (bf16 on the GPU). Counted by pawtrack/vram.py as "taggerine" (cap before the load, the measured size
+    """The resident backbone (gpu.half's format on the GPU). Counted by pawtrack/vram.py as "taggerine" (cap before the load, the measured size
     after); raises RuntimeError with a plain reason when it cannot run here (the callers fall back to Hydra)."""
-    from pawtrack import vram
+    from pawtrack import gpu, vram
     path = Path(path or WEIGHTS)
     if not path.is_file():
         raise RuntimeError(f"taggerine is not installed ({path} is missing)")
@@ -145,7 +145,7 @@ def load(path=None):
     vram.cap("taggerine", GB)
     if "m" not in _MODEL:
         with vram.loading("taggerine", _MODEL.clear):
-            _MODEL["m"] = Backbone(path, "cuda", torch.bfloat16)
+            _MODEL["m"] = Backbone(path, "cuda", gpu.half(torch))
     return _MODEL["m"]
 
 
