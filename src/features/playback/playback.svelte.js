@@ -299,7 +299,7 @@ class Playback {
     const name = this.#app.settings.get('playback.device', ''), mine = this.devices.find((x) => x.linear.length && x.name === name);
     if (this.deviceIndex == null || (mine && !this.enabled && this.device.name !== name)) {
       const d = mine || this.devices.find((x) => x.linear.length);
-      if (d) { this.deviceIndex = d.index; this.lost = ''; }
+      if (d) { this.deviceIndex = d.index; if (this.lost) this.lost = this.error = ''; }
     }
     this.#syncOutput();
   }
@@ -337,7 +337,7 @@ class Playback {
     this.sent++;
     // refused (a BLE write timing out, the device not answering): it may or may not have run, so the position is unknown;
     // playback goes off as for a device that left, so a device that answers again never moves by itself
-    const sent = this.#bridge.linear(d.index, lin.feature, position, ms).then(() => { if (this.lost && this.deviceIndex === d.index) this.lost = ''; }).catch((e) => {
+    const sent = this.#bridge.linear(d.index, lin.feature, position, ms).then(() => { if (this.lost && this.deviceIndex === d.index) this.lost = this.error = ''; }).catch((e) => {
       this.error = this.lost = e?.message || String(e);
       if (this.deviceIndex === d.index && !this.valenceReady) this.#halt(`Device not responding: ${d.name}. Playback off`);
     });

@@ -232,3 +232,14 @@ test('two strokers: the one picked last is taken when it shows up second; never 
   say([A, B]);
   assert.deepEqual([P.device.name, P.enabled], ['A', true], 'what plays stays');
 });
+
+test('a device that answers again takes its error off the panel', async (ctx) => {
+  const { app, F, P } = await toy(ctx), linear = F.linear;
+  F.linear = async () => { throw new Error('write timed out'); };
+  await wait(() => !P.enabled, 3000, 'off');
+  assert.equal(P.error, 'write timed out');
+  F.linear = linear;
+  P.setEnabled(true);
+  await wait(() => !P.lost, 3000, 'answers');
+  assert.equal(P.error, '');
+});
