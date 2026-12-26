@@ -247,3 +247,7 @@ test('sortCards: by what the card shows; a card without the value goes last in b
   assert.deepEqual(names('status', true), ['clip 2', 'Alpha', 'Clip 10']);
   assert.deepEqual(names('nonsense'), names('title'));
 });
+
+test('tagsOf: every tag of the library, past the 50 one card can have', () => {
+  assert.equal(tagsOf(Array.from({ length: 80 }, (_, i) => ({ tags: ['t' + i] }))).length, 80);
+});

@@ -21,7 +21,8 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 /** A tag as stored: trimmed, inner spaces collapsed, at most 40 characters ('' = none). */
 export const cleanTag = (t) => String(t ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
-const cleanTags = (tags) => (Array.isArray(tags) ? tags : []).map(cleanTag).filter((t, i, a) => t && a.findIndex((x) => same(x, t)) === i).slice(0, MAX_TAGS);
+const uniqueTags = (tags) => (Array.isArray(tags) ? tags : []).map(cleanTag).filter((t, i, a) => t && a.findIndex((x) => same(x, t)) === i);
+const cleanTags = (tags) => uniqueTags(tags).slice(0, MAX_TAGS);
 
 /** The library from the stored value; anything that does not fit is dropped, never thrown. */
 export function readLibrary(raw) {
@@ -200,4 +201,4 @@ export function filterCards(cards, { q = '', tags = [], status = [], base = '', 
     && (!need.length || need.every((s) => wordsOf(c, at).includes(s))));
 }
 /** The tags on these cards, once each, by name. */
-export const tagsOf = (cards) => cleanTags(cards.flatMap((c) => c.tags || [])).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+export const tagsOf = (cards) => uniqueTags(cards.flatMap((c) => c.tags || [])).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
