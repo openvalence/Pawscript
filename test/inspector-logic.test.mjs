@@ -342,3 +342,23 @@ test('pasteSnippet at the playhead, fit to range', () => {
   pasteSnippet(app, sn, { fit: true });
   assert.ok(app.doc.axes.stroke.some((a) => a.at === 5000 && a.pos === 90));
 });
+
+// The lane's lock keeps the points as they are (docs/guide: "Protects the points of the active lane from every edit"): Alt+I, Alt+P,
+// Alt+V and the panels' fields too, not only the lane's own keys and drags
+test('a locked lane keeps its points: transforms, batch rows, the point fields and a pasted snippet', () => {
+  const app = mockApp({ stroke: zig(5), roll: zig(5) }), said = [];
+  app.laneEditable = (axis) => axis !== 'stroke';
+  app.toast = (m) => said.push(m);
+  app.doc.selection = { axis: 'stroke', ats: new Set([100, 200]) };
+  const was = app.doc.axes.stroke, roll = app.doc.axes.roll;
+  assert.deepEqual([applyTransform(app, op('invert'), {}, 'selection')].map((r) => [r.ok, r.changed]), [[false, false]]);
+  assert.equal(applyBatch(app, 'shift', 20), null);
+  assert.equal(applyPoint(app, 100, { pos: 3 }), 100);
+  assert.equal(pasteSnippet(app, makeSnippet(S([0, 10], [50, 90]), 'S')), 0);
+  assert.equal(app.doc.axes.stroke, was);
+  assert.equal(said.length, 3, 'each says why (a transform by its result)');
+  assert.ok(applyTransform(app, op('selectTurns'), {}, 'selection').ok, 'selecting is no edit');
+  assert.ok(applyTransform(app, op('invert'), {}, 'all').changed);
+  assert.equal(app.doc.axes.stroke, was, 'All axes leaves the locked one alone');
+  assert.notEqual(app.doc.axes.roll, roll);
+});

@@ -33,7 +33,7 @@ class LanesState {
   plotH = $state({});            // axis -> its plot's px (the canvas without the edge band): the header cell's scale
   els = {};                      // axis -> the lane's canvas element (set by LaneView; not reactive)
 
-  constructor(app) { this.app = app; }
+  constructor(app) { this.app = app; app.laneEditable = (axis) => this.editable(axis); }   // laneEditable: the lock and Solo, for the panels that edit points (inspector/actions.js)
 
   /** Client (viewport) coordinates of (at, pos) on a lane, or null if that lane is not mounted. */
   screenPoint(axis, at, pos) {

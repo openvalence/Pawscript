@@ -47,6 +47,11 @@ export function computeScope(app, op, params, scopeId) {
   return { sc, results };
 }
 
+/** The lane is locked (or another one is on Solo): its points stay as they are. -> true, said in a toast. */
+const lockedWhy = (axis) => `${axis} is locked, or another lane is on Solo`;
+const locked = (app, axis) => app.laneEditable?.(axis) === false;
+const refused = (app, axis) => locked(app, axis) && (app.toast?.(lockedWhy(axis), 'quiet'), true);
+
 const isChange = (r) => { const d = diffScripts(r.before, r.script); return d.added || d.removed || d.moved; };
 
 /** Apply a transform as ONE undo entry. -> {ok, changed, message} */
@@ -60,7 +65,8 @@ export function applyTransform(app, op, rawParams, scopeId, label = op.title) {
     select(app, r.axis, r.ats);
     return { ok: true, changed: false, message: `${r.ats.length} point${r.ats.length === 1 ? '' : 's'} selected` };
   }
-  const changed = results.filter(isChange);
+  const all = results.filter(isChange), changed = all.filter((r) => !locked(app, r.axis));
+  if (all.length && !changed.length) return { ok: false, changed: false, message: lockedWhy(all[0].axis) };
   if (!changed.length) return { ok: true, changed: false, message: `${op.title}: no change` };
   app.transact(label, () => {
     for (const r of changed) app.edit(label, r.axis, r.script);
@@ -93,7 +99,7 @@ export function applyBatch(app, kind, v, { coalesce = false } = {}) {
   let ats = app.doc.selection?.axis === ax ? new Set(app.doc.selection.ats) : new Set();
   const r = pointRange(app);
   if (!ats.size && r) ats = new Set(script.filter((a) => a.at >= r.t0 && a.at <= r.t1).map((a) => a.at));
-  if (!ats.size) return null;
+  if (!ats.size || refused(app, ax)) return null;
   const res = batchEdit(script, ats, kind, v);
   if (res.script === script) return null;
   const label = { set: 'Set position', offset: 'Offset position', scale: 'Scale position', shift: 'Shift time', tscale: 'Scale time' }[kind];
@@ -104,6 +110,7 @@ export function applyBatch(app, kind, v, { coalesce = false } = {}) {
 /** Edit one point's time and/or pos. */
 export function applyPoint(app, at, change, { coalesce = false } = {}) {
   const ax = app.doc.activeAxis, script = scriptOf(app, ax);
+  if (refused(app, ax)) return at;
   const res = movePoint(script, at, change);
   if (res.script === script) return at;
   const label = change.pos != null && change.at == null ? 'Set point position' : 'Move point';
@@ -129,6 +136,7 @@ export function gesture(app) {
 /** Paste a snippet at the playhead (or `atMs`). -> count. */
 export function pasteSnippet(app, snip, opts = {}, atMs = playheadFrameStart(app.player)) {
   const ax = app.doc.activeAxis, script = scriptOf(app, ax);
+  if (refused(app, ax)) return 0;
   const r = opts.fit ? pointRange(app) : null, fitMs = r ? r.t1 - r.t0 : 0;
   const at = r ? r.t0 : Math.round(atMs);
   const res = placeSnippet(script, snip, at, { ...opts, fitMs });
