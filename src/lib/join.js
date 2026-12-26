@@ -244,8 +244,14 @@ export function halves(k0, same) {
   return Math.max(1, k);
 }
 
-/** The join at cut c applied to cur (p = joinParams; from / to as joinGeom). -> Script. */
+/** The join at cut c applied to cur (p = joinParams; from / to as joinGeom). -> Script. It reads and writes only joinGeom's reach around
+ *  the cut, so only that is worked on: with a Join on every cut of a long video, each one used to rebuild and compare the whole script. */
 export function joinFx(cur, c, p, from, to) {
+  const W = REACH + Math.max(p.fadeL, p.fadeR), lo = lowerBound(cur, c - W), hi = lowerBound(cur, c + W);
+  const near = cur.slice(lo, hi), out = joinNear(near, c, p, from, to);
+  return out === near ? cur : [].concat(cur.slice(0, lo), out, cur.slice(hi));
+}
+function joinNear(cur, c, p, from, to) {
   const g = joinGeom(cur, c, p, from, to);
   if (!g) return cur;
   const { lastA, firstB, bandA, bandB, meet, halfMs } = g, m = p.type === 'hard' ? 0 : p.match;
