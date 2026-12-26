@@ -512,7 +512,12 @@ pub fn write_atomic_with(path: &Path, fill: impl FnOnce(&mut File) -> io::Result
 }
 
 /// fsync a filled temp file and rename it onto `target` (retried on Windows' transient refusals); an error removes it.
-pub(crate) fn persist(mut tmp: tempfile::NamedTempFile, dir: &Path, target: &Path, path: &Path) -> Result<()> {
+pub(crate) fn persist(tmp: tempfile::NamedTempFile, dir: &Path, target: &Path, path: &Path) -> Result<()> {
+  persist_as(tmp, dir, target, path, true)
+}
+
+/// `persist`; replace false: a file already at `target` is an error (`exists`) and stays.
+pub(crate) fn persist_as(mut tmp: tempfile::NamedTempFile, dir: &Path, target: &Path, path: &Path, replace: bool) -> Result<()> {
   tmp.as_file().sync_all().at(path)?;
   #[cfg(unix)]
   {
@@ -523,7 +528,7 @@ pub(crate) fn persist(mut tmp: tempfile::NamedTempFile, dir: &Path, target: &Pat
   }
   let mut attempt = 0;
   loop {
-    match tmp.persist(target) {
+    match if replace { tmp.persist(target) } else { tmp.persist_noclobber(target) } {
       Ok(_) => break,
       Err(e) if attempt < 10 && transient(&e.error) => {
         attempt += 1;
@@ -549,10 +554,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<Written> {
 pub fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
   let (mut tmp, dir, target) = temp_beside(path)?;
   tmp.write_all(bytes).at(path)?;
-  tmp.as_file().sync_all().at(path)?;
-  tmp.persist_noclobber(&target).map_err(|e| Error::io(e.error, path))?;
-  sync_dir(&dir);
-  Ok(())
+  persist_as(tmp, &dir, &target, path, false)
 }
 
 // ---------------------------------------------------------------- backups
@@ -606,13 +608,19 @@ pub struct SaveResult {
   pub unchanged: bool,
 }
 
-/// `video.funscript` -> `video.funscript.bak`, then `video.funscript.2.bak`, ...
+/// `video.funscript` -> `video.funscript.bak`, then `video.funscript.2.bak`, ... (the name's end cut where both together would
+/// be over the 255 a file name may be: without a backup the save itself is refused).
 pub fn bak_name(name: &str, n: u32) -> String {
-  if n <= 1 {
-    format!("{name}.bak")
-  } else {
-    format!("{name}.{n}.bak")
-  }
+  let end = if n <= 1 { ".bak".to_string() } else { format!(".{n}.bak") };
+  let mut len = end.len();
+  let name: String = name
+    .chars()
+    .take_while(|c| {
+      len += c.len_utf16();
+      len <= 255
+    })
+    .collect();
+  name + &end
 }
 
 /// Copies `current` (the bytes now at `path`) to the first free `.bak` name, or
@@ -801,6 +809,19 @@ mod tests {
     assert!(got.ends_with("-p.pawruns"), "{got}");
     assert_eq!(fs::read(&got).unwrap(), b"PAWRUNS1 runs");
     assert_eq!(remove_recoverably(&aside, &aside, 0).unwrap_err().code, "invalid_input");
+  }
+
+  /// A script whose name leaves no room for `.bak` can still be saved over, and what it held is kept.
+  #[test]
+  fn a_name_with_no_room_for_bak_still_gets_its_backup() {
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join(format!("{}.funscript", "n".repeat(245)));
+    fs::write(&p, b"foreign").unwrap();
+    let r = write_with_backup(&places(t.path()), &p, b"ours", 3, None).unwrap();
+    assert_eq!(fs::read(r.first_backup.unwrap()).unwrap(), b"foreign");
+    fs::write(&p, b"foreign again").unwrap();
+    let r = write_with_backup(&places(t.path()), &p, b"ours again", 3, None).unwrap();
+    assert_eq!(fs::read(r.first_backup.unwrap()).unwrap(), b"foreign again");
   }
 
   /// Names a scripter's files really have, one near the 255 a file name may be, a folder past the old 260 limit, and all of it

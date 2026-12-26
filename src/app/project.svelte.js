@@ -2439,7 +2439,7 @@ class Project {
     const be = this.app.backend;
     if (typeof be.autosaveList !== 'function') return;
     try {
-      for (const c of await be.autosaveList()) {
+      for (const c of await be.autosaveList(this.path)) {
         if ((c.project_path && this.path && L.pathKey(c.project_path) === L.pathKey(this.path)) || this.#sessions.has(c.session)) await quiet(be.autosaveClear(c.id));
       }
     } catch (e) { console.warn('[project] autosaves not cleared:', e); }

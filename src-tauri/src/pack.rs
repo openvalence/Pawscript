@@ -626,8 +626,7 @@ pub fn unpack(job: &Job, pack: &Path, dir: &Path, emit: &dyn Fn(Event), writable
       if &got != sha {
         return Err(Error::new("corrupt", format!("{name}: its contents do not match the pack's manifest (damaged or changed)")));
       }
-      tmp.as_file().sync_all().at(target)?;
-      tmp.persist_noclobber(long.join(target.file_name().unwrap_or_default())).map_err(|e| Error::io(e.error, target))?;
+      crate::files::persist_as(tmp, &long, &long.join(target.file_name().unwrap_or_default()), target, false)?; // retried: a scanner holds a new file for a moment
       written.push((target.clone(), sha.clone()));
     }
     Ok(())
@@ -663,6 +662,32 @@ mod tests {
       Entry { name: "clip.funscript".into(), role: Some("script".into()), path: None, text: Some("{\"actions\":[]}".into()) },
       Entry { name: "clip.pawproj".into(), role: Some("project".into()), path: None, text: Some("{\"format\":\"pawproj\"} ü".into()) },
     ]
+  }
+
+  /// An antivirus or a share holds a file just written for a moment, and its rename is refused until it lets go: unpacking
+  /// waits for it as every other write does, instead of taking back all it had unpacked.
+  #[cfg(windows)]
+  #[test]
+  fn unpack_waits_out_a_scanner() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let t = tempfile::tempdir().unwrap();
+    let (dest, out) = (t.path().join("c.paw"), t.path().join("out"));
+    write(&Job::default(), &dest, &man(), &entries(t.path()), &|_| {}, false).unwrap();
+    let held = std::sync::atomic::AtomicBool::new(false);
+    // the scanner: opens the first temp file without FILE_SHARE_DELETE while it is written, lets go 200 ms later
+    let scan = |_: Event| {
+      if held.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+      }
+      let tmp = fs::read_dir(&out).unwrap().map(|e| e.unwrap().path()).next().unwrap();
+      let f = fs::OpenOptions::new().read(true).share_mode(1 | 2).open(tmp).unwrap();
+      std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        drop(f);
+      });
+    };
+    let got = unpack(&Job::default(), &dest, &out, &scan, &|_| Ok(()), None).unwrap();
+    assert!(held.into_inner() && got.iter().all(|(p, _)| p.is_file()));
   }
 
   #[test]

@@ -68,7 +68,7 @@ export const recentList = () => invoke('recent_list');
 export const recentAdd = (path) => invoke('recent_add', { path });
 export const recentRemove = (path) => invoke('recent_remove', { path }); // no path = clear
 export const autosaveWrite = ({ projectPath, session, title, content, keep }) => invoke('autosave_write', { projectPath, session, title, content, keep });
-export const autosaveList = () => invoke('autosave_list');
+export const autosaveList = (projectPath = null) => invoke('autosave_list', { projectPath });
 export const autosaveClear = (id) => invoke('autosave_clear', { id });
 
 export const mediaProbe = (path) => invoke('media_probe', { path });

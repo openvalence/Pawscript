@@ -160,7 +160,7 @@ Writes one snapshot (`content` = the `.pawproj` JSON text) and keeps the newest 
 per open document (`[A-Za-z0-9_-]{1,64}`, e.g. `crypto.randomUUID()`). With `projectPath` the folder is keyed
 by the project (`p-<hash>`), else by session (`u-<session>`). Call every N seconds while dirty.
 
-### `autosave_list()` → `[Candidate]` (newest first)
+### `autosave_list(projectPath?)` → `[Candidate]` (newest first; projectPath: the open project, listed under that path)
 ```
 { id, project_path|null, session, title, updated_ms,
   snapshots: [{id, path, saved_ms, size}],     // newest first; read with read_text(path)

@@ -175,4 +175,7 @@ test('lenient parse: a null entry, a duplicate id and a reversed span are repair
   const snap = 'autosave/p/1.pawproj';
   const be = { async autosaveList() { return [{ id: 'p', project_path: 'C:/x/clip.pawproj', unsaved_work: true, snapshots: [{ path: snap }] }]; }, async readText(p) { if (p === snap) return file({ chapters: [null] }); throw new Error('nf'); } };
   assert.ok(await findCandidate(be, { projectPath: 'C:/x/clip.pawproj' }), 'the snapshot is offered');
+  // autosaved as W:\, open now as \\nas\: only the shell knows both are one file, so it is asked with the open path (store.rs autosave_list)
+  const nas = { ...be, async autosaveList(p) { return [{ id: 'p', project_path: p === '\\\\nas\\v\\clip.pawproj' ? p : 'W:\\clip.pawproj', unsaved_work: true, snapshots: [{ path: snap }] }]; } };
+  assert.ok(await findCandidate(nas, { projectPath: '\\\\nas\\v\\clip.pawproj' }), 'offered under the other name of the share');
 });
