@@ -348,16 +348,16 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .two img { border: 1px solid var(--line-3); }
 @media (max-width: 860px) { .player { grid-template-columns: 1fr; } .two { gap: 6px; } }
 </style>
-<script type="importmap">{"imports":{"/js/10-hero.js":"/js/10-hero.js?v=3dea2802","/js/20-trust.js":"/js/20-trust.js?v=01438f04","/js/30-how.js":"/js/30-how.js?v=4825d4f3","/js/50-speed.js":"/js/50-speed.js?v=be6c4ad2","/js/70-features.js":"/js/70-features.js?v=90a5a04b","/js/80-requirements.js":"/js/80-requirements.js?v=fef749d5","/js/90-download.js":"/js/90-download.js?v=e13488fa","/js/95-help.js":"/js/95-help.js?v=a2bc21f1","/js/core.js":"/js/core.js?v=4c3f3152","/js/film.js":"/js/film.js?v=2611c4ee","/js/view.js":"/js/view.js?v=298d570c","/media/demo.json":"/media/demo.json?v=4af1a369","/media/f1.json":"/media/f1.json?v=044b4985","/media/job.json":"/media/job.json?v=640c07e5","/media/looks.json":"/media/looks.json?v=924c1325","/media/script.json":"/media/script.json?v=937b214f","/media/still.webp":"/media/still.webp?v=25ce83ee"}}</script>
+<script type="importmap">{"imports":{"/js/10-hero.js":"/js/10-hero.js?v=3dea2802","/js/20-trust.js":"/js/20-trust.js?v=01438f04","/js/30-how.js":"/js/30-how.js?v=4825d4f3","/js/50-speed.js":"/js/50-speed.js?v=c56af3a7","/js/70-features.js":"/js/70-features.js?v=90a5a04b","/js/80-requirements.js":"/js/80-requirements.js?v=fef749d5","/js/90-download.js":"/js/90-download.js?v=5f4bde91","/js/95-help.js":"/js/95-help.js?v=a2bc21f1","/js/core.js":"/js/core.js?v=4c3f3152","/js/film.js":"/js/film.js?v=2611c4ee","/js/view.js":"/js/view.js?v=298d570c","/media/demo.json":"/media/demo.json?v=4af1a369","/media/f1.json":"/media/f1.json?v=044b4985","/media/job.json":"/media/job.json?v=640c07e5","/media/looks.json":"/media/looks.json?v=924c1325","/media/script.json":"/media/script.json?v=937b214f","/media/still.webp":"/media/still.webp?v=25ce83ee"}}</script>
 <link rel="modulepreload" href="/js/core.js?v=4c3f3152">
 <link rel="modulepreload" href="/js/view.js?v=298d570c">
 <script type="module" src="/js/film.js?v=2611c4ee"></script>
 <script type="module" src="/js/10-hero.js?v=3dea2802"></script>
 <script type="module" src="/js/30-how.js?v=4825d4f3"></script>
 <script type="module" src="/js/20-trust.js?v=01438f04"></script>
-<script type="module" src="/js/50-speed.js?v=be6c4ad2"></script>
+<script type="module" src="/js/50-speed.js?v=c56af3a7"></script>
 <script type="module" src="/js/80-requirements.js?v=fef749d5"></script>
-<script type="module" src="/js/90-download.js?v=e13488fa"></script>
+<script type="module" src="/js/90-download.js?v=5f4bde91"></script>
 <script type="module" src="/js/70-features.js?v=90a5a04b"></script>
 <script type="module" src="/js/95-help.js?v=a2bc21f1"></script>
 <script>{ const to = {"s-features":"features","s-more":"features","fusion":"how","tracker":"how","draw":"how","s-req":"requirements","s-download":"download","s-pawplayer":"pawplayer","s-discord":"help","s-source":"free"}[location.hash.slice(1)]; if (to) location.replace('#' + to); }</script>
@@ -560,18 +560,18 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
 
 <section class="speed" id="speed" aria-labelledby="h-speed">
   <header class="head">
-    <h2 id="h-speed">Flow track reads an hour of video in 4 minutes</h2>
-    <p>It is the quick pass over a whole video. <b>Detect</b> comes first and takes 10 minutes, so a first draft of that hour is there after 14. Timed on a <b>Radeon RX&nbsp;9070&nbsp;XT</b>.</p>
+    <h2 id="h-speed">Flow track reads an hour of video in under 2 minutes</h2>
+    <p>It is the quick pass over a whole video. <b>Detect</b> comes first and takes 6 minutes, so a first draft of that hour is there after 7 and a half. Timed on an <b>NVIDIA RTX&nbsp;4090</b>. A Radeon RX&nbsp;9070&nbsp;XT takes 14 minutes.</p>
   </header>
   <figure class="race" data-race>
     <dl class="clocks">
-      <div><dt class="k you">Time passed</dt><dd data-t="watch">4:00</dd></div>
+      <div><dt class="k you">Time passed</dt><dd data-t="watch">1:37</dd></div>
       <div><dt class="k flow">Flow track has read</dt><dd data-t="flow">1:00:00</dd></div>
     </dl>
     <div class="hour" data-hour>
       <i class="full"></i><canvas aria-hidden="true"></canvas><i class="played" data-one></i>
       <span class="grab" data-grab aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></span>
-      <input type="range" min="0" max="240" step="1" value="240" data-when aria-label="Time on the clock">
+      <input type="range" min="0" max="97" step="1" value="97" data-when aria-label="Time on the clock">
     </div>
     <p class="ticks" data-ticks aria-hidden="true"><span>0</span><span>15</span><span>30</span><span>45</span><span>60 min</span></p>
     <figcaption><span class="drag">Drag the blue handle to move the clock. </span><span class="made"><span data-fast hidden>Shown 30 times faster. </span>The strokes are an example.</span></figcaption>
@@ -582,14 +582,14 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
     <input id="len" type="range" min="5" max="180" step="5" value="60">
   </div>
   <dl class="draft">
-    <div><dt class="k shots">Detect, about 6x real time</dt><dd data-shots>10 min</dd></div>
-    <div><dt class="k flow">Flow track, 15x real time</dt><dd data-flow>4 min</dd></div>
-    <div class="sum"><dt>First draft, both together</dt><dd data-draft>14 min</dd></div>
+    <div><dt class="k shots">Detect, about 10x real time</dt><dd data-shots>6 min</dd></div>
+    <div><dt class="k flow">Flow track, 37x real time</dt><dd data-flow>1 min 37 s</dd></div>
+    <div class="sum"><dt>First draft, both together</dt><dd data-draft>7 min 37 s</dd></div>
   </dl>
   <div class="and">
-    <p>Detect and Flow track together are over <b>5x faster than the tracking of version 0.2.1</b>, on the same videos and the same card.</p>
-    <p><b>Fusion track</b> takes about as long as the shot plays, or a few times that. On an <b>NVIDIA RTX 4090</b>, a 46 second clip took 28 seconds with 128 points. The default of 512 points takes longer.</p>
-    <details class="fold" data-fold open><summary>How it was measured</summary><p class="tiny">Detect and Flow track: six live action videos, 1 hour together, with the picture model on, which reads the strokes of filmed video. Fusion track: 1280 x 720 at 30 fps, two painted parts, loading the model included, one run.</p></details>
+    <p>Detect and Flow track together are over <b>5x faster than the tracking of version 0.2.1</b>, on the same videos and the same Radeon RX&nbsp;9070&nbsp;XT.</p>
+    <p><b>Fusion track</b> takes about as long as the shot plays, or a few times that. On the 4090, a 46 second clip took 28 seconds with 128 points. The default of 512 points takes longer.</p>
+    <details class="fold" data-fold open><summary>How it was measured</summary><p class="tiny">Detect and Flow track: live action videos of about 1 hour together, four on the 4090 and six on the Radeon, with the picture model on, which reads the strokes of filmed video. Fusion track: 1280 x 720 at 30 fps, two painted parts, loading the model included, one run.</p></details>
   </div>
 </section>
 
@@ -674,10 +674,10 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
 </section>
 
 <section class="start" id="start" aria-labelledby="h-start">
-  <div class="top"><h2 id="h-start"><span data-lead>Your first draft in about</span> <span class="nb" data-total>11 minutes</span></h2>
+  <div class="top"><h2 id="h-start"><span data-lead>Your first draft in about</span> <span class="nb" data-total>10 minutes</span></h2>
     <p class="line"><span data-video>For a 10 minute video, at</span> <span class="seg" role="group" aria-label="Speed of your internet connection, in Mbit/s"><button type="button" data-mbit="50" aria-pressed="false">50</button><button type="button" data-mbit="100" aria-pressed="true">100</button><button type="button" data-mbit="500" aria-pressed="false">500</button></span> Mbit/s</p></div>
-  <p class="tiny who">The download is counted <span data-who>for an NVIDIA card</span>. <a href="#requirements">Change the card</a> <span data-slow>The draft was timed on a Radeon RX 9070 XT. Other cards differ.</span></p>
-  <div class="time" aria-hidden="true" data-msix="82842092"><i class="s-file"></i><i class="s-dl" style="flex-grow:7.2"><span>Download <b data-dl>7 minutes</b></span></i><i class="s-un" style="flex-grow:1"><span>Unpack <b>1 minute</b></span></i><i class="s-dr" style="flex-grow:2.33"><span>First draft <b data-draft>2 min 20 s</b></span></i></div>
+  <p class="tiny who">The download is counted <span data-who>for an NVIDIA card</span>. <a href="#requirements">Change the card</a> <span data-slow>The draft was timed on an NVIDIA RTX 4090. Other cards differ.</span></p>
+  <div class="time" aria-hidden="true" data-msix="82842092"><i class="s-file"></i><i class="s-dl" style="flex-grow:7.2"><span>Download <b data-dl>7 minutes</b></span></i><i class="s-un" style="flex-grow:1"><span>Unpack <b>1 minute</b></span></i><i class="s-dr" style="flex-grow:1.27"><span>First draft <b data-draft>1 min 15 s</b></span></i></div>
   <ol>
     <li class="s-file">
       <div class="s-pic" role="img" aria-label="A drawing of the Windows installer. It shows the name Pawscript, the version, the line Uses all system resources and the button Install."><div class="win"><p class="w-t"><img src="/icons/icon-256.png?v=fc20adf1" width="34" height="34" alt="" loading="lazy">Install Pawscript?</p><p>Version 0.3.0<br>Uses all system resources</p><span class="w-b">Install</span></div></div>
@@ -687,7 +687,7 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
       <h3>Press Download, once</h3><p>This fetches <span data-what>the tracker and its models</span>, <span data-size>5.4 GB for an NVIDIA card</span>. It takes <span data-dl>7 minutes</span>, and a minute more to unpack.</p></li>
     <li class="s-dr">
       <div class="s-pic strip" aria-hidden="true"><div class="s-cuts"><i style="flex:3"></i><i style="flex:2"></i><i style="flex:4"></i><i style="flex:1.4"></i><i style="flex:2.6"></i></div><div class="s-line"><svg class="still" viewBox="0 0 864 100" preserveAspectRatio="none" aria-hidden="true"><clipPath id="s7600"><path d="M0 -9H864V109H0z"/></clipPath><path clip-path="url(#s7600)" d="M-48 100C-23 100 1 0 26 0C42 0 58 100 74 100C78 100 82 100 86 100C101 100 116 0 131 0C132 0 133 0 134 0C141 0 147 0 154 0C170 0 186 8 202 19C212 26 223 86 234 86C238 86 242 86 246 86C252 86 257 86 262 86C266 86 269 69 272 62C284 37 295 0 307 0C316 0 324 23 333 39C341 55 350 100 358 100C363 100 367 97 371 94C388 83 405 0 422 0C441 0 459 91 477 97C481 99 485 100 490 100C496 100 502 65 509 51C517 32 526 0 534 0C554 0 573 44 592 44C606 44 620 44 634 44C649 44 663 0 678 0C679 0 681 0 682 0C693 0 705 77 717 77C727 77 738 7 749 7C759 7 770 77 781 77C793 77 804 7 816 7C827 7 837 77 848 77C860 77 871 7 883 7" vector-effect="non-scaling-stroke"/></svg></div></div>
-      <h3>Open a video, press Detect, then Flow track</h3><p>For filmed video, turn on <b>Live action</b> before Detect. <span data-both>Both take 2 min 20 s for a 10 minute video on a Radeon RX 9070 XT.</span> The tour shows how to go on from there.</p></li>
+      <h3>Open a video, press Detect, then Flow track</h3><p>For filmed video, turn on <b>Live action</b> before Detect. <span data-both>Both take 1 min 15 s for a 10 minute video on an NVIDIA RTX 4090.</span> The tour shows how to go on from there.</p></li>
   </ol>
 
   <details class="folds" data-fold open>

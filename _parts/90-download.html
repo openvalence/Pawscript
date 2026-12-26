@@ -1,5 +1,5 @@
 <!-- 90 Download and start. Every size, version, date and checksum comes from _release.json. The minutes are worked out in js/90-download.js:
-     sizes by the connection, one minute to unpack, and 10 minutes of video at 6x (Detect) and 15x (Flow track) on an RX 9070 XT. -->
+     sizes by the connection, one minute to unpack, and 10 minutes of video at 10x (Detect) and 37x (Flow track) on an RTX 4090, or 6x and 15x on an RX 9070 XT. -->
 <section class="get" id="download" aria-labelledby="h-get">
   <div class="main">
     <h2 id="h-get">Download Pawscript {{version}}</h2>
@@ -19,10 +19,10 @@
 </section>
 
 <section class="start" id="start" aria-labelledby="h-start">
-  <div class="top"><h2 id="h-start"><span data-lead>Your first draft in about</span> <span class="nb" data-total>11 minutes</span></h2>
+  <div class="top"><h2 id="h-start"><span data-lead>Your first draft in about</span> <span class="nb" data-total>10 minutes</span></h2>
     <p class="line"><span data-video>For a 10 minute video, at</span> <span class="seg" role="group" aria-label="Speed of your internet connection, in Mbit/s"><button type="button" data-mbit="50" aria-pressed="false">50</button><button type="button" data-mbit="100" aria-pressed="true">100</button><button type="button" data-mbit="500" aria-pressed="false">500</button></span> Mbit/s</p></div>
-  <p class="tiny who">The download is counted <span data-who>for an NVIDIA card</span>. <a href="#requirements">Change the card</a> <span data-slow>The draft was timed on a Radeon RX 9070 XT. Other cards differ.</span></p>
-  <div class="time" aria-hidden="true" data-msix="{{msix.size}}"><i class="s-file"></i><i class="s-dl" style="flex-grow:7.2"><span>Download <b data-dl>7 minutes</b></span></i><i class="s-un" style="flex-grow:1"><span>Unpack <b>1 minute</b></span></i><i class="s-dr" style="flex-grow:2.33"><span>First draft <b data-draft>2 min 20 s</b></span></i></div>
+  <p class="tiny who">The download is counted <span data-who>for an NVIDIA card</span>. <a href="#requirements">Change the card</a> <span data-slow>The draft was timed on an NVIDIA RTX 4090. Other cards differ.</span></p>
+  <div class="time" aria-hidden="true" data-msix="{{msix.size}}"><i class="s-file"></i><i class="s-dl" style="flex-grow:7.2"><span>Download <b data-dl>7 minutes</b></span></i><i class="s-un" style="flex-grow:1"><span>Unpack <b>1 minute</b></span></i><i class="s-dr" style="flex-grow:1.27"><span>First draft <b data-draft>1 min 15 s</b></span></i></div>
   <ol>
     <li class="s-file">
       <div class="s-pic" role="img" aria-label="A drawing of the Windows installer. It shows the name Pawscript, the version, the line Uses all system resources and the button Install."><div class="win"><p class="w-t"><img src="/icons/icon-256.png" width="34" height="34" alt="" loading="lazy">Install Pawscript?</p><p>Version {{version}}<br>Uses all system resources</p><span class="w-b">Install</span></div></div>
@@ -32,7 +32,7 @@
       <h3>Press Download, once</h3><p>This fetches <span data-what>the tracker and its models</span>, <span data-size>5.4 GB for an NVIDIA card</span>. It takes <span data-dl>7 minutes</span>, and a minute more to unpack.</p></li>
     <li class="s-dr">
       <div class="s-pic strip" aria-hidden="true"><div class="s-cuts"><i style="flex:3"></i><i style="flex:2"></i><i style="flex:4"></i><i style="flex:1.4"></i><i style="flex:2.6"></i></div><div class="s-line">{{lane 7600}}</div></div>
-      <h3>Open a video, press Detect, then Flow track</h3><p>For filmed video, turn on <b>Live action</b> before Detect. <span data-both>Both take 2 min 20 s for a 10 minute video on a Radeon RX 9070 XT.</span> The tour shows how to go on from there.</p></li>
+      <h3>Open a video, press Detect, then Flow track</h3><p>For filmed video, turn on <b>Live action</b> before Detect. <span data-both>Both take 1 min 15 s for a 10 minute video on an NVIDIA RTX 4090.</span> The tour shows how to go on from there.</p></li>
   </ol>
 
   <details class="folds" data-fold open>

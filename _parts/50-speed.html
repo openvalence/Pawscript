@@ -1,18 +1,18 @@
 <!-- 50 Speed. Numbers: FACTS.md. The clock is real: it starts when the page is opened, and the hour fills at 15 times its pace. On the first look the hour runs once in 8 seconds. js/50-speed.js -->
 <section class="speed" id="speed" aria-labelledby="h-speed">
   <header class="head">
-    <h2 id="h-speed">Flow track reads an hour of video in 4 minutes</h2>
-    <p>It is the quick pass over a whole video. <b>Detect</b> comes first and takes 10 minutes, so a first draft of that hour is there after 14. Timed on a <b>Radeon RX&nbsp;9070&nbsp;XT</b>.</p>
+    <h2 id="h-speed">Flow track reads an hour of video in under 2 minutes</h2>
+    <p>It is the quick pass over a whole video. <b>Detect</b> comes first and takes 6 minutes, so a first draft of that hour is there after 7 and a half. Timed on an <b>NVIDIA RTX&nbsp;4090</b>. A Radeon RX&nbsp;9070&nbsp;XT takes 14 minutes.</p>
   </header>
   <figure class="race" data-race>
     <dl class="clocks">
-      <div><dt class="k you">Time passed</dt><dd data-t="watch">4:00</dd></div>
+      <div><dt class="k you">Time passed</dt><dd data-t="watch">1:37</dd></div>
       <div><dt class="k flow">Flow track has read</dt><dd data-t="flow">1:00:00</dd></div>
     </dl>
     <div class="hour" data-hour>
       <i class="full"></i><canvas aria-hidden="true"></canvas><i class="played" data-one></i>
       <span class="grab" data-grab aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></span>
-      <input type="range" min="0" max="240" step="1" value="240" data-when aria-label="Time on the clock">
+      <input type="range" min="0" max="97" step="1" value="97" data-when aria-label="Time on the clock">
     </div>
     <p class="ticks" data-ticks aria-hidden="true"><span>0</span><span>15</span><span>30</span><span>45</span><span>60 min</span></p>
     <figcaption><span class="drag">Drag the blue handle to move the clock. </span><span class="made"><span data-fast hidden>Shown 30 times faster. </span>The strokes are an example.</span></figcaption>
@@ -23,13 +23,13 @@
     <input id="len" type="range" min="5" max="180" step="5" value="60">
   </div>
   <dl class="draft">
-    <div><dt class="k shots">Detect, about 6x real time</dt><dd data-shots>10 min</dd></div>
-    <div><dt class="k flow">Flow track, 15x real time</dt><dd data-flow>4 min</dd></div>
-    <div class="sum"><dt>First draft, both together</dt><dd data-draft>14 min</dd></div>
+    <div><dt class="k shots">Detect, about 10x real time</dt><dd data-shots>6 min</dd></div>
+    <div><dt class="k flow">Flow track, 37x real time</dt><dd data-flow>1 min 37 s</dd></div>
+    <div class="sum"><dt>First draft, both together</dt><dd data-draft>7 min 37 s</dd></div>
   </dl>
   <div class="and">
-    <p>Detect and Flow track together are over <b>5x faster than the tracking of version 0.2.1</b>, on the same videos and the same card.</p>
-    <p><b>Fusion track</b> takes about as long as the shot plays, or a few times that. On an <b>NVIDIA RTX 4090</b>, a 46 second clip took 28 seconds with 128 points. The default of 512 points takes longer.</p>
-    <details class="fold" data-fold open><summary>How it was measured</summary><p class="tiny">Detect and Flow track: six live action videos, 1 hour together, with the picture model on, which reads the strokes of filmed video. Fusion track: 1280 x 720 at 30 fps, two painted parts, loading the model included, one run.</p></details>
+    <p>Detect and Flow track together are over <b>5x faster than the tracking of version 0.2.1</b>, on the same videos and the same Radeon RX&nbsp;9070&nbsp;XT.</p>
+    <p><b>Fusion track</b> takes about as long as the shot plays, or a few times that. On the 4090, a 46 second clip took 28 seconds with 128 points. The default of 512 points takes longer.</p>
+    <details class="fold" data-fold open><summary>How it was measured</summary><p class="tiny">Detect and Flow track: live action videos of about 1 hour together, four on the 4090 and six on the Radeon, with the picture model on, which reads the strokes of filmed video. Fusion track: 1280 x 720 at 30 fps, two painted parts, loading the model included, one run.</p></details>
   </div>
 </section>

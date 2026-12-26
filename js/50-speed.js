@@ -1,7 +1,7 @@
-// 50-speed.js: a real clock. It starts when the page is opened, and Flow track's place in the video goes 15 times as fast.
-// The picture is a slider: drag it, or use the arrow keys, and the clock is yours. Numbers: FACTS (Flow 15x, finding the shots 6x, RX 9070 XT).
+// 50-speed.js: a real clock. It starts when the page is opened, and Flow track's place in the video goes 37 times as fast.
+// The picture is a slider: drag it, or use the arrow keys, and the clock is yours. Numbers: FACTS (Flow 37x, finding the shots 10x: RTX 4090, 58 minutes of live action video; an RX 9070 XT does 15x and 6x).
 import { $ as find, BAYER, calm, cl, color, onTheme, slider } from '/js/core.js';
-const FLOW = 15, SHOTS = 6, C = 4;
+const FLOW = 37, SHOTS = 10, C = 4;
 const $ = (q, el = find('#speed')) => find(q, el), box = $('[data-hour]'), cv = $('canvas', box), g = cv.getContext('2d'), at = $('[data-when]'), len = $('#len'), run = $('[data-run]'), grab = $('[data-grab]'), one = $('[data-one]'), fast = $('[data-fast]'), T = { watch: $('[data-t=watch]'), flow: $('[data-t=flow]') };
 const two = (v) => String(v).padStart(2, '0'), clock = (m) => { const s = Math.floor(m * 60 + 1e-6), h = Math.floor(s / 3600); return h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`; };
 const short = (m) => { const s = Math.round(m * 60), h = Math.floor(s / 3600), a = Math.floor(s / 60) % 60; return [h && `${h} h`, a && `${a} min`, !h && s % 60 && `${s % 60} s`].filter(Boolean).join(' '); };

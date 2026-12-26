@@ -10,18 +10,18 @@ for (const a of $$('[data-get]')) a.addEventListener('click', async (e) => {
 });
 
 // ---- the minutes
-const DRAFT = 10 / 6 + 10 / 15, UNPACK = 1, box = $('#start'), time = $('.time', box), rates = $$('[data-mbit]', box), put = (k, v) => $$(`[data-${k}]`, box).forEach((e) => { e.textContent = v; }), WHO = { nv: 'for an NVIDIA card', amd: 'for a Radeon', igp: 'for a Radeon 780M or 760M', no: 'without a supported card' };
+const DRAFTS = { nv: [10 / 10 + 10 / 37, '1 min 15 s', 'an NVIDIA RTX 4090'], amd: [10 / 6 + 10 / 15, '2 min 20 s', 'a Radeon RX 9070 XT'] }, UNPACK = 1, box = $('#start'), time = $('.time', box), rates = $$('[data-mbit]', box), put = (k, v) => $$(`[data-${k}]`, box).forEach((e) => { e.textContent = v; }), WHO = { nv: 'for an NVIDIA card', amd: 'for a Radeon', igp: 'for a Radeon 780M or 760M', no: 'without a supported card' };
 let mbit = 100, card = { id: 'nv', gb: 5.4 };
 const words = (m) => (m < 1.5 ? `${Math.max(1, m * 60 < 15 ? Math.round(m * 60) : Math.round(m * 12) * 5)} seconds`.replace(/^1 seconds/, '1 second') : `${Math.round(m)} minutes`);
 function count() {
-  const file = +time.dataset.msix * 8 / mbit / 6e7, dl = card.gb * 8000 / mbit / 60, none = card.id === 'no', slow = none || card.id === 'igp';   // on these the draft was not timed
+  const file = +time.dataset.msix * 8 / mbit / 6e7, dl = card.gb * 8000 / mbit / 60, none = card.id === 'no', slow = none || card.id === 'igp', [DRAFT, took, on] = DRAFTS[card.id] ?? DRAFTS.nv;   // on these the draft was not timed
   $('.s-dl', time).style.flexGrow = dl; $('.s-dr', time).hidden = slow; $('.s-dr', time).style.flexGrow = DRAFT;
   put('dl', words(dl)); put('inst', words(file));
-  put('what', none ? 'the runtime' : 'the tracker and its models'); put('size', `${card.gb} GB ${WHO[card.id]}`); put('big', `${card.gb} GB`); put('draft', '2 min 20 s');
+  put('what', none ? 'the runtime' : 'the tracker and its models'); put('size', `${card.gb} GB ${WHO[card.id]}`); put('big', `${card.gb} GB`); put('draft', took);
   put('lead', slow ? 'Ready to start in about' : 'Your first draft in about'); put('total', `${Math.round(file + dl + UNPACK + (slow ? 0 : DRAFT))} minutes`);
-  put('slow', slow ? `The draft was not timed ${none ? 'without a supported card' : 'on a Radeon 780M or 760M'}. It takes longer.` : 'The draft was timed on a Radeon RX 9070 XT. Other cards differ.');
+  put('slow', slow ? `The draft was not timed ${none ? 'without a supported card' : 'on a Radeon 780M or 760M'}. It takes longer.` : `The draft was timed on ${on}. Other cards differ.`);
   put('who', none ? 'for a PC without a supported card' : WHO[card.id]); put('video', slow ? 'At' : 'For a 10 minute video, at');
-  put('both', slow ? 'Pawscript draws a first line over the whole video.' : 'Both take 2 min 20 s for a 10 minute video on a Radeon RX 9070 XT.');
+  put('both', slow ? 'Pawscript draws a first line over the whole video.' : `Both take ${took} for a 10 minute video on ${on}.`);
   rates.forEach((r) => r.setAttribute('aria-pressed', +r.dataset.mbit === mbit));
 }
 rates.forEach((b) => b.addEventListener('click', () => { mbit = +b.dataset.mbit; count(); }));
