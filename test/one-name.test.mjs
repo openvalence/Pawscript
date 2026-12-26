@@ -40,11 +40,15 @@ test('the track cog and the lane toolbar name their values as Settings does', ()
   for (const [file, key] of [['src/features/tracking/TrackMenu.svelte', 'tracking.gridPoints'], ['src/features/lanes/LaneToolbar.svelte', 'edit.cleanMicroMs'], ['src/features/lanes/LaneToolbar.svelte', 'edit.cleanMicroPos']]) assert.equal(own(file, key), SCHEMA[key].label);
 });
 
+test('the command and the button for model files you have use the same words', () => {
+  assert.equal(modelCommands.find((c) => c.id === 'models.chooseFiles').title, 'Choose model files…');
+});
+
 test('the ignore region says what it does not keep out', () => {
   assert.match(trackingCommands.find((c) => c.id === 'tracking.groupsIgnore').tip || '', /SAM.*points/);
 });
 
 test('the guide does not use the names that went', () => {
-  const gone = /Paint margin|Name a group after painting|\*\*shown ≥\*\*|Join glitch|Called \*\*Grid points\*\*/g;
+  const gone = /Paint margin|Name a group after painting|Bring model files|\*\*shown ≥\*\*|Join glitch|Called \*\*Grid points\*\*/g;
   assert.deepEqual(guide.flatMap(([f, t]) => (t.match(gone) || []).map((m) => `${f}: ${m}`)), []);
 });

@@ -810,7 +810,7 @@ The tagger and the trackers need model files, and [Requirements](requirements.md
 | **Cancel the model download** | | Stops the download. What has arrived is kept, and the next download goes on from there |
 | **Check for model updates** | | Asks for newer models and downloads nothing |
 | **Verify the model files (SHA-256)** | | Compares each file with its checksum. Run it when the tracker fails to load a model |
-| **Bring model files you already have…** | | Takes model files from your disk, for a PC without internet access |
+| **Choose model files…** | | Takes model files from your disk, for a PC without internet access |
 | **Open the models folder** | | Shows the folder in Explorer |
 | **Choose the models folder…** | | Keeps the models in another folder, for example on a larger drive |
 | **Models folder: with the app** | | Keeps the models in the folder of the app again |
