@@ -22,7 +22,13 @@ find "$site" -name '*.a' -delete; find "$site" \( -name 'libnvperf_*' -o -name '
 # our own under each name, or PyTorch does not load.
 lib=$site/nvidia/cu13/lib; rm -rf "$site"/nvidia/nvshmem/lib/* "$lib"/lib{cufile,checkpoint,pcsamplingutil,nvtx3interop,nvblas,cufftw}*
 for s in "$lib/libcufile.so.0" "$site/nvidia/nvshmem/lib/libnvshmem_host.so.3"; do
-  echo "/* Pawscript's stand-in for $(basename "$s"): empty on purpose (dev/linux/make-runtime.sh). */" | gcc -shared -x c - -o "$s" -Wl,-soname,"$(basename "$s")" -nostdlib
+  n=$(basename "$s"); like=$(echo "$n" | sed -E 's/^lib([a-z]+).*/\1/')   # cufile, nvshmem
+  # the names PyTorch's own libraries ask of it, each a function that stops the process: nothing here calls one. With the version they ask for.
+  nm -D --undefined-only "$site"/torch/lib/*.so | grep -oE " (${like}|${like^}|cuFile)[A-Za-z0-9_]*(@[A-Za-z0-9_.]+)?$" | tr -d ' ' | sort -u > "$b/names" || true
+  v=$(grep -oE '@.*' "$b/names" | tr -d '@' | sort -u | head -1)
+  { echo "/* Pawscript's stand-in for $n (dev/linux/make-runtime.sh): empty on purpose. */"; sed -E 's/@.*//' "$b/names" | sort -u | sed 's/.*/void &(void) { __builtin_trap(); }/'; } > "$b/s.c"
+  echo "${v:-PAWSCRIPT} { global: *; };" > "$b/s.map"
+  gcc -shared -fPIC -o "$s" "$b/s.c" -Wl,-soname,"$n" ${v:+-Wl,--version-script="$b/s.map"} -nostdlib; echo "$n: a stand-in with $(wc -l < "$b/names") names, version ${v:-none}"
 done
 rm -rf "$site"/nvidia_{nvshmem,cufile}*.dist-info
 # out: the launchers, each with this container's path in it
