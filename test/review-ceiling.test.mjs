@@ -43,6 +43,43 @@ test('a segment over the ceiling reads "over the 800 pos/s ceiling"', () => {
   assert.match(speed()[0].message, /is over the 800 pos\/s ceiling/);
 });
 
+test('Copy statistics from the menu has the share over the ceiling, as the panel copies it', async () => {
+  const { app } = open({ axes: { stroke: [{ at: 0, pos: 0 }, { at: 1000, pos: 0 }, { at: 1050, pos: 100 }, { at: 3000, pos: 100 }, { at: 4000, pos: 0 }] } });
+  const cmds = (await server.ssrLoadModule('/src/features/review/commands.js')).default, was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let text = '';
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t) => { text = t; } } } });
+  try { await cmds.find((c) => c.id === 'review.copyStats').run(app); } finally { Object.defineProperty(globalThis, 'navigator', was); }
+  assert.match(text, /Over the ceiling +25% of segments/);
+});
+
+test('a right-click on the lane where two problems lie takes the worst, as its tick is colored', async () => {
+  const L = await server.ssrLoadModule('/src/features/lanes/deps.js'), { app, rv } = open();
+  rv.problems = [{ id: 'x', axis: 'stroke', kind: 'redundant', severity: 'info', t0: 900, t1: 1100, message: '' }, { id: 'y', axis: 'stroke', kind: 'speed-limit', severity: 'error', t0: 1080, t1: 1130, message: '' }];
+  assert.equal(L.problemItemsAt(app, 'stroke', 1090)[0].label, 'Problem: speed limit');
+});
+
+test('Adopt of what already plays there changes nothing, says so and offers no Undo of the edit before it', async () => {
+  const { app } = open(), { getCompare } = await server.ssrLoadModule('/src/features/review/compare.svelte.js');
+  const run = zigzag(12).map((p) => ({ at: p.at + 5000, pos: p.pos }));
+  app.liveOf = (axis) => (axis === 'stroke' ? { script: [...app.doc.axes.stroke, ...run], spans: [{ t0: 5000, t1: 9000, kind: 'run', id: 'r1', name: 'Run 1', shot: 0 }] } : null);
+  app.doc.ghosts = [{ id: 'r1', name: 'Run 1', color: 'red', visible: true, script: run }];
+  app.edit('his edit', 'stroke', [...app.doc.axes.stroke, { at: 4000, pos: 10 }, ...run]);
+  const top = app.history.topId, said = [];
+  app.toast = (text, kind, opts) => said.push({ text, action: opts?.action });
+  assert.equal(getCompare(app).adopt(5000, 7000), false);
+  assert.equal(app.history.topId, top);
+  assert.deepEqual(said, [{ text: 'Your script already has these points', action: undefined }]);
+});
+
+test('a score that was canceled is no error', async () => {
+  const { app } = open(), { getCompare } = await server.ssrLoadModule('/src/features/review/compare.svelte.js'), cmp = getCompare(app);
+  app.doc.ghosts = [{ id: 'A', name: 'A', color: 'red', visible: true, script: zigzag(12, 310) }];
+  app.backend.score = async () => ({ canceled: true });
+  await cmp.runScore();
+  assert.equal(cmp.scoreErr, '');
+  assert.equal(cmp.score, null);
+});
+
 test('undoAction undoes its own edit, and nothing once the history moved on', () => {
   const { app } = open();
   const s0 = app.doc.axes.stroke;
