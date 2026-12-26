@@ -113,7 +113,7 @@
         <img src={new URL('../../assets/brand/pawscript-app.svg', import.meta.url).href} alt="" width="40" height="40" />
         <h1>{title}</h1>
       </header>
-      <p class="lead">Pawscript turns the motion in a video into a script. It runs on this PC, and your videos and scripts stay on it.{#if app}{' '}The internet is needed for this download only.{/if}</p>
+      <p class="lead">Pawscript tracks the motion in a video and writes it as a funscript. Everything runs on this PC, and no video or script is uploaded.{#if app}{' '}Only this download needs the internet.{/if}</p>
 
       {#if words}
         <div class="card" data-testid="first-start-card" data-kind={card.kind}>
@@ -132,18 +132,18 @@
           <div class="head"><b>Downloading</b><span class="k-num big">{Math.floor(now.frac * 100)}%</span></div>
           <ProgressBar value={now.frac} aria-label="Download" data-testid="models-job" />
           <p class="k-num nums">{now.words}</p>
-          <p class="k-hint">{models.job?.title || 'Starting'}. Every file is checked when it is complete.</p>
+          <p class="k-hint">{models.job?.title || 'Starting'}. Every file is verified by its checksum.</p>
         {:else if phase === 'unpack' || phase === 'open'}
           <div class="head"><b>{phase === 'open' ? 'Opening Pawscript' : setupText(un || { state: 'unpacking' })}</b>{#if phase === 'open' || meter.frac != null}<span class="k-num big">{phase === 'open' ? 100 : Math.floor(meter.frac * 100)}%</span>{/if}</div>
           <ProgressBar value={phase === 'open' ? 1 : meter.frac} aria-label="Setting up" data-testid="setup-bar" />
-          <p class="k-num nums">{phase === 'open' ? 'Everything is in place' : meter.words || 'Reading the archive'}</p>
-          <p class="k-hint">This takes about a minute, one time.{#if !asking}{' '}Pawscript opens by itself when it is done.{/if}</p>
+          <p class="k-num nums">{phase === 'open' ? 'Setup complete' : meter.words || 'Reading the archive'}</p>
+          <p class="k-hint">Unpacking runs once and takes about a minute.{#if !asking}{' '}Pawscript opens when it is finished.{/if}</p>
         {:else if phase === 'ready'}
-          <div class="head"><b>Everything is in place</b></div>
-          <p>The tour makes a script of a short sample video with you.</p>
-          <p class="k-hint">Your answers are kept as they are now.</p>
+          <div class="head"><b>Setup complete</b></div>
+          <p>The tour goes through the workflow on a sample clip, from the first shot to the published script.</p>
+          <p class="k-hint">The preferences are saved.</p>
         {:else if phase === 'stop'}
-          <div class="head"><b>The setup stopped</b></div>
+          <div class="head"><b>Setup stopped</b></div>
           <p class="err" data-testid="setup-error">{setupText(un)}</p>
           <p class="k-hint">{un.packaged ? 'Close Pawscript, then start it again.' : 'Close Pawscript, then see README.txt in this folder.'}</p>
         {:else}
@@ -151,18 +151,18 @@
           {#if models.error}
             <p class:err={!/^Canceled/.test(models.error)} data-testid="models-error">{models.error.replace(/\.?$/, '.')}</p>
           {:else}
-            <p>{#if parts.rt.length}The runtime ({fmtBytes(plan(parts.rt, app).bytes)}) reads videos and runs the trackers.{' '}{/if}{#if parts.models.length}The trackers use {parts.models.length === 1 ? 'one model' : `${parts.models.length} models`} ({fmtBytes(plan(parts.models, app).bytes)}).{:else if runtime && !card.runs}No models are needed on this PC.{/if}</p>
+            <p>{#if parts.rt.length}{fmtBytes(plan(parts.rt, app).bytes)} for the runtime: Python, PyTorch and FFmpeg.{' '}{/if}{#if parts.models.length}{fmtBytes(plan(parts.models, app).bytes)} for {parts.models.length === 1 ? 'one tracking model' : `${parts.models.length} tracking models`}.{:else if runtime && !card.runs}No models are needed on this PC.{/if}</p>
           {/if}
-          <p class="k-hint" class:tight>{tight ? `The setup needs ${fmtBytes(p.room)} of free space, and this drive has ${fmtBytes(p.free)}.` : `It takes ${fmtBytes(p.disk)} on the disk${p.free != null ? `, and ${fmtBytes(p.free)} are free` : ''}.`}</p>
+          <p class="k-hint" class:tight>{tight ? `The setup needs ${fmtBytes(p.room)} of free space, and this drive has ${fmtBytes(p.free)}.` : `${fmtBytes(p.disk)} on disk once it is set up${p.free != null ? `, ${fmtBytes(p.free)} free` : ''}.`}</p>
         {/if}
       </div>
 
       <div class="go">
         {#if phase === 'pick'}
           <Button variant="primary" size="lg" icon="download" disabled={!!models.job || !ids.length} onclick={go} data-testid="first-start-download">{begun ? 'Continue the download' : 'Download'}</Button>
-          {#if canSkip}<Button size="lg" disabled={!!models.job} onclick={notNow} tip={goOn ? 'Goes on with the runtime you have; the next start asks again' : ''} data-testid="first-start-later">Not now</Button>{/if}
+          {#if canSkip}<Button size="lg" disabled={!!models.job} onclick={notNow} tip={goOn ? 'Uses the installed runtime; the next start asks again' : ''} data-testid="first-start-later">Not now</Button>{/if}
         {:else if phase === 'download'}
-          <Button size="lg" disabled={!models.job} onclick={stop} tip="The part that is here is kept" data-testid="first-start-cancel">Cancel</Button>
+          <Button size="lg" disabled={!models.job} onclick={stop} tip="Keeps what is downloaded so far, to continue later" data-testid="first-start-cancel">Cancel</Button>
         {:else if phase === 'ready'}
           <Button variant="primary" size="lg" onclick={() => done()} data-testid="first-start-open">Open Pawscript</Button>
           <Button size="lg" icon="play" onclick={() => done('help.tour')} data-testid="first-start-tour">Take the tour (5 minutes)</Button>
@@ -170,9 +170,9 @@
       </div>
       {#if app}
         <div class="views">
-          {#if view !== home && (choosing || view !== 'list')}<Button size="sm" variant="ghost" icon={asking ? 'settings' : 'film'} onclick={() => (view = home)} data-testid="first-start-back">{asking ? 'Back to the questions' : 'Back to the films'}</Button>{/if}
+          {#if view !== home && (choosing || view !== 'list')}<Button size="sm" variant="ghost" icon={asking ? 'settings' : 'film'} onclick={() => (view = home)} data-testid="first-start-back">{asking ? 'Back to the preferences' : 'Back to the workflow'}</Button>{/if}
           {#if !choosing && (phase === 'pick' || phase === 'download')}<Button size="sm" variant="ghost" icon="list" onclick={() => (view = 'list')} data-testid="first-start-choose">Choose what to download</Button>{/if}
-          {#if asking && view !== 'films'}<Button size="sm" variant="ghost" icon="film" onclick={() => (view = 'films')} data-testid="first-start-films">See how the work goes</Button>{/if}
+          {#if asking && view !== 'films'}<Button size="sm" variant="ghost" icon="film" onclick={() => (view = 'films')} data-testid="first-start-films">Show the workflow</Button>{/if}
         </div>
       {/if}
     </section>
@@ -182,9 +182,9 @@
         <div class="box"><ModelsList {app} pick /></div>
       {:else if asking && view !== 'films'}
         <div class="box ask" data-testid="first-start-questions">
-          <h2>How do you like to work?</h2>
+          <h2>Preferences</h2>
           <Questions {app} list={QUESTIONS} />
-          <p class="k-hint">Each answer is kept as you pick it. All of them are in Settings later.</p>
+          <p class="k-hint">Changes are saved immediately. All of these are also in Settings.</p>
         </div>
       {:else}
         <Films />

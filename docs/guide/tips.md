@@ -67,7 +67,7 @@ Short advice for each part of the window, in the order in which a script is made
 <!-- for: video.replace library#move-or-rename-a-video -->
 
 **Keep shared folders clean**
-: If the videos are on a shared drive or a media server, keep **New projects go** on **Library** and set a **Paw folder**. Nothing is then written beside them, and **Publish** makes one `.paw` in the Paw folder.
+: If the videos are on a shared drive or a media server, keep **Project location** on **Library** and set a **Paw folder**. Nothing is then written beside them, and **Publish** makes one `.paw` in the Paw folder.
 <!-- for: project.newIn library.dir paw.folder library#beside-the-video-or-in-the-library -->
 
 **Find what is unfinished without opening it**
@@ -116,7 +116,7 @@ Short advice for each part of the window, in the order in which a script is made
 
 **Get a fresh copy of the sample**
 : **Open the sample project** opens your copy as you left it. To start over, close it, delete the folder `Pawscript sample` in Videos or Documents, and open the sample again.
-<!-- for: help.sample quick-start#1-start-with-the-sample -->
+<!-- for: help.sample quick-start#1-open-the-sample-clip -->
 
 ## The video
 
@@ -137,7 +137,7 @@ Short advice for each part of the window, in the order in which a script is made
 <!-- for: loop.playToggle player.slower video.sim playback#on-the-screen interface#playback-and-time/playback-speed interface#the-picture/loop -->
 
 **Lay the position bar on the shaft**
-: Once a shaft is tracked, turn on **Position bar on the shaft**. The bar then lies where the motion is, and a shot that runs backward shows on the first stroke.
+: Once a shaft is tracked, turn on **Position bar on the shaft**. The bar then lies where the motion is, and a shot that is inverted shows on the first stroke.
 <!-- for: video.posBarShaft video.posBar interface#position-bar -->
 
 **Make a proxy when the video stutters**
@@ -338,7 +338,7 @@ Short advice for each part of the window, in the order in which a script is made
 
 **Draft first, then paint what matters**
 : **Flow track** takes minutes for the whole video and shows which shots are already right. The painting then goes only to the shots that need it.
-<!-- for: track.flowPass track.gridFrame tracking#choose-flow-or-fusion quick-start#3-draft-the-whole-video -->
+<!-- for: track.flowPass track.gridFrame tracking#choose-flow-or-fusion quick-start#3-run-flow-track -->
 
 **Leave out the draft when one loop fills the video**
 : Shots of the same loop take the strokes of the first one you track, but only while they have no run. A Flow draft counts as a run, so track one shot of the loop first.
@@ -384,7 +384,7 @@ Short advice for each part of the window, in the order in which a script is made
 
 **Check one clear thrust in every shot**
 : No tracker can tell in from out. Play a shot until the first clear thrust, and press `F` if the line goes up while the body goes in.
-<!-- for: track.flipAtPlayhead tracking#direction quick-start#4-compare-the-line-with-the-picture -->
+<!-- for: track.flipAtPlayhead tracking#direction quick-start#4-check-the-direction -->
 
 **Check drawn shots without waiting for a question mark**
 : The `?` for a shot that may be upside down is meant for rendered 3D animation. Drawn video with 16 new pictures a second or fewer is not checked, so play one thrust in each shot.
@@ -731,7 +731,7 @@ Short advice for each part of the window, in the order in which a script is made
 <!-- for: review.heatmapMax review#heatmap review#heatmap/follow-the-speed-ceiling review#heatmap/top-of-scale review#heatmap/the-color-bar -->
 
 **Leave a jump across a cut that looks right**
-: A cut in the middle of a long stroke gives the warning **Position jumps**. If neither side runs backward, the script can be published with it.
+: A cut in the middle of a long stroke gives the warning **Position jumps**. If neither side is inverted, the script can be published with it.
 <!-- for: review#errors-and-warnings -->
 
 **Correct the modifier when no point is selected**
@@ -819,7 +819,7 @@ Short advice for each part of the window, in the order in which a script is made
 <!-- for: file.publish publish#publish quick-start#8-publish-the-script interface#checkpoints/v1-published publish#versions -->
 
 **Set your scripter name first**
-: **Your scripter name** is written as the creator into every script whose project names none. Set it before the first publish.
+: **Scripter name** is written as the creator into every script whose project names none. Set it before the first publish.
 <!-- for: details.creator file.publish publish#title-tags-and-creator -->
 
 **Look at With video before you export**

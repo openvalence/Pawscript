@@ -2,7 +2,7 @@
 
 A good script moves the device when the picture moves, the same way and about as far.
 
-This page says what to look for, which key corrects each fault, and what to check before publishing. A shot that runs backward, for example, feels wrong on every stroke, and `F` corrects all of them at once. A single stroke that is a little too short is often not noticed at all.
+This page says what to look for, which key corrects each fault, and what to check before publishing. A shot that is inverted, for example, feels wrong on every stroke, and `F` corrects all of them at once. A single stroke that is a little too short is often not noticed at all.
 
 ## What people feel
 
@@ -53,7 +53,7 @@ The table is sorted by what the correction costs. Start at the top, because the 
 | What it feels like | What to do | It changes |
 |---|---|---|
 | The device goes out when the picture goes in | `F` | The whole shot |
-| It is right at first and then runs backward | `K` on the frame where it turns over, then `F` on the wrong side | One side of the split |
+| It is right at first and inverted from one point on | `K` on the frame where it turns over, then `F` on the wrong side | One side of the split |
 | The strokes ignore the picture, or follow the bed, a tail or the camera | Pick another [source](fix-tracking.md#compare-the-sources) | The whole shot |
 | It never gets deep, or never comes out | `Alt+2` on a frame that is fully in, `Alt+1` on one that is fully out | The depth of the shot |
 | Every shot is equally deep | Mark the actions, then turn on [Autorange](autorange.md) with `Ctrl+Alt+R` | The depth of the whole video |
@@ -101,7 +101,7 @@ Then press `Ctrl+Alt+S` to [publish](publish.md).
 
 Spend it where a person will notice:
 
-1. **Every shot, once.** Check the timing and the direction. A shot that runs backward costs one key, and it spoils the video if it stays.
+1. **Every shot, once.** Check the timing and the direction. A shot that is inverted costs one key, and it spoils the video if it stays.
 2. **The long shots and the climax.** Correct the depth and add texture here, because this is where most of the video is spent.
 3. **The rest.** If a short shot has the right direction and the right strokes, leave it.
 

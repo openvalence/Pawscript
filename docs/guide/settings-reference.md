@@ -31,7 +31,7 @@ A change applies at once, and an entry says so when it waits for the next track,
 **First steps row**
 : The row with the tour, the sample project and the quick start on an empty Projects page. Its close button turns this off. Default on.
 
-**What you script most**
+**Video type**
 : **Animation**, **Live action** or **Both**. With **Live action**, a new video opens with the **Live action** switch of the Shots panel on. Default **Both**. **Help > Setup** asks the same.
 
 **Usage log**
@@ -496,7 +496,7 @@ How the **Machine** panel and its Stroker view are drawn. The simulated numbers 
 **Undo memory**
 : Number of points that the undo history of a tab may hold, 100000 to 100000000, 4000000 by default. A higher value keeps more steps of large edits and uses more memory. The oldest steps go first, and there are never more than 500. It applies to tabs opened after the change.
 
-**New projects go**
+**Project location**
 : Where a video without a project gets one. **Library**, the default, puts the project in the library folder. **Beside the video** writes `clip.pawproj` next to `clip.mp4`. A script without a video always has its project beside it. If you used Pawscript before 0.3.1, it stays on **Beside the video** until you change it. Existing projects stay where they are, and **Help > Setup** can move them into the library. See [Beside the video or in the library](library.md#beside-the-video-or-in-the-library).
 
 **Library folder**
@@ -505,7 +505,7 @@ How the **Machine** panel and its Stroker view are drawn. The simulated numbers 
 **Stash server**
 : Address of a [Stash](library.md#stash) server, such as `http://127.0.0.1:9999`, empty by default. An address without a scheme gets `http://`. Empty it to disconnect, which hides the **Stash** row on the Projects page.
 
-**Your scripter name**
+**Scripter name**
 : Name that is written as the creator of a project that has none, into its funscripts and `.paw` files. Set it once before the first publish. A creator typed into a project's details wins. Default empty.
 
 **Paw folder**

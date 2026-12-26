@@ -119,7 +119,7 @@ The first start downloads the runtime and the models. The **runtime** is the set
 
 The choice is already made for your card. On a supported card it also has the picture model, which adds 0.2 GB. Without a supported card it leaves the models out, and only the runtime is downloaded.
 
-While it downloads, the page shows the speed and the time left, and asks [a few questions](#the-questions). The runtime is then unpacked, which takes about a minute. When everything is in place, press **Open Pawscript**. Later starts skip all of this.
+While it downloads, the page shows the speed and the time left, and shows [the preferences](#the-preferences). The runtime is then unpacked, which takes about a minute. When everything is in place, press **Open Pawscript**. Later starts skip all of this.
 
 A connection of 100 Mbit/s carries the 5.4 GB for an NVIDIA card in about 7 minutes, and the 6.7 GB for an AMD card in about 9.
 
@@ -200,39 +200,39 @@ The word at the end of a row is its state:
 - If a file fails the check, it is deleted. Start the download again, and only what is missing is fetched.
 - If a message says that the drive has too little space, free some or choose another models folder.
 
-### The questions
+### The preferences
 
-Beside the download, the page asks how you like to work. Each question already has an answer, so you can leave any of them as it is. An answer is kept the moment you pick it, also if the download fails or the window is closed. If there is nothing to download, the same questions come in a window on the Projects page.
+The **Preferences** beside the download set the defaults for new projects and for the window. Every one of them can stay as it is. A change is saved immediately, even if the download fails or the window is closed. If there is nothing to download, they open in a window on the Projects page.
 
-| Question | What it sets |
+| Preference | What it sets |
 |---|---|
-| **What you script most** | The defaults for the kind of video you script most: **Animation**, **Live action** or **Both** |
+| **Video type** | The defaults for **Animation**, **Live action** or **Both**. With **Live action**, new videos open with the **Live action** switch on |
 | **Furry items** | Tails, sheaths and animal bodies in the lists. Turn it off for videos with humans only |
-| **New projects go** | **Library**, the default, keeps the project files in one folder, and **Change…** picks another folder for it. **Beside the video** writes them next to each video. The published script goes beside the video either way, unless a **Paw folder** is set. See [Beside the video or in the library](library.md#beside-the-video-or-in-the-library) |
-| **Your scripter name** | The creator that is written into your scripts. It can stay empty |
+| **Project location** | **Library**, the default, keeps the project files in one folder, and **Change…** picks another folder for it. **Beside the video** writes them next to each video. The published script goes beside the video either way, unless a **Paw folder** is set. See [Beside the video or in the library](library.md#beside-the-video-or-in-the-library) |
+| **Scripter name** | The creator that is written into your scripts. It can stay empty |
 | **Device profile** | The limits of your device, for playing and for **Device safe** exports. See [Playback & device](settings-reference.md#playback--device) |
 | **Theme** | **Dark**, **Light** or **High contrast** |
 | **Density** | The size of buttons and rows. **Compact** fits more on the screen of a laptop |
 | **Keymap** | The set of keys, **Blender** or **OFS**. See [Keys](keys.md) |
 | **Check for updates at start** | A message when there is a newer version. Nothing is downloaded by itself |
-| **Usage log** | A daily file of what you do, which stays on this PC. See [The app data folder](files.md#the-app-data-folder) |
+| **Usage log** | Logs commands and errors to a daily file on this PC. It is never uploaded. See [The app data folder](files.md#the-app-data-folder) |
 
-**See how the work goes**
-: Shows five short films in place of the questions. **Back to the questions** returns to them.
+**Show the workflow**
+: Shows five short films in place of the preferences. **Back to the preferences** returns to them.
 
 **Open Pawscript**, **Take the tour**
-: Shown when everything is in place. The tour is a guided first script on the sample clip. See [Quick start](quick-start.md).
+: Shown when the setup is complete. The tour is a guided first script on the sample clip. See [Quick start](quick-start.md).
 
-All of this can be changed later in Settings (`Ctrl+,`), and **Help > Setup** opens the questions again.
+All of these are also in Settings (`Ctrl+,`), and **Help > Setup** opens them again.
 
-If a later version changes one of these, it asks about that one once, after its first start. Until you answer, it goes on as before.
+If an update changes the default of one of them, it asks about that one once, at the first start after the update. Until then, the old setting stays.
 
 ### A PC without internet
 
 Only the first download needs a connection, and it can be made on another PC:
 
 1. On a PC with internet, set up the portable zip. Under **Choose what to download**, set the runtime for the card of the other PC and tick the models it needs.
-2. Press **Download** and wait until **Everything is in place** shows.
+2. Press **Download** and wait until **Setup complete** shows.
 3. Close Pawscript there.
 4. Copy the whole folder, with the runtime and the models in it, to a local drive of the other PC.
 

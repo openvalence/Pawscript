@@ -1,39 +1,37 @@
 # Quick start
 
-This page goes from an installed Pawscript to a published script. Steps 1 to 8 use a sample clip that comes with the program, and step 9 does the same with a video of your own.
+This page makes a first script. Steps 1 to 8 use the sample clip that comes with Pawscript, and step 9 covers what changes with your own video.
 
-A script is a line of positions over time, where 0 is fully in and 100 is fully out. The sample shows an off-white rod that goes into a blue-gray sleeve and comes out again. The rod all the way in is 0, and the rod all the way out is 100.
+A funscript is a list of positions over time, from 0 to 100. At 0 the penis is fully inserted, and at 100 it is fully out. The sample clip shows the same motion with an off-white rod and a blue-gray sleeve.
 
 [![A video is opened, its shots are found, Flow track draws the line, two parts are painted and tracked, and the line plays with the picture](img/loop-overview.webp)](img/loop-overview.mp4)
 
-*The whole job. The line goes down when the rod goes in.*
+*The whole workflow. The line is the script: it goes down when the rod goes in.*
 
-`F1` explains what the pointer is on. **Open the sample project** in the Help menu shows a finished project.
-
-These times help to plan the work. [How fast it is](speed.md) has more of them.
+The work is always the same: find the shots, track them, check them against the video, correct what is wrong, and publish. The times below are for an NVIDIA RTX 4090. [How fast it is](speed.md) lists other cards.
 
 | Job | How long it takes |
 |---|---|
-| **Detect**, finding the shots | About a tenth of the video's length on an NVIDIA RTX 4090 |
-| **Flow track**, a draft of the whole video | On the same card, under 2 minutes for one hour of video |
+| **Detect**, finding the shots | About a tenth of the video's length |
+| **Flow track**, a first script of the whole video | Under 2 minutes for one hour of video |
 | **Fusion track**, one shot with painted parts | About as long as the shot plays, or a few times that. A 12 second shot takes seconds to a minute |
 
-Fusion track needs a [supported graphics card](requirements.md#graphics-cards). Without one, leave out steps 5 and 6. The tour does the same, and every other step works on any PC. For your own video, [Script without a supported card](tracking.md#script-without-a-supported-card) then takes the place of the painting in step 9.
+Fusion track needs a [supported graphics card](requirements.md#graphics-cards). Without one, skip steps 5 and 6. The other steps work on any PC, and [Script without a supported card](tracking.md#script-without-a-supported-card) replaces the painting in step 9.
 
-## 1. Start with the sample
+## 1. Open the sample clip
 
-1. Open the **Help** menu and pick **Take the tour**. It opens a fresh copy of the sample clip that has no script yet. A tour that you left before goes on where it was.
-2. Press `Space` to play it, and `Space` again to stop.
+1. Choose **Take the tour** in the Help menu. It opens a copy of the sample clip without a script.
+2. Press `Space` to play it, and `Space` again to pause.
 
-The clip is 46 seconds long, has three shots and has no sound. A small panel names each step of the tour in the same order as this page, and the tour can be left at any point.
+The clip is 46 seconds long and has three shots and no sound. The panel of the tour goes through the steps of this page in the same order. It can be closed at any time, and **Take the tour** continues where it was left.
 
-**Open the sample project** in the same menu opens a finished version of the clip, to look around in.
+**Open the sample project** in the same menu opens the clip with a finished script.
 
-Mistake: moving the pointer over the stroke lane or the **Frames** row while you look at a frame. The playhead follows the pointer there, so keep the pointer over the video, or turn off **Scrub on hover** in the View menu.
+Mistake: moving the pointer over the timeline while you look at a frame. Over the stroke lane and the **Frames** row, the playhead follows the pointer. Keep the pointer on the video, or turn off **Scrub on hover** in the View menu.
 
-## 2. Find the shots
+## 2. Detect the shots
 
-A shot is the stretch between two cuts. The tracker starts over at every cut, so the cuts have to be right before anything is tracked.
+A shot is the part of the video between two cuts. At a cut the whole picture changes, so each shot is tracked on its own. The cuts have to be right before anything is tracked.
 
 1. Open the **Shots** tab (`Ctrl+1`).
 2. Press **Detect** in the Shots panel.
@@ -42,98 +40,100 @@ A shot is the stretch between two cuts. The tracker starts over at every cut, so
 
 The Shots row now has three shots, with cuts at 0:13 and 0:27.
 
-The first **Detect** also loads the tracker, and the tour shows the help key meanwhile. If you do not know what a button does, hold the pointer over it and press `F1`. A card beside it explains it, and a second `F1` opens this guide at that place.
+The first **Detect** takes longer, because it also loads the tracker.
 
-Mistake: keeping a cut in the middle of a pan or a zoom. The camera moves there, but the shot goes on. To remove such a cut, double-click its grip, the small head that appears on the line when you point at the cut.
+While it runs, try the help key. Point at any button or panel and press `F1`. A card explains it and lists its keys, and a second `F1` opens the guide at that place.
 
-## 3. Draft the whole video
+Mistake: keeping a cut in the middle of a pan or a zoom. The camera moves there, but it is still one shot. To remove the cut, point at it and double-click its grip, the small head on its line.
 
-Press **Flow track** in the Shots panel. The Track tab opens, and the line is drawn over the whole video.
+## 3. Run Flow track
+
+Press **Flow track** in the Shots panel. The Track tab opens, and Flow track writes a first script for the whole video.
 
 [![Flow track runs, and the stroke line grows from the start of the video to its end](img/loop-flow.webp)](img/loop-flow.mp4)
 
-Flow is the quick pass. It reads the motion of the whole picture and needs no painting. Because it cannot tell one body from the other, its direction and its depth have to be checked.
+Flow track reads the motion of the whole picture, called optical flow. Nothing has to be painted for it. It cannot tell the two bodies apart, so its direction and its depth have to be checked in every shot.
 
-Mistake: publishing the draft without watching it. Some shots come out right at once and some do not.
+Mistake: publishing this first script without watching it.
 
-## 4. Compare the line with the picture
+## 4. Check the direction
 
-Check the direction before anything else, because one wrong direction spoils every stroke in the shot.
+Tracking measures the motion, but it can mistake in for out. The shot is then inverted: its line goes up when the rod goes in, and every stroke of it is wrong. Check this first.
 
 1. Click the first shot on the Shots row.
 2. Press `Ctrl+Space` to play it, and watch the rod and the line together.
-3. If the line goes up when the rod goes in, press `F`. The shot turns over.
+3. If the line goes up when the rod goes in, press `F` to flip the shot.
 4. Do the same for the other two shots.
 
-[![F is pressed, and the line of a shot that ran backward turns over](img/loop-flip.webp)](img/loop-flip.mp4)
+[![F is pressed, and the line of a shot that was inverted turns over](img/loop-flip.webp)](img/loop-flip.mp4)
 
-![The same strokes three times under the same four frames: right, upside down, and turned over halfway](img/directions.png)
+![The same strokes three times under the same four frames: right, inverted, and inverted from halfway](img/directions.png)
 
-*The first line is right. The second needs `F`. The third turns over halfway: press `K` on that frame, then `F` on the wrong half.*
+*The first line is right. The second is inverted and needs `F`. The third is inverted from halfway on: press `K` on that frame to split it, then `F` on the wrong half.*
 
-In the Track tab, the marks of the tracker lie over the picture. To see the shot without them, play it in the Review tab (`Ctrl+4`).
+The Track tab draws the points and masks of the tracker over the video. The Review tab (`Ctrl+4`) plays the shot without them.
 
-Mistake: moving points one by one. Try the keys on this page first, since each of them corrects many strokes at once.
+Mistake: moving points one by one. The keys on this page each correct many strokes at once.
 
 ## 5. Paint two parts
 
-Flow reads the whole picture, whereas **Fusion** follows the parts you paint and mixes their motion into one stroke. On most shots this gives the better line. The parts are painted once, on one frame of the shot.
+Flow track reads the whole picture. **Fusion track** follows painted parts instead and combines their motion into one stroke, which is more accurate on most shots. The parts are painted once, on one frame of the shot.
 
-1. Open the **Track** tab (`Ctrl+2`) and click the first shot. The playhead goes to its start, where the rod is all the way out.
-2. If the rod is in the sleeve on the frame you see, step with the arrow keys to one where it is out.
-3. Press `Tab`. The Groups tool opens at the left of the video.
-4. Drag over the rod until all of it is covered, its round end too.
-5. Drag over the sleeve. A stroke that starts on an empty spot begins a new part.
-6. Hold the pointer over the rod and press `Shift+A`, then `2`. Type `penis` and press `Enter`.
-7. Hold the pointer over the sleeve and press `Shift+A`, then `1`. Type `torso` and press `Enter`.
+1. Open the **Track** tab (`Ctrl+2`) and click the first shot.
+2. Step with the arrow keys to a frame where the rod is out of the sleeve.
+3. Press `Tab` to open the Groups tool.
+4. Drag over the rod until it is covered, including its round end.
+5. Drag over the sleeve. Start away from the rod, so that the paint becomes a second part.
+6. Name the rod: point at it and press `Shift+A`, then `2`. Type `penis` and press `Enter`.
+7. Name the sleeve: point at it and press `Shift+A`, then `1`. Type `torso` and press `Enter`.
 
 [![The brush paints the rod and then the sleeve, and both parts get a name](img/loop-paint.webp)](img/loop-paint.mp4)
 
-The rod stands for a penis, and the sleeve for the body it goes into. They get the names that the same parts have in a real scene. `2` is **Top**, the one who gives, and `1` is **Bottom**, the one who receives.
+The rod stands for a penis and the sleeve for the body it goes into, so they get those names. `2` is **Top**, the character that penetrates. `1` is **Bottom**, the one that is penetrated.
 
-`Shift` and a drag erases. `[` and `]` change the size of the brush.
+To erase, hold `Shift` and drag. `[` and `]` change the size of the brush.
 
 Mistake: leaving a part without a name. It shows as `? 1` and is not tracked.
 
-## 6. Track the shot
+## 6. Run Fusion track
 
-1. Press `T` for **Fusion track**. The Groups tool closes, and the status bar shows the percentage and the time left.
-2. When the line is drawn, play the shot again and compare the line with the rod.
-3. If the line runs backward, press `F`.
+1. Press `T` to run **Fusion track** on the shot. The status bar shows the progress and the time left.
+2. When it is finished, play the shot and compare the line with the rod again.
+3. If the line is inverted, press `F`.
 
 [![Points and outlines follow the rod and the sleeve while the stroke line grows below](img/loop-track.webp)](img/loop-track.mp4)
 
-The new strokes take the place of the draft in this shot, and the other shots keep theirs. The first track after a start takes longer than the next ones, because the model has to load. To stop a track, press the cross beside its progress in the status bar.
+This shot now plays the Fusion track, and the other two still play the Flow track. The first run takes longer, because the model has to load into video memory. To stop a run, press the cross beside its progress in the status bar.
 
-The small strokes at the start of this shot only go in a little, but the line draws them in the middle. Choose another source for the depth:
+The first strokes of this shot are shallow, but the line draws them at half depth. Change where the depth comes from:
 
-1. Click the chip with the small square in the bar under the line. It reads **mix**.
-2. Click **pick** beside **depth**. The depth now comes from the one signal that the tracker chose, and the small strokes move to the top.
+1. Click **mix** in the bar under the line.
+2. Click **pick** in the **depth** row. The depth now comes from the signal that the tracker rated best, which puts the shallow strokes near the top.
 
-If the direction is right and the depth still is not, mark the depth on frames where you know it:
+If the depth is still wrong, set it on two frames:
 
-1. Stop on a frame where the rod is in as far as it goes, and press `Alt+2`.
-2. Stop on a frame where it is all the way out, and press `Alt+1`.
+1. Go to a frame where the rod is fully inserted, and press `Alt+2`.
+2. Go to a frame where it is fully out, and press `Alt+1`.
 
-The line then meets those two frames, and the strokes around them move with it. The same key on the same frame takes the mark away.
+The line is then 0 on the first frame and 100 on the second, and the strokes between them are scaled to match. The same key on the same frame removes the mark.
 
 Mistake: pressing `T` with an old range set. If the time ruler shows a range, only that range is tracked. Click the shot first, which sets the range to it.
 
 ## 7. Add a modifier
 
-A modifier adds what a track leaves out, such as a slap, a tongue or a throb. It changes how the strokes play and leaves the points as they are.
+A modifier adds motion that tracking does not capture, such as a slap, a tongue or a throb. It changes how the strokes play and leaves the tracked data as it is.
 
-1. Click the shot, so that the modifier covers all of it.
+1. Click the shot. The modifier will cover all of it.
 2. Open the **Modifiers** panel in the left dock, under the wave icon.
-3. Under **On each stroke**, hold the pointer on the picture named **Hips**, one of the Slaps. The line shows what it does.
-4. Click the picture to add it. Dragging it onto a shot works too.
-5. Play the shot. Every deep turn now has a short rebound.
+3. Under **On each stroke**, point at **Hips**, one of the Slaps. The line shows a preview.
+4. Click it to add it, or drag it onto a shot.
+5. Play the shot. Every deep stroke now has a short rebound.
 
 [![A look is dragged from the Modifiers panel onto a shot, and one of its handles is dragged](img/loop-modifier.webp)](img/loop-modifier.mp4)
 
-The keyboard adds the same one: click the shot, press `Shift+A`, type `slap` and press `Enter`. The Groups tool must be closed, because `Shift+A` names a part while it is open. `Ctrl+Z` takes the modifier away again.
+To add it with the keyboard, close the Groups tool, click the shot, press `Shift+A`, type `slap` and press `Enter`. `Ctrl+Z` removes the modifier again.
 
-Mistake: adding a modifier to strokes that run the wrong way. It cannot correct them, so check the direction first.
+Mistake: adding a modifier to an inverted shot. A modifier does not correct the direction, so check that first.
 
 ## 8. Publish the script
 
@@ -142,13 +142,13 @@ Mistake: adding a modifier to strokes that run the wrong way. It cannot correct 
 
 [![Publish is pressed, and a message says which funscript was written](img/loop-publish.webp)](img/loop-publish.mp4)
 
-The `.funscript` lies beside the clip and has the same name, which is how a player finds it. This is the last step of the tour.
+The `.funscript` is beside the clip and has the same name, which is how players find it. This is the last step of the tour. The project can be changed and published again at any time.
 
-Mistake: sharing the `.pawproj` file. It holds the project and a player cannot read it. Only **Publish** and **Export** write a script.
+Mistake: sharing the `.pawproj` file. It is the project, and players cannot read it. **Publish** and **Export** write the script.
 
 ## 9. Script your own video
 
-The steps are the same. This section says what a real video needs on top of them.
+The steps are the same. This section covers what is different with a real video.
 
 ### Open it
 
@@ -171,7 +171,7 @@ If the PC has a supported card, press **Describe all**. It needs the Hydra 3.5 t
 
 ### Draft, then choose
 
-Press **Flow track**, and turn over the shots that run backward with `F`. Then paint the shots where a better line counts most: the long ones, the climax, and those where the draft does not match the picture.
+Press **Flow track**, and turn over the shots that are inverted with `F`. Then paint the shots where a better line counts most: the long ones, the climax, and those where the draft does not match the picture.
 
 ### Paint what makes the stroke
 
@@ -191,7 +191,7 @@ Press `T`, play the shot, and take the first line of this table that fits.
 | What you see | What to do |
 |---|---|
 | The line goes out when the body goes in | `F` |
-| It is right at first and then runs backward | `K` on that frame, then `F` on the wrong half |
+| It is right at first and inverted from one point on | `K` on that frame, then `F` on the wrong half |
 | It is never deep enough, or too deep | `Alt+2` on a frame that is fully in, `Alt+1` on one that is fully out |
 | A stroke turns too early or too late | `Alt+0` on the frame where it is deepest, `Alt+9` where it is farthest out |
 | The strokes do not match the picture at all | Paint the parts on a clearer frame and press `T` |

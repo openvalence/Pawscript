@@ -70,8 +70,8 @@ export async function askWhere(app, { title, files, next, filter, ext, pack = nu
   const why0 = (on) => (!video ? 'No video is open' : blocked(on) ? READ_ONLY : '');
   // a pack carries the published version when its files read (pack.js packSource, packProject's own answer): the dialog names it
   const pv = canPack ? (await packSource(app, be, names.base)).pv : null;
-  const bare = { label: 'Leave out the Pawscript data', on: false, show: (on) => !on };   // a pack is the project, data and all
-  const seen = { label: 'I checked the motion, and this script follows the rules of the site', on: false, show: (on) => !on && bare.on };
+  const bare = { label: 'Strip Pawscript metadata', on: false, show: (on) => !on };   // a pack is the project, data and all
+  const seen = { label: 'Motion checked, and the script follows the site rules', on: false, show: (on) => !on && bare.on };
   const open = (on) => upload && !on && bare.on && !seen.on, TICK = 'Tick the last line first';
   const pick = await app.choose({
     title, toggle, rows, checks: upload ? [bare, seen] : null,

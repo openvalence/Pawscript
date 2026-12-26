@@ -30,7 +30,7 @@ Every video goes through the same five stages, and each stage works on the resul
 |---|---|---|
 | 1. Shots | **Detect** finds the cuts in the video, and you correct the ones it got wrong | [The timeline](timeline.md#shots-and-cuts) |
 | 2. Track | **Flow track** drafts the whole video, and **Fusion track** (`T`) follows the parts you paint | [Tracking](tracking.md) |
-| 3. Correct | One key turns over a shot that runs backward, and one mark on a frame sets its depth | [When a track is wrong](fix-tracking.md) |
+| 3. Correct | One key turns over a shot that is inverted, and one mark on a frame sets its depth | [When a track is wrong](fix-tracking.md) |
 | 4. Shape | Autorange sets how deep each act goes, and modifiers add slaps, tongues and throbs | [Modifiers](modifiers.md) |
 | 5. Publish | You watch it once, then write the `.funscript` beside the video | [Save, publish and export](publish.md) |
 

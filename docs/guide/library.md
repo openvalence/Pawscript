@@ -359,7 +359,7 @@ Click a card to see it in the panel at the right. The arrow keys move to the nex
 : Words to find the script by, separated by commas. The **Tag** filter above the cards lists them.
 
 **Creator**
-: Who scripted it. If it is empty, **Publish** writes **Your scripter name** from **Settings**.
+: Who scripted it. If it is empty, **Publish** writes **Scripter name** from **Settings**.
 
 **Studio**, **Date**
 : Fields of the Stash scene. They are shown only for a video that Stash knows, and they are saved to Stash alone.
@@ -450,7 +450,7 @@ The library is the default for a new installation. If you used Pawscript before 
 
 ![Left, beside the video: the project files are in the folder of the video, and Publish adds clip.funscript there. Right, in the library: that folder keeps the video alone, the project files are in the library folder, and Publish adds clip.funscript beside the video](img/files-beside.png)
 
-- To change where new projects go, open **Settings** (`Ctrl+,`) and set **New projects go** under **Projects & tabs**.
+- To change where new projects go, open **Settings** (`Ctrl+,`) and set **Project location** under **Projects & tabs**.
 - To move an open project, choose **File > Move to library**. Its [tracker runs](files.md#beside-the-video) and its history move too, and the video and the published scripts stay.
 - To put the library on another drive, set **Library folder** before the first library project. Projects already in the old folder are not moved.
 - To publish one `.paw` in place of the funscripts, set **Paw folder** in the same group. See [A project in the library](publish.md#a-project-in-the-library).
@@ -462,13 +462,13 @@ The library has one folder per video, named from the video's contents. If you re
 
 If the folder of a video cannot be written, its project goes into Pawscript's app data folder, even with **Beside the video**. A script without a video has its project beside the script.
 
-> **See also:** [New projects go](settings-reference.md#projects--tabs), [The library folder](files.md#the-library-folder)
+> **See also:** [Project location](settings-reference.md#projects--tabs), [The library folder](files.md#the-library-folder)
 
 ### Move the projects you have
 
-The first start after an update to 0.3.1 asks **Keep new projects in the library?** To see the question again, choose **Help > Setup**.
+The first start after an update to 0.3.1 asks for the **Project location**. **Help > Setup** opens the same window again.
 
-1. Set **New projects go** to **Library**. Pawscript looks for the projects of the Projects page that are beside their videos, and shows how many there are and in which folders.
+1. Set **Project location** to **Library**. Pawscript looks for the projects of the Projects page that are beside their videos, and shows how many there are and in which folders.
 2. Press **Move**. The projects are moved one after another. **Cancel** stops after the one that is being moved.
 3. Read the list at the end. It names each project that stayed where it is, with the reason.
 

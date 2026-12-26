@@ -447,7 +447,7 @@ test('Export funscripts for an upload: off every time, the motion has to be tick
   assert.equal(await project.exportDialog(), true);
   const [path, full] = Object.entries(files)[0];
   assert.equal(full.metadata.pawscript.app, 'Pawscript');
-  assert.deepEqual(asked[0].checks, ['Leave out the Pawscript data'], 'the second line only with the first');
+  assert.deepEqual(asked[0].checks, ['Strip Pawscript metadata'], 'the second line only with the first');
   // ticked, the motion not: no button takes it, a script's answer neither
   answers.push({ id: 'next', tick: [0] });
   assert.equal(await project.exportDialog(), false);
@@ -462,7 +462,7 @@ test('Export funscripts for an upload: off every time, the motion has to be tick
   assert.match(toasts.at(-1).msg, /without the Pawscript data/);
   answers.push('cancel');
   await project.exportDialog();
-  assert.deepEqual(asked.at(-1).checks, ['Leave out the Pawscript data'], 'off again at the next export');
+  assert.deepEqual(asked.at(-1).checks, ['Strip Pawscript metadata'], 'off again at the next export');
   // a pack is the whole project: no such line with it
   answers.push({ id: 'cancel', on: true });
   await project.exportDialog();

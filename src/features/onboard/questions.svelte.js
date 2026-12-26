@@ -16,18 +16,18 @@ import { metaOf } from '../../app/settings.svelte.js';
 
 export const QUESTIONS = [
   { id: 'scripts', key: 'onboard.scripts', since: '0.3.0', set: setScripts, says: {
-    animation: 'Detect also looks for loops and held frames.', live: 'A new video opens with Live action on, a switch in the Shots panel.', both: 'For a filmed video, turn on Live action in the Shots panel.' } },
-  { id: 'furry', key: 'content.furry', since: '0.3.0', check: 'Tails, sheaths and animal bodies in the lists' },
+    animation: 'Detect also finds loops and held frames.', live: 'New videos open with Live action on, a switch in the Shots panel.', both: 'Live action is set per video, in the Shots panel.' } },
+  { id: 'furry', key: 'content.furry', since: '0.3.0', check: 'List tails, sheaths and animal bodies' },
   { id: 'projects', key: 'project.newIn', since: '0.3.1', library: true, says: {
-    appData: (s) => `Project files stay in one folder. ${s.get('paw.folder').trim() ? 'Publish writes a .paw into the Paw folder.' : 'Scripts still go beside the video.'}`, beside: 'Project files are written next to each video.' },
-    ask: ['Keep new projects in the library?', 'So far, a new project was kept beside its video. Pawscript can now keep them all in one folder.'] },
-  { id: 'name', key: 'details.creator', since: '0.3.0', says: 'Optional. Written as the creator in the scripts you publish.' },
-  { id: 'device', key: 'review.profile', since: '0.3.0', says: 'Its speed limits, for playing and for Device safe exports.' },
+    appData: (s) => `One folder holds every project. ${s.get('paw.folder').trim() ? 'Publish writes a .paw to the Paw folder.' : 'Scripts are still published beside the video.'}`, beside: 'Each project is saved in the folder of its video.' },
+    ask: ['Project location', 'Projects are saved beside their videos. The library keeps them in one folder instead.'] },
+  { id: 'name', key: 'details.creator', since: '0.3.0', says: 'Optional. Written as the creator of every published script.' },
+  { id: 'device', key: 'review.profile', since: '0.3.0', says: 'Speed limits for playback and for Device safe exports.' },
   { id: 'theme', key: 'ui.theme', since: '0.3.0', look: true },
   { id: 'size', key: 'ui.density', since: '0.3.0', look: true },
-  { id: 'keys', key: 'keys.preset', since: '0.3.0', says: { blender: 'The number row selects by point, segment or stroke.', ofs: 'The number row places points.' } },
-  { id: 'updates', key: 'updates.checkAtStart', since: '0.3.0', check: 'It only tells you, and downloads nothing' },
-  { id: 'log', key: 'usage.log', since: '0.3.0', check: 'What you do, in a daily file that stays on this PC' },
+  { id: 'keys', key: 'keys.preset', since: '0.3.0', says: { blender: 'The number row sets the selection mode: point, segment or stroke.', ofs: 'The number row places points.' } },
+  { id: 'updates', key: 'updates.checkAtStart', since: '0.3.0', check: 'Show when a new version is out; nothing is downloaded' },
+  { id: 'log', key: 'usage.log', since: '0.3.0', check: 'Log commands and errors to a daily file on this PC' },
 ];
 
 /** Is version a later than b ('' : before every one)? */
@@ -69,7 +69,7 @@ export function asksNow(app) {
 export function fieldOf(q, settings) {
   const m = metaOf(q.key), says = typeof q.says === 'object' ? q.says[settings.get(q.key)] : q.says, hint = typeof says === 'function' ? says(settings) : says;
   if (q.id !== 'device') return { label: m.label, hint, options: m.options };
-  return { label: m.label, hint, options: listProfiles(settings.get('review.profiles')).map((p) => ({ value: p.id, label: p.id === GENERIC.id ? 'None, or not decided yet' : p.name })) };
+  return { label: m.label, hint, options: listProfiles(settings.get('review.profiles')).map((p) => ({ value: p.id, label: p.id === GENERIC.id ? 'None' : p.name })) };
 }
 /** An answer, written to the disk at once: the window may be closed while it downloads. */
 export function answer(settings, q, v) {

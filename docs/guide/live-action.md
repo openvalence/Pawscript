@@ -107,7 +107,7 @@ For the rest after the act, right-click the shot, open **Ending** and pick **Aft
 3. Press `F` in each shot where the script goes out while the picture goes in.
 4. If the direction turns over inside a shot, press `K` on that frame in the Track tab, then `F` on the wrong half.
 
-[![F turns over a shot that runs backward](img/loop-flip.webp)](img/loop-flip.mp4)
+[![F turns over a shot that is inverted](img/loop-flip.webp)](img/loop-flip.mp4)
 
 The strokes of the picture model carry no mark of how sure they are, so every shot needs a look. Without the model, the lane is hatched where the reading is unsure. **Go to the next low-confidence stretch**, in the Track menu under **Runs, ranges and shots**, then goes from one such place to the next. A hatched stretch can still be right. If it is, right-click it and pick **Checked: hide this**.
 

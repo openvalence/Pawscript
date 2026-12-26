@@ -910,7 +910,7 @@
     if (app.mode === 'scenes') app.setMode('track');   // the flip's key does nothing in the Shots tab
     bodyClick(null, (q.t0 + q.t1) / 2, null);
     app.usage?.note?.('tracking:wayAsk', { run: q.run, scene: q.scene, chance: q.chance });
-    app.toast(`If the line runs backward here, ${key('track.flipAtPlayhead')} flips the shot`, 'quiet');
+    app.toast(`If the line is inverted here, ${key('track.flipAtPlayhead')} flips the shot`, 'quiet');
   }
   /** A click on a cutaway's inset picks its shot, its start and span. */
   function insetClick(q) {

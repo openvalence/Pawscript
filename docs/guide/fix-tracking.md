@@ -82,7 +82,7 @@ The tracker measures how the parts move, but the picture does not tell it which 
 1. Put the playhead in the shot.
 2. Press `F`. A second `F` takes it back.
 
-[![F is pressed on a shot that runs backward, and its line turns over](img/loop-flip.webp)](img/loop-flip.mp4)
+[![F is pressed on a shot that is inverted, and its line turns over](img/loop-flip.webp)](img/loop-flip.mp4)
 
 *One key turns the whole shot over.*
 
@@ -408,11 +408,11 @@ If the part is hidden for the whole shot, paint something else. See [When the co
 
 ## The base is hidden
 
-**On screen:** the penis comes out of a wall, as in a glory hole. The line runs backward, or it goes to one end while the body waits halfway.
+**On screen:** the penis comes out of a wall, as in a glory hole. The line is inverted, or it goes to one end while the body waits halfway.
 
 This happens when only the penis is painted. A single part takes its turns from the motion of the whole picture. That motion shows when the body turns, but not where it stops.
 
-![Wrong: only the penis is painted. The line runs backward, and the pause halfway plays fully out](img/wall-wrong.png) ![Right: the penis and the body on it are painted. The strokes and the pause fit](img/wall-right.png)
+![Wrong: only the penis is painted. The line is inverted, and the pause halfway plays fully out](img/wall-wrong.png) ![Right: the penis and the body on it are painted. The strokes and the pause fit](img/wall-right.png)
 
 *The gray line is the real motion, and the blue line is the track. `F` turns the left one over, but its pause then plays fully in.*
 
@@ -436,7 +436,7 @@ A `?` on the Shots row asks for a look. There are two kinds, and the tooltip say
 | The tooltip says | What happened | Do this |
 |---|---|---|
 | A part was lost or left the frame | The penis, the balls or the hips that the tagger found were out of view for a second or longer. A painted torso, hand or head gets no `?` | Click the `?`. The painting tool opens on the first frame of the stretch. Paint the lost parts and press `T`, and only that stretch is tracked |
-| The shot may be upside down | **Flow track** was unsure of the direction on 3D animation | Click the `?`, play the shot, and press `F` if the line runs backward |
+| The shot may be upside down | **Flow track** was unsure of the direction on 3D animation | Click the `?`, play the shot, and press `F` if the line is inverted |
 
 If the picture shows that the shot is right as it is, right-click the `?`. **Checked: hide this "?"** removes the first kind, and **Checked: the right way up** the second. A new track keeps a direction that was checked.
 

@@ -336,11 +336,6 @@ A finished track is summed up in one message, such as **212 script points from 2
 **Import clip.funscript**
 : The axis already has points. **Add as reference ghost** keeps your points and draws the file behind them, to compare with. **Replace stroke** puts the file in their place, and `Ctrl+Z` brings yours back.
 
-## K
-
-**Keep new projects in the library?**
-: Asked once after an update from a version before 0.3.1. **Library** keeps new projects in one folder, and **Beside the video** goes on as before. After **Library** is picked, **Move** also brings in the projects there are. See [Move the projects you have](library.md#move-the-projects-you-have).
-
 ## L
 
 **Library folder changed. Projects already in the old folder stay there**
@@ -488,6 +483,9 @@ A finished track is summed up in one message, such as **212 script points from 2
 
 **Pick the part of the painted group first: point at it, then A**
 : A painted group has no part yet. Point at it, press `A` and pick one.
+
+**Project location**
+: Asked once after an update from a version before 0.3.1. **Library** keeps new projects in one folder, and **Beside the video** goes on as before. After **Library** is picked, **Move** also brings in the projects there are. See [Move the projects you have](library.md#move-the-projects-you-have).
 
 **Publish failed: ...**
 : The publish did not finish, for the reason in the message. For a library project, the Paw folder is unchanged.

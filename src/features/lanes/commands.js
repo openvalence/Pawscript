@@ -499,7 +499,7 @@ export function pointerItems(app, axis, { t, pos, ms = t }) {
     { label: 'Move playhead here', tip: 'Seek to the frame here', run: () => app.player.seek(t) },
     ...(axis === 'stroke' ? [(() => { const u = strokeUnder(app, ms); return { label: 'Remove this stroke', keys: app.commands.keysFor('lanes.removeStroke')[0], tip: !editable ? axis + ' is locked' : u.k ? 'Remove this stroke: the line holds through it' : u.join ? 'The Join at this cut draws it: your points play here instead' : u.why, disabled: !editable || !(u.k || u.join), run: () => removeStrokeAt(app, ms) }; })(),
       // paw-ew28f: the selected strokes (else the range, else the shot) take the shape of this one: a modifier over them
-      { label: 'Make the others like this stroke', help: 'modifiers-reference#match-strokes', tip: 'The selected strokes take its shape, each in its own time', disabled: !inVideo || !app.commands.enabled('timeline.mod.add.match'), run: () => app.commands.run('timeline.mod.add.match', { t: ms }) }] : []),   // paw-vtztd, paw-l2we5
+      { label: 'Match strokes to this one', help: 'modifiers-reference#match-strokes', tip: 'Give the selected strokes its shape, keeping their timing', disabled: !inVideo || !app.commands.enabled('timeline.mod.add.match'), run: () => app.commands.run('timeline.mod.add.match', { t: ms }) }] : []),   // paw-vtztd, paw-l2we5
   ];
 }
 /** Shift+F10: the lane's menu at the selection (else the middle of the view), with the pointer rows at the playhead. The layers' own

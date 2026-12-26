@@ -122,7 +122,7 @@ This page has short answers to what people ask before and after they install Paw
 
 ## When something is wrong
 
-**The script runs backward**
+**The script is inverted**
 : Put the playhead in the shot and press `F`. The tracker cannot tell in from out, so this is the first thing to check in every shot. [When a track is wrong](fix-tracking.md) lists the other faults by what they look like.
 
 **The program does not work as it should**

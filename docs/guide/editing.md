@@ -1,6 +1,6 @@
 # Editing
 
-Editing corrects a script after the track. Most faults go away with one change to the whole shot, so single points come last. For example, a shot that runs backward needs one key, `F`, and all its strokes follow.
+Editing corrects a script after the track. Most faults go away with one change to the whole shot, so single points come last. For example, a shot that is inverted needs one key, `F`, and all its strokes follow.
 
 Work from the outside in: first the shot, then the stroke, then the point. If a tracked shot looks wrong, start with [When a track is wrong](fix-tracking.md), which goes by what is on screen.
 
@@ -14,8 +14,8 @@ Put the playhead in the shot, then pick the row that fits:
 
 | What is wrong | Do this |
 |---|---|
-| A shot runs backward | `F` |
-| Half of a shot runs backward | `K` at the change, then `F` on the wrong side |
+| A shot is inverted | `F` |
+| Half of a shot is inverted | `K` at the change, then `F` on the wrong side |
 | The turns are at the wrong frames | Another [source](fix-tracking.md#compare-the-sources) |
 | A turn is early, late or missing | `Alt+0` on the frame of a bottom, `Alt+9` on that of a top |
 | The depth is off | `Alt+2` on a frame fully in, `Alt+1` on a frame fully out |
@@ -373,7 +373,7 @@ Your own script shows how much of the work the trackers take over on the kind of
 
 1. Open the video. When Pawscript asks about the script beside it, choose **Reference**. The file is then only drawn as a line behind the strokes and is never written over.
 2. In the Shots tab, press **Detect** and then **Flow track**.
-3. Play each shot, and press `F` where the line runs backward.
+3. Play each shot, and press `F` where the line is inverted.
 4. Open the [Compare](review.md#compare) panel in the Review tab. **Agreement** is the share of turns that both scripts have within 150 ms, and the list under it goes to the places that differ.
 5. Paint one of those shots and press `T`, to see what **Fusion track** changes there.
 

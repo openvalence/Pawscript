@@ -72,27 +72,27 @@
   <Questions {app} list={shown} onfolder={() => { if (wanted && mv.phase !== 'move') look(app); }}>
     {#if wanted && mv.phase}
       <div class="mv" data-testid="setup-move" data-phase={mv.phase}>
-        {#if mv.phase === 'look'}<p>Looking for the projects beside your videos…</p>
+        {#if mv.phase === 'look'}<p>Searching for projects beside their videos…</p>
         {:else if mv.phase === 'found'}
-          <p><b>{many(mv.list.length)}</b> {mv.list.length === 1 ? 'is' : 'are'} beside {mv.list.length === 1 ? 'its video' : 'their videos'}, in {dirs.length === 1 ? dirs[0] : `${dirs.length} folders`}.</p>
+          <p><b>{many(mv.list.length)}</b> found beside {mv.list.length === 1 ? 'its video' : 'their videos'}, in {dirs.length === 1 ? dirs[0] : `${dirs.length} folders`}.</p>
           {#if dirs.length > 1}<ul class="k-scroll">{#each dirs as d (d)}<li>{d}</li>{/each}</ul>{/if}
-          <p class="k-hint">Each one is copied and checked, then the old project files go to the {bin}. A network drive has none, so there they are deleted. Videos and scripts stay where they are.</p>
+          <p class="k-hint">Each project is copied and verified, then the original goes to the {bin}. A network drive has none, so the original is deleted there. Videos and scripts are not moved.</p>
           <Button onclick={() => move(app)} data-testid="setup-move-go">Move {many(mv.list.length)}</Button>
         {:else if mv.phase === 'move'}
           <p class="k-num">{mv.stop ? 'Stopping after' : 'Moving'} {mv.n + 1} of {mv.list.length}: {fileName(mv.path)}</p>
           <ProgressBar value={mv.n / mv.list.length} aria-label="Moving the projects" />
           <Button disabled={mv.stop} onclick={() => (mv.stop = true)} data-testid="setup-move-cancel">Cancel</Button>
         {:else}
-          <p><b>{many(mv.result.moved)} moved</b> into the library.{#if rest}{' '}Canceled, so {many(rest)} {rest === 1 ? 'is' : 'are'} still beside {rest === 1 ? 'its video' : 'their videos'}.{/if}</p>
+          <p><b>{many(mv.result.moved)} moved</b> to the library.{#if rest}{' '}Canceled: {many(rest)} still beside {rest === 1 ? 'its video' : 'their videos'}.{/if}</p>
           {#if mv.result.error}<p class="err">{mv.result.error}</p>{/if}
-          {#if mv.result.stayed.length}<p>{mv.result.stayed.length === 1 ? 'This one stays' : 'These stay'} where {mv.result.stayed.length === 1 ? 'it is' : 'they are'}:</p>
+          {#if mv.result.stayed.length}<p>Not moved:</p>
             <ul class="k-scroll" data-testid="setup-move-stayed">{#each mv.result.stayed as s (s.path)}<li>{s.path}: {s.why}</li>{/each}</ul>{/if}
-          {#if mv.result.left.length}<p>These old copies could not be deleted:</p><ul class="k-scroll">{#each mv.result.left as l (l)}<li>{l}</li>{/each}</ul>{/if}
+          {#if mv.result.left.length}<p>Originals that could not be deleted:</p><ul class="k-scroll">{#each mv.result.left as l (l)}<li>{l}</li>{/each}</ul>{/if}
         {/if}
       </div>
     {/if}
   </Questions>
-  <p class="k-hint later">{one ? 'You can change this later in Settings' : 'All of this can be changed later in Settings'}{#if settingsKey}{' '}<Keys keys={settingsKey} />{/if}.</p>
+  <p class="k-hint later">{one ? 'Also in Settings' : 'All of these are also in Settings'}{#if settingsKey}{' '}<Keys keys={settingsKey} />{/if}.</p>
   {#snippet footer()}
     {#if fresh && app.commands.get('help.tour')}<Button size="lg" icon="play" onclick={() => go('help.tour')} data-testid="setup-tour">Take the tour (5 minutes)</Button>{/if}
     <Button variant="primary" size="lg" data-autofocus disabled={mv.phase === 'move'} onclick={close} data-testid="setup-done">Done</Button>

@@ -15,8 +15,8 @@
 <div class="films" data-testid="films">
   <Film name={s.film} label={s.text} {playing} onended={next} />
   <div class="row">
-    <SegmentedControl class="steps" size="sm" full label="How the work goes" options={STEPS.map((x, i) => ({ value: i, label: `${i + 1} ${x.name}` }))} value={at} onchange={(i) => (at = i)} />
-    <IconButton size="sm" icon={playing ? 'pause' : 'play'} label={playing ? 'Hold the films' : 'Play the films'} onclick={() => (playing = !playing)} />
+    <SegmentedControl class="steps" size="sm" full label="Workflow" options={STEPS.map((x, i) => ({ value: i, label: `${i + 1} ${x.name}` }))} value={at} onchange={(i) => (at = i)} />
+    <IconButton size="sm" icon={playing ? 'pause' : 'play'} label={playing ? 'Pause the films' : 'Play the films'} onclick={() => (playing = !playing)} />
   </div>
   <p class="text" aria-live="off">{s.text}</p>
 </div>

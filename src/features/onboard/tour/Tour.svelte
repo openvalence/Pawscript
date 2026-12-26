@@ -88,43 +88,43 @@
     <header onpointerdown={down} onpointermove={moved} onpointerup={() => (drag = null)} onpointercancel={() => (drag = null)}>
       <span class="k-caps">Guided tour</span>
       {#if !waits && !end}<span class="k-hint n" data-testid="tour-count">Step {n} of {list.length}</span>{/if}
-      <IconButton size="sm" icon="close" label="Leave the tour" tip={end ? undefined : 'Take the tour in the Help menu goes on from here'} data-testid="tour-leave" onclick={() => leaveTour(app)} />
+      <IconButton size="sm" icon="close" label="Leave the tour" tip={end ? undefined : 'Help > Take the tour continues from this step'} data-testid="tour-leave" onclick={() => leaveTour(app)} />
     </header>
     {#if waits}
-      <p>{app.tabs.isOpen(tour.path) ? 'The tour waits in its tab.' : 'The tour’s project is closed. Your work in it is saved.'}</p>
+      <p>{app.tabs.isOpen(tour.path) ? 'The tour is paused in its tab.' : 'The project of the tour is closed. It is saved.'}</p>
       <footer><Button size="sm" variant="primary" data-testid="tour-reopen" onclick={() => reopen(app)}>{app.tabs.isOpen(tour.path) ? 'Back to the tour' : 'Open it again'}</Button></footer>
     {:else if end}
       <div class="body" aria-live="polite">
-        <h3>{s?.published ? 'You made a script' : 'That was the tour'}</h3>
+        <h3>{s?.published ? 'Script published' : 'End of the tour'}</h3>
         <p class="say">{app.doc.shots.length} shots, {nums?.strokes ?? 0} strokes, {fmtDuration(app.durationMs)} of video{took ? `. It took ${took}` : ''}.</p>
-        <p class="why">{#if s?.published}The .funscript is beside the video, ready for a player.{:else}The script is not published yet. {@render text(wordsOf('{file.publish} writes it beside the video.'))}{/if} The steps are the same for a video of your own.</p>
+        <p class="why">{#if s?.published}The .funscript is beside the video, and a player can open it.{:else}The script is not published yet. {@render text(wordsOf('{file.publish} writes it beside the video.'))}{/if} The steps are the same for any other video.</p>
       </div>
       <footer class="doors">
         <Button size="sm" variant="primary" icon="folder-open" data-command="file.open" onclick={() => { leaveTour(app); app.commands.run('file.open'); }}>Open a video…</Button>
         <Button size="sm" icon="info" data-command={guide} onclick={() => app.commands.run(guide)}>Guide</Button>
-        <Button size="sm" icon="external" tip="Ask, or show what you made" onclick={() => app.backend.openUrl?.(DISCORD_URL)}>Discord</Button>
+        <Button size="sm" icon="external" tip="Questions, bugs and ideas" onclick={() => app.backend.openUrl?.(DISCORD_URL)}>Discord</Button>
       </footer>
     {:else if step && s}
       <ol class="dots" aria-hidden="true">{#each list as x, i (x.id)}<li class:past={i < n - 1} class:now={i === n - 1}></li>{/each}</ol>
       <div class="body" aria-live="polite">
         <h3>{typeof step.title === 'function' ? step.title(s) : step.title}</h3>
         <p class="say">{@render text(words(step.say))}</p>
-        {#if s.error && !s.busy}<p class="why bad" data-testid="tour-error">{s.error}. Try it again, or go on without it with Skip this step.</p>
-        {:else if s.busy && tour.todo.includes(step.id)}<p class="why" data-testid="tour-waits">The tour does this step and goes on when the tracker is done. Press Skip this step again to go on now.</p>
+        {#if s.error && !s.busy}<p class="why bad" data-testid="tour-error">{s.error}. Try again, or press Skip this step to continue without it.</p>
+        {:else if s.busy && tour.todo.includes(step.id)}<p class="why" data-testid="tour-waits">The tour runs this step and continues when the tracker is finished. Press Skip this step again to continue now.</p>
         {:else}<p class="why">{@render text(words(step.why))}</p>{/if}
       </div>
       <!-- one line, always there: what the tracker does, or that the step is done -->
       <p class="state" role="status">
         {#if s.busy}<ProgressBar value={s.frac || null} /><span>{s.label}</span>
         {:else if isDone}<span class="ok">Done</span>
-        {:else if s.gpu === null && TRACKS.has(step.id)}<span>The tracker is starting</span>{/if}
+        {:else if s.gpu === null && TRACKS.has(step.id)}<span>The tracker is loading</span>{/if}
       </p>
       <footer>
         <Button size="sm" disabled={n < 2} onclick={() => go(app, -1)} data-testid="tour-back">Back</Button>
         <span class="grow"></span>
         {#if target && !box && !s.busy}<Button size="sm" onclick={() => show(app)} data-testid="tour-show">Show it</Button>{/if}
         {#if isDone}<Button size="sm" variant="primary" onclick={() => go(app, 1)} data-testid="tour-next">Next</Button>
-        {:else}<Button size="sm" tip={does(step.id) ? 'The tour does it for you' : undefined} onclick={() => skip(app)} data-testid="tour-skip">Skip this step</Button>{/if}
+        {:else}<Button size="sm" tip={does(step.id) ? 'The tour runs this step itself' : undefined} onclick={() => skip(app)} data-testid="tour-skip">Skip this step</Button>{/if}
       </footer>
     {/if}
   </section>

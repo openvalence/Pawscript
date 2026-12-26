@@ -296,7 +296,7 @@ The signs on a shot say what the tracker found, what is missing and what repeats
 **A `?` on a line along the top**
 : Hover it, because it stands for one of two things.
 : A part is missing there. The tracker lost it, and the line shows for how long. Click the `?`, paint the part and press `T`. Only that stretch is tracked. See [Shots that miss a part](tracking.md#shots-that-miss-a-part).
-: The shot may be [upside down](fix-tracking.md#the-whole-shot-is-upside-down). Click the `?` to go there in the Track tab, and play it. Press `F` if the line runs backward.
+: The shot may be [upside down](fix-tracking.md#the-whole-shot-is-upside-down). Click the `?` to go there in the Track tab, and play it. Press `F` if the line is inverted.
 
 **Hatching**
 : The tracker was unsure in this stretch, and its tooltip says how sure it was. Play it. If the strokes are right, right-click it and pick **Checked: hide this**. If they are wrong, paint the parts and press `T`.

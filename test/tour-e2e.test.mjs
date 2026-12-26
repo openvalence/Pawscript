@@ -68,18 +68,18 @@ describe('guided tour e2e', { skip: SKIP }, () => {
     await ring(); await shot('check');
     await page.keyboard.press('Space');
     await at('flip', 20000); lap('check');
-    assert.match(await said(), /Shot 2 runs backward/);
+    assert.match(await said(), /Shot 2 is inverted/);
     assert.equal(await page.evaluate(() => app.player.playing), false);
     await ring(); await shot('flip');
     await page.keyboard.press('f');
     await at('top'); lap('flip');
     await ring(); await shot('top');
     await page.keyboard.press('Tab');
-    await page.waitForFunction(() => /Drag on the video/.test(document.querySelector('[data-testid="tour"]').innerText), null, { timeout: 5000 });
+    await page.waitForFunction(() => /Drag over the rod/.test(document.querySelector('[data-testid="tour"]').innerText), null, { timeout: 5000 });
     await shot('top-tool');
     const typed = await page.evaluate(async () => { const M = await import('/src/features/onboard/tour/tour.svelte.js'), G = await import('/src/features/tracking/groups.js'); return { depth: (await import('/src/features/onboard/tour/steps.js')).CLIP.depth, ...Object.fromEntries(Object.entries(M.PARTS).map(([k, g]) => [k, [g.who === 'c1' ? '1' : '2', G.partWord(g.part)]])) }; });
     await paint('c2');
-    await page.waitForFunction(() => /Keep the pointer on the paint/.test(document.querySelector('[data-testid="tour"]').innerText), null, { timeout: 5000 });
+    await page.waitForFunction(() => /Name the part: point at the paint/.test(document.querySelector('[data-testid="tour"]').innerText), null, { timeout: 5000 });
     await shot('top-painted');
     await page.keyboard.press('Shift+A');
     await page.keyboard.type(typed.top[0]); await page.keyboard.type(typed.top[1], { delay: 40 });
@@ -124,7 +124,7 @@ describe('guided tour e2e', { skip: SKIP }, () => {
     await page.keyboard.press('Control+Alt+S');
     await at('end', 20000); lap('publish');
     await shot('end');
-    assert.match(await said(), /You made a script 3 shots, \d+ strokes/);
+    assert.match(await said(), /Script published 3 shots, \d+ strokes/);
     assert.equal(await page.evaluate(() => !!app.player.hoverHold), false, 'the lanes scrub under the pointer again');
     assert.ok(await page.evaluate(() => [...be.files.keys()].some((k) => k.endsWith('Pawscript tour\\Pawscript sample.funscript'))), 'the script is beside the video');
     assert.deepEqual(await page.evaluate(() => app.settings.get('onboard.tour')), null);
@@ -136,11 +136,11 @@ describe('guided tour e2e', { skip: SKIP }, () => {
     await open();
     await click('skip'); await at('cuts');
     await page.evaluate(() => app.commands.run('file.close'));
-    await page.waitForFunction(() => /project is closed/.test(document.querySelector('[data-testid="tour"]')?.innerText || ''), null, { timeout: 10000 });
+    await page.waitForFunction(() => /project of the tour is closed/.test(document.querySelector('[data-testid="tour"]')?.innerText || ''), null, { timeout: 10000 });
     await shot('closed');
     await click('reopen');
     await at('cuts');
-    await page.waitForFunction(() => /Find the shots/.test(document.querySelector('[data-testid="tour"]')?.innerText || ''), null, { timeout: 10000 });
+    await page.waitForFunction(() => /Detect the shots/.test(document.querySelector('[data-testid="tour"]')?.innerText || ''), null, { timeout: 10000 });
     await click('leave');
     assert.equal(await page.locator('[data-testid="tour"]').count(), 0);
     await page.evaluate(() => app.commands.run('help.tour'));   // goes on where it was
@@ -175,7 +175,7 @@ describe('guided tour e2e', { skip: SKIP }, () => {
       await page.waitForTimeout(800);
     };
     await again();
-    assert.match(await said(), /project is closed/);
+    assert.match(await said(), /project of the tour is closed/);
     await click('leave');
     await again();
     assert.equal(await page.locator('[data-testid="tour"]').count(), 0);
@@ -213,7 +213,7 @@ describe('guided tour e2e', { skip: SKIP }, () => {
     await click('skip'); await at('flow');
     assert.equal((await state()).shots, 1, 'Detect still runs');
     await click('skip');
-    await page.waitForFunction(() => /goes on when the tracker is done/.test(document.querySelector('[data-testid="tour"]').innerText), null, { timeout: 3000 });
+    await page.waitForFunction(() => /continues when the tracker is finished/.test(document.querySelector('[data-testid="tour"]').innerText), null, { timeout: 3000 });
     await shot('waits');
     await at('check', 30000);
     const s = await state();
@@ -251,7 +251,7 @@ describe('guided tour e2e', { skip: SKIP }, () => {
     await click('skip'); await click('skip'); await at('mod');
     await click('skip'); await at('publish', 30000);
     await click('skip'); await at('end', 30000);
-    assert.match(await said(), /You made a script 3 shots, \d\d+ strokes/);
+    assert.match(await said(), /Script published 3 shots, \d\d+ strokes/);
     assert.deepEqual(page.errors, []);
   });
 
@@ -294,7 +294,7 @@ describe('guided tour e2e', { skip: SKIP }, () => {
     for (const id of ['cuts', 'help', 'flow', 'check', 'flip', 'top', 'bottom', 'fuse']) { await click('skip'); await at(id, 20000); }
     await page.keyboard.press('t');
     await page.waitForSelector('[data-testid="tour-error"]', { timeout: 10000 });
-    assert.match(await said(), /This needs about 4 GB of graphics memory, and only 0\.7 GB can be used now\. Try it again/);
+    assert.match(await said(), /This needs about 4 GB of graphics memory, and only 0\.7 GB can be used now\. Try again/);
     assert.doesNotMatch(await said(), /traceback|input size/);
     await shot('failed');
     await click('skip'); await at('mod');   // no new line to look at
@@ -310,7 +310,7 @@ describe('guided tour e2e', { skip: SKIP }, () => {
     await shot('nogpu');
     assert.deepEqual(await page.evaluate(async () => { const S = await import('/src/features/onboard/steps.js'); S.setHints(app.settings, true); await new Promise((r) => setTimeout(r, 100)); return document.querySelector('[data-testid="onboard-hint"]').dataset.step; }), 'flow', 'the hint after the tour names Flow track, not a paint for a T that is off');
     for (const id of ['check', 'flip', 'mod', 'publish', 'end']) { await click('skip'); await at(id, 20000).catch(async (e) => { throw new Error(`${id}: ${await said()}`, { cause: e }); }); }
-    assert.match(await said(), /You made a script/);
+    assert.match(await said(), /Script published/);
     assert.deepEqual(page.errors, []);
   });
 });

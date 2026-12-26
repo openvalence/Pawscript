@@ -61,7 +61,7 @@ test('a step ends a moment after it is done; one that was done when it began wai
 
 test('the waits are used: Detect runs behind the help step, which ends when both are over', () => {
   assert.equal(step('cuts').done(S({ busy: 'scenes' })), true);
-  assert.match(say('help', S({ busy: 'scenes' })), /^While Detect works, point at/);
+  assert.match(say('help', S({ busy: 'scenes' })), /^While Detect runs, point at/);
   assert.match(say('help', S()), /^Point at/);
   assert.equal(step('help').done(S({ helped: true, busy: 'scenes' })), false);
   assert.equal(step('help').done(S({ helped: true })), true);
@@ -70,10 +70,10 @@ test('the waits are used: Detect runs behind the help step, which ends when both
 
 test('the flip step: a backward shot is named; with none he flips one there and back', () => {
   const x = step('flip');
-  assert.equal(x.title(S({ first: [1], backward: [1] })), 'Shot 2 runs backward');
+  assert.equal(x.title(S({ first: [1], backward: [1] })), 'Shot 2 is inverted');
   assert.equal(x.done(S({ first: [1], backward: [1], turned: true })), false);
   assert.equal(x.done(S({ first: [1], backward: [], turned: true })), true);
-  assert.equal(x.title(S()), 'Learn the flip key');
+  assert.equal(x.title(S()), 'Flip a shot');
   assert.equal(x.done(S()), false);
   assert.match(say('flip', S({ backward: [1], turned: true })), /again to flip it back/);
   assert.equal(x.done(S({ turned: true })), true);
@@ -81,7 +81,7 @@ test('the flip step: a backward shot is named; with none he flips one there and 
 
 test('painting: the tool, the paint, the name, each in its turn', () => {
   assert.match(say('top', S()), /Groups tool/);
-  assert.match(say('top', S({ tool: true })), /Drag on the video/);
+  assert.match(say('top', S({ tool: true })), /Drag over the rod/);
   assert.match(step('top').why(S({ tool: true })), /stands for a penis/, 'said once, where he paints for the first time');
   assert.match(say('top', S({ tool: true, painted: 1 })), /Press 2 for Top, type penis and press Enter/);
   assert.equal(step('top').done(S({ painted: 1 })), false, 'a part with no name is not tracked');

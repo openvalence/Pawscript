@@ -1,7 +1,7 @@
 // dev/library-paw-check.mjs -- paw-tghb8 library mode with a local video in the REAL window (your test instance: the CDP_* env
 // of node dev/test-app.mjs start; on the rig run it there with dev/rig.mjs --app exec). Generated clips only; ffmpeg on PATH.
 //   node dev/library-paw-check.mjs <work dir>       SHOT_DIR=<dir> saves screenshots.
-// What it walks, asserted on the disk and on what is painted: with "New projects go: Library" a clip opened with a funscript
+// What it walks, asserted on the disk and on what is painted: with "Project location: Library" a clip opened with a funscript
 // beside it (kept as Reference) gets its project in the library folder and nothing new beside the clip; Publish writes one
 // .paw into a scratch Paw folder whose video entry is the clip byte for byte and which carries the reference as a bean (the
 // remove dialog: Leave it); the Library view paints the project as published. A project written beside its clip (Beside the

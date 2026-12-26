@@ -1012,7 +1012,7 @@ Gives several strokes the shape of one good stroke. Use it when the same movemen
 
 1. Select the points of the strokes to change. With nothing selected, it takes the range set with `I` and `O`, or else the whole shot.
 2. Right-click the good stroke on the stroke lane.
-3. Choose **Make the others like this stroke**.
+3. Choose **Match strokes to this one**.
 
 The top and the bottom of every stroke keep their times and their depths. What lies between them takes the shape, stretched to the length and the size of that stroke, so a small stroke gets a small bounce.
 

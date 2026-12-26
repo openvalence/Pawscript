@@ -725,7 +725,7 @@ The guide, the keys, the sample, updates and the bug report.
 | **What is this?** | `F1` | Explains what the pointer is on. From the menu, the next click is explained and presses nothing |
 | **Guide** | | Opens this guide as a panel, with a search |
 | **Quick start** | | Opens the [quick start](quick-start.md) inside the app |
-| **Setup** | | Shows the [first questions](requirements.md#the-questions) again, each with your answer |
+| **Setup** | | Opens [the preferences](requirements.md#the-preferences) of the first start |
 | **Take the tour** | | Makes a script of the sample video with you, step by step |
 | **Open the sample project** | | Copies a small finished project to your Videos folder and opens it. Use it to try every key without risk to your own work |
 | **First-run hints** | | Shows or hides the line under the menus that names the next step and its key |

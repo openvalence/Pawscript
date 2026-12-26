@@ -170,7 +170,7 @@ describe('the first start', { skip: SKIP }, () => {
     await p.keyboard.press('Escape');   // it stays until the one under way is done
     await p.waitForSelector(`${id('setup-move')}[data-phase=done]`);
     assert.equal(await left(), 2);
-    assert.match(await p.locator(id('setup-move')).innerText(), /1 project moved into the library\. Canceled, so 2 projects are still beside their videos/);
+    assert.match(await p.locator(id('setup-move')).innerText(), /1 project moved to the library\. Canceled: 2 projects still beside their videos/);
     await p.click(id('setup-done'));
     await p.waitForSelector(id('setup'), { state: 'hidden' });
     assert.deepEqual(await p.evaluate(() => { const s = JSON.parse(window.mem['pawscript.settings']); return [s['project.newIn'], s['onboard.asked']]; }), ['appData', '0.3.1']);

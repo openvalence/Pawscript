@@ -107,7 +107,7 @@ The frame and the action matter here. If the parts are painted while only a shor
 
 The shot plays **Fused**. It needs no depth mark, because the deepest stroke of the shot plays near 0 by itself, even if part of the penis still shows there. If the stroke is shallower than in the other shots, limit it with [Autorange](autorange.md#change-one-stretch).
 
-If the line runs backward or a pause sits at the wrong depth, see [The base is hidden](fix-tracking.md#the-base-is-hidden).
+If the line is inverted or a pause sits at the wrong depth, see [The base is hidden](fix-tracking.md#the-base-is-hidden).
 
 ### Hands and feet that stay put
 

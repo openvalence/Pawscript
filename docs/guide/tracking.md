@@ -12,7 +12,7 @@ A video is usually scripted in this order:
 
 1. Find the cuts with **Detect**. See [Shots and cuts](timeline.md#shots-and-cuts).
 2. Make a first script of the whole video with **Flow track**.
-3. Play it, and flip the shots that run backward.
+3. Play it, and flip the shots that are inverted.
 4. Paint the shots that are not good enough and press `T` on each one.
 
 ## Choose Flow or Fusion
@@ -78,7 +78,7 @@ On 3D animation, Flow track turns some upside-down shots over by itself. This ne
 
 1. Click the `?` to go to the shot.
 2. Play some strokes.
-3. If the line runs backward, press `F`. If it is right, right-click the `?` and pick **Checked: the right way up**.
+3. If the line is inverted, press `F`. If it is right, right-click the `?` and pick **Checked: the right way up**.
 
 Both remove the `?`, and a later track keeps that direction.
 
@@ -182,7 +182,7 @@ If a run already plays there, such as the one of **Flow track**, the part is add
 **Flow track**, the corrections, Autorange and the modifiers run on every PC, so a script can be finished without `T`. Only the shots that Flow gets wrong take more work by hand.
 
 1. In the Shots tab, press **Detect**, correct the cuts, and press **Flow track**. The motion is measured on the processor, which takes longer than on a card.
-2. Play each shot and press `F` where the line runs backward. If it turns over partway, press `K` there and then `F` on the wrong side.
+2. Play each shot and press `F` where the line is inverted. If it turns over partway, press `K` there and then `F` on the wrong side.
 3. Press `Alt+2` on a frame that is fully in and `Alt+1` on one that is fully out, in the shots where the depth is wrong.
 4. Name the acts with `Shift+K`, because **Describe** needs a card. Then turn on [Autorange](autorange.md), which takes the depth of each act from its name.
 

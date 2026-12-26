@@ -17,63 +17,64 @@ const TOOL = '[data-btn="groups"], [data-btn="track-menu"]';   // a narrow toolb
 
 /** What the clip shows, in words: a the part that moves in (Top), b the one it moves against (Bottom), stands: what they stand for; depth: the
  *  chip that reads its depth best (measured against the clip's true stroke). */
-export const CLIP = { a: 'rod', b: 'sleeve', watch: 'Watch how far the rod is in the sleeve.', zero: 'the rod is all the way in', hundred: 'it is all the way out', down: 'the rod goes in', short: 'Rod in, line down.',
-  stands: 'The rod stands for a penis, and the sleeve for the body it goes into.', small: 'The small strokes at the start only go in a little', depth: 'pick', move: 'the depth comes from the signal the tracker chose, and they move to the top', top: 'The rod goes in, so it is Top.' };
+export const CLIP = { a: 'rod', b: 'sleeve', zero: 'the rod is fully inserted', hundred: 'it is fully out', down: 'the rod goes in',
+  stands: 'The rod stands for a penis, and the sleeve for the body it goes into.', small: 'The first strokes of the clip are shallow', depth: 'pick', top: 'The rod goes in, so it is Top.' };
 
-/** c: the clip's words (CLIP); names: how its two parts are named, {top, bottom}: {key, who, type}. */
+/** Each step: the title names it, `say` is what to do, `why` what that does and in which words the app talks about it (nothing is used before it
+ *  was said). c: the clip's words (CLIP); names: how its two parts are named, {top, bottom}: {key, who, type}. */
 export const stepsOf = (c, names) => [
-  { id: 'play', title: 'Watch the clip', target: '[data-command="player.toggle"]',
-    say: () => `Press {player.toggle} to play it. ${c.watch}`,
-    why: () => `A script is a line over time. At 0 ${c.zero}, and at 100 ${c.hundred}.`,
+  { id: 'play', title: 'Play the clip', target: '[data-command="player.toggle"]',
+    say: () => `Press {player.toggle} and watch the ${c.a} move in the ${c.b}.`,
+    why: () => `A funscript is a list of positions over time, from 0 to 100. At 0 ${c.zero}, and at 100 ${c.hundred}.`,
     done: (s) => s.here >= PLAYED },
-  { id: 'cuts', title: 'Find the shots', target: '[data-command="track.detectScenes"]',
+  { id: 'cuts', title: 'Detect the shots', target: '[data-command="track.detectScenes"]',
     say: () => 'Press **Detect** in the Shots panel.',
-    why: () => 'The camera changes twice in this clip. Detect divides the video at each cut, because the tracker starts over there.',
+    why: () => 'It finds the cuts, two in this clip, and splits the video into shots at them. Each shot is tracked on its own, because a cut moves the whole picture.',
     done: (s) => s.shots > 1 || s.busy === 'scenes' },   // it runs: on to the next step meanwhile
-  { id: 'help', title: 'Ask what anything is', linger: 2500,   // Detect's first run waits for the tracker to load: the time is put to use
-    say: (s) => `${s.busy ? 'While Detect works, point' : 'Point'} at any button or panel and press {palette.help}.`,
-    why: () => 'It explains the thing under the pointer. The whole guide is built in and works offline.',
+  { id: 'help', title: 'Open the help for a control', linger: 2500,   // Detect's first run waits for the tracker to load: the time is put to use
+    say: (s) => `${s.busy ? 'While Detect runs, point' : 'Point'} at any button or panel and press {palette.help}.`,
+    why: () => 'A card explains the control and lists its keys. The full guide is built in and works offline.',
     done: (s) => s.helped && !s.busy },
-  { id: 'flow', title: 'Make a first script', target: '[data-command="track.flowPass"]',
+  { id: 'flow', title: 'Run Flow track', target: '[data-command="track.flowPass"]',
     say: () => 'Press **Flow track** in the Shots panel.',
-    why: (s) => (s.gpu === false ? 'Flow reads the motion of the whole video. Fusion track needs a supported graphics card, so this tour leaves it out.' : 'Flow reads the motion of the whole video. There is nothing to paint.'),
+    why: (s) => `It reads the motion of the whole picture (optical flow) and writes a first script for every shot. ${s.gpu === false ? 'Fusion track is more accurate but needs a supported graphics card, so this tour leaves it out.' : 'Nothing has to be painted for it.'}`,
     done: (s) => s.flow && !s.busy },
-  { id: 'check', title: 'Compare the line with the picture', target: 'lane', when: (s) => s.flow || s.fused,
-    say: () => `Press {player.toggle} and watch both. When ${c.down}, the line goes down.`,
-    why: () => 'This line is the script. The project saves itself after every change.',
+  { id: 'check', title: 'Check the script against the video', target: 'lane', when: (s) => s.flow || s.fused,
+    say: () => `Press {player.toggle}. The line has to go down when ${c.down}, and up when it comes out.`,
+    why: () => 'The line in the timeline is the script. Every change to it is saved in the project automatically.',
     done: (s) => s.here >= PLAYED },
-  { id: 'flip', title: (s) => (has(s.first) ? `Shot ${s.first[0] + 1} runs backward` : 'Learn the flip key'), target: 'shot', when: (s) => s.flow || s.fused,
-    say: (s) => (has(s.first) ? 'Press {track.flipAtPlayhead} to flip it.' : has(s.backward) ? 'The line runs backward now. Press {track.flipAtPlayhead} again to flip it back.' : 'Press {track.flipAtPlayhead} to flip this shot.'),
-    why: (s) => (has(s.first) ? `The line goes up there when ${c.down}. The tracker often reads a shot the wrong way round, so check the direction of every shot first.`
-      : 'Every shot of this clip came out the right way round. In other videos some run backward, and this key fixes a whole shot.'),
+  { id: 'flip', title: (s) => (has(s.first) ? `Shot ${s.first[0] + 1} is inverted` : 'Flip a shot'), target: 'shot', when: (s) => s.flow || s.fused,
+    say: (s) => (has(s.first) ? 'Press {track.flipAtPlayhead} to flip it.' : has(s.backward) ? 'The shot is inverted now. Press {track.flipAtPlayhead} again to flip it back.' : 'Press {track.flipAtPlayhead} to flip this shot.'),
+    why: (s) => (has(s.first) ? `Its line goes up when ${c.down}. Tracking measures the motion, but it can mistake in for out. Check the direction of every shot first.`
+      : 'Tracking measures the motion, but it can mistake in for out. This key inverts the whole shot. In this clip, every shot already has the right direction.'),
     done: (s) => s.turned && !has(s.backward) },
   { id: 'top', tab: 'track', title: `Paint the ${c.a}`, gpu: true, target: (s) => (s.picking ? '' : s.tool ? 'top' : TOOL),
-    say: (s) => part(s, names.top, `Drag on the video until the whole ${c.a} is covered. \`Shift\` erases.`),
-    why: (s) => (s.painted > s.had ? `Top is the one that gives, and Bottom the one that receives. ${c.top}` : `${c.stands} Fusion reads the stroke from the parts you paint, and one frame of the shot is enough.`),
+    say: (s) => part(s, names.top, `Drag over the ${c.a} in the video until it is covered. \`Shift\` erases.`),
+    why: (s) => (s.painted > s.had ? `Top is the character that penetrates, and Bottom the one that is penetrated. ${c.top}` : `Fusion track follows painted parts, and one painted frame per shot is enough. ${c.stands}`),
     done: (s) => s.named > 0 },
   { id: 'bottom', tab: 'track', title: `Paint the ${c.b}`, gpu: true, target: (s) => (s.picking ? '' : s.tool ? 'bottom' : TOOL),
-    say: (s) => part(s, names.bottom, `Drag over the ${c.b}. A stroke that starts away from the ${c.a} begins a new part.`),
-    why: () => 'The stroke is measured between the two parts. Parts without a name are not tracked.',
+    say: (s) => part(s, names.bottom, `Drag over the ${c.b}. Start away from the ${c.a}, so that the paint becomes a second part.`),
+    why: () => 'The stroke is measured between the two parts. A part without a name is not tracked.',
     done: (s) => s.named > 1 },
-  { id: 'fuse', tab: 'track', title: 'Track the parts', gpu: true, target: '[data-btn="track"]',
-    say: (s) => (s.busy ? 'The tracker follows both parts now. The bar shows how far it is.' : 'Press {track.gridFrame} to start the Fusion track.'),
-    why: (s) => (s.busy ? 'The first track can take a minute or two, because the model loads.' : 'It follows both parts through the shot and fuses their motion into one stroke.'),
+  { id: 'fuse', tab: 'track', title: 'Run Fusion track', gpu: true, target: '[data-btn="track"]',
+    say: (s) => (s.busy ? 'Fusion track is running. The bar below shows its progress.' : 'Press {track.gridFrame} to run Fusion track on this shot.'),
+    why: (s) => (s.busy ? 'The first run can take a minute or two, because the model has to load into video memory.' : 'It follows points on both parts through the shot and combines their motion into one stroke.'),
     done: (s) => s.fused && !s.busy },   // parts painted on two frames are tracked in two passes
-  { id: 'depth', tab: 'track', title: 'Choose where the depth comes from', gpu: true, target: (s) => (has(s.backward) ? 'shot' : s.depthOpen ? `[data-testid="fuse-depth-${c.depth}"]` : '[data-testid="fuse-group"]'), when: (s) => s.canDepth,
-    say: (s) => (has(s.backward) ? 'The line runs against the picture here. Press {track.flipAtPlayhead} to flip it first.' : s.depthOpen ? `Click **${c.depth}** beside **depth**.` : `Click **${s.chip}** in the bar under the line.`),
-    why: () => `${c.small}, but the line draws them in the middle. With **${c.depth}**, ${c.move}.`,
+  { id: 'depth', tab: 'track', title: 'Set the depth source', gpu: true, target: (s) => (has(s.backward) ? 'shot' : s.depthOpen ? `[data-testid="fuse-depth-${c.depth}"]` : '[data-testid="fuse-group"]'), when: (s) => s.canDepth,
+    say: (s) => (has(s.backward) ? 'This shot is inverted. Press {track.flipAtPlayhead} to flip it first.' : s.depthOpen ? `Click **${c.depth}** in the **depth** row.` : `Click **${s.chip}** in the bar under the line.`),
+    why: () => `${c.small}, but the line draws them at half depth. **${c.depth}** takes the depth from the signal the tracker rated best, which puts them near the top.`,
     done: (s) => s.depth === c.depth },
-  { id: 'look', title: 'Check the new line', gpu: true, target: 'shot', when: (s) => s.fused,
-    say: (s) => (has(s.backward) ? 'The line runs against the picture here. Press {track.flipAtPlayhead} to flip it.' : `Press {player.toggle} and watch the shot. ${c.short}`),
-    why: () => 'Fusion plays in this shot now, and Flow still plays in the others. Check every shot after you track it.',
+  { id: 'look', title: 'Check the tracked shot', gpu: true, target: 'shot', when: (s) => s.fused,
+    say: (s) => (has(s.backward) ? 'This shot is inverted. Press {track.flipAtPlayhead} to flip it.' : `Press {player.toggle} and compare the line with the ${c.a} again.`),
+    why: () => 'This shot now plays the Fusion track, and the other two still play the Flow track. Check every shot after it is tracked.',
     done: (s) => s.here >= PLAYED && !has(s.backward) },
   { id: 'mod', title: 'Add a modifier', target: '[data-look="slap/hips"]',
-    say: () => 'Point at **Hips** in the Modifiers panel to try it. Click it to add it to the shot.',
-    why: () => 'A modifier shapes the strokes, and it can be changed or removed at any time. This one adds a short rebound to every deep turn.',
+    say: () => 'Point at **Hips** in the Modifiers panel for a preview, then click it to add it.',
+    why: () => 'A modifier changes how the strokes play and leaves the tracked data as it is. It can be edited or removed at any time. Hips adds a short rebound to every deep stroke.',
     done: (s) => s.mods > 0 },
   { id: 'publish', title: 'Publish the script',
     say: () => 'Press {file.publish}, or choose **Publish** in the File menu.',
-    why: () => 'It writes a .funscript beside the video, where players look for it. The project stays open to change.',
+    why: () => 'It writes the .funscript beside the video with the same name, which is how players find it. The project can be changed and published again.',
     done: (s) => s.published > 0 },
 ];
 
@@ -81,7 +82,7 @@ export const stepsOf = (c, names) => [
 function part(s, name, paint) {
   if (!s.tool) return 'Press {tracking.groups} to open the Groups tool.';
   if (s.painted <= s.had) return paint;
-  return `Keep the pointer on the paint and press {tracking.groupsAssignType}. Press \`${name.key}\` for ${name.who}, type \`${name.type}\` and press \`Enter\`.`;
+  return `Name the part: point at the paint and press {tracking.groupsAssignType}. Press \`${name.key}\` for ${name.who}, type \`${name.type}\` and press \`Enter\`.`;
 }
 
 /** The steps of this PC: without a card for Fusion track, its steps are left out. */

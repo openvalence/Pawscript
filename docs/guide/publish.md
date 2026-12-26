@@ -110,7 +110,7 @@ The title, the performers, the tags and the creator are written into the funscri
 
 If a field is empty and the script came from an imported file, the text of that file is kept.
 
-**Your scripter name**
+**Scripter name**
 : The creator of every project that has none. Set it once in **Settings** under **Projects & tabs**, before the first publish.
 
 ### What else is in the file
@@ -208,7 +208,7 @@ Export writes a copy without a version, and Publish stays the way to write the s
 
 1. What to write.
 2. **With video**, which makes one `.paw` in place of the funscripts.
-3. **Leave out the Pawscript data**, for a site that wants a plain funscript.
+3. **Strip Pawscript metadata**, for a site that wants a plain funscript.
 4. Where to write it: **Next to the video** or **Choose…**.
 
 The steps:
@@ -226,7 +226,7 @@ The steps:
 **Device safe**
 : Every axis, held to the speed, gap and range of the [device profile](review.md#device-profiles), with slightly fewer points. Use it for a player that does not limit the speed itself. Pick the profile in the **Device** panel first. The project is not changed.
 
-**Leave out the Pawscript data**
+**Strip Pawscript metadata**
 : Writes the funscript without [the lines about how it was made](#what-else-is-in-the-file): no tracker runs, version or project name. The title, the tags and the creator stay. It is off at every export.
 
   Play the whole script against the video first. The window then asks you to tick that you checked the motion and that the script follows the rules of the site, and both buttons stay gray until you do.
@@ -267,7 +267,7 @@ It contains:
 
 There is no `.paw` without the project in it. To give away only the result, send the video and the `.funscript`.
 
-It does not contain folder paths, your user name, the name of the PC, your commits or your settings. The creator name is in it, so check **Your scripter name** if you do not want it known. If a path or the PC's name is found while writing, nothing is written.
+It does not contain folder paths, your user name, the name of the PC, your commits or your settings. The creator name is in it, so check **Scripter name** if you do not want it known. If a path or the PC's name is found while writing, nothing is written.
 
 > **Note:** If the script was published beside the video, **Pack project…** puts the published version into the `.paw`. Its bean then holds the finished stroke without separate layers. Changes made after that publish are only in the project, so publish first to have them in both.
 

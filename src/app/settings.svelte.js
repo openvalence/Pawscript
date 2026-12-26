@@ -45,11 +45,11 @@ export const SCHEMA = {
   // onboard/tour/tour.svelte.js: {path, id, began} of the guided tour that was left, so Help › Take the tour goes on there
   'onboard.tour':        { default: null, type: 'object', private: true, group: 'General', internal: true, label: 'Tour', doc: 'Where the guided tour was left' },
   // the setup's first question; 'live': a new video's document starts with its Live action switch on (app.svelte.js newVideo)
-  'onboard.scripts':     { default: 'both', group: 'General', label: 'What you script most', doc: 'Live action: a new video opens with its switch on', choices: [['animation', 'Animation'], ['live', 'Live action'], ['both', 'Both']] },
+  'onboard.scripts':     { default: 'both', group: 'General', label: 'Video type', doc: 'Live action: new videos open with its switch on', choices: [['animation', 'Animation'], ['live', 'Live action'], ['both', 'Both']] },
   // what you do (commands, undo, tracker runs, modifiers, tags, settings, toasts, panels, playback) goes to one JSONL file
   // per day, usage-YYYY-MM-DD.jsonl in the local data folder (data_dir in Help > About), and to the Help > Usage report
   // ring. Local only, never uploaded; dev/usage-report.mjs summarizes it. The fix log (fixes.jsonl) follows it.
-  'usage.log':           { default: true, group: 'General', label: 'Usage log', doc: 'What you do, kept in a daily file on this PC' },
+  'usage.log':           { default: true, group: 'General', label: 'Usage log', doc: 'Commands, edits and errors in a daily file on this PC' },
   // onboard/steps.js helpPage: null = decided by the hints (start) or not (keys)
   'help.page':           { default: null, type: 'string', group: 'General', internal: true, label: 'Help page', doc: 'The guide’s last page' },
   'help.guide':          { default: false, group: 'General', internal: true, label: 'Guide panel', doc: 'The guide has its tab in the dock' },
@@ -372,7 +372,7 @@ export const SCHEMA = {
   // before), else <data_dir>/projects/<name>-<id>.pawproj; paw-tghb8: 'appData' (the stored value stays) puts a video's
   // project in the library, <library>/<oshash>/ (library-store.js); with no library (an older shell) the projects folder. The default
   // since 0.3.1; a profile from before has 'beside' written into it until it answers (onboard/questions.svelte.js initSetup)
-  'project.newIn':       { default: 'appData', group: 'Projects & tabs', label: 'New projects go', doc: 'Where a document with no project is first kept', choices: [['appData', 'Library'], ['beside', 'Beside the video']] },
+  'project.newIn':       { default: 'appData', group: 'Projects & tabs', label: 'Project location', doc: 'Folder a new project is saved in', choices: [['appData', 'Library'], ['beside', 'Beside the video']] },
   // paw-tghb8: read by the shell (commands.rs library_dir) when absolute; empty or relative = the default
   'library.dir':         { default: '', type: 'string', folder: true, private: true, valid: (v) => typeof v === 'string', group: 'Projects & tabs', label: 'Library folder', doc: globalThis.__PAW_OS__ === 'linux' ? 'Empty: ~/.local/share/Pawscript/Library' : 'Empty: %LOCALAPPDATA%\\Pawscript\\Library' },
   // paw-tghb8: library mode's Stash (lib/stash.js, features/stash/StashGroup.svelte); the API key is in Credential Manager
@@ -381,7 +381,7 @@ export const SCHEMA = {
   'stash.sort':          { default: 'added', type: 'string', private: true, group: 'Projects & tabs', internal: true, label: 'Stash sort', doc: 'How the Stash row of the Projects page is sorted' },
   'stash.paths':         { default: [], valid: (v) => Array.isArray(v) && v.every((p) => typeof p?.stash === 'string' && typeof p?.local === 'string'), private: true, group: 'Projects & tabs', internal: true, label: 'Stash paths', doc: 'Stash folders and the same folders on this PC' },
   // lib/finish.js detailsOf: the creator of a project that has none, in its funscripts, paw and beans (the Creator field of the project page's panel shows it)
-  'details.creator':     { default: '', type: 'string', private: true, group: 'Projects & tabs', label: 'Your scripter name', doc: 'Written as the creator of a project that has none' },
+  'details.creator':     { default: '', type: 'string', private: true, group: 'Projects & tabs', label: 'Scripter name', doc: 'Written as the creator of a project that has none' },
   'paw.folder':          { default: '', type: 'string', folder: true, private: true, valid: (v) => typeof v === 'string', group: 'Projects & tabs', label: 'Paw folder', doc: 'Where Publish writes the .paw of a library project' },
   // src-tauri/src/pawplayer.rs: used when PawPlayer is not installed as a package; pawplayer.js sets it (Find it)
   'pawplayer.path':      { default: '', type: 'string', file: true, private: true, valid: (v) => typeof v === 'string', group: 'Projects & tabs', label: 'PawPlayer', doc: 'The program file, empty: the installed one' },
