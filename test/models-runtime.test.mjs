@@ -221,3 +221,58 @@ test('the picture model is ticked before anybody chose, and stays off once untic
     assert.ok(!S.pickedIds(app).includes('vjepa2.1-b'));
   } finally { e.hosted = was; S.models.picked = {}; }
 });
+
+test('a chosen runtime that never came: with the other one on the disk, Not now opens the app', async () => {
+  const { app } = boot({ probe: NV, runtimes: [RT('runtime', { python: true, installed: 'x' }), RT('runtime-rocm')] });
+  const { firstStartDone } = await server.ssrLoadModule('/src/features/models/first-start.js');
+  const mem = { 'pawscript.settings': JSON.stringify({ 'models.setupDone': true, 'models.runtime': 'runtime-rocm' }) }, session = { [S.LATER]: '1' };
+  app.settings.set('models.runtime', 'runtime-rocm');
+  await S.refresh(app);
+  assert.equal(S.needsRuntime(app), true);
+  assert.equal(S.olderRuntime(app), false, 'it is no older version');
+  assert.equal(S.canGoOn(app), true);
+  globalThis.sessionStorage = { getItem: (k) => session[k] ?? null };
+  try {
+    assert.equal(await firstStartDone({ backend: app.backend, storage: { getItem: (k) => mem[k] ?? null, setItem: () => {} } }, null), true);
+  } finally { delete globalThis.sessionStorage; }
+  models0(app);
+  await S.refresh(app);
+  assert.equal(S.canGoOn(app), false, 'no runtime at all: it has to come first');
+});
+const models0 = (app) => { app.backend.runtimeStatus = async () => ({ portable: true, dir: 'C:/app', runtimes: [RT('runtime'), RT('runtime-rocm')] }); };
+
+test('switching the runtime in Settings: an unpack that failed says why', async () => {
+  const { app } = boot({ probe: AMD, runtimes: [RT('runtime-rocm', { python: true }), RT('runtime')] });
+  await S.refresh(app);
+  app.settings.set('models.runtime', 'runtime');
+  for (const state of ['failed', 'refused']) {
+    app.backend.portableStatus = async () => ({ state, message: 'The drive is full' });
+    assert.equal(await S.runtimeChosen(app), false);
+    assert.equal(S.models.error, 'The drive is full');
+    assert.equal(S.models.job, null);
+  }
+});
+
+test('Cancel while a finished file is being checked: the next model is not started', async () => {
+  const { app, calls } = boot({ probe: NV, runtimes: [RT('runtime', { zip: true }), RT('runtime-rocm')] });
+  const get = app.backend.modelsDownload;
+  app.backend.modelsCancel = async () => true;
+  app.backend.modelsDownload = async (...a) => { await get(...a); S.cancel(app); };   // the shell checks the file to its end and keeps it
+  await S.refresh(app);
+  const ids = S.EMBEDDED.models.filter((m) => m.required && m.kind !== 'runtime').map((m) => m.id);
+  assert.ok(ids.length > 1);
+  assert.equal(await S.download(app, ids), false);
+  assert.equal(calls.download.length, 1);
+  assert.match(S.models.error, /^Canceled/);
+});
+
+test('Cancel in Verify files or Choose files says nothing about a download', async () => {
+  const { app } = boot({ probe: NV, runtimes: [RT('runtime', { python: true }), RT('runtime-rocm')] });
+  app.backend.modelsVerify = app.backend.modelsImport = async () => { throw { code: 'canceled', message: 'Canceled' }; };
+  await S.refresh(app);
+  await S.verify(app);
+  assert.equal(S.models.error, 'Canceled');
+  const f = S.EMBEDDED.models.find((m) => m.kind !== 'runtime').files[0].path.split('/').pop();
+  await S.importFiles(app, [`D:/x/${f}`]);
+  assert.equal(S.models.error, 'Canceled');
+});

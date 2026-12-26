@@ -3,13 +3,13 @@
      films. Up before the app when the runtime is not there yet (a release without runtime.zip), or the needed models are missing on a
      first start (first-start.js: `app`), and for the unpack alone when a start finds a zip to unpack (setup-screen.js: `status`,
      `first`, `free`). Every state has its own words in the same places: nothing on the page moves when one follows another.
-     "Not now" when the app can run without it: the runtime is there (Settings > Models downloads later), or after an update the
-     one of the version before is (the next start asks again). ondone(true): the app may start; ondone(false): the setup was refused. -->
+     "Not now" when the app can run without it: the runtime is there (Settings > Models downloads later), or the one of the
+     version before or for the other make of card is (the next start asks again). ondone(true): the app may start; ondone(false): the setup was refused. -->
 <script>
   import { Button, Icon, ProgressBar } from '../../ui/kit/index.js';
   import ModelsList from './ModelsList.svelte';
   import Films from '../onboard/Films.svelte';
-  import { models, choice, cardFor, download, cancel, plan, pickedIds, needsRuntime, olderRuntime, refresh, LATER, EMBEDDED, RECOMMENDED } from './store.svelte.js';
+  import { models, choice, cardFor, download, cancel, plan, pickedIds, needsRuntime, olderRuntime, canGoOn, refresh, LATER, EMBEDDED, RECOMMENDED } from './store.svelte.js';
   import { fmtBytes, isRuntime } from './logic.js';
   import { cardWords, overall, unpackMeter } from './setup.js';
   import { setupText } from '../../app/setup-screen.js';
@@ -21,7 +21,8 @@
 
   const runtime = $derived(!!app && (app.settings.values, models.rt, needsRuntime(app)));
   const older = $derived(runtime && olderRuntime(app));
-  const canSkip = $derived(!runtime || older);
+  const goOn = $derived(runtime && canGoOn(app));
+  const canSkip = $derived(!runtime || goOn);
   const card = $derived(app && (app.settings.values, models.gpu, cardFor(app)));
   const words = $derived(card && cardWords(card, choice(app).id === 'runtime-rocm'));
   const ids = $derived(app ? (app.settings.values, models.facts, models.rt, pickedIds(app)) : []);
@@ -75,7 +76,7 @@
     return open();
   }
   function notNow() {
-    if (older) sessionStorage.setItem(LATER, '1');
+    if (goOn) sessionStorage.setItem(LATER, '1');
     return done();
   }
   let began = 0;
@@ -144,7 +145,7 @@
       <div class="go">
         {#if phase === 'pick'}
           <Button variant="primary" size="lg" icon="download" disabled={!!models.job || !ids.length} onclick={go} data-testid="first-start-download">{begun ? 'Continue the download' : 'Download'}</Button>
-          {#if canSkip}<Button size="lg" disabled={!!models.job} onclick={notNow} tip={older ? 'Goes on with the runtime you have; the next start asks again' : ''} data-testid="first-start-later">Not now</Button>{/if}
+          {#if canSkip}<Button size="lg" disabled={!!models.job} onclick={notNow} tip={goOn ? 'Goes on with the runtime you have; the next start asks again' : ''} data-testid="first-start-later">Not now</Button>{/if}
         {:else if phase === 'download'}
           <Button size="lg" disabled={!models.job} onclick={stop} tip="The part that is here is kept" data-testid="first-start-cancel">Cancel</Button>
         {/if}

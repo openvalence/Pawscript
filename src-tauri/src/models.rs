@@ -458,13 +458,18 @@ pub fn import(dir: &Path, items: &[Bring], cancel: &AtomicBool, mut on: impl FnM
       // another drive (or a locked source): copy, check the copy, then let the source go
       let part = part_of(&dest);
       drop_part(&part)?; // a download's rest: its mark must not vouch for this copy
-      fs::copy(&b.src, &part).at(&part)?;
-      let (n2, sha2) = sha_file(&part, cancel, |_| {})?;
-      if n2 != len || sha2 != sha {
-        let _ = fs::remove_file(&part);
-        return Err(Error::new("io", format!("{}: the copy did not match the source; the source was kept", b.src.display())));
+      let copied = (|| {
+        fs::copy(&b.src, &part).at(&part)?;
+        let (n2, sha2) = sha_file(&part, cancel, |_| {})?;
+        if n2 != len || sha2 != sha {
+          return Err(Error::new("io", format!("{}: the copy did not match the source; the source was kept", b.src.display())));
+        }
+        fs::rename(&part, &dest).at(&dest)
+      })();
+      if copied.is_err() {
+        let _ = fs::remove_file(&part); // a full drive, a cancel: no gigabytes left behind
       }
-      fs::rename(&part, &dest).at(&dest)?;
+      copied?;
       fs::remove_file(&b.src).at(&b.src)?;
     }
     out.push(Brought { path: b.path.clone(), sha256: sha, tested });
@@ -954,5 +959,20 @@ mod tests {
     let got = import(&dir, &[Bring { strict: false, ..strict }], &never, |_, _, _| {}).unwrap();
     assert!(!got[0].tested && !src.exists());
     assert_eq!(fs::read(dir.join(".cache").join("taggerine").join("tagger_vocab.json")).unwrap(), b"{\"v\":1}");
+  }
+
+  /// The other-drive way (here: the place is taken by a folder, so nothing can be renamed there): a full drive or a cancel
+  /// left the copy's gigabytes behind.
+  #[test]
+  fn an_import_that_fails_leaves_no_copy_behind() {
+    let t = tempfile::tempdir().unwrap();
+    let (src, dir) = (t.path().join("tagger_vocab.json"), t.path().join("models"));
+    let dest = dir.join(".cache").join("taggerine").join("tagger_vocab.json");
+    fs::create_dir_all(&dest).unwrap();
+    fs::write(&src, b"{}").unwrap();
+    let b = Bring { src: src.clone(), path: ".cache/taggerine/tagger_vocab.json".into(), bytes: None, sha256: None, strict: false };
+    assert!(import(&dir, &[b], &AtomicBool::new(false), |_, _, _| {}).is_err());
+    assert!(src.is_file(), "the source stays");
+    assert!(!part_of(&dest).exists(), "the copy is gone");
   }
 }

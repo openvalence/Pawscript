@@ -19,6 +19,8 @@ export const models = $state({ info: null, rt: null, gpu: null, facts: {}, verif
 export const folderOf = (app) => (app.settings.get('models.dir') || '').trim() || models.info?.defaultDir || '';
 export const list = () => rows(EMBEDDED, models.fetched);
 const pathsOf = (m) => (m ? m.files.map((f) => f.path) : []);
+/** Verify and Choose files: canceled, there is no download to carry on. */
+const plainWords = (e) => (e?.code === 'canceled' ? 'Canceled' : errorWords(e));
 const say = (message, error = '') => Object.assign(models, { message, error });
 
 /** What is on the disk now. false: no shell to ask (a plain browser). */
@@ -65,6 +67,8 @@ export const chosenEntry = (app) => entryOf(choice(app).id);
 export const needsRuntime = (app) => runtimeNeeded(models.rt, chosenEntry(app));
 /** It is needed, but the one of the version before is there to go on with. */
 export const olderRuntime = (app) => runtimeOlder(models.rt, chosenEntry(app));
+/** It is needed, but the app can go on without it: an older one is there, or the other one (a switch that was canceled, another card). */
+export const canGoOn = (app) => needsRuntime(app) && !!runtimeInUse(app);
 /** sessionStorage: Not now to a newer runtime. This window goes on with the one it has, the next start asks again. */
 export const LATER = 'pawscript.runtimeLater';
 
@@ -83,6 +87,7 @@ export async function download(app, ids) {
     // all of it has to fit, unpacked too, before the first gigabyte comes
     await be.modelsRoom?.(want.map(({ model: m }) => ({ dir: isRuntime(m) ? models.rt.dir : folderOf(app), files: (isRuntime(m) ? m.files : toFetch(m, models.facts, models.verified).files).map(strip) })));
     for (const { model } of want) {
+      if (models.job?.canceled) throw { code: 'canceled' };   // pressed while the last file was checked: the shell had nothing left to stop
       const rt = isRuntime(model);
       const { files, bytes } = rt ? { files: model.files, bytes: toFetch(model, models.facts).bytes } : toFetch(model, models.facts, models.verified);
       if (!files.length) continue;
@@ -105,7 +110,9 @@ export async function download(app, ids) {
 }
 
 export function cancel(app) {
-  if (models.job) app.backend.modelsCancel(models.job.id).catch(() => {});
+  if (!models.job) return;
+  models.job.canceled = true;
+  app.backend.modelsCancel(models.job.id).catch(() => {});
 }
 
 /** Deletes the files the manifest names for this row (never anything else in the folder). */
@@ -132,7 +139,7 @@ export async function verify(app) {
     models.verified = { ...models.verified, ...(await app.backend.modelsVerify(id, folderOf(app), paths, (p) => Object.assign(models.job, p))) };
     const bad = list().filter((r) => !isRuntime(r.model) && rowState(r, models.facts, models.verified) === 'damaged');   // as the row shows it: an intact older file with an update is not damaged
     say(bad.length ? `Damaged: ${bad.map((r) => r.model.title).join(', ')} (Re-download)` : 'Every file checks out');
-  } catch (e) { say('', errorWords(e)); }
+  } catch (e) { say('', plainWords(e)); }
   finally { models.job = null; }
   await refresh(app);
   return true;
@@ -172,7 +179,7 @@ export async function importFiles(app, paths, only = null) {
     const titles = [...new Set(items.map((x) => x.model.title))];
     const other = [...new Set(items.filter((x) => otherVersion(x.model, models.verified)).map((x) => x.model.title))];
     say(`${titles.join(', ')}: in place${other.length ? `; ${other.join(', ')} is a different version than the one tested` : ''}${unknown.length ? `; not used: ${unknown.join(', ')}` : ''}`);
-  } catch (e) { say('', errorWords(e)); }
+  } catch (e) { say('', plainWords(e)); }
   finally { models.job = null; }
   await refresh(app);
   app.backend.modelsChanged?.()?.catch?.(() => {});
@@ -221,11 +228,14 @@ export async function runtimeChosen(app, { fetch = true } = {}) {
   if (!fetch || !needsRuntime(app)) return true;
   if ((await download(app, [c.id])) !== 'unpack') return false;
   models.job = { kind: 'unpack', id: '', title: 'Unpacking the runtime', file: '', done: 0, total: 0 };
+  let s;
   try {
-    do await new Promise((r) => setTimeout(r, 1500)); while ((await app.backend.portableStatus?.().catch(() => null))?.state === 'unpacking');
+    do { await new Promise((r) => setTimeout(r, 1500)); s = await app.backend.portableStatus?.().catch(() => null); } while (s?.state === 'unpacking');
   } finally { models.job = null; }
   await refresh(app);
-  return true;
+  if (s?.state !== 'failed' && s?.state !== 'refused') return true;
+  say('', s.message || 'Unpacking the runtime failed');
+  return false;
 }
 
 /** Deletes the runtime that is not the chosen one (its folder; the shared ffmpeg stays). */
