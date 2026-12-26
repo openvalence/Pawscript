@@ -50,6 +50,7 @@ export function repairFillRanges(tr) {
 }
 /** A derived run, its ghost and its link gone (not an undo step: the flag that caused it is). */
 function dropFill(tr, id) {
+  if (tr.run(id)) tr._fillWas.set(id, { run: tr.run(id), ghost: tr.ghost(id), links: tr.links.filter((l) => l.run === id) });   // Ctrl+Z of what took it: his flip, a detached copy
   if (tr.ghost(id)) tr.app.doc.ghosts = tr.ghosts.filter((g) => g.id !== id);
   if (tr.run(id)) tr.runs = tr.runs.filter((r) => r.id !== id);
   tr.fileRuns = tr.fileRuns.filter((r) => r.id !== id);
@@ -70,6 +71,17 @@ export function syncFills(tr) {
     if (!r.derived) continue;
     const i = tr.fillShot(r), flag = shots[i]?.linkfill;
     if (i < 0 || flag === 'off' || (flag !== 'detached' && !byId.has(r.id))) dropFill(tr, r.id);
+    // the cut before its shot moved: the fill has a new id, his flip goes along
+    const m = i < 0 && (r.range.start + r.range.end) / 2, to = i < 0 && want.find((w) => shots[w.i].start_ms <= m && shots[w.i].end_ms > m);
+    if (to) tr._fillWas.set(fillId(shots[to.i]), { run: r });
+  }
+  // a detached copy whose shot went and came back (a merge undone): the copy itself, its source may be gone
+  for (const s of shots) {
+    const id = fillId(s), was = s.linkfill === 'detached' && !tr.runs.some((r) => r.derived && shots[tr.fillShot(r)] === s) && tr._fillWas.get(id);
+    if (!was?.ghost) continue;
+    tr.runs = [...tr.runs, was.run]; tr.runsDirty = true;
+    if (!tr.ghost(id)) tr.app.doc.ghosts = [...tr.ghosts, was.ghost];
+    if (!tr.links.some((l) => l.run === id)) tr.links = [...tr.links, ...was.links];
   }
   // a saved fill whose link went, once what links it is in: the repeats index, and for a crop fill the crop-shot scan too
   const inputs = (g) => !!ix && (g.source.derived.kind !== 'crop' || !!tr.shotLinks?.scanned);
@@ -84,7 +96,7 @@ export function syncFills(tr) {
       if (!f || (!f.info.ok && flag !== 'on')) { if (f) offers.push({ i: w.i, j: w.j, why: f.info.why }); if (cur || tr.ghost(id)) dropFill(tr, id); continue; }
       const words = fillWords(f.info, shotLabel(shots, w.j)), had = !!tr.ghost(id);
       r = { id, n: 0, color: cur?.color ?? tr.ghost(id)?.color ?? nextColor([{ color: PALETTE[0] }, ...tr.ghosts]), visible: true, ref: false, tracker: w.src.tracker, name: words.name, params: { ...(w.src.params || {}) },
-        range: f.range, ...(w.src.levels ? { levels: w.src.levels } : {}), roi: null, samples: f.samples, scenes: f.scenes, flips: cur?.flips || [], channels: f.channels, channel: tr.channelFor(w.src, w.j),
+        range: f.range, ...(w.src.levels ? { levels: w.src.levels } : {}), roi: null, samples: f.samples, scenes: f.scenes, flips: (cur ?? tr._fillWas.get(id)?.run)?.flips || [], channels: f.channels, channel: tr.channelFor(w.src, w.j),
         points0Primary: f.points0Primary, points: f.points0Primary, points0: f.points0Primary, confidence: null, events: [], notes: f.notes, frames: null,
         derived: { from: w.src.id, j: w.j, what: words.what, dirMap: f.dirMap, levelRef: f.levelRef, ...f.info } };
       if (!had && !tr._fillSeen.has(id)) fresh.push(w);

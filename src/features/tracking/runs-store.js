@@ -69,7 +69,7 @@ export function loadRunsFile(tr, autosaveDir = null) {
   tr._replaced = new Map(); tr._shelf = new Map();   // paw-p07s: another document
   tr._adds = new Map(); tr._addsOn = new Set();   // paw-oqwb3
   tr._edits = new Map(); tr._editsOn = new Set();   // the run edits (runStep)
-  tr._fillSeen = new Set();   // another document: its fills are announced as new (a fill id is only its shot's start)
+  tr._fillWas = new Map(); tr._fillSeen = new Set();   // another document: its fills are announced as new (a fill id is only its shot's start)
   if ((!proj && !autosaveDir) || typeof be.readBytes !== 'function') return;
   tr._runsPending = true;   // paw-3xif: the linked shots' fills wait for the source runs (syncFills)
   // (paw-o60v.5: read in byte ranges, decoded and composed a run per slice: the document is up meanwhile, the runs land

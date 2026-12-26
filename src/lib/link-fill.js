@@ -50,7 +50,7 @@ export function sourceRun(runs, s, linkRun = '') {
 function hasOwn(runs, shots, i, linkRun) {
   const s = shots[i], me = fillId(s);
   if (linkRun && linkRun !== me) return true;
-  return (runs || []).some((r) => !r.ref && !r.mod && r.tag !== 'camera' && covers(r, s) && (!r.derived || (r.id === me && s.linkfill === 'detached')));
+  return (runs || []).some((r) => !r.ref && !r.mod && r.tag !== 'camera' && covers(r, s) && (!r.derived || s.linkfill === 'detached'));
 }
 
 let lm = { ix: undefined };
