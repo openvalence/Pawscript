@@ -61,6 +61,8 @@ class Inspector {
   paramsFor(op) { return coerceParams(op, { ...this.dynamic(op), ...this.values[op.id] }); }
   setParam(op, key, v) { this.values = { ...this.values, [op.id]: { ...this.values[op.id], [key]: v } }; }
   unsetParam(op, key) { const { [key]: _, ...r } = this.values[op.id] ?? {}; this.values = { ...this.values, [op.id]: r }; this.commitParams(); }
+  /** params to keep for a later run: without the playhead's time while the tool follows the playhead (a time typed in stays). */
+  keep(op, params) { const { [op.playhead]: at, ...rest } = params; return at === undefined || this.isExplicit(op, op.playhead) || at !== this.dynamic(op)[op.playhead] ? { ...params } : rest; }
   isExplicit(op, key) { return this.values[op.id]?.[key] !== undefined; }
   commitParams() { this.save('inspector.params', this.values); }
   reset(op) { const { [op.id]: _, ...rest } = this.values; this.values = rest; this.commitParams(); return defaultsFor(op); }
@@ -75,7 +77,7 @@ class Inspector {
   run(op, params = this.paramsFor(op), scope = this.scope, label) {
     const res = applyTransform(this.app, op, params, scope, label);
     if (res.ok && res.changed) {
-      this.last = { opId: op.id, params: { ...params }, scope, label: label ?? op.title };
+      this.last = { opId: op.id, params: this.keep(op, params), scope, label: label ?? op.title };
       this.save('inspector.last', this.last);
     }
     if (!res.ok || !res.changed) this.app.toast?.(res.message, res.ok ? 'info' : 'warn');
@@ -84,7 +86,7 @@ class Inspector {
   repeatLast() {
     const l = this.last, op = l && opById(l.opId);
     if (!op) { this.app.toast?.('Nothing to repeat yet', 'info'); return null; }
-    return this.run(op, l.params, l.scope, l.label);
+    return this.run(op, { ...this.dynamic(op), ...l.params }, l.scope, l.label);
   }
 
   // ---- quick actions ----
@@ -96,7 +98,7 @@ class Inspector {
     return this.run(op, { ...this.paramsFor(op), ...q.params }, this.scope, q.label);
   }
   setQuick(list) { this.quick = list; this.save('inspector.quick', list); }
-  addQuick(op, params, label) { this.setQuick([...this.quick, { id: newId('q'), label: label ?? op.title, opId: op.id, params: { ...params }, keys: [] }]); }
+  addQuick(op, params, label) { this.setQuick([...this.quick, { id: newId('q'), label: label ?? op.title, opId: op.id, params: this.keep(op, params), keys: [] }]); }
   removeQuick(id) { this.setQuick(this.quick.filter((q) => q.id !== id)); }
   resetQuick() { this.setQuick(DEFAULT_QUICK.map((q) => ({ ...q }))); }
 
