@@ -58,3 +58,15 @@ test('after a T that found nothing new, Ctrl+T with nothing painted asks for a p
   await cmd('track.run');
   assert.equal(tracks(), 0);
 });
+
+test('T while the trackers load, then another video is opened: nothing is tracked on that one by itself', async () => {
+  let list;
+  const { app, tr, cmd, tracks } = mk((q) => (q.cmd === 'list' ? new Promise((r) => { list = () => r({ result: { trackers: TRACKERS }, error: null, canceled: false }); }) : Promise.resolve(canceled)), { listed: false });
+  const t = cmd('track.gridFrame');
+  await until(() => list);
+  app.doc.media = { ...app.doc.media, path: 'C:/v/b.mp4', name: 'b.mp4' };
+  tr.openVideo('C:/v/b.mp4');
+  list(); await t;
+  assert.ok(tr.listed);
+  assert.equal(tracks(), 0);
+});
