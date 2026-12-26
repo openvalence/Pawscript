@@ -47,6 +47,8 @@ pub fn run() {
   // page is painted on the processor, 22 frames a second in a 4K window against 59. Before GTK starts, so no other thread reads the
   // environment yet; a value the user set wins.
   #[cfg(target_os = "linux")]
+  gio::glib::set_prgname(Some("Pawscript")); // the window's app id on Wayland: with Pawscript.desktop's name, it has its icon there
+  #[cfg(target_os = "linux")]
   if std::path::Path::new("/proc/driver/nvidia").exists() {
     let set = |k: &str| std::env::var(k).is_ok_and(|v| !v.is_empty());
     let wayland = set("WAYLAND_DISPLAY") && !std::env::var("GDK_BACKEND").is_ok_and(|v| v.starts_with("x11"));

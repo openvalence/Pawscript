@@ -3,13 +3,14 @@
   "bundle": {
     "targets": ["deb", "rpm"],
     "category": "Video",
+    "fileAssociations": [{ "ext": ["pawproj"], "name": "Pawscript project", "description": "Pawscript project", "role": "Editor", "mimeType": "application/x-pawscript-project" }],
     "shortDescription": "Funscript editor with motion tracking",
     "license": "GPL-3.0-or-later",
     "homepage": "https://pawscript.app",
     "resources": { "../.linux/code.tar.gz": "code.tar.gz" },
     "linux": {
-      "deb": { "depends": ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-libav", "gstreamer1.0-gl", "xdg-utils"] },
-      "rpm": { "depends": ["gstreamer1-plugins-base", "gstreamer1-plugins-good", "gstreamer1-plugins-bad-free", "xdg-utils"], "recommends": ["gstreamer1-plugin-libav"] }
+      "deb": { "files": { "/usr/share/mime/packages/pawscript.xml": "../dev/linux/pawscript-mime.xml" }, "depends": ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-libav", "gstreamer1.0-gl", "xdg-utils"] },
+      "rpm": { "files": { "/usr/share/mime/packages/pawscript.xml": "../dev/linux/pawscript-mime.xml" }, "depends": ["gstreamer1-plugins-base", "gstreamer1-plugins-good", "gstreamer1-plugins-bad-free", "xdg-utils"], "recommends": ["gstreamer1-plugin-libav"] }
     }
   }
 }
