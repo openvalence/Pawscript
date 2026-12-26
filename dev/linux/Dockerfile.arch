@@ -1,0 +1,5 @@
+# The newest WebKitGTK beside the build container's old one: runs the program built there (dev/linux/README.md).
+FROM archlinux:latest
+RUN pacman -Syu --noconfirm --needed webkit2gtk-4.1 webkitgtk-6.0 gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav \
+      xorg-server-xvfb python ffmpeg dbus gdb debuginfod which procps-ng ttf-dejavu libayatana-appindicator && pacman -Scc --noconfirm
+WORKDIR /w
