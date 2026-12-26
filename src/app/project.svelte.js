@@ -1255,7 +1255,7 @@ class Project {
       { value: 'all', label: 'As is', tip: 'Every axis exactly as the editor plays it' },
       ...(axes.length > 1 && axes.includes(active) ? [{ value: 'active', label: `Only ${active}`, tip: 'The active axis alone; With video is off' }] : []),
       { value: 'safe', label: 'Device safe', tip: 'Speed, spacing and range fit the device profile' }] }];
-    const to = await askWhere(app, { title: 'Export funscripts', filter: { name: 'Funscript', extensions: ['funscript'] }, ext: '.funscript', why: publishWhy,
+    const to = await askWhere(app, { title: 'Export funscripts', upload: true, filter: { name: 'Funscript', extensions: ['funscript'] }, ext: '.funscript', why: publishWhy,
       ...(rows ? { rows, forRow } : forRow('all')) });
     if (!to) return false;
     const what = to.row || 'all', list = listOf(what);
@@ -1264,7 +1264,7 @@ class Project {
     const ax = to.chosen ? parseAxisFile(to.path, video || this.base) : null;
     const at = !to.chosen ? video : ax ? to.path.slice(0, to.path.length - L.fileName(to.path).length) + L.fileName(ax.base) + '.funscript' : to.path;
     const ok = to.pack ? await packProject(app, to.path)
-      : await this.exportTo({ axes: list, at, alt: !!ax?.alt, path: to.chosen ? to.path : null, preset: what === 'safe' ? 'device-safe' : 'as-is' });
+      : await this.exportTo({ axes: list, at, alt: !!ax?.alt, path: to.chosen ? to.path : null, preset: what === 'safe' ? 'device-safe' : 'as-is', bare: to.bare });
     if (ok) keepExport(app, to);
     return ok;
   }
@@ -1272,15 +1272,15 @@ class Project {
   /** Programmatic export: {axes: [axis], dir: folder | null (next to the video), at: a file path the axis files are named
    *  after instead (paw-62ia2: the export dialog's), alt: those names with the .pawscript tag, path: a single axis goes to
    *  exactly this file, preset: 'device-safe' (the active device profile's, lib/io/export.js devicePreset) | BUILTIN_PRESETS
-   *  id}. A published file is replaced only when the user says so (paw-5vp4). */
-  async exportTo({ axes, dir = null, at = null, alt = false, path = null, preset = 'as-is' }) {
+   *  id, bare: no Pawscript data in the files}. A published file is replaced only when the user says so (paw-5vp4). */
+  async exportTo({ axes, dir = null, at = null, alt = false, path = null, preset = 'as-is', bare = false }) {
     const app = this.app, d = app.doc;
     if (this.busy) { app.toast('Busy: ' + this.busy, 'quiet'); return false; }
     if (!dir && !at && !this.base) { app.toast('Pick a folder to export to', 'warn'); return false; }
     this.busy = 'export';
     try {
       const p = preset === 'device-safe' ? devicePreset(activeProfile(app.settings)) : BUILTIN_PRESETS.find((x) => x.id === preset) || BUILTIN_PRESETS[0];
-      const items = L.exportItems({ axes: finalAxes(app), bookmarks: d.bookmarks, files: d.files, prov: this.#prov(this.path) }, { axes, base: at || this.base, dir, preset: p, alt, path });
+      const items = L.exportItems({ axes: finalAxes(app), bookmarks: d.bookmarks, files: d.files, prov: this.#prov(this.path) }, { axes, base: at || this.base, dir, preset: p, alt, path, bare });
       const held = L.overReference(items, d.ghosts).map((it) => L.fileName(it.path));
       this.#toFree(items);
       // paw-5vp4: Publish owns the files beside the video; an export never replaces a published one without asking
@@ -1305,7 +1305,7 @@ class Project {
       const folder = dir || L.dirName(at || this.base);   // the folder's name; its full path in the tooltip (paw-p8o2)
       // a held target went to a free name (#toFree), or a chosen name was taken as is (path): the toast names the files, an identical one already there included
       const what = held.length || path ? res.plan.map((it) => L.fileName(it.path)).join(', ') : plural(res.written.length, 'file');
-      app.toast(`Exported ${what}${p.id !== 'as-is' ? ` (${p.name})` : ''} to ${L.fileName(folder) || 'the video folder'}` +
+      app.toast(`Exported ${what}${p.id !== 'as-is' ? ` (${p.name})` : ''}${bare ? ' without the Pawscript data' : ''} to ${L.fileName(folder) || 'the video folder'}` +
         (res.backups.length ? `. Originals kept as ${res.backups.map(L.fileName).join(', ')}` : '') +
         (held.length ? `. ${held.join(' and ')} ${held.length === 1 ? "is this project's reference script, so it was" : "are this project's reference scripts, so they were"} left untouched` : ''), 'ok', { tip: folder, timeout: 10000, action: showInFolder(this.be, res.written[0]?.path || res.plan[0]?.path) });
       return true;

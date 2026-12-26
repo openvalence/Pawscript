@@ -397,8 +397,9 @@ class App {
    *  rows (paw-hci9m): [{label, note?, options: [{value, label, tip?}], value}], one segmented choice each; the dialog sets each
    *  row's value, then onpick?.(rows, i, value) (it may change other rows). The caller reads the values after the answer.
    *  toggle {label, on}: a switch above the buttons; the host writes toggle.on as it flips (paw-62ia2). With one, message,
-   *  detail and choices may be functions of it: (on) => value. */
-  choose({ title = '', message = '', choices = [{ id: 'ok', label: 'OK', kind: 'primary' }], detail = '', rows = null, onpick = null, toggle = null, help = '' } = {}) {
+   *  detail and choices may be functions of it: (on) => value.
+   *  checks [{label, on, show?: (toggle on) => bool}]: boxes under it, written back to the same way; the functions run again after each. */
+  choose({ title = '', message = '', choices = [{ id: 'ok', label: 'OK', kind: 'primary' }], detail = '', rows = null, onpick = null, toggle = null, checks = null, help = '' } = {}) {
     const list = () => (typeof choices === 'function' ? choices(!!toggle?.on) : choices);
     if (!this.hosts) {
       if (typeof window === 'undefined' || !window.confirm) return Promise.resolve(list()[0]?.id ?? null);
@@ -408,7 +409,7 @@ class App {
       this.dialog?.resolve(null);
       // A destructive choice (kind 'danger': Discard, Replace, ...) only counts when a person clicked it (how.trusted,
       // set by the dialog host from the click's isTrusted); a script resolving it gets null (= dismissed).
-      const dlg = { title, message, detail, choices, rows, onpick, toggle, help, resolve: (v, how) => {
+      const dlg = { title, message, detail, choices, rows, onpick, toggle, checks, help, resolve: (v, how) => {
         if (v != null && list().find((c) => c.id === v)?.kind === 'danger' && !how?.trusted) { console.warn('[dialog] destructive choice "' + v + '" needs a user click; treated as dismissed'); v = null; }
         if (this.dialog === dlg) this.dialog = null;
         resolve(v);

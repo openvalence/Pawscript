@@ -8,6 +8,7 @@
   import Button from '../ui/kit/Button.svelte';
   import SegmentedControl from '../ui/kit/SegmentedControl.svelte';
   import Switch from '../ui/kit/Switch.svelte';
+  import Checkbox from '../ui/kit/Checkbox.svelte';
 
   let { app } = $props();
   const d = $derived(app.dialog);
@@ -41,6 +42,9 @@
         </div>
       {/if}
       {#if req.toggle}<div class="tog"><Switch bind:checked={on} label={req.toggle.label} disabled={tick >= 0 && !!req.toggle.disabled} data-testid="dialog-toggle" onchange={(v) => { req.toggle.on = v; }} /></div>{/if}
+      {#each req.checks || [] as c (c.label)}
+        {#if tick >= 0 && (c.show?.(on) ?? true)}<div class="tog"><Checkbox bind:checked={() => tick >= 0 && c.on, (v) => { c.on = !!v; tick++; }} label={c.label} data-testid="dialog-check" /></div>{/if}
+      {/each}
       {#snippet footer()}
         {#each choices as c, i (c.id)}
           <Button variant={c.kind === 'danger' ? 'danger' : c.kind === 'primary' ? 'primary' : 'default'} data-autofocus={c.kind === 'primary' || (i === 0 && !choices.some((x) => x.kind === 'primary')) ? '' : undefined}

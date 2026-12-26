@@ -204,11 +204,12 @@ Do not send the `.pawproj`, `.pawruns` or `.pawhistory` files. A player does not
 
 Export writes a copy without a version, and Publish stays the way to write the script beside the video.
 
-![The Export funscripts window with As is chosen and its three parts numbered](img/export-window.png)
+![The Export funscripts window with As is chosen and its four parts numbered](img/export-window.png)
 
 1. What to write.
 2. **With video**, which makes one `.paw` in place of the funscripts.
-3. Where to write it: **Next to the video** or **Choose…**.
+3. **Leave out the Pawscript data**, for a site that wants a plain funscript.
+4. Where to write it: **Next to the video** or **Choose…**.
 
 The steps:
 
@@ -224,6 +225,13 @@ The steps:
 
 **Device safe**
 : Every axis, held to the speed, gap and range of the [device profile](review.md#device-profiles), with slightly fewer points. Use it for a player that does not limit the speed itself. Pick the profile in the **Device** panel first. The project is not changed.
+
+**Leave out the Pawscript data**
+: Writes the funscript without [the lines about how it was made](#what-else-is-in-the-file): no tracker runs, version or project name. The title, the tags and the creator stay. It is off at every export.
+
+  Play the whole script against the video first. The window then asks you to tick that you checked the motion and that the script follows the rules of the site, and both buttons stay gray until you do.
+
+  The project keeps its record of how the script was made.
 
 **Next to the video**
 : Writes into the folder of the video, where a player finds the script by its name. It is gray if no video is open or if Pawscript may not write in that folder, and its tooltip says which.

@@ -38,9 +38,10 @@ function setup({ readOnly = [], video = true } = {}) {
   app.choose = async (o) => {
     let a = answers.shift() ?? null;
     // one answer is one dialog: {id, row?: the Export row's value, on?: the With video switch}
+    for (const i of a?.tick || []) o.checks[i].on = true;
     if (a && typeof a === 'object') { if (a.row) { o.rows[0].value = a.row; o.onpick?.(o.rows, 0, a.row); } if ('on' in a) o.toggle.on = a.on; a = a.id; }
     const on = !!o.toggle?.on, v = (x) => (typeof x === 'function' ? x(on) : x);
-    asked.push({ title: o.title, message: v(o.message), detail: v(o.detail), choices: v(o.choices), toggle: o.toggle && { ...o.toggle }, rows: o.rows });
+    asked.push({ title: o.title, message: v(o.message), detail: v(o.detail), choices: v(o.choices), toggle: o.toggle && { ...o.toggle }, rows: o.rows, checks: o.checks?.filter((c) => c.show(on)).map((c) => c.label) });
     return a;
   };
   return { app, be, toasts, asked, answers, saves, packs, project: app.project };
@@ -437,3 +438,33 @@ for (const [name, ans] of [['Only roll into the stroke\'s file', [{ id: 'choose'
     assert.equal(packed.length, app.doc.axes.stroke.length);
   });
 }
+
+test('Export funscripts for an upload: off every time, the motion has to be ticked, and nothing of Pawscript is in the file', async () => {
+  const { app, be, toasts, asked, answers, project } = setup(), files = {};
+  const write = be.writeWithBackup; be.writeWithBackup = async (p, s, o) => { if (/\.funscript$/.test(p)) files[p] = JSON.parse(s); return write(p, s, o); };
+  app.doc.project = { ...app.doc.project, extra: { details: { title: 'A title', tags: ['one'] } } };
+  answers.push('next');
+  assert.equal(await project.exportDialog(), true);
+  const [path, full] = Object.entries(files)[0];
+  assert.equal(full.metadata.pawscript.app, 'Pawscript');
+  assert.deepEqual(asked[0].checks, ['Leave out the Pawscript data'], 'the second line only with the first');
+  // ticked, the motion not: no button takes it, a script's answer neither
+  answers.push({ id: 'next', tick: [0] });
+  assert.equal(await project.exportDialog(), false);
+  assert.equal(asked[1].checks.length, 2);
+  assert.deepEqual([choice(asked[1], 'next'), choice(asked[1], 'choose')].map((c) => [c.disabled, c.tip]), [[true, 'Tick the last line first'], [true, 'Tick the last line first']]);
+  answers.push({ id: 'next', tick: [0, 1] });
+  assert.equal(await project.exportDialog(), true);
+  const bare = files[path];
+  assert.deepEqual(bare.actions, full.actions);
+  assert.equal(bare.metadata.title, 'A title');
+  assert.ok(!/pawscript/i.test(JSON.stringify(Object.values(files))), 'every axis');
+  assert.match(toasts.at(-1).msg, /without the Pawscript data/);
+  answers.push('cancel');
+  await project.exportDialog();
+  assert.deepEqual(asked.at(-1).checks, ['Leave out the Pawscript data'], 'off again at the next export');
+  // a pack is the whole project: no such line with it
+  answers.push({ id: 'cancel', on: true });
+  await project.exportDialog();
+  assert.deepEqual(asked.at(-1).checks, []);
+});

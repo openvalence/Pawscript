@@ -14,6 +14,8 @@ metadata keys. Every other key of a file it rewrites stays as it was (`creator`,
 | `bookmarks` | `[{name, time}]` (clock string), main axis file only; a bookmark the file had keeps its other keys |
 | `pawscript` | the block below |
 
+A funscript exported with **Leave out the Pawscript data** has none of `creator_software`, `creator_software_version` and `pawscript`.
+
 | key in `metadata.pawscript` | what |
 |---|---|
 | `app` | `"Pawscript"` (required: a block without it is not Pawscript's) |

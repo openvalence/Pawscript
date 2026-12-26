@@ -68,6 +68,14 @@ export function stamp(raw, { version = APP_VERSION, project = null, how = null, 
   return { ...raw, metadata: { ...md, creator_software: APP, creator_software_version: version, pawscript: block } };
 }
 
+/** The same file without anything of ours: the block and the tool fields. The project's details (title, creator, tags ...), the bookmarks and
+ *  the actions stay. For an upload to a site that takes no tool data (export-where.js: a person ticks that they checked the motion). */
+export function unstamped(raw) {
+  if (!isObj(raw?.metadata)) return raw;
+  const { pawscript, creator_software, creator_software_version, ...md } = raw.metadata, { metadata, ...rest } = raw;
+  return Object.keys(md).length ? { ...raw, metadata: md } : rest;
+}
+
 /**
  * Where a funscript came from: {kind: 'pawscript' | 'changed' | 'foreign' | 'unknown', version?, written?, project?,
  * from?, tool?, creator?, by?}. raw: the parsed JSON object (parseFunscript().raw).

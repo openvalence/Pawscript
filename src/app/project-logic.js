@@ -22,7 +22,7 @@ import { singleThrob, EVENT_KINDS, isPointFx, isPushFx, spliceOn } from '../lib/
 import { TAG } from '../features/timeline/acts.js';
 import { parseFunscript, serializeFunscript, axisName, axisPath, parseAxisFile, discoverAxes, buildExports,
   parse as parseProject, serialize as serializeProject } from '../lib/io/index.js';
-import { stamp, readProvenance, authorOf } from '../lib/provenance.js';
+import { stamp, unstamped, readProvenance, authorOf } from '../lib/provenance.js';
 import { withDetails } from './details.js';
 import { normRanges, fromLinks } from '../lib/run-ranges.js';
 import { segmentsOf } from '../lib/plays.js';
@@ -932,13 +932,14 @@ export function staleAxisFiles(found, items, commits) {
 }
 
 /** Export items: the chosen axes through an export preset, into `dir` (else next to base). Written unless identical.
- *  alt: the `.pawscript` names (axisPath); path: a single axis goes to exactly this file (the name the save dialog took). */
-export function exportItems(doc, { axes, base, dir = null, preset, alt = false, path = null }) {
+ *  alt: the `.pawscript` names (axisPath); path: a single axis goes to exactly this file (the name the save dialog took);
+ *  bare: without what Pawscript writes about itself (provenance.js unstamped). */
+export function exportItems(doc, { axes, base, dir = null, preset, alt = false, path = null, bare = false }) {
   const pick = Object.fromEntries(axes.filter((a) => doc.axes[a]?.length && axisName(a)).map((a) => [a, doc.axes[a]]));
   const scripts = buildExports(pick, preset);
   const at = dir ? joinPath(dir, fileName(base || 'untitled.mp4')) : base;
   return Object.entries(scripts).map(([axis, script]) => {
-    const raw = fileRaw(doc, axis, script);
+    const full = fileRaw(doc, axis, script), raw = bare ? unstamped(full) : full;
     return { axis, path: path && Object.keys(scripts).length === 1 ? path : axisPath(at, axis, { alt }), text: JSON.stringify(raw), raw, script, unchanged: false };
   });
 }

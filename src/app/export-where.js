@@ -44,11 +44,13 @@ export function keepExport(app, to) {
  *  file); next: that first file's path beside the video (null: no video); filter: the save dialog's; ext: added to a
  *  chosen name without one of the filter's extensions; pack: the switch's start, a flip then not remembered (null: the export.withVideo setting, a flip saved to it);
  *  why: a line above the rest; note: a line for the files only (With video off); noPack: why With video is off here (the switch shows, disabled, and the line says why).
+ *  upload: the files may go to a site: a check, off at every export, leaves out what Pawscript writes about itself, and a second one, which has
+ *  to be ticked then, says a person checked the motion (owner, 2026-12-26). -> bare: both are ticked.
  *  rows (one dialog for a question and a place, paw-j5tlo): [{label, options: [{value, label, tip}], value}], the first row's
  *  value picks the plan: forRow(value) -> {files, next, note, noPack, detail} in place of those four fields (detail: a line
  *  for that value only). Picking a value with a noPack line turns the switch off and disables it.
  *  -> {pack, path, chosen, remember, row} | null (canceled); remember: the switch's new state when it was flipped and is kept (keepExport saves it); row: the picked value */
-export async function askWhere(app, { title, files, next, filter, ext, pack = null, why = '', note = '', noPack = '', rows = null, forRow = null }) {
+export async function askWhere(app, { title, files, next, filter, ext, pack = null, why = '', note = '', noPack = '', rows = null, forRow = null, upload = false }) {
   const be = app.backend, video = app.doc.media?.path || null, P = app.project;
   const canPack = packReady(app), names = packNames({ video, project: P?.path || P?.base });
   const packNext = video ? joinPath(dirName(video), names.pack) : null;
@@ -68,16 +70,20 @@ export async function askWhere(app, { title, files, next, filter, ext, pack = nu
   const why0 = (on) => (!video ? 'No video is open' : blocked(on) ? READ_ONLY : '');
   // a pack carries the published version when its files read (pack.js packSource, packProject's own answer): the dialog names it
   const pv = canPack ? (await packSource(app, be, names.base)).pv : null;
+  const bare = { label: 'Leave out the Pawscript data', on: false, show: (on) => !on };   // a pack is the project, data and all
+  const seen = { label: 'I checked the motion, and this script follows the rules of the site', on: false, show: (on) => !on && bare.on };
+  const open = (on) => upload && !on && bare.on && !seen.on, TICK = 'Tick the last line first';
   const pick = await app.choose({
-    title, toggle, rows,
+    title, toggle, rows, checks: upload ? [bare, seen] : null,
     // the switch follows the row: a value that cannot be a pack turns it off and disables it (the line says why)
     onpick: (_, __, v) => { if (!toggle) return; const np = plans[v].noPack; toggle.disabled = !!np; if (np) toggle.on = false; },
     message: (on) => (on ? `Writes ${names.pack}, one file with the video, the bean${pv ? ` and a funscript per axis of the published v${pv.version}` : ', a funscript per axis'}, and the project with its tracker runs.`
       : `Writes ${cur().files.join(', ')}.`),
-    detail: (on) => [why, on ? '' : cur().note, cur().detail, video && blocked(on) ? `${READ_ONLY}. Choose another place.` : '', canPack ? cur().noPack : '', on ? changedLine(pv) : ''].filter(Boolean).join('\n'),
+    detail: (on) => [why, on ? '' : cur().note, cur().detail, video && blocked(on) ? `${READ_ONLY}. Choose another place.` : '', canPack ? cur().noPack : '', on ? changedLine(pv) : '',
+      upload && !on && bare.on ? 'The file does not say how it was made: no tracker runs, version or project name. Title, tags and creator stay.' : ''].filter(Boolean).join('\n'),
     choices: (on) => [
-      { id: 'next', label: 'Next to the video', kind: blocked(on) ? undefined : 'primary', disabled: blocked(on), tip: why0(on) },
-      { id: 'choose', label: 'Choose…', kind: blocked(on) ? 'primary' : undefined },
+      { id: 'next', label: 'Next to the video', kind: blocked(on) ? undefined : 'primary', disabled: blocked(on) || open(on), tip: why0(on) || (open(on) ? TICK : '') },
+      { id: 'choose', label: 'Choose…', kind: blocked(on) ? 'primary' : undefined, ...(open(on) ? { disabled: true, tip: TICK } : {}) },
       { id: 'cancel', label: 'Cancel' },
     ],
   });
@@ -85,14 +91,15 @@ export async function askWhere(app, { title, files, next, filter, ext, pack = nu
   files = plan.files; next = plan.next;
   const on = !!toggle?.on && !plan.noPack;   // a disabled switch stays off, even flipped by a script
   const remember = pack == null && toggle && !plan.noPack && on !== start ? on : undefined;   // saved once an export happens (keepExport), not by a Cancel
-  if (pick !== 'next' && pick !== 'choose') return null;
+  if ((pick !== 'next' && pick !== 'choose') || open(on)) return null;
+  const plain = upload && !on && bare.on;
   if (pick === 'next' && !blocked(on)) {
     // the native save dialog confirms a replace; Next to the video asks here for a pack (a .paw.json or .bean is the document's own export)
     if (on && (await be.exists?.(packNext)) && (await app.choose({
       title: `Replace ${names.pack}?`, message: `${names.pack} is already next to the video.`,
       choices: [{ id: 'replace', label: 'Replace', kind: 'danger' }, { id: 'cancel', label: 'Cancel', kind: 'primary' }],
     })) !== 'replace') return null;
-    return { pack: on, path: on ? packNext : next, chosen: false, remember, row };
+    return { pack: on, path: on ? packNext : next, chosen: false, remember, row, bare: plain };
   }
   // Choose…, or a script that answered Next while it is off
   const name = on ? names.pack : fileName(next || files[0]);
@@ -105,7 +112,7 @@ export async function askWhere(app, { title, files, next, filter, ext, pack = nu
     if (on ? !isPackPath(path) : !filter.extensions.some((e) => path.toLowerCase().endsWith('.' + e))) path += on ? '.paw' : ext;
     let why = null;
     try { why = await be.writeRefusal?.(path); } catch { /* a shell that cannot say: the write will */ }
-    if (!why) return { pack: on, path, chosen: true, remember, row };
+    if (!why) return { pack: on, path, chosen: true, remember, row, bare: plain };
     const again = await app.choose({
       title: "Can't write there", message: 'Pawscript treats that folder as read-only, so nothing was written. Pick another folder.', detail: String(why),
       choices: [{ id: 'again', label: 'Choose again…', kind: 'primary' }, { id: 'cancel', label: 'Cancel' }],

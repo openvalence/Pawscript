@@ -92,6 +92,7 @@ export default {
     marks: [
       { on: '[data-testid="dialog-rows"]', label: 'What to write', side: 'r' },
       { on: '[data-testid="dialog-toggle"]', label: 'With video', side: 'l' },
+      { on: '[data-testid="dialog-check"]', label: 'Leave out the Pawscript data', side: 'l' },
       { on: ['[data-choice="next"]', '[data-choice="choose"]'], label: 'Next to the video, Choose…', side: 'b' },
     ],
   },
