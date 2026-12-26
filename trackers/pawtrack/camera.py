@@ -36,8 +36,14 @@ a neighbor. Segments {t0, t1, kind, dir?, amount, recip_amp?}:
 Thresholds: tuned on the gold set against the CoTracker grids' camera and the reference scripts (eval/camera_eval.py).
 """
 import math
+import os
+import pickle
+import subprocess
+import sys
+import threading
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 
 import cv2
 import numpy as np
@@ -62,25 +68,71 @@ PROGRESSIVE = ("pan", "zoom", "orbit", "handheld")  # the camera travels (handhe
 
 
 class Jobs:
-    """Measurements of frames that do not wait for each other, on a thread pool (cv2 and numpy release the GIL) while the caller
-    reads the next frame: jobs(fn, *args), at most 4 a thread waiting; done() waits for the rest. A failure is raised in the caller."""
+    """Measurements of frames that do not wait for each other, while the caller reads the next frame: jobs(put, fn, *args) is
+    put(fn(*args)), the put in the caller, by done() at the latest. At most 4 sends a thread wait. A failure is raised in the caller.
+    procs: that many processes of their own do the work (paw-t703y), BATCH calls a send: the fits' small numpy steps hold the GIL, which
+    made the cut detector five times slower. fn: a module's function. A process that does not start, or dies, is replaced by its thread."""
+    BATCH = 64
 
-    def __init__(self):
+    def __init__(self, procs=0):
         from pawtrack.groups import default_threads
-        n = default_threads()
+        n = procs or default_threads()
         self.ex, self.cap, self.q = ThreadPoolExecutor(n), 4 * n, deque()
+        self.send, self.size, self.buf = self._away if procs else _run, self.BATCH if procs else 1, []
+        self.own, self.ps, self.over = threading.local(), [], False
 
-    def __call__(self, fn, *args):
-        self.q.append(self.ex.submit(fn, *args))
-        while len(self.q) > self.cap:
-            self.q.popleft().result()
+    def __call__(self, put, fn, *args):
+        self.buf.append((put, (fn, args)))
+        if len(self.buf) >= self.size:
+            self._flush()
+            while len(self.q) > self.cap:
+                self._take()
+
+    def _flush(self):
+        if self.buf:
+            puts, calls = zip(*self.buf)
+            self.q.append((puts, self.ex.submit(self.send, calls)))
+            self.buf = []
+
+    def _take(self):
+        puts, f = self.q.popleft()
+        for put, r in zip(puts, f.result()):
+            put(r)
+
+    def _away(self, calls):
+        """On a thread: the calls in the thread's own process."""
+        try:
+            if not hasattr(self.own, "p"):
+                self.own.p = None
+                self.own.p = _worker()
+                self.ps.append(self.own.p)
+            if self.own.p:
+                pickle.dump(calls, self.own.p.stdin, 5)
+                self.own.p.stdin.flush()
+                return pickle.load(self.own.p.stdout)
+        except (OSError, EOFError, pickle.UnpicklingError) as e:
+            self.own.p = None
+            if not self.over:
+                print(f"pawtrack: a process for the camera's fits is gone, its thread goes on: {e!r}", file=sys.stderr)
+        return [] if self.over else _run(calls)
 
     def done(self):
+        self._flush()
         while self.q:
-            self.q.popleft().result()
+            self._take()
 
     def close(self):
-        self.ex.shutdown(cancel_futures=True)
+        self.over = True
+        self.ex.shutdown(wait=False, cancel_futures=True)
+        for p in list(self.ps):
+            p.kill()   # (it only computes: nothing to save)
+        self.ex.shutdown()
+        for p in self.ps:   # one that a thread had just started too
+            p.kill()
+            with suppress(OSError):
+                p.stdin.close()
+            p.stdout.close()
+            p.wait()
 
     def __enter__(self):
         return self
@@ -89,8 +141,30 @@ class Jobs:
         self.close()
 
 
-def _now(fn, *args):
-    fn(*args)
+def _run(calls):
+    return [fn(*args) for fn, args in calls]
+
+
+def _now(put, fn, *args):
+    put(fn(*args))
+
+
+def _worker():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = {**os.environ, "PYTHONPATH": root + os.pathsep + os.environ.get("PYTHONPATH", ""), "OPENBLAS_NUM_THREADS": "1"}
+    return subprocess.Popen([sys.executable, "-c", "from pawtrack.camera import work; work()"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            env=env, cwd=root, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def work():
+    """A process of Jobs: lists of calls in, lists of results out, until the pipe ends (the tracker closed it, or is gone)."""
+    out = os.fdopen(os.dup(1), "wb")   # stray prints go to stderr, as in cli.main
+    os.dup2(2, 1)
+    cv2.setNumThreads(1)
+    with suppress(EOFError, OSError):
+        while True:
+            pickle.dump(_run(pickle.load(sys.stdin.buffer)), out, 5)
+            out.flush()
 
 
 def pct8(x, q):
@@ -101,6 +175,23 @@ def pct8(x, q):
     a, b = (int(v) for v in np.searchsorted(c, (lo + 1, min(lo + 2, x.size))))
     f = at - lo
     return b - (b - a) * (1 - f) if f >= 0.5 else a + (b - a) * f
+
+
+HELD_PCT = 99.9  # points.HELD_PCT (the points runs' held_input): the thumbs' 64 px p99 sits in codec noise for a part under ~1 % of the frame
+
+
+def _changed(th, pth):
+    """A pair's change on the thumbs: loops.held_frames'."""
+    return float(np.percentile(np.abs(np.asarray(th, np.float32) - np.asarray(pth, np.float32)), 99))
+
+
+def _drawn(g, pg):
+    """A pair's change on the flow picture (grays at the flow width), HELD_PCT percentile: the held retime's (paw-u02c)."""
+    return pct8(cv2.absdiff(g, pg), HELD_PCT)
+
+
+def pair(g, th, pg, pth):
+    return _changed(th, pth), _drawn(g, pg)
 
 
 def _gray(img):
@@ -153,6 +244,11 @@ def still_share(a, b, pa):
     return float((np.hypot(d[:, 0], d[:, 1]) < STILL_PX).sum()) / len(pa)
 
 
+def fit(ref, g, key=None):
+    """The motion ref -> g (estimate) and the still share since the drawing `key` (NaN without one)."""
+    return estimate(ref, g), math.nan if key is None else still_share(key, g, ring_corners(key))
+
+
 _HANN = {}
 
 
@@ -172,7 +268,7 @@ class CameraDetector:
         self.t, self.m = [], []  # m: per frame [dx / w, dy / h, log scale, conf, bx / w, by / h, cx / w, cy / h] (estimate())
         self.s = []  # per frame still share (still_share(); NaN = not measured)
         self.d = []  # per frame the index of the drawing whose estimate it has (its own, or the next new one after a hold); -1 = none
-        self.back = []  # the drawings since the one BASE_MS back, oldest first: [t, gray, ring corners | None]
+        self.back = []  # the drawings since the one BASE_MS back, oldest first: (t, gray)
         self.ref = None
         self.pend = 0
 
@@ -187,32 +283,26 @@ class CameraDetector:
         self.d.append(-1)
         if self.ref is None or self.ref.shape != g.shape:
             self.ref, self.pend = g, 0
-            self.back = [[t_ms, g, None]]
+            self.back = [(t_ms, g)]
             return
         self.pend += 1
         if pct8(cv2.absdiff(g, self.ref), 99) < HELD:
             return  # held: filled in when the drawing changes
         while len(self.back) > 1 and t_ms - self.back[1][0] >= BASE_MS:
             self.back.pop(0)
-        key, n = self.back[0], len(self.m)
-        key = key if t_ms - key[0] >= BASE_MS else None
-        self.fit = [self.ref, g, key and key[1]]
+        (t0, key), i, j = self.back[0], len(self.m) - self.pend, len(self.m)
+        self.fit = [self.ref, g, key if t_ms - t0 >= BASE_MS else None]
         if self.twin and self.twin.fit and all(a is b for a, b in zip(self.fit, self.twin.fit)):
-            self.same.append((n - self.pend, n))
+            self.same.append((i, j))
         else:
-            self.jobs(self._fit, self.ref, g, key, n - self.pend, n)
-        self.back.append([t_ms, g, None])
+            self.jobs(lambda r: self._put(*r, *g.shape, i, j), fit, *self.fit)
+        self.back.append((t_ms, g))
         self.ref, self.pend = g, 0
 
-    def _fit(self, ref, g, key, i, j):
-        """The motion ref -> g and the still share since the drawing `key`, into the rows of the frames i .. j - 1."""
-        e, (h, w), n = estimate(ref, g), g.shape, j - i
+    def _put(self, e, share, h, w, i, j):
+        """fit()'s result into the rows of the frames i .. j - 1."""
+        n = j - i
         row = [e[0] / w / n, e[1] / h / n, e[2] / n, e[3], e[4] / w / n, e[5] / h / n, e[6] / w / n, e[7] / h / n]
-        share = math.nan
-        if key:
-            if key[2] is None:
-                key[2] = ring_corners(key[1])
-            share = still_share(key[1], g, key[2])
         for k in range(i, j):
             self.m[k], self.s[k], self.d[k] = row, share, j - 1
 

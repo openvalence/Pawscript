@@ -26,7 +26,6 @@ from pawtrack.levels import LEVEL_PARAMS, apply_levels, leveled, scene_levels
 from pawtrack.scenes import SCAN_WIDTH, SCENE_PARAMS, CutDetector
 from pawtrack import flow_cache, flow_strokes, picture_strokes, way_up
 from pawtrack.camera import CameraDetector, Jobs, _gray
-from pawtrack.camera_moves import MoveDetector
 from pawtrack.knot import knot_passes
 from pawtrack import sam_side, shaft
 
@@ -97,20 +96,8 @@ def cmd_gray_frames(req, emit):
 def cmd_scenes(req, emit):
     p = coerce(SCENE_PARAMS, req.get("params"))
     media = probe(req["video"])
-    scenes, cam = _scan(req["video"], 0, None, p, Progress(emit), media["duration_ms"], moves=True, keep=media)
-    scenes = [{**s, "camera": cam.segments(s["start_ms"], s["end_ms"])} for s in scenes]
-    return {"scenes": [{**s, "cam_moves": cam_moves(s, cam.moves)} for s in scenes], "media": media}
-
-
-def cam_moves(sc, det):
-    """vNEXT (paw-it09): a scene's camera moves (camera_moves.MoveDetector.ranges) over its clean span: its fade ramps left
-    out (a picture fading in reads as a zoom), none in a blank or a still."""
-    if sc.get("kind") in ("blank", "still"):
-        return []
-    tr = sc.get("transition") or {}
-    lo = sc["start_ms"] + (tr.get("in_ms", 0) if tr.get("in") == "fade" else 0)
-    hi = sc["end_ms"] - (tr.get("out_ms", 0) if tr.get("out") == "fade" else 0)
-    return det.ranges(lo, hi) if hi > lo else []
+    scenes, cam = _scan(req["video"], 0, None, p, Progress(emit), media["duration_ms"], keep=media)
+    return {"scenes": [{**s, "camera": cam.segments(s["start_ms"], s["end_ms"])} for s in scenes], "media": media}
 
 
 @contextmanager
@@ -124,20 +111,22 @@ def _one_cv_thread():
         cv2.setNumThreads(n)
 
 
-def _scan(video, start_ms, end_ms, p, prog, range_end_ms, stage=None, moves=False, keep=None):
+FIT_PROCS = 4  # Detect's camera fits (camera.Jobs): 3 to 10 were as fast on 32 threads, and 4 beat none on 8, 4 and 2 as well; 35 MB each (paw-t703y)
+
+
+def _scan(video, start_ms, end_ms, p, prog, range_end_ms, stage=None, keep=None):
     """One 160 px pass: the CutDetector (hard cuts, blanks / fades, dissolves, flashes, stills: pawtrack/scenes.py) and
-    the camera. moves: the camera moves too
-    (camera.moves). keep (paw-6lshj; the media facts, a pass over the whole video): what Flow track and the loop search would
-    decode the video again for is measured from the same frames and kept (flow_cache.Recorder). The decoder, the camera's fits and
-    the flow run in threads beside the cut detector, which reads the frames in order.
+    the camera. keep (paw-6lshj; the media facts, a pass over the whole video): what Flow track and the loop search would
+    decode the video again for is measured from the same frames and kept (flow_cache.Recorder). The decoder and the flow run in
+    threads and the camera's fits in processes beside the cut detector, which reads the frames in order.
     -> (scenes [{start_ms, end_ms, kind, transition}] over [start_ms, range_end_ms], camera)."""
     keep = keep if keep and (keep["width"] or 0) > SCAN_WIDTH else None   # (a video that small is not scaled for Flow track)
     total, frames = open_frames(video, start_ms, end_ms, width=[SCAN_WIDTH, THUMB_W] if keep else SCAN_WIDTH)
     cut = CutDetector(p)
     prog(0, total, stage=stage)
     n, g0 = 0, None
-    with _one_cv_thread(), Jobs() as jobs, closing(ahead(frames, TRACK_AHEAD)) as frames, closing(flow_cache.Recorder(video, jobs)) if keep else nullcontext() as rec:
-        det, cam = _with_camera(cut, moves, jobs=jobs, whole=bool(keep))
+    with _one_cv_thread(), Jobs(FIT_PROCS) as jobs, closing(ahead(frames, TRACK_AHEAD)) as frames, closing(flow_cache.Recorder(video, jobs)) if keep else nullcontext() as rec:
+        det, cam = _with_camera(cut, jobs=jobs, whole=bool(keep))
         for t, img in frames:
             img, small = img if keep else (img, None)
             if det(t, img):
@@ -327,26 +316,21 @@ def _camera_of(t, runs):
     return cam
 
 
-def _with_camera(det, moves=False, through=False, jobs=None, whole=False):
+def _with_camera(det, through=False, jobs=None, whole=False):
     """A cut detector (t, img) -> bool that also feeds a CameraDetector (pawtrack/camera.py), reset at each cut (through: never;
-    its recut() resets it afterwards); moves: and a camera_moves.MoveDetector on the same frames (camera.moves).
+    its recut() resets it afterwards).
     jobs (camera.Jobs): their fits run there; read them after its done(). whole: and a camera that is never reset (camera.twin;
     then settle() this one). -> (detector, camera)."""
     cam = CameraDetector(jobs, CameraDetector(jobs) if whole else None)
-    mv = cam.moves = MoveDetector(jobs) if moves else None
 
     def both(t, img):
         cut = det(t, img)
         if cut and not through:
             cam.cut()
-            if mv:
-                mv.cut()
         g = img
         if whole:
             cam.twin(t, g := _gray(img))
         cam(t, g)
-        if mv:
-            mv(t, g)
         return cut
     return both, cam
 

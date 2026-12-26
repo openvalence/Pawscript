@@ -7,7 +7,6 @@ import pytest
 
 from pawtrack import camera, cli, describe, flow_cache
 from pawtrack.camera import CameraDetector
-from pawtrack.camera_moves import MoveDetector
 from pawtrack.registry import coerce
 from pawtrack.scenes import NOV_MS, SCENE_PARAMS, CutDetector
 from pawtrack.video import open_frames
@@ -26,13 +25,13 @@ def no_decode(monkeypatch):
 @pytest.mark.parametrize("live", [False, True])
 def test_detect_is_its_detectors_one_by_one(video, live):
     got, ev = detect(video, cut_live=live)
-    cut, cam, mv = CutDetector(coerce(SCENE_PARAMS, {"cut_live": live})), CameraDetector(), MoveDetector()
+    cut, cam = CutDetector(coerce(SCENE_PARAMS, {"cut_live": live})), CameraDetector()
     for t, img in open_frames(video, width=160)[1]:
         if cut(t, img):
-            cam.cut(), mv.cut()
-        cam(t, img), mv(t, img)
+            cam.cut()
+        cam(t, img)
     want = [{**s, "camera": cam.segments(s["start_ms"], s["end_ms"])} for s in cut.finish(0, got["media"]["duration_ms"])]
-    assert got["scenes"] == [{**s, "cam_moves": cli.cam_moves(s, mv)} for s in want]
+    assert got["scenes"] == want
     assert live or [s["start_ms"] for s in want[1:]] == CUTS
     assert sum(len(e.get("trace", [])) for e in ev) == len(cut.t)
 

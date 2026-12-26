@@ -174,11 +174,11 @@ class Recorder:
         self.diffs.append(np.nan)
         self.drawn.append(np.nan)
         if self.last:
-            self.jobs(self._pair, len(self.T) - 1, g, th, *self.last)
+            self.jobs(lambda r, i=len(self.T) - 1: self._pair(i, *r), camera.pair, g, th, *self.last)
         self.last = g, th
 
-    def _pair(self, i, g, th, pg, pth):
-        self.diffs[i], self.drawn[i] = self.FF._changed(th, pth), self.FF._drawn(g, pg)
+    def _pair(self, i, diff, drawn):
+        self.diffs[i], self.drawn[i] = diff, drawn
 
     def save(self, cam, media):
         try:

@@ -19,7 +19,7 @@ from scipy.ndimage import gaussian_filter1d, uniform_filter1d
 from scipy.signal import butter, sosfiltfilt
 
 from pawtrack import flow_strokes, progress
-from pawtrack.camera import pct8
+from pawtrack.camera import _changed, _drawn
 from pawtrack.groups import default_threads
 from pawtrack.loops import held_from_diffs, retime, thumb
 from pawtrack.registry import param, register
@@ -125,19 +125,6 @@ def track(frames, roi, p):
     if keep:
         keep.add(T, B, diffs, drawn, TH, first, (pg, pth))
     yield from _rows(np.asarray(T, float), B, diffs, p, time.perf_counter() - t0, TH if scored else None, drawn)
-
-
-HELD_PCT = 99.9  # points.HELD_PCT (the points runs' held_input): the thumbs' 64 px p99 sits in codec noise for a part under ~1 % of the frame
-
-
-def _changed(th, pth):
-    """A pair's change on the thumbs: loops.held_frames'."""
-    return float(np.percentile(np.abs(np.asarray(th, np.float32) - np.asarray(pth, np.float32)), 99))
-
-
-def _drawn(g, pg):
-    """A pair's change on the flow picture (grays at the flow width), HELD_PCT percentile: the held retime's (paw-u02c)."""
-    return pct8(cv2.absdiff(g, pg), HELD_PCT)
 
 
 def _fb(p):
