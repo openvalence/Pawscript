@@ -23,6 +23,7 @@ import time
 
 import numpy as np
 
+from pawtrack import progress
 from pawtrack.partlabel import role
 
 FOLDS, LOO_UNDER, SEED = 5, 10, 0
@@ -307,6 +308,7 @@ def score(frames, feats, predict=head_only, seed=SEED, deadline=None, only=None)
     preds = {}
     try:
         for f, h, sz, u, ctx in held:
+            progress.check()
             if deadline is not None and time.monotonic() > deadline:
                 return None
             preds[f["id"]] = predict(f, h, sz, u, thr, **ctx)
@@ -383,7 +385,10 @@ def run(seed_dir, frames, feats, fingerprint, features=None, predict=product, bu
     th = threading.Thread(target=job, daemon=True, name="seed-score")
     _RUNNING[seed_dir] = th
     th.start()
-    th.join(BUDGET_S if budget is None else budget)
+    end = time.monotonic() + (BUDGET_S if budget is None else budget)
+    while th.is_alive() and time.monotonic() < end:
+        th.join(0.1)
+        progress.check()   # canceled: the score goes on when no job runs
     if th.is_alive():
         return {"pending": True, "fingerprint": fingerprint}
     return out.get("rec") or ({"error": out["error"], "fingerprint": fingerprint} if "error" in out else None)

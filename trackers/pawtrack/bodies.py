@@ -17,6 +17,8 @@ import itertools
 
 import numpy as np
 
+from pawtrack import progress
+
 PAIRED = ("shoulder", "forearm", "hand", "thigh", "calf", "foot", "breast", "thighs", "shin", "paws")   # = partlabel.PAIRED (test/groups-vocab.test.mjs)
 ANCHOR_PARTS = ("head", "torso", "hips", "tail", "penis", "balls", "knot", "sheath")   # in this order; a doubled one founds the second character
 MERGE_GAP = 4          # px on the working grid (320 wide): blobs of one part this close are one unit (tidy.MERGE_GAP)
@@ -330,6 +332,7 @@ def fit_who(frames, feats):
     fold = seedscore.folds(dict(Counter(f["key"] for f in frames)))
     Xs, ys, gs = [], [], []
     for f in frames:
+        progress.check()
         from pawtrack.partlabel import role
         items = [g for g in f["groups"] if role(g.get("who"))]   # any Bottom / Top (Bottom 2 too) by its role; toys and tentacles never
         if items and (f["key"], f["t"]) in feats:
@@ -343,6 +346,7 @@ def fit_who(frames, feats):
     for lam in WHO_LAMBDAS:
         ok = 0
         for k in set(g.tolist()):
+            progress.check()
             tr = g != k
             if tr.all() or not tr.any():
                 continue

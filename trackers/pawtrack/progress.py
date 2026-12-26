@@ -10,6 +10,14 @@ import time
 from contextlib import contextmanager
 
 CURRENT = None
+CHECK = None  # serve's, see check()
+
+
+def check():
+    """For a loop that runs long and sends no progress: a cancel lands here (serve raises Canceled), and work a job left behind on a thread of
+    its own (the seeder's score) stands still here while another job runs. Nothing outside serve."""
+    if CHECK is not None:
+        CHECK()
 
 
 class Progress:

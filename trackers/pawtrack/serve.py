@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 import traceback
+import weakref
 from collections import deque
 
 from pawtrack import progress
@@ -133,6 +134,7 @@ class Service:
         self.card = vram.card_gb() if self.fraction and not role else None
         self.budget = self.fraction * self.card if self.fraction and self.card else None
         self.queue, self.cv, self.busy, self.stop = deque(), threading.Condition(), None, False
+        self.thread, self.left = None, weakref.WeakKeyDictionary()   # check(): the jobs' thread; a thread a job left behind -> that job
         self.describe = None              # Child
         self.tracker = None               # resident GPU tracker id (this process)
         self.last = time.monotonic()      # end of the last job (idle unload)
@@ -271,12 +273,26 @@ class Service:
             if frac is not None:
                 os.environ["PAWSCRIPT_GPU_FRACTION"] = frac
 
+    def check(self):
+        """progress.check(): on the job's thread a cancel ends it here (owner 2026-12-26: SAM waited half a minute for a canceled training);
+        a thread that a job left behind stands still while another job runs."""
+        th, busy = threading.current_thread(), self.busy
+        if th is self.thread:
+            if busy is not None and busy.canceled:
+                raise Canceled()
+            return
+        mine = self.left.setdefault(th, busy)
+        while self.busy is not None and self.busy is not mine and not self.stop:
+            time.sleep(0.05)
+
     def run(self, job):
         def emit(ev):
             if job.canceled:
                 raise Canceled()
             self.write({"id": job.id, **ev})
+        self.thread = threading.current_thread()
         progress.CURRENT = None   # until this job makes its own: a cancel with keep never lands on the last job's
+        progress.CHECK = self.check
         try:
             res = self.dispatch(job.req, emit)
             self.write({"id": job.id, "type": "result", **(res or {})})

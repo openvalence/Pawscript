@@ -702,7 +702,7 @@ Commands that are seldom needed.
 
 | Command | Keys | What it does |
 |---|---|---|
-| **Groups: retrain the suggestions on your painted groups** | | Teaches **Suggest** from the parts you painted. It also happens by itself after a save |
+| **Groups: retrain the suggestions on your painted groups** | | Teaches **Suggest** from the parts you painted. It also happens by itself, a minute after the last change |
 
 ## Review
 

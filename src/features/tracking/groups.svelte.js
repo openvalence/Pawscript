@@ -2074,7 +2074,7 @@ class GroupsTool {
     this.training = true;
     try {
       const r = await tr.job('seed', seedTrainRequest({ dir, dataset, folders, projects, labels, force, namer, taxonomy, features: app.settings.get('tracking.seeder.features', 'auto') }), { title: 'Training the seeder', owner: auto ? 'seeder' : '', task: !auto });
-      if (r.canceled) return null;
+      if (r.canceled) { if (auto) this.#lastPainted = null; return null; }   // cut short by a job of his: the next calm minute learns it
       if (r.error) { if (!auto) app.toast('Training the suggestions failed: ' + String(r.error).split(/\r?\n/)[0], 'error'); return null; }
       const res = r.result || {};
       this.seeder = res.frames ? res : null;
@@ -2086,8 +2086,17 @@ class GroupsTool {
       return res;
     } finally { this.training = false; }
   }
-  /** After a project save: retrain in the background when the document's painted groups changed since the last request. */
+  /** After a project save: retrain in the background when the document's painted groups changed since the last request, once a minute has
+   *  gone by without a save or a job. Right after the save (the way it was until 0.3.1) it ran while the next shot was being painted, and
+   *  SAM waited for it (owner 2026-12-26). */
   afterSave() {
+    clearTimeout(this.#calm);
+    this.#calm = setTimeout(() => (this.tr.busy || this.tr.batch || this.on ? this.afterSave() : this.#learn()), this.calmMs);
+    this.#calm?.unref?.();   // node: a test's process may end
+  }
+  calmMs = 60_000;
+  #calm = 0;
+  #learn() {
     const key = paintedKey(this.scenes);
     if (key === this.#lastPainted || !(this.app.doc.shots || []).some((s) => (s.groups || []).some((g) => !isSuggested(g) && !isUnassigned(g)))) return;
     this.#lastPainted = key;

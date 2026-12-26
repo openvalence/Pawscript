@@ -43,6 +43,8 @@ from contextlib import contextmanager
 
 import numpy as np
 
+from pawtrack import progress
+
 # the head's classes (PROTOCOL v4.24 added knot, thighs, tongue, stomachbulge, neckbulge: ids as the app's groups.js PARTS, no
 # underscore); a part with fewer than MIN_LABELS examples from MIN_VIDEOS sources is simply not used. A stored head.pt with another
 # list is stale for training: the fingerprint (which names this list) makes the next seed_train retrain. paw-5r1 added shoulder, forearm,
@@ -313,6 +315,7 @@ def image_labels(labels_dir):
     frames, skipped = [], {}
     skip = lambda why: skipped.__setitem__(why, skipped.get(why, 0) + 1)
     for fn in sorted(glob.glob(os.path.join(labels_dir, "*.json"))) if labels_dir and os.path.isdir(labels_dir) else []:
+        progress.check()
         try:
             d = json.load(open(fn, encoding="utf-8"))
             key, image, W, H = d["key"], d["image"], int(d["w"]), int(d["h"])
@@ -360,6 +363,7 @@ def gather(folders=(), projects=(), labels=None, taxonomy=0):
     "labels": {frames, groups, ...} when a labels folder was given})."""
     frames, per = {}, {}
     for p in library(folders, projects):
+        progress.check()
         try:
             fr, sk = project_labels(p, taxonomy)
         except Exception as e:  # one broken file never stops the rest
@@ -578,12 +582,14 @@ class Head:
         PARTS as always. A set holding every part of a list trains exactly what a head over that list alone trains."""
         import torch
         X = torch.from_numpy(np.concatenate([np.asarray(x, np.float16) for x in Xs]))
+        progress.check()   # between the steps over every patch: each is a good part of a second on hundreds of pictures
         Y = torch.from_numpy(np.concatenate(Ys))
         Wt = torch.from_numpy(np.concatenate(Ws)) if Ws is not None else (Y >= 0).float()   # per-patch, per-part loss weights (0 = ignored)
         n0 = len(X)
         s1 = torch.zeros(X.shape[1], dtype=torch.float64)
         s2 = torch.zeros(X.shape[1], dtype=torch.float64)
         for i in range(0, n0, 16384):
+            progress.check()
             c = X[i:i + 16384].double()
             s1 += c.sum(0)
             s2 += (c * c).sum(0)
@@ -591,22 +597,34 @@ class Head:
         mu = m.float().numpy()
         sd = ((s2 / n0 - m * m).clamp(min=0).sqrt() + 1e-4).float().numpy()
         mu_t, sd_t = torch.from_numpy(mu), torch.from_numpy(sd)
+        progress.check()
         present = ((Y == 1).sum(0) > 0).numpy()
+        progress.check()
         built = present if balance == "mass" else np.ones_like(present)   # "patch" (tests only) stays the naive scheme it was: every class built
         keep = torch.from_numpy(built)
-        Y, Wt = Y[:, keep], Wt[:, keep]
+        Y = Y[:, keep]
+        progress.check()
+        Wt = Wt[:, keep]
+        progress.check()
         torch.manual_seed(seed)
         net = cls.build(X.shape[1], int(built.sum()))
         pos = (Y == 1).sum(0).float()
+        progress.check()
         if balance == "mass":
             # per part: the unknown negatives (unpainted, partial picture) share a mass of at most UNK_FRAC x the positives' COUNT, each at
             # most NEG_WEIGHT; pos_weight then balances the positives against ALL negative mass (reliable + that capped unknown mass) as
             # before (~1:1, <= 50x), so the unknown mass is also at most UNK_FRAC of the positives' total weight, however many patches
-            unk, rel = (Y == 0) & (Wt < 1), (Y == 0) & (Wt >= 1)
+            unk = (Y == 0) & (Wt < 1)
+            progress.check()
+            rel = (Y == 0) & (Wt >= 1)
+            progress.check()
             U = unk.sum(0).float().clamp(min=1)
+            progress.check()
             u = torch.clamp(UNK_FRAC * pos / U, max=NEG_WEIGHT)
             pw = torch.clamp((rel.sum(0).float() + u * unk.sum(0).float()) / pos.clamp(min=1), 1, 50)
+            progress.check()
             Wt = torch.where(unk, u.expand_as(Wt), Wt)
+            progress.check()
         else:   # "patch" (tests only): the naive scheme, every unknown patch at its small weight whatever their number, no class balance
             pw = torch.ones_like(pos)
         opt = torch.optim.AdamW(net.parameters(), LR, weight_decay=WD)
@@ -614,6 +632,7 @@ class Head:
         steps = max(EPOCHS, int(EPOCHS * n / BATCH)) if built.any() else 0
         net.train()
         for _ in range(steps):
+            progress.check()
             b = torch.randint(0, n, (min(BATCH, n),))
             y = Y[b]
             w = Wt[b]
@@ -766,6 +785,7 @@ def load_all(seed_dir, frames, src=HYDRA):
     """{(key, t): (f, grid)} of the frames whose features (of source `src`) are cached."""
     feats = {}
     for f in frames:
+        progress.check()
         z = load_features(seed_dir, f["key"], f["t"], src, f.get("ign", ""))
         if z is not None:
             feats[(f["key"], f["t"])] = z
@@ -875,8 +895,13 @@ def train(seed_dir, folders=(), projects=(), emit=lambda e: None, force=False, d
         raise RuntimeError("no features: the library's videos were not found")
     emit({"type": "progress", "done": 0, "total": 1, "stage": "training"})
     t1 = time.perf_counter()
-    head = Head.fit([feats[(f["key"], f["t"])][0] for f in have], [targets(f["groups"], feats[(f["key"], f["t"])][1], f.get("ign_mask")) for f in have],
-                    Ws=[weights(f["groups"], feats[(f["key"], f["t"])][1], f.get("ign_mask"), strong_frame(f)) for f in have])
+    Ys, Ws = [], []
+    for f in have:
+        progress.check()
+        g = feats[(f["key"], f["t"])][1]
+        Ys.append(targets(f["groups"], g, f.get("ign_mask")))
+        Ws.append(weights(f["groups"], g, f.get("ign_mask"), strong_frame(f)))
+    head = Head.fit([feats[(f["key"], f["t"])][0] for f in have], Ys, Ws=Ws)
     head.features = dict(src)
     parts = usable(have)
     head.use = np.array([parts[p]["use"] and head.present[i] for i, p in enumerate(PARTS)])

@@ -26,6 +26,8 @@ import re
 
 import numpy as np
 
+from pawtrack import progress
+
 PAIRED = ("shoulder", "forearm", "hand", "thigh", "calf", "foot", "breast", "thighs", "shin", "paws")   # = partlabel.PAIRED (test/groups-vocab.test.mjs)
 WHOS = ("c1", "c2")
 VERSION = 1
@@ -148,6 +150,7 @@ class Lin:
         # class prior balance would help rare parts but flatters the gate; the plain loss keeps probabilities honest
         opt = torch.optim.Adam([W, b], 1e-2)
         for _ in range(steps):
+            progress.check()
             loss = torch.nn.functional.cross_entropy(Xt @ W + b, yt) + wd * (W * W).sum() / max(len(classes), 1)
             opt.zero_grad()
             loss.backward()
@@ -255,6 +258,7 @@ def region_rows(frames, feats):
     """[(frame, X (n, d) the part classifier's input, [part per blob])] for the frames with cached features and painted groups."""
     out = []
     for f in frames:
+        progress.check()
         z = feats.get((f["key"], f["t"]))
         if z is None or not f["groups"]:
             continue

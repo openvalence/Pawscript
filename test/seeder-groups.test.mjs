@@ -75,3 +75,37 @@ test('requests: suggest_groups seed / candidates (v4.18), seed_train', () => {
   assert.equal(seedTrainRequest({ dir: 'd', labels: 'D:\s\labels' }).labels, 'D:\s\labels', 'v4.24: the image labels folder');
   assert.ok(!('labels' in seedTrainRequest({ dir: 'd' })));
 });
+
+// owner 2026-12-26: SAM waited for the training that started right after each save, while the next shot was being painted
+test('the training after a save waits for calm, starts once, and comes back when it was cut short', async () => {
+  const { createServer } = await import('vite'), { fileURLToPath } = await import('node:url');
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
+  try {
+    const M = await server.ssrLoadModule('/dev/mock-app.js'), T = await server.ssrLoadModule('/src/features/tracking/tracking.svelte.js'), GS = await server.ssrLoadModule('/src/features/tracking/groups.svelte.js');
+    const media = { path: 'C:/v/a.mp4', name: 'a.mp4', durationMs: 9000, fps: 30, isVfr: false, width: 640, height: 360 };
+    const app = M.createMockApp({ doc: { axes: { stroke: [] }, activeAxis: 'stroke', ghosts: [], media, shots: [{ start_ms: 0, end_ms: 9000, groups: [{ name: 'c1_hips', poly: sq, t_ms: 10, source: 'user' }] }] }, keys: false, backend: M.mockBackend() });
+    const tr = (app.tracking = T.trackingFor(app));
+    app.loadBlocks({});
+    const G = GS.groupsFor(app), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    let n = 0, answer = { canceled: true };
+    G.seedDir = async () => 'C:/data/seeder';
+    G.dataset = async () => ({ id: 'd', dir: 'C:/data/seeder/d', seed: 'C:/data/seeder', projects: true });
+    tr.job = async (label) => { if (label === 'seed') n++; return answer; };
+    app.settings.set('tracking.seeder.folders', ['C:/v']);
+    G.calmMs = 60;
+    for (let i = 0; i < 4; i++) { G.afterSave(); await wait(20); }
+    assert.equal(n, 0, 'he is still at it');
+    await wait(120);
+    assert.equal(n, 1, 'one training for all four saves');
+    answer = { result: { frames: 0 } };
+    G.afterSave(); await wait(120);
+    assert.equal(n, 2, 'the first was cut short (canceled): the next calm learns it');
+    G.afterSave(); await wait(120);
+    assert.equal(n, 2, 'nothing new painted');
+    app.doc.shots[0].groups.push({ name: 'c2_penis', poly: sq, t_ms: 10, source: 'user' });
+    G.on = true; G.afterSave(); await wait(150);
+    assert.equal(n, 2, 'not while the Groups tool is open');
+    G.on = false; await wait(150);
+    assert.equal(n, 3);
+  } finally { await server.close(); }
+});

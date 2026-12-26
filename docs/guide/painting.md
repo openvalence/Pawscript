@@ -712,7 +712,7 @@ Some modifiers read the motion of one part, such as the penis for a **Throbbing*
 : What **Suggest** has learned from: the number of painted frames, or **not trained**. A click shows the details, such as the parts it knows and its score. With fewer than about 30 frames, expect rough suggestions.
 
 **Train the suggestions on your painted groups now**
-: Teaches **Suggest** from the parts painted so far. This also happens by itself after a save with new paint.
+: Teaches **Suggest** from the parts painted so far. This also happens by itself, a minute after the last change to a project with new paint. If you paint or track meanwhile, it stops at once and runs again later.
 
 **More in Settings…**
 : Opens the [painting settings](settings-reference.md#painting-parts), which also hold the look of the parts.
