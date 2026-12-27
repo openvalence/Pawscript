@@ -53,7 +53,7 @@ A band is the part of 0 to 100 that a stretch uses. [Autorange](autorange.md) gi
 1. Turn Autorange on with `Ctrl+Alt+R`.
 2. Drag the upper or the lower edge of the band on the lane.
 
-The pink dashed line shows what plays, while the points under it do not change.
+The thick line shows what plays. The points stay where they are, on a thin gray line.
 
 ### Correct a stretch with a modifier
 
@@ -140,10 +140,13 @@ Point at a mark on the stroke lane and press `F1` to read what it is.
 : The part before the start or after the end. Nothing plays there, and no point can be placed. With loop playback on, a dashed line shows how the script goes on when the video starts again.
 
 **A line behind the points**
-: A ghost, which is another run or a reference to compare with. It does not play, and its color is that of the run. `Alt+G` hides all ghosts, and the lane's right-click menu has a switch for each under **Ghosts**.
+: A ghost, which is another run or a reference to compare with. It is always dashed, and it does not play. Its color is that of the run. `Alt+G` hides all ghosts, and the lane's right-click menu has a switch for each under **Ghosts**.
 
-**Pink dashed line**
-: What plays, with Autorange, the modifiers and the joins worked in. The points under it stay as they are. It is there only where the two differ.
+**Thick line**
+: What plays. If nothing changes the strokes, it runs through the points.
+
+**Thin gray line**
+: The line of the points where Autorange, a modifier or a join plays something else. The points on it can be edited, and the thick line follows.
 
 **Speed colors**
 : The line in the colors of its speed, from slow to fast. `H` turns them on and off for the active lane. The last color stands for 800 pos/s, the speed limit of a script. Zoom in to see them, because a lane with many strokes close together stays in one color. [Heatmap](review.md#heatmap) has the colors and the scale.
@@ -393,7 +396,7 @@ A tracked shot also has points between its turns. If you want only tops and bott
 
 Chapters and bookmarks from another editor stay in the file, but Pawscript does not show them. To mark what happens, use [actions](timeline.md#actions).
 
-> **Note:** Autorange, modifiers and the Join at each cut also act on points of your own. If the script plays differently from its points, the pink dashed line on the lane shows what plays.
+> **Note:** Autorange, modifiers and the Join at each cut also act on points of your own. If the script plays differently from its points, the thick line on the lane shows what plays.
 
 ### Where the usual commands are
 

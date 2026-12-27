@@ -683,8 +683,8 @@ Short advice for each part of the window, in the order in which a script is made
 <!-- for: lanes.toggleSnapGhosts interface#the-lane-toolbar/snap tracking-reference#ghosts editing#what-is-on-the-lane/a-line-behind-the-points -->
 
 **Hide the ghosts while you move points**
-: `Alt+G` takes the other runs and the references off the lane. The pink dashed line stays, so you still see what plays.
-<!-- for: lanes.toggleGhosts lanes.toggleLaneGhosts tracking-reference#ghosts/show-ghosts editing#what-is-on-the-lane/pink-dashed-line -->
+: `Alt+G` takes the other runs and the references off the lane. The thick line stays, so you still see what plays.
+<!-- for: lanes.toggleGhosts lanes.toggleLaneGhosts tracking-reference#ghosts/show-ghosts editing#what-is-on-the-lane/thick-line -->
 
 **Move a point by two frames exactly**
 : Type `+f2` in **Timecode**, and the point goes two frames later. `-f2` moves it back, and `+80ms` works too.

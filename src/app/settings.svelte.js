@@ -248,7 +248,8 @@ export const SCHEMA = {
   'timeline.transitions': { default: true, group: 'Timeline', label: 'Fades on the ruler', doc: 'Fades and dissolves marked on the ruler' },
   // the data lines' width (lib/line-widths.js): one main width, each kind of line + or - from it (defaults: the old widths)
   'lines.width':         { default: 1.25, min: 0.5, max: 5, step: 0.25, unit: 'px', group: 'Timeline', label: 'Line width', doc: 'The main width of every data line on the timeline' },
-  'lines.script':        { default: 0.35, min: -3, max: 3, step: 0.05, unit: 'px', group: 'Timeline', label: 'Line width: script', doc: 'The script line, + or - from the main width' },
+  'lines.script':        { default: 0.35, min: -3, max: 3, step: 0.05, unit: 'px', group: 'Timeline', label: 'Line width: what plays', doc: 'The line that plays, + or - from the main width' },
+  'lines.points':        { default: -0.35, min: -3, max: 3, step: 0.05, unit: 'px', group: 'Timeline', label: 'Line width: script', doc: 'The points under a modifier, + or - from main' },
   'lines.ghost':         { default: 0, min: -3, max: 3, step: 0.05, unit: 'px', group: 'Timeline', label: 'Line width: ghosts', doc: 'Run, reference and preview ghosts, + or - from main' },
   'lines.tracking':      { default: 0, min: -3, max: 3, step: 0.05, unit: 'px', group: 'Timeline', label: 'Line width: tracking', doc: 'The tracking lane signals, + or - from main' },
   'timeline.sceneGuides': { default: true, group: 'Timeline', label: 'Cut guide lines', doc: 'A line through the lanes at each cut' },

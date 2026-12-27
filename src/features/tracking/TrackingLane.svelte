@@ -295,9 +295,9 @@
   }
 
   // ---- painting: effects only schedule; paint() reads current state once per animation frame ----
-  // paw-unuy, raw vs script on the combined lane: the runs' traces (the tracked signal) are thin and faint under the lane's own
-  // line; the line with points is the script there (the live result where a shot is not baked, the baked points where it is)
-  const TRACE = { lw: 1, alpha: 0.55 };
+  // paw-unuy, raw vs script on the combined lane: the runs' traces (the tracked signal) are dotted and faint under the lane's own
+  // line, as every ghost there is dashed; the line with points is the script there (the live result where a shot is not baked, the baked points where it is)
+  const TRACE = { lw: 1, alpha: 0.55, dash: [2, 2] };
   let raf = 0;
   $effect(() => {
     w; h; themeTick; gv.ghostView; gv.playing; tr.selectedId; tr.progress; tr.sceneInfo; tr.runs; tr.tick; tr.live; app.view; playheadFrameStart(app.player); app.doc.range; app.doc.ghosts;
@@ -313,13 +313,13 @@
     const ctx = canvas.getContext('2d');
     ctx.setTransform(d, 0, 0, d, 0, 0);
     const vis = visibleRuns(), sel = tr.selected;
-    const layers = (gv.showsSignal() ? vis : []).map((r) => { if (r.mod) { const mm = modMeasure(r); return mm ? { id: r.id, color: r.color, t: mm.t, v: mm.v, lw: 1, alpha: sel && r.id !== sel.id ? 0.45 : 0.9 } : null; }   // paw-ef73.26: a modifier's own run: its measure, thin, over its range
-      const { pat: _p, ppos: _q, ...L } = layerOf(r); return { ...L, dim: !!sel && r.id !== sel.id, ...(r.derived ? { dash: [6, 4] } : {}), ...(embedded ? TRACE : {}) }; }).filter(Boolean);   // paw-ef73.33: a derived run dashed
+    const layers = (gv.showsSignal() ? vis : []).map((r) => { if (r.mod) { const mm = modMeasure(r); return mm ? { id: r.id, color: r.color, t: mm.t, v: mm.v, lw: 1, dash: TRACE.dash, alpha: sel && r.id !== sel.id ? 0.45 : 0.9 } : null; }   // paw-ef73.26: a modifier's own run: its measure, thin, over its range
+      const { pat: _p, ppos: _q, ...L } = layerOf(r); return { ...L, dim: !!sel && r.id !== sel.id, ...(embedded ? TRACE : {}), ...(r.derived ? { dash: [6, 4] } : {}) }; }).filter(Boolean);   // paw-ef73.33: a derived run dashed
     const k = sel ? layers.findIndex((L) => L.id === sel.id) : -1;
     if (k >= 0) layers.push(layers.splice(k, 1)[0]);   // selected on top
     // a hovered pair chip (Pair): that channel in front, a preview of the pick
     const pc = peek && peek !== picked && pickRun ? (peek === 'primary' ? pickRun.samples : pickRun.channels[peek] || relChannels(pickRun, [peek], { aspect: tr.aspect })?.[peek]) : null;
-    if (pc) layers.push({ color: tok(chipColor(peek) || 'var(--tx-hi)'), t: pc.t, v: pc.scaled || pc.v, lw: 1.5, alpha: 0.9 });
+    if (pc) layers.push({ color: tok(chipColor(peek) || 'var(--tx-hi)'), t: pc.t, v: pc.scaled || pc.v, lw: 1.5, alpha: 0.9, dash: [6, 3] });
     // level curves dashed (sampled every ~3 px of the shot's visible part)
     const a = app.view.start, b = a + app.view.span, line = tok('var(--tx-hi)');
     for (const c of curves) {
@@ -356,8 +356,8 @@
     // from rest to rest is an S, a point inside a move is passed smoothly) over the trace, so a point shows why it is there
     const fit = renderFit();
     if (fit) {
-      ctx.strokeStyle = tok('var(--tx-hi)'); ctx.globalAlpha = embedded ? 0.45 : 0.75; ctx.lineWidth = 1.25; ctx.setLineDash([]);
-      ctx.beginPath(); fit.forEach(([x, y], k) => (Number.isNaN(y) ? 0 : k && !Number.isNaN(fit[k - 1][1]) ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = tok('var(--tx-hi)'); ctx.globalAlpha = embedded ? 0.45 : 0.75; ctx.lineWidth = 1.25; ctx.setLineDash([2, 3]);
+      ctx.beginPath(); fit.forEach(([x, y], k) => (Number.isNaN(y) ? 0 : k && !Number.isNaN(fit[k - 1][1]) ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
     canvas.dataset.renderFit = fit ? String(fit.length) : '0';
     // paw-e3i: why each point of a new-strokes scene exists: a detail point a small square, a speed-clamped one a triangle

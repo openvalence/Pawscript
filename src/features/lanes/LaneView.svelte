@@ -142,7 +142,7 @@
         script, color: axisColor(axis, theme), speedColors: st.speedColors && focused, maxSpeed: heatMaxOf(app), heatScale: heatScaleOf(app), selIdx, active: activeI, clamped: xf?.clamped || null,
         focused, locked: !editable, hidden: st.flag('hidden', axis), ghosts, range: app.doc.range, scenes: app.doc.shots, sceneGuides: app.settings.get('timeline.sceneGuides', true) !== false,
         loops: app.doc.loops, fms: fms(), theme, bufs, problem: problemFor(axis), lowConf: lowConfFor(app, axis), dur: dur(), zones, lit,
-        wrap: (wrapNow = loopWrap(script, app.player.loop, dur(), app.view, frameLen(fms()) || 1000 / 30)), device: deviceOf(),
+        wrap: (wrapNow = loopWrap(plays, app.player.loop, dur(), app.view, frameLen(fms()) || 1000 / 30)), device: deviceOf(),
       });
       bufs = r.bufs; handlesShown = r.points; linesHeld = r.handles;
       push(perf.base, performance.now() - t0);

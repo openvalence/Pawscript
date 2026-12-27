@@ -111,7 +111,7 @@ class LanesState {
 }
 
 const finals = new WeakMap();
-/** The final as a preview ghost (never accepted, never saved), named by what acts: the lane header's legend says it.
+/** The final, handed to the lane with its ghosts (never accepted, never saved; drawn as the full line, render.js isFinal), named by what acts.
  *  Same object while the final keeps its identity. null when the final is the points. */
 export function finalGhost(app) {
   const base = scriptOf(app, 'stroke'), fin = finalOf(app);
@@ -119,7 +119,7 @@ export function finalGhost(app) {
   const c = finals.get(fin);
   if (c) return c;
   const L = layersOf(app.doc), what = [L.autorange && 'autorange', L.effects && `${L.effects} effect${L.effects === 1 ? '' : 's'}`].filter(Boolean).join(' + ');
-  const g = { id: 'final', name: `Final (${what}): what plays · you edit the points`, color: '#ff7ac8', visible: true, script: fin, source: { kind: 'final-preview', axis: 'stroke' } };
+  const g = { id: 'final', name: `Final (${what}): what plays · you edit the points`, visible: true, script: fin, source: { kind: 'final-preview', axis: 'stroke' } };
   finals.set(fin, g);
   return g;
 }

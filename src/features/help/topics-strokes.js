@@ -24,7 +24,7 @@ export default {
     'strokes.empty': { to: ON + '/an-empty-part-of-the-lane', title: 'An empty part of the lane' },
     'strokes.outside': { to: ON + '/outside-the-video', title: 'Outside the video' },
     'strokes.ghost': { to: ON + '/a-line-behind-the-points', title: 'A line behind the points' },
-    'strokes.final': { to: ON + '/pink-dashed-line', title: 'Pink dashed line' },
+    'strokes.final': { to: ON + '/thick-line', title: 'Thick line' },
     'strokes.fill': { to: ON + '/suggested-strokes', title: 'Suggested strokes' },
     'strokes.hatch': { to: ON + '/hatching', title: 'Hatching' },
     'strokes.join': { to: 'fix-tracking#the-script-jumps-at-a-cut', title: 'Join' },

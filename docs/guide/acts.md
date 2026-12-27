@@ -64,9 +64,9 @@ Every act has the same lines.
 
 **Depth** is the range that Autorange gives the act, where 100 is fully out and 0 is fully in. Autorange is off in a new project, and `Ctrl+Alt+R` turns it on. "65 to 100, then 0 to 100" means that the act starts shallow and gets deeper from shot to shot. It has its full depth after 60 % of its shots. If the act is a single shot, it reaches the full depth only at the end of that shot.
 
-![Autorange over the actions Penetration and Teasing: the band reaches 0 in the first and stays above 70 in the second, and the pink dashed line shows what plays](img/autorange.png)
+![Autorange over the actions Penetration and Teasing: the band reaches 0 in the first and stays above 70 in the second, and the thick line shows what plays](img/autorange.png)
 
-*The two blue lines are the depth of each act, and the pink dashed line is what plays.*
+*The two straight blue lines are the depth of each act, and the thick line between them is what plays.*
 
 **Often wrong** names the usual fault and its repair. Two repairs work for every act:
 

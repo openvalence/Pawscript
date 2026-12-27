@@ -4,9 +4,9 @@
 let S = null;
 export const bindLineWidths = (settings) => { S = settings; };
 
-export const LINE_KINDS = ['script', 'ghost', 'tracking'];
-// the defaults reproduce the widths the lanes had before (main 1.25: script 1.6)
-export const LINE_DEFAULTS = { width: 1.25, script: 0.35, ghost: 0, tracking: 0 };
+// script: the line that plays; points: the points' own line, where a modifier or Autorange plays something else over them
+export const LINE_KINDS = ['script', 'points', 'ghost', 'tracking'];
+export const LINE_DEFAULTS = { width: 1.25, script: 0.35, points: -0.35, ghost: 0, tracking: 0 };
 const get = (k) => S?.get?.('lines.' + k) ?? LINE_DEFAULTS[k];
 
 /** The width (px) of a line of this kind: main + the kind's offset + extra (a line's own step from its kind: a ghost's

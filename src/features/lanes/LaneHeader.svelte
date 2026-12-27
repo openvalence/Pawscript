@@ -45,12 +45,14 @@
   let downs = 0;   // presses on the open header since a click on the strip opened it: that double-click's second press is not one that collapses it again
   const keys = (id) => fmtKeys(app.commands.keysFor?.(id)?.[0] || '');
   const group = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  // paw-unuy: the ghosts' names are the gutter's tooltip, not written over the lane: the Final by its short name, two named, then a count
-  const short = (g) => (g.id === 'final' ? 'Final' : (g.name || g.id).length > 18 ? (g.name || g.id).slice(0, 17) + '…' : g.name || g.id);
-  const ghostNames = $derived(L.ghostsFor(axis).map(short));
+  // paw-unuy: the ghosts' names are the gutter's tooltip, not written over the lane: two named, then a count. Where what plays is not the
+  // points, the tooltip says which line is which
+  const short = (g) => ((g.name || g.id).length > 18 ? (g.name || g.id).slice(0, 17) + '…' : g.name || g.id);
+  const shown = $derived(L.ghostsFor(axis)), ghostNames = $derived(shown.filter((g) => g.id !== 'final').map(short));
   const ghostLine = $derived(ghostNames.length > 3 ? `Ghosts: ${ghostNames.slice(0, 2).join(', ')} and ${ghostNames.length - 2} more` : `Ghosts: ${ghostNames.join(', ')}`);
   const tip = $derived([
     `${axis} · ${group(count)} point${count === 1 ? '' : 's'}${hidden ? ' · hidden' : ''}${locked ? ' · locked' : ''}${soloed ? ' · solo' : ''}`,
+    ...(ghostNames.length < shown.length ? ['Thick line: what plays · thin line: the points'] : []),
     ...(ghostNames.length ? [ghostLine] : []),
     ...(filtered ? ['Some ghosts are filtered out'] : []),
     ...zoneTip,

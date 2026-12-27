@@ -55,8 +55,11 @@ export const acceptableGhost = (g) => { const k = ghostKind(g); return k === 'ru
 const GHOST_ORDER = { run: 0, ref: 1, preview: 2, machine: 3 };
 // widths: the ghosts' setting (lib/line-widths.js) plus each kind's step (a reference reads a little heavier than a run ghost)
 const GHOST_STYLE = { run: { extra: 0, dash: [4, 3], alpha: 0.6 }, ref: { extra: 0.25, dash: [8, 4], alpha: 0.75 }, preview: { extra: 0.65, dash: [6, 3], alpha: 1 } };
-/** Autorange's suggested gap fills lie over shots nobody tracked: dashed at every zoom, or they read as the script. (The other previews: 'final-preview' does play.) */
+/** Autorange's suggested gap fills: over shots nobody tracked, not in the script. */
 const isDraft = (g) => g.source?.kind === 'autorange-preview';
+/** What plays (state finalGhost), handed over with the ghosts but no ghost. The lane has three kinds of line, the same at every zoom
+ *  (owner 2026-12-27): what plays is the full line, the points under it a thin one, and only a ghost is dashed. */
+const isFinal = (g) => g.source?.kind === 'final-preview';
 const bucket = (spd, max) => { const b = Math.floor((spd / max) * (NB - 1) + 0.5); return b < 0 ? 0 : b >= NB ? NB - 1 : b; };
 
 /** Each axis's kit series key (the color follows the theme): chips, header swatches and the lane's line (the focused
@@ -130,7 +133,7 @@ function vline(ctx, x, y0, y1) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
 
 /**
  * The script (or a ghost) as a line. Polyline when sparse, per-column envelope when dense.
- * st: {color, width, dash, alpha, speeds (Float32Array|null), maxSpeed}. Returns {i0, i1, mode} for the caller.
+ * st: {color, width, dash (a ghost), thin (the points under what plays), alpha, speeds (Float32Array|null), maxSpeed}. Returns {i0, i1, mode} for the caller.
  */
 function strokeScript(ctx, s, view, w, h, st, bufs) {
   const a = view.start, b = view.start + view.span;
@@ -142,7 +145,6 @@ function strokeScript(ctx, s, view, w, h, st, bufs) {
   // speed colors only where segments are wide enough to read as color (zoomed out they are 1-2 px speckle)
   const spd = L.heat ? st.speeds : null;
   if (L.envelope) {
-    if (st.dash) { ctx.setLineDash([]); ctx.globalAlpha = (st.alpha ?? 1) * 0.8; }   // dense ghosts: a solid outline, dashes would be noise
     bufs = envelope(s, i0, i1, view, w, h, null, bufs);
     const { min, max, first, last } = bufs, W = bufs.w;
     // Per column, the y range the line covers there: its own points plus the piece of the segment that joins the
@@ -183,19 +185,26 @@ function strokeScript(ctx, s, view, w, h, st, bufs) {
       pl = l; ph = u;
     }
     // Zoomed out the lane is one calm shape in the line color: a translucent body plus its top and bottom edge
-    // (no speed colors here; they only speckle at this density). Ghosts: outline only.
-    const outline = st.dash;
+    // (no speed colors here; they only speckle at this density). Thin: the edges only, 1 px. Ghosts: the edges only, dashed
+    // by column, counted in media time so a scroll carries the dashes along.
     const ea = ctx.globalAlpha;
     ctx.fillStyle = ctx.strokeStyle = st.color;
-    if (!outline) {
+    if (!st.dash && !st.thin) {
       ctx.globalAlpha = ea * 0.3;
       for (let c = 0; c < W; c++) if (lo[c] === lo[c]) ctx.fillRect(c, lo[c] - 0.75, 1, hi[c] - lo[c] + 1.5);
     }
     ctx.globalAlpha = ea;
-    for (let c = 0; c < W; c++) {
-      if (lo[c] !== lo[c]) continue;
-      if (hi[c] - lo[c] < 3) ctx.fillRect(c, lo[c] - 0.75, 1, hi[c] - lo[c] + 1.5);
-      else { ctx.fillRect(c, lo[c] - 0.75, 1, 1.5); ctx.fillRect(c, hi[c] - 0.75, 1, 1.5); }
+    if (st.dash) {
+      const [on, off] = st.dash, per = on + off, c0 = Math.round((view.start / view.span) * w);
+      for (let c = 0; c < W; c++) {
+        if (lo[c] !== lo[c] || (((c + c0) % per) + per) % per >= on) continue;
+        if (hi[c] - lo[c] < 3) ctx.fillRect(c, lo[c] - 0.75, 1, hi[c] - lo[c] + 1.5);
+        else { ctx.fillRect(c, lo[c] - 0.75, 1, 1.5); ctx.fillRect(c, hi[c] - 0.75, 1, 1.5); }
+      }
+    } else for (const edge of [lo, hi]) {   // one joined line each: column by column a steep edge falls apart into dots
+      ctx.lineWidth = st.thin ? 1 : 1.5; ctx.beginPath();
+      for (let c = 0, pen = false; c < W; c++) { if (lo[c] !== lo[c]) pen = false; else if (pen) ctx.lineTo(c + 0.5, edge[c]); else { ctx.moveTo(c, edge[c]); ctx.lineTo(c + 0.5, edge[c]); pen = true; } }
+      ctx.stroke();
     }
     if (gaps) {
       ctx.lineWidth = 1; ctx.beginPath();
@@ -209,7 +218,6 @@ function strokeScript(ctx, s, view, w, h, st, bufs) {
     ctx.setLineDash([]); ctx.globalAlpha = 1;
     return { i0, i1, mode: 'envelope', bufs, handles: false };
   }
-  if (st.dash && !L.handles && !st.draft) { ctx.setLineDash([]); ctx.globalAlpha = (st.alpha ?? 1) * 0.6; }   // dashes only where points are sparse: dense dashed lines are noise and slow
   // Raster cost (measured, software canvas): one long path of many overlapping strokes is ~10x slower than the same
   // segments stroked 16 at a time, and a 1-device-pixel hairline is another ~4x cheaper. Dense views use hairlines.
   const dense = (i1 - i0) * 4 > w, dpr = Math.abs(ctx.getTransform().a) || 1;
@@ -287,7 +295,7 @@ function drawChanged(ctx, w, h, view, { spans, k }, T) {
 /**
  * Base layer. L = {
  *   script, color, speedColors, maxSpeed, selIdx (sorted indices into script), focused, locked, hidden,
- *   ghosts: doc.ghosts entries (styled by ghostKind), problem: {t0,t1,severity}|null, lowConf: [{t0,t1,level}] (paw-s9kq hatches), heatScale, range: {t0,t1}|null, loops, scenes, fms (frame ms), theme, bufs,
+ *   ghosts: doc.ghosts entries (styled by ghostKind) and what plays where it differs from script (isFinal), problem: {t0,t1,severity}|null, lowConf: [{t0,t1,level}] (paw-s9kq hatches), heatScale, range: {t0,t1}|null, loops, scenes, fms (frame ms), theme, bufs,
  *   lit: {spans, k}|null (what an undo / redo / Track just changed),
  *   dur (the video's end: no grid past it), wrap: {before, after} (geom.js loopWrap: the looped script in the out-of-range, a ghost),
  *   zones: {line: {pos, up, only}, color, lead} | null (the Zones view, machine/lane-zones.svelte.js),
@@ -375,11 +383,12 @@ export function drawBase(ctx, w, h, view, L) {
   if (L.lit) drawChanged(ctx, w, h, view, L.lit, T);
 
   // ghosts underneath, dashed, in their own colors
-  const ghosts = (L.ghosts || []).map((g) => [ghostKind(g), g]).sort((x, y) => GHOST_ORDER[x[0]] - GHOST_ORDER[y[0]]);
+  const fin = (L.ghosts || []).find(isFinal);
+  const ghosts = (L.ghosts || []).filter((g) => g !== fin).map((g) => [ghostKind(g), g]).sort((x, y) => GHOST_ORDER[x[0]] - GHOST_ORDER[y[0]]);
   for (const [kind, g] of ghosts) {
     if (!g.script?.length || kind === 'machine') continue;
     const col = docColor(g.color, T) || (kind === 'preview' ? T.series.orange : kind === 'ref' ? T.series.yellow : T.val);
-    const r = strokeScript(ctx, g.script, view, w, h, { color: col, ...GHOST_STYLE[kind], draft: isDraft(g), width: lineW('ghost', GHOST_STYLE[kind].extra), device: L.device }, L.gbufs);
+    const r = strokeScript(ctx, g.script, view, w, h, { color: col, ...GHOST_STYLE[kind], width: lineW('ghost', GHOST_STYLE[kind].extra), device: L.device }, L.gbufs);
     L.gbufs = r.bufs;
     if (r.mode === 'poly' && r.handles) {
       ctx.fillStyle = col; ctx.globalAlpha = kind === 'preview' ? 0.95 : 0.7;
@@ -399,12 +408,16 @@ export function drawBase(ctx, w, h, view, L) {
   // the machine preview (the planner's motion): its curve under the script line (the command stays crisp on top), its
   // misses and window clamps over it, below the selection; never handles
   const mg = ghosts.find(([k, g]) => k === 'machine' && g.samples?.pos)?.[1];
-  if (mg) drawMachine(ctx, w, h, view, mg, lowerBound(s, b) - lowerBound(s, a), T);
+  const plays = fin ? fin.script : s;
+  if (mg) drawMachine(ctx, w, h, view, mg, lowerBound(plays, b) - lowerBound(plays, a), T);
   if (L.wrap) drawWrap(ctx, w, h, view, L.wrap, L.color, L.dur, T);
-  const zc = L.zones?.color, speeds = L.speedColors && !zc ? speedsOf(s) : null, st = { color: zc ? T.val : L.color, width: lineW('script'), alpha: dim, speeds, maxSpeed: L.maxSpeed || 400, device: L.device };
-  const r = zc ? zoned(ctx, w, h, zoneRuns(L.zones.lead, view, w), T, (c) => strokeScript(c, s, view, w, h, st, L.bufs)) : strokeScript(ctx, s, view, w, h, st, L.bufs);
+  const zc = L.zones?.color, speeds = L.speedColors && !zc ? speedsOf(plays) : null, st = { color: zc ? T.val : L.color, width: lineW('script'), alpha: dim, speeds, maxSpeed: L.maxSpeed || 400, device: L.device };
+  // the points, thin and gray, where Autorange, a modifier or a Join plays something else; then what plays (without one: the points themselves)
+  const under = fin ? strokeScript(ctx, s, view, w, h, { color: T.val, width: lineW('points'), alpha: dim, thin: true, device: L.device }, L.bufs) : null;
+  const full = (c) => strokeScript(c, plays, view, w, h, st, fin ? L.gbufs : L.bufs);
+  const p = zc ? zoned(ctx, w, h, zoneRuns(L.zones.lead, view, w), T, full) : full(ctx), r = under || p;
   if (mg) drawMisses(ctx, w, h, view, mg, T);
-  else if (r.curve) drawMisses(ctx, w, h, view, { misses: curveMisses(s, r.i0, r.i1, r.curve) }, T);   // the points the drawn motion misses, on top
+  else if (p.curve) drawMisses(ctx, w, h, view, { misses: curveMisses(plays, p.i0, p.i1, p.curve) }, T);   // the points the drawn motion misses, on top
   const sel = L.selIdx || [];
   // selection
   if (sel.length) {
@@ -443,7 +456,7 @@ export function drawBase(ctx, w, h, view, L) {
       const x = X(s[i].at), y = posToY(h, s[i].pos);
       ctx.moveTo(x + 3.5, y); ctx.arc(x, y, 3.5, 0, 6.2832);
     }
-    ctx.fill(); ctx.strokeStyle = speeds || zc ? T.val : L.color; ctx.stroke();
+    ctx.fill(); ctx.strokeStyle = speeds || zc || fin ? T.val : L.color; ctx.stroke();
     ctx.globalAlpha = 1;
   }
   if (r.mode === 'poly' && sel.length) {

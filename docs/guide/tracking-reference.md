@@ -871,9 +871,11 @@ A point moved by hand leaves the shot live. The change is kept as a [hand edit](
 | `?` on the Shots row | The penis, the balls or the hips that the tagger found were lost there for a second or longer. On a Flow run of 3D animation, the shot may be upside down. The tooltip says which |
 | Small triangle beside the line | An anchor: red under a bottom, blue over a top |
 | Diamond on the lane | A depth mark: red fully in, blue fully out. A green one in the middle comes from `Alt+M` |
-| Thin colored line | The signal of a run |
-| Gray line over a live shot | Another run, or the script before a change |
-| Dashed line | The depth that the strokes follow, with **where** on **auto** or **knots** |
+| Thick line | What plays |
+| Thin gray line | The points, where a modifier or Autorange plays something else |
+| Faint dotted line | The signal of a run |
+| Dashed line in the color of a run | Another run, or a reference |
+| White dashed line | The depth that the strokes follow, with **where** on **auto** or **knots** |
 | Hatched piece in the run strip | The run does not play there. The tooltip says what does |
 
 Only a Flow run that reads the motion of the picture has the hatching. The strokes of the [picture model](live-action.md) have none, and every shot needs a look there.
@@ -888,7 +890,7 @@ A click on a `?` for lost parts opens painting on the first frame of the stretch
 > Mouse: right-click the stroke lane, **Ghosts**  
 > Key: `Alt+G`  
 
-A ghost is a line drawn behind the points for comparison, such as another run or a script from a file. It never plays. Compare it with the points to see where a run has a stroke that yours lacks. The menu decides which are drawn, and its last part has a switch for each run and reference.
+A ghost is a dashed line behind the points for comparison, such as another run or a script from a file. It never plays. Compare it with the points to see where a run has a stroke that yours lacks. The menu decides which are drawn, and its last part has a switch for each run and reference.
 
 **Show ghosts**
 : Turns the ghosts of all lanes on and off. The line of what plays stays, because it is no ghost.
@@ -900,7 +902,7 @@ A ghost is a line drawn behind the points for comparison, such as another run or
 : Hides every other run, reference and signal line. Use it when several runs lie over each other.
 
 **Tracker runs**, **Flow track**, **SAM**, **References**, **Signal lines**, **Machine**
-: Hide or show one kind. **SAM** is the runs of Track part. **Signal lines** are the thin lines a run was read from, and **Machine** is what the simulated machine does.
+: Hide or show one kind. **SAM** is the runs of Track part. **Signal lines** are the dotted lines a run was read from, and **Machine** is what the simulated machine does.
 
 **A run or a reference**
 : The list at the end has a check mark for each one. The run that plays here comes first. Without its check mark, its line is hidden and it still plays.

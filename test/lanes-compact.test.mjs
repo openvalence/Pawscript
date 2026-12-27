@@ -94,8 +94,40 @@ test('Autorange\'s suggested gap fills stay dashed zoomed out and say what they 
     return out;
   };
   assert.deepEqual(dashOf(ghost('autorange-preview')), [6, 3]);
-  assert.deepEqual(dashOf(ghost('final-preview')), []);
   assert.equal(draftAt([ghost('autorange-preview')], 260, 98), 'Autorange gap fills (suggested): not in the script');
   assert.equal(draftAt([ghost('autorange-preview')], 260, 50), null, 'away from its line');
   assert.equal(draftAt([ghost('final-preview')], 260, 98), null);
+});
+
+test('three kinds of line, the same at every zoom: what plays is the full line, the points under it a thin one, only a ghost is dashed', () => {
+  const pts = (n, gap, lo, hi) => Array.from({ length: n }, (_, k) => ({ at: k * gap, pos: k % 2 ? hi : lo }));
+  const W = 800, theme = { ...readTheme(), val: '#444444' }, COL = { '#111111': 'plays', '#222222': 'run', '#333333': 'ref', '#444444': 'points' };
+  /** Every line of one paint: {who, w, dash, cols}: its width and dash as stroked, or (zoomed far out) the pixel columns of its edges. */
+  const lines = (L, span) => {
+    const out = []; let dash = [], ring = false;
+    const say = (o, x) => out.push(x ? { who: COL[o.fillStyle], col: x[0], w: x[3], a: o.globalAlpha } : { who: COL[o.strokeStyle], w: o.lineWidth, dash });
+    const ctx = new Proxy({}, { get: (o, k) => (k === 'setLineDash' ? (d) => { dash = d; } : k === 'beginPath' ? () => { ring = false; } : k === 'arc' ? () => { ring = true; } : k === 'stroke' ? () => { if (!ring) say(o); } : k === 'fillRect' ? (...x) => { if (x[2] === 1) say(o, x); } : k === 'getTransform' ? () => ({ a: 1 }) : k === 'measureText' ? () => ({ width: 1 }) : k in o ? o[k] : () => {}), set: (o, k, v) => ((o[k] = v), true) });
+    drawBase(ctx, W, 120, { start: 0, span }, { theme, selIdx: [], loops: [], color: '#111111', ...L });
+    return out.filter((x) => x.who);
+  };
+  const g = (id, color, kind, script) => ({ id, color, axis: 'stroke', script, source: { kind } });
+  const n = 4000, script = pts(n, 100, 20, 80), run = g('r1', '#222222', 'tracker', pts(n, 100, 25, 75)), ref = g('r2', '#333333', 'reference', pts(n, 100, 10, 90));
+  const final = g('final', undefined, 'final-preview', pts(n, 100, 0, 100));
+  for (const span of [3000, 12000, 25000, 60000, 400000]) {   // rings, dots, a bare line, hairlines, the envelope
+    const all = lines({ script, ghosts: [run, ref, final] }, span), of = (who) => all.filter((x) => x.who === who);
+    for (const who of ['run', 'ref']) {
+      const L = of(who); assert.ok(L.length, `${who} is drawn at ${span}`);
+      for (const x of L.filter((q) => q.dash)) assert.ok(x.dash.length, `${who} at ${span} ms is dashed`);
+      const cols = new Set(L.filter((q) => q.col != null).map((q) => q.col));
+      if (cols.size) assert.ok(cols.size > W * 0.4 && cols.size < W * 0.75, `${who}'s edges have gaps at ${span}: ${cols.size} of ${W} columns`);
+    }
+    const width = (L) => Math.max(...L.filter((x) => x.dash || x.a === 1).map((x) => x.w)), P = of('plays'), S = of('points');
+    assert.ok(P.length && S.length, `both are drawn at ${span}`);
+    assert.ok([...P, ...S].every((x) => !x.dash?.length), `neither what plays nor the points' line is dashed at ${span}`);
+    assert.ok(span === 25000 ? width(S) === width(P) : width(S) < width(P), `the points' line is the thinner one at ${span} (at 25 s both are hairlines, apart by color)`);
+    // with nothing over the points they are what plays: the same line, and no thin one
+    const own = lines({ script: final.script, ghosts: [] }, span);
+    assert.equal(width(own.filter((x) => x.who === 'plays')), width(P), `what plays looks the same with and without a modifier at ${span}`);
+    assert.ok(!own.some((x) => x.who === 'points'), `one line at ${span}`);
+  }
 });

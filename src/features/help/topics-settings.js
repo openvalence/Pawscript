@@ -24,7 +24,7 @@ export default {
     '[data-testid=setting][data-key=panic], [data-testid=setting][data-key=panic] .k-button': 'playback#before-a-device-moves',
     '[data-testid=settings-panel] .bar .k-text-field': 'interface#settings/search-settings',
     // a slider names itself 'Part look: dot size: 100 %': its setting has a colon of its own
-    ...Object.fromEntries(Object.entries({ 'lines.script': 'timeline/line-width-script', 'lines.ghost': 'timeline/line-width-ghosts', 'lines.tracking': 'timeline/line-width-tracking', ...PART_LOOK }).map(([k, to]) => [`[data-prop="${k}"] *`, S + to])),
+    ...Object.fromEntries(Object.entries({ 'lines.script': 'timeline/line-width-what-plays', 'lines.points': 'timeline/line-width-script', 'lines.ghost': 'timeline/line-width-ghosts', 'lines.tracking': 'timeline/line-width-tracking', ...PART_LOOK }).map(([k, to]) => [`[data-prop="${k}"] *`, S + to])),
     // the models
     '[data-testid=models-list] .folder .path, [data-testid=models-list] .folder .k-hint': C + '/models-folder',
     '[data-testid=runtime-choice]': C + '/runtime',

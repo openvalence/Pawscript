@@ -159,7 +159,7 @@ function emptying(app, done, edit) {
 // ---- paw-vtztd: Remove this stroke ----
 /** How far apart the Final's turn plateau and the points' may sit and be the same turn: 40 ms or 2 frames. */
 const sameTurnMs = (app) => Math.max(40, 2 * (frameLen(gridOf(app.player)) || app.player?.frameMs || 0));
-/** What the stroke lane shows at t: {k: the points' stroke (lib/edit strokeAt)} when the Final (what plays: the pink line) has
+/** What the stroke lane shows at t: {k: the points' stroke (lib/edit strokeAt)} when the Final (what plays: the full line) has
  *  that stroke too, asked at the points' turn (Autorange moves the Final's plateaus: t itself may sit on the next leg there),
  *  else {why}: no stroke there, or the Join / effect / Autorange that draws or takes away the Final's (he edits that). */
 export function strokeUnder(app, t) {

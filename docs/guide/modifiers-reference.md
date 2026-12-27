@@ -51,7 +51,7 @@ Letters search every action and modifier at once, so the first hit is not always
 > **Reference**  
 > Panel: **Modifiers**, in the left dock
 
-The panel shows every look as a picture. A look is a ready setting for one kind of modifier. In each picture the dashed line is the stroke before, and the solid line is the stroke after. The stroke lane draws it the other way round.
+The panel shows every look as a picture. A look is a ready setting for one kind of modifier. In each picture the dashed line is the stroke before, and the solid line is the stroke after.
 
 ![The Modifiers panel with an own look at the top, then the recent ones and the first group](img/modifiers-panel.png)
 

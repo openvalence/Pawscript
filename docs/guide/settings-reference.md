@@ -100,16 +100,19 @@ A change applies at once, and an entry says so when it waits for the next track,
 : Ramps on the ruler where the video fades or dissolves, on by default. They show why a cut is not on one exact frame. Off hides the ramps, and the cuts stay.
 
 **Line width**
-: Width of all lines on the lanes, 0.5 to 5 px, 1.25 px by default. Raise it on a high resolution screen or for a recording of the screen. A thinner line keeps fast strokes apart when the view is zoomed out.
+: Width of all lines on the lanes, 0.5 to 5 px, 1.25 px by default. Raise it on a high resolution screen or for a recording of the screen. A thinner line keeps fast strokes apart when the view is zoomed out. No line gets thinner than 0.25 px, whatever the four settings below add.
+
+**Line width: what plays**
+: Added to **Line width** for the line that plays, -3 to 3 px, 0.35 px by default. A higher value sets it off from the ghosts behind it.
 
 **Line width: script**
-: Added to **Line width** for the line of the script, -3 to 3 px, 0.35 px by default. A higher value sets the script off from the ghosts behind it. No line gets thinner than 0.25 px.
+: Added to **Line width** for the line of the points where a modifier or Autorange plays something else, -3 to 3 px, -0.35 px by default. Keep it below the line that plays, because the two are told apart by their width.
 
 **Line width: ghosts**
-: Added to **Line width** for the lines of runs, references and previews, -3 to 3 px, 0 by default. Lower it if ghosts hide the script, or raise it while comparing two scripts. No line gets thinner than 0.25 px.
+: Added to **Line width** for the lines of runs, references and previews, -3 to 3 px, 0 by default. Lower it if ghosts hide the script, or raise it while comparing two scripts.
 
 **Line width: tracking**
-: Added to **Line width** for the signals on the Track lane, -3 to 3 px, 0 by default. A higher value makes one signal easier to follow, and a lower one keeps many signals apart. No line gets thinner than 0.25 px.
+: Added to **Line width** for the signals on the Track lane, -3 to 3 px, 0 by default. A higher value makes one signal easier to follow, and a lower one keeps many signals apart.
 
 **Cut guide lines**
 : A faint line down the lanes and rows at each cut, on by default. The lines show whether a stroke crosses a cut. Turn them off in a video with hundreds of short shots.

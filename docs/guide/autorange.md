@@ -8,7 +8,7 @@ For example, a video has one minute of deep anal penetration, then a slow blowjo
 
 [![The lower edge of a band is dragged down on the stroke lane, and the strokes that play get deeper with it](img/loop-autorange.webp)](img/loop-autorange.mp4)
 
-*The blue band is the range, and the pink dashed line is what plays. The points under it stay where they are.*
+*The blue band is the range, and the thick line is what plays. The points stay where they are, on the thin line.*
 
 ## Turn it on
 
@@ -75,7 +75,7 @@ If something does not match, look for it here:
 | Idle, intro | Rests at 100 |
 | After, outro | Moves to 100 and holds there |
 
-![Autorange over two actions: the band reaches 0 in Penetration and stays above 70 in Teasing, and the pink dashed line shows what plays](img/autorange.png)
+![Autorange over two actions: the band reaches 0 in Penetration and stays above 70 in Teasing, and the thick line shows what plays](img/autorange.png)
 
 *Under Penetration, an action with a band from 0 to 100, the strokes keep their depth. Under Teasing, strokes of nearly the same size play between 70 and 100.*
 
@@ -115,8 +115,8 @@ If the tracker measured the depth from the shaft, the strokes keep that depth, a
 **Edge of the band** (1)
 : One of the two blue lines with a light fill between them. The upper line is how far the strokes pull out, and the lower line is how deep they go. Drag an edge up or down to change it, and double-click it to add a key.
 
-**Pink dashed line** (2)
-: What plays, with the strokes moved into the band. The line is dashed when the lane is zoomed in.
+**Thick line** (2)
+: What plays, with the strokes moved into the band. The thin gray line beside it has the points.
 
 **End bar** (3)
 : The upright bar where a piece of the band starts or ends. Drag it sideways to move that end, and the next piece follows. With `Alt` the next piece stays. A double-click puts the piece back to automatic.

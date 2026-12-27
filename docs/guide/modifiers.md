@@ -4,7 +4,7 @@ A modifier changes how the strokes feel for a stretch of the video, such as one 
 
 [![A look is dragged from the Modifiers panel onto a shot, and one of its handles is dragged on the stroke lane](img/loop-modifier.webp)](img/loop-modifier.mp4)
 
-*On the stroke lane, the solid line is the tracked stroke and the dashed line is what plays.*
+*On the stroke lane, the thick line is what plays and the thin gray line is the tracked stroke.*
 
 A modifier lies on the **Actions** row of the timeline. It changes no point, so it can be moved, muted or deleted at any time and the tracked strokes are still there. If the shot is tracked again, the modifier works on the new strokes.
 
@@ -27,7 +27,7 @@ This adds a **Slap**, a hit at the bottom of each stroke.
 6. Hold the pointer on each picture. After a moment the stroke lane shows that look on your strokes. Click the one that fits.
 7. Drag **Amount** down until the Slap is no longer too much.
 
-A look is a ready setting of one kind of modifier. The **Modifiers** panel in the left dock shows every look as a small picture. In these pictures the dashed line is the plain stroke and the solid line is the changed one, the reverse of the stroke lane. Hold the pointer on a picture to try it on your strokes, and click it to add it.
+A look is a ready setting of one kind of modifier. The **Modifiers** panel in the left dock shows every look as a small picture. In these pictures the dashed line is the plain stroke and the solid line is the changed one. Hold the pointer on a picture to try it on your strokes, and click it to add it.
 
 > **Tip:** Start the loop first and then move the pointer over the looks. Each one plays while the pointer is on it, also on a connected device, and nothing is changed until you click.
 
@@ -173,7 +173,7 @@ Use a **Slap** when hips hit the body on each thrust. The line comes in fast, bo
 
 If a thrust is too fast for a bounce, that stroke stays as it is. On long strokes, **Hips** needs a push that takes at least a fifth of a second, so pick **Quick tap** for faster ones. If a knot or a fist hits the body and stays outside, use **Bumping** instead of a Slap.
 
-![Wrong: a Slap on every stroke, with no plain stroke between them. The dashed line is what plays](img/modifiers-slap-wrong.png) ![Right: the same Slap on every second stroke, so that each hit is felt](img/modifiers-slap-right.png)
+![Wrong: a Slap on every stroke, with no plain stroke between them. The thick line is what plays](img/modifiers-slap-wrong.png) ![Right: the same Slap on every second stroke, so that each hit is felt](img/modifiers-slap-right.png)
 
 ## A tongue
 
@@ -181,7 +181,7 @@ Use a **Wriggle** for a blowjob, for rimming, or for a hand that twists. As the 
 
 ![A selected Wriggle on the Actions row, and its handles on the stroke lane below](img/modifiers-wriggle.png)
 
-*The pink dashed line is what plays. The slips get larger toward the top of each stroke.*
+*The thick line is what plays. The slips get larger toward the top of each stroke.*
 
 1. Click the shot and add a **Wriggle**.
 2. If the tongue also works on the way in, press **Both** in the card.
