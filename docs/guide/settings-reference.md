@@ -100,13 +100,13 @@ A change applies at once, and an entry says so when it waits for the next track,
 : Ramps on the ruler where the video fades or dissolves, on by default. They show why a cut is not on one exact frame. Off hides the ramps, and the cuts stay.
 
 **Line width**
-: Width of all lines on the lanes, 0.5 to 5 px, 1.25 px by default. Raise it on a high resolution screen or for a recording of the screen. A thinner line keeps fast strokes apart when the view is zoomed out. No line gets thinner than 0.25 px, whatever the four settings below add.
+: Width of all lines on the lanes, 0.5 to 5 px, 1.25 px by default. Raise it on a high resolution screen or for a recording. A thinner line keeps fast strokes apart when the view is zoomed out. No line gets thinner than 0.25 px.
 
 **Line width: what plays**
-: Added to **Line width** for the line that plays, -3 to 3 px, 0.35 px by default. A higher value sets it off from the ghosts behind it.
+: Added to **Line width** for the line that plays, -3 to 3 px, 0.35 px by default. Raise it to set the line off from the ghosts.
 
 **Line width: script**
-: Added to **Line width** for the line of the points where a modifier or Autorange plays something else, -3 to 3 px, -0.35 px by default. Keep it below the line that plays, because the two are told apart by their width.
+: Added to **Line width** for the thin line of the points, -3 to 3 px, -0.35 px by default. Keep it below the line that plays.
 
 **Line width: ghosts**
 : Added to **Line width** for the lines of runs, references and previews, -3 to 3 px, 0 by default. Lower it if ghosts hide the script, or raise it while comparing two scripts.

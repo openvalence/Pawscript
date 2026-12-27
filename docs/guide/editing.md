@@ -140,13 +140,13 @@ Point at a mark on the stroke lane and press `F1` to read what it is.
 : The part before the start or after the end. Nothing plays there, and no point can be placed. With loop playback on, a dashed line shows how the script goes on when the video starts again.
 
 **A line behind the points**
-: A ghost, which is another run or a reference to compare with. It is always dashed, and it does not play. Its color is that of the run. `Alt+G` hides all ghosts, and the lane's right-click menu has a switch for each under **Ghosts**.
+: A ghost, which is another run or a reference to compare with. It is dashed, in the color of the run, and it does not play. `Alt+G` hides all ghosts, and the lane's right-click menu has a switch for each under **Ghosts**.
 
 **Thick line**
 : What plays. If nothing changes the strokes, it runs through the points.
 
 **Thin gray line**
-: The line of the points where Autorange, a modifier or a join plays something else. The points on it can be edited, and the thick line follows.
+: The points under Autorange, a modifier or a join. They can be edited, and the thick line follows.
 
 **Speed colors**
 : The line in the colors of its speed, from slow to fast. `H` turns them on and off for the active lane. The last color stands for 800 pos/s, the speed limit of a script. Zoom in to see them, because a lane with many strokes close together stays in one color. [Heatmap](review.md#heatmap) has the colors and the scale.

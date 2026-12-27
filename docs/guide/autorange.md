@@ -116,7 +116,7 @@ If the tracker measured the depth from the shaft, the strokes keep that depth, a
 : One of the two blue lines with a light fill between them. The upper line is how far the strokes pull out, and the lower line is how deep they go. Drag an edge up or down to change it, and double-click it to add a key.
 
 **Thick line** (2)
-: What plays, with the strokes moved into the band. The thin gray line beside it has the points.
+: What plays, with the strokes moved into the band. The thin line has the points.
 
 **End bar** (3)
 : The upright bar where a piece of the band starts or ends. Drag it sideways to move that end, and the next piece follows. With `Alt` the next piece stays. A double-click puts the piece back to automatic.

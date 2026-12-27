@@ -872,9 +872,9 @@ A point moved by hand leaves the shot live. The change is kept as a [hand edit](
 | Small triangle beside the line | An anchor: red under a bottom, blue over a top |
 | Diamond on the lane | A depth mark: red fully in, blue fully out. A green one in the middle comes from `Alt+M` |
 | Thick line | What plays |
-| Thin gray line | The points, where a modifier or Autorange plays something else |
+| Thin gray line | The points under a modifier or Autorange |
 | Faint dotted line | The signal of a run |
-| Dashed line in the color of a run | Another run, or a reference |
+| Dashed line | Another run, or a reference |
 | White dashed line | The depth that the strokes follow, with **where** on **auto** or **knots** |
 | Hatched piece in the run strip | The run does not play there. The tooltip says what does |
 
