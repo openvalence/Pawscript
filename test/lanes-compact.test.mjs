@@ -129,5 +129,8 @@ test('three kinds of line, the same at every zoom: what plays is the full line, 
     const own = lines({ script: final.script, ghosts: [] }, span);
     assert.equal(width(own.filter((x) => x.who === 'plays')), width(P), `what plays looks the same with and without a modifier at ${span}`);
     assert.ok(!own.some((x) => x.who === 'points'), `one line at ${span}`);
+    // a modifier that adds points (a Tremolo) changes neither its width nor how it is drawn, up to one point a pixel
+    const many = g('final', undefined, 'final-preview', final.script.flatMap((p, i, s) => (s[i + 1] ? [p, ...[1, 2, 3].map((k) => ({ at: p.at + k * 25, pos: p.pos + ((s[i + 1].pos - p.pos) * k) / 4 }))] : [p])));
+    if (span <= 12000) assert.equal(width(lines({ script, ghosts: [many] }, span).filter((x) => x.who === 'plays')), width(P), `four times the points, the same line at ${span}`);
   }
 });

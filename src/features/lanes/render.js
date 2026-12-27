@@ -133,14 +133,15 @@ function vline(ctx, x, y0, y1) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
 
 /**
  * The script (or a ghost) as a line. Polyline when sparse, per-column envelope when dense.
- * st: {color, width, dash (a ghost), thin (the points under what plays), alpha, speeds (Float32Array|null), maxSpeed}. Returns {i0, i1, mode} for the caller.
+ * st: {color, width, dash (a ghost), thin (the points under what plays), alpha, speeds (Float32Array|null), maxSpeed,
+ * n (count the line as this many points: what plays is drawn as its points would be, however many a modifier adds, up to one per pixel)}. Returns {i0, i1, mode} for the caller.
  */
 function strokeScript(ctx, s, view, w, h, st, bufs) {
   const a = view.start, b = view.start + view.span;
   const i0 = Math.max(0, lowerBound(s, a) - 1), i1 = Math.min(s.length, lowerBound(s, Math.ceil(b)) + 1);
   if (i1 - i0 < 1) return { i0, i1, mode: 'none', bufs };
   // ghosts turn into their outline envelope sooner than the script (they are context, not the thing being edited)
-  const L = lod(st.dash ? (i1 - i0) * 1.75 : i1 - i0, w), k = w / view.span, sc = (h - 2 * PAD) / 100;
+  const n = st.n != null && i1 - i0 <= w ? st.n : i1 - i0, L = lod(st.dash ? n * 1.75 : n, w), k = w / view.span, sc = (h - 2 * PAD) / 100;
   ctx.lineWidth = st.width; ctx.setLineDash(st.dash || []); ctx.globalAlpha = st.alpha ?? 1; ctx.lineJoin = 'round';
   // speed colors only where segments are wide enough to read as color (zoomed out they are 1-2 px speckle)
   const spd = L.heat ? st.speeds : null;
@@ -157,12 +158,12 @@ function strokeScript(ctx, s, view, w, h, st, bufs) {
     for (let c = 0, prev = -1; c < W; c++) {
       if (first[c] !== first[c]) continue;
       lo[c] = min[c]; hi[c] = max[c];
-      const n = c - prev;
-      if (prev >= 0 && n > GAP) gaps = true;
+      const m = c - prev;
+      if (prev >= 0 && m > GAP) gaps = true;
       else if (prev >= 0) {
         const ya = last[prev], dy = first[c] - ya;
         for (let j = prev; j <= c; j++) {   // segment from x = prev + .5 to c + .5, clipped to column j
-          const u0 = Math.max(0, (j - prev - 0.5) / n), u1 = Math.min(1, (j - prev + 0.5) / n);
+          const u0 = Math.max(0, (j - prev - 0.5) / m), u1 = Math.min(1, (j - prev + 0.5) / m);
           const y0 = ya + dy * u0, y1 = ya + dy * u1, t = y0 < y1 ? y0 : y1, b = y0 < y1 ? y1 : y0;
           if (!(t >= lo[j])) lo[j] = t;   // NaN (empty column) too
           if (!(b <= hi[j])) hi[j] = b;
@@ -220,7 +221,7 @@ function strokeScript(ctx, s, view, w, h, st, bufs) {
   }
   // Raster cost (measured, software canvas): one long path of many overlapping strokes is ~10x slower than the same
   // segments stroked 16 at a time, and a 1-device-pixel hairline is another ~4x cheaper. Dense views use hairlines.
-  const dense = (i1 - i0) * 4 > w, dpr = Math.abs(ctx.getTransform().a) || 1;
+  const dense = n * 4 > w, dpr = Math.abs(ctx.getTransform().a) || 1;
   if (dense) ctx.lineWidth = 1 / dpr;
   // paw-fdryc: Straight lines off: each segment along the device's motion (device-lines.svelte.js), one vertex per device
   // pixel, where points are at least 4 px apart (denser, a curve and its chords look the same: straight, nothing planned)
@@ -230,7 +231,7 @@ function strokeScript(ctx, s, view, w, h, st, bufs) {
   for (let p = 0; p < passes; p++) {
     ctx.strokeStyle = spd ? BUCKET_COLORS[p] : st.color;
     ctx.beginPath();
-    let px = (s[i0].at - a) * k, py = PAD + (100 - s[i0].pos) * sc, n = 0, joined = false;
+    let px = (s[i0].at - a) * k, py = PAD + (100 - s[i0].pos) * sc, q = 0, joined = false;
     for (let i = i0 + 1; i < i1; i++) {
       const x = (s[i].at - a) * k, y = PAD + (100 - s[i].pos) * sc;
       if (!spd || bucket(spd[i], st.maxSpeed) === p) {
@@ -243,11 +244,11 @@ function strokeScript(ctx, s, view, w, h, st, bufs) {
           ctx.lineTo(x, y);
         }
         joined = true;
-        if (++n === CH) { ctx.stroke(); ctx.beginPath(); n = 0; joined = false; }
+        if (++q === CH) { ctx.stroke(); ctx.beginPath(); q = 0; joined = false; }
       } else joined = false;
       px = x; py = y;
     }
-    if (n) ctx.stroke();
+    if (q) ctx.stroke();
   }
   ctx.setLineDash([]); ctx.globalAlpha = 1;
   return { i0, i1, mode: 'poly', bufs, handles: L.handles, dots: L.dots, curve: cv };
@@ -414,7 +415,7 @@ export function drawBase(ctx, w, h, view, L) {
   const zc = L.zones?.color, speeds = L.speedColors && !zc ? speedsOf(plays) : null, st = { color: zc ? T.val : L.color, width: lineW('script'), alpha: dim, speeds, maxSpeed: L.maxSpeed || 400, device: L.device };
   // the points, thin and gray, where Autorange, a modifier or a Join plays something else; then what plays (without one: the points themselves)
   const under = fin ? strokeScript(ctx, s, view, w, h, { color: T.val, width: lineW('points'), alpha: dim, thin: true, device: L.device }, L.bufs) : null;
-  const full = (c) => strokeScript(c, plays, view, w, h, st, fin ? L.gbufs : L.bufs);
+  const full = (c) => strokeScript(c, plays, view, w, h, under ? { ...st, n: under.i1 - under.i0 } : st, fin ? L.gbufs : L.bufs);
   const p = zc ? zoned(ctx, w, h, zoneRuns(L.zones.lead, view, w), T, full) : full(ctx), r = under || p;
   if (mg) drawMisses(ctx, w, h, view, mg, T);
   else if (p.curve) drawMisses(ctx, w, h, view, { misses: curveMisses(plays, p.i0, p.i1, p.curve) }, T);   // the points the drawn motion misses, on top
