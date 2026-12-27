@@ -76,3 +76,20 @@ test('Delete of every point of piece A keeps the nudge at the start of piece B, 
   assert.equal(app.script.find((p) => p.at === 3300).pos, 60, 'and plays');
   assert.equal(app.doc.selection.ats.size, 0, 'no selection left over an empty piece (paw-uvmpw)');
 });
+
+test('a drag shows what the release will play (finish.js finalIf): tracked or own points, with Autorange, a modifier and an earlier hand edit', async () => {
+  const { finalIf, finalOf } = await server.ssrLoadModule('/src/lib/finish.js');
+  const shots = [{ start_ms: 0, end_ms: 3000 }, { start_ms: 3000, end_ms: 6000 }], marks = [{ id: 'm', kind: 'base', tag: 'tease', t0: 0, t1: 6000 }];
+  const slap = { id: 'fxslap', kind: 'slap', t0: 3000, t1: 5400, params: {} };
+  for (const tracked of [true, false]) for (const autorange of [false, true]) for (const fx of [[], [slap]]) for (const before of [false, true]) {
+    const { app, script } = liveApp(), what = JSON.stringify({ tracked, autorange, fx: fx.length, before });
+    if (!tracked) { app.liveOf = () => null; app.doc.axes = { stroke: script }; }
+    app.doc.shots = shots; app.doc.marks = marks; app.doc.fx = fx; app.doc.finish = { ...app.doc.finish, autorange };
+    if (before) app.edit('Move', 'stroke', bump(3600, 4500)(app.script));
+    const was = app.script, played = finalOf(app), next = bump(1500, 4200)(was).map((q) => (q.at === 2100 ? { ...q, at: 2150 } : q));
+    const shown = finalIf(app, next);
+    assert.equal(app.script, was, `${what}: nothing is written, the script is the same array`); assert.equal(finalOf(app), played, what);
+    app.edit('Move', 'stroke', next);
+    assert.deepEqual(shown, finalOf(app), what); assert.notDeepEqual(shown, played, `${what}: and it follows`);
+  }
+});

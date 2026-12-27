@@ -18,7 +18,7 @@
   import OutOfRange from '../timeline/OutOfRange.svelte';
   import { posAtInt } from './ops.js';
   import { changed } from './changed.js';
-  import { finalOf } from '../../lib/finish.js';
+  import { finalOf, finalIf } from '../../lib/finish.js';
   import { ditherOn, onFrame, reducedAt } from '../../ui/kit/dither-fx.js';
   import { contextItems, pointerItems } from './commands.js';
   import { helpAt } from '../help/at.js';
@@ -66,7 +66,8 @@
   const activeI = $derived(!preview && !xf && app.doc.selection.axis === axis ? activeIdx(doc, app.doc.selection) : null);
   const focused = $derived(app.doc.activeAxis === axis);
   const editable = $derived(st.editable(axis));
-  const ghosts = $derived(st.ghostsFor(axis));
+  // what plays (the lane's full line) follows a drag, a grab or a scale: as it will be on release (finish.js finalIf)
+  const ghosts = $derived.by(() => { const g = st.ghostsFor(axis), to = preview?.script ?? xf?.script; return to && g.some((x) => x.id === 'final') ? g.map((x) => (x.id === 'final' ? { ...x, script: finalIf(app, to) } : x)) : g; });
   // svelte-ignore state_referenced_locally
   const zoneCol = zoneColors(app, axis);   // the Zones view (an axis' lane never becomes another's)
   const zones = $derived.by(() => { const line = zoneLine(app, axis); return line && { line, color: app.settings.get('lanes.zones') === 'color', lead: zoneCol?.lead ?? null }; });
@@ -142,7 +143,7 @@
         script, color: axisColor(axis, theme), speedColors: st.speedColors && focused, maxSpeed: heatMaxOf(app), heatScale: heatScaleOf(app), selIdx, active: activeI, clamped: xf?.clamped || null,
         focused, locked: !editable, hidden: st.flag('hidden', axis), ghosts, range: app.doc.range, scenes: app.doc.shots, sceneGuides: app.settings.get('timeline.sceneGuides', true) !== false,
         loops: app.doc.loops, fms: fms(), theme, bufs, problem: problemFor(axis), lowConf: lowConfFor(app, axis), dur: dur(), zones, lit,
-        wrap: (wrapNow = loopWrap(plays, app.player.loop, dur(), app.view, frameLen(fms()) || 1000 / 30)), device: deviceOf(),
+        wrap: (wrapNow = loopWrap(ghosts.find((g) => g.id === 'final')?.script ?? script, app.player.loop, dur(), app.view, frameLen(fms()) || 1000 / 30)), device: deviceOf(),
       });
       bufs = r.bufs; handlesShown = r.points; linesHeld = r.handles;
       push(perf.base, performance.now() - t0);

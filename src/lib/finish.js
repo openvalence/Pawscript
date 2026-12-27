@@ -25,14 +25,14 @@
 // one explicit write of the final into the base.
 import { applyFx, liveFx } from './fx.js';
 import { joinsOf, cutsOf, capSeams, loopSeam } from './join.js';
-import { isHanded, notHand, pinHand, pinnedAt } from './hand.js';   // paw-1292.4: the hand kinds already play in scriptOf
+import { isHanded, notHand, pinHand, pinnedAt, handEdit, handScript } from './hand.js';   // paw-1292.4: the hand kinds already play in scriptOf
 import { rangePlan, rangePass, tiePlan, tieBand, POLICY } from './autorange.js';
 import { unbaked, aroundBaked, weave, apart } from './autorange-env.js';
 import { groupsAside } from '../features/timeline/shots.js';
 import { tiedSpans } from '../features/timeline/read.js';
 import { CEILING } from './ceiling.js';
 import { frameLen } from './lane.js';
-import { scriptOf } from './script-of.js';
+import { scriptOf, rawScriptOf } from './script-of.js';
 import { howOf, sectionsOf } from './provenance.js';
 
 /** doc.finish defaults: the pass off, the project's policy (null = env / defaults; its strength / keep drive the pass),
@@ -155,6 +155,16 @@ export const docOf = (app, axis = 'stroke') => { const d = app.doc; return { axe
 /** The app's final script: env from app.finishEnv() (the timeline feature registers it: the app's last-used policy, the
  *  shafts, the fades, the player's frames). Over scriptOf: the live runs play and export like points. */
 export const finalOf = (app, axis = 'stroke') => finalScript(docOf(app, axis), axis, app.finishEnv?.() ?? {});
+/** What would play if the stroke were edited to `next`: a drag on the lane shows it before anything is written. app.edit's own steps
+ *  (inside a live piece a Nudge / Patch, else the points), nothing stored; the memos of the document's script are left alone (its own arrays). */
+export function finalIf(app, next) {
+  const d = app.doc, raw = rawScriptOf(app, 'stroke'), hand = scriptOf(app, 'stroke'), spans = app.liveOf?.('stroke')?.spans || [], env = app.finishEnv?.() ?? {};
+  let fx = d.fx || [], n = 0;
+  if (hand !== raw || spans.length) ({ next, fx } = handEdit({ raw, hand, spans, next, fx, base: d.axes.stroke, on: app.settings?.get('edit.asModifiers') !== false, newId: () => 'shown' + n++ }));
+  // the tracked modifiers keep their fitted timing (env.mods holds it for doc.fx only)
+  const fitted = env.mods?.of === d.fx && fx !== d.fx ? new Map(env.mods.list.map((e) => [e.id, e])) : null;
+  return finalScript({ axes: { ...d.axes, stroke: handScript(next, fx) }, fx, timeline: d.timeline, finish: d.finish }, 'stroke', fitted ? { ...env, mods: { of: fx, list: fx.map((e) => fitted.get(e.id) ?? e) } } : env);
+}
 /** Every axis's final (what a save / export / pack writes): the document's axes, plus the stroke when only live points
  *  make it (a tracked video never baked). write false: a look only (the published chip), a drag's preview stays. */
 export function finalAxes(app, write = true) {
