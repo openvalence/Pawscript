@@ -16,6 +16,7 @@ Pawscript is free and open source. It has no account, no license key and no paid
 | Part | Needed |
 |---|---|
 | Windows | Windows 10 or 11, 64-bit. The installer needs Windows 10 version 2004 or newer |
+| Linux | Ubuntu 24.04, Debian 13 or newer, Fedora or Arch, 64-bit. See [On Linux](#on-linux) |
 | Graphics card | See [the list below](#graphics-cards). The editor also runs without a supported card |
 | Video memory, the memory on the graphics card | 6 GB is enough for the default settings |
 | Disk, NVIDIA card | 5.4 GB to download, 7 GB on disk |
@@ -100,6 +101,19 @@ If Windows does not know how to open the file, the part of Windows named App Ins
 1. Download [`Pawscript.zip`](https://github.com/openvalence/Pawscript/releases/latest/download/Pawscript.zip). The file on the releases page that ends in `-update.zip` is a part of the updater and does not start on its own.
 2. Extract it into an empty folder on a local drive, such as `C:\Pawscript`.
 3. Start `Pawscript.exe`.
+
+### On Linux
+
+Tracking on Linux needs an NVIDIA card from [the list](#graphics-cards) with driver 580 or newer. There is no runtime for AMD cards yet. Tracking was tried on CachyOS with a Quadro RTX 5000. On Ubuntu 24.04, Debian 13 and Fedora 45 only the installation and the start were tried.
+
+1. On the page of the [newest release](https://github.com/openvalence/Pawscript/releases/latest), open **Assets** and download the package for the system: `.deb` for Ubuntu and Debian, `.rpm` for Fedora, `.pkg.tar.zst` for Arch.
+2. Open a terminal in the folder of the file and install it:
+   - Ubuntu and Debian: `sudo apt install ./Pawscript_*_amd64.deb`
+   - Fedora: `sudo dnf install ./Pawscript-*.x86_64.rpm`
+   - Arch: `sudo pacman -U pawscript-bin-*.pkg.tar.zst`
+3. Start Pawscript from the menu of the desktop and press **Download**. It fetches 5.8 GB, the runtime and the models.
+
+Pawscript says when there is a new version. Press **Open pawscript.app** under **Settings > Updates**, download the new package and install it the same way over the old one. `Pause` stops a device only while Pawscript is in front.
 
 ### If Windows warns
 

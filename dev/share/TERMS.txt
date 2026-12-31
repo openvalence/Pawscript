@@ -105,6 +105,9 @@ You are entitled to the complete corresponding source code of every GPL and LGPL
   (https://github.com/FFmpeg/FFmpeg/commit/239f2c733d; the 8.1.1 release is also at https://ffmpeg.org/releases/).
   The exact configuration and every external library with its version: LICENSES\ffmpeg-gyan.dev-build-README.txt
   (gyan.dev's own file from that build), also printed by "ffmpeg -buildconf". Build page: https://www.gyan.dev/ffmpeg/builds/
+- on Linux, ffmpeg and ffprobe: FFmpeg n8.1.4-49-gaa9f7a5289, the static "gpl" build of BtbN/FFmpeg-Builds
+  (https://github.com/FFmpeg/FFmpeg/commit/aa9f7a5289). "ffmpeg -buildconf" prints the exact configuration; the build
+  scripts with every external library and its version: https://github.com/BtbN/FFmpeg-Builds.
 - The FFmpeg inside PyAV 19.0.2 (runtime.zip: python\Lib\site-packages\av.libs; FFmpeg 9.0.2 libraries with libx264,
   libx265 and others, GPL-2.0-or-later): PyAV's source for 19.0.2 (https://github.com/PyAV-Org/PyAV, tag v19.0.2) and
   the FFmpeg build it is made with (https://github.com/PyAV-Org/pyav-ffmpeg).

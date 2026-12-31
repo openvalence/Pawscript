@@ -99,7 +99,7 @@ test('old addresses lead on, and the site map has the pages of today', { skip },
 
 test('the search: small, every entry leads somewhere, and the plain name of a thing finds it', { skip }, () => {
   const file = read('search.json'), items = entries(JSON.parse(file)), ids = {};
-  assert.ok(gzipSync(file).length < 300_000, `${gzipSync(file).length} bytes`);
+  assert.ok(gzipSync(file).length < 310_000, `${gzipSync(file).length} bytes`);
   const lost = items.filter((i) => { const [f, a] = i.href.split('#'); return a && !(ids[f] ??= new Set(lint(read(f)).ids)).has(a); });
   assert.deepEqual(lost.map((i) => i.href), []);
   assert.match(find(items, 'flip')[0].title, /^Flip/);

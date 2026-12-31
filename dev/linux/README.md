@@ -1,6 +1,6 @@
 # Pawscript on Linux (paw-vdb3): how it is built and tried
 
-Work in progress. Nothing here is released.
+The packages of a release are built here. Tracking needs an NVIDIA card; there is no runtime for AMD cards yet.
 
 - `Dockerfile`: the build, on Ubuntu 22.04 (glibc 2.35), the oldest system the packages support. Image `pawscript-linux`, sources and
   target folder in the volume of the same name.

@@ -92,3 +92,9 @@ amd-torch(vision)-device-gfx* kernels),         no license files in the wheels) 
 with its LLVM / clang tools
 rocm-bootstrap 0.3.0 (AMD)                      MIT                              yes
 No NVIDIA CUDA libraries.
+
+LINUX RUNTIME (runtime.tar.gz: python/, ffmpeg, ffprobe; downloaded by the Linux packages)
+---------------------------------------------------------------------------------------------------------------
+The same packages as RUNTIME above (Python 3.12.16), except:
+ffmpeg / ffprobe n8.1.4 (BtbN gpl build)        GPL-3.0                          yes, with notice + source offer
+The window is drawn by the system's own WebKitGTK, and videos play through the system's GStreamer: neither is bundled.

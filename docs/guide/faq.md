@@ -36,8 +36,11 @@ This page has short answers to what people ask before and after they install Paw
 **Windows**
 : Windows 10 or 11, 64-bit. The installer needs Windows 10 version 2004 or newer. No admin rights are needed.
 
-**Mac and Linux**
-: Not yet. They are planned next.
+**Linux**
+: Ubuntu 24.04, Debian 13 or newer, Fedora and Arch, 64-bit. Tracking needs an NVIDIA card there. See [Install on Linux](requirements.md#on-linux).
+
+**Mac**
+: Not yet. It is planned next.
 
 **NVIDIA cards**
 : GTX 16xx, RTX 20xx and newer, with driver 580 or newer. Everything works on them. GTX 10xx and older cards run the program without the trackers that need a card.

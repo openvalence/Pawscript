@@ -1,8 +1,8 @@
 # Building Pawscript from source
 
 Pawscript is a Tauri 2 app: a Svelte 5 front end built by Vite, a Rust shell (`src-tauri/`), and an optional Python
-tracker sidecar (`trackers/`, package `pawtrack`). Windows 10/11 x64 is the only platform it is built and tested on;
-the code has macOS / Linux branches, but nobody has built them. Source: https://github.com/openvalence/Pawscript.
+tracker sidecar (`trackers/`, package `pawtrack`). It is built and tested on Windows 10/11 x64 and on Linux x86_64
+([dev/linux](../dev/linux/README.md)); the code has macOS branches, but nobody has built them. Source: https://github.com/openvalence/Pawscript.
 
 ## Prerequisites
 

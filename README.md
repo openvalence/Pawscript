@@ -9,6 +9,12 @@ Pawscript makes funscripts from video. It follows the motion in the picture and 
 | **[Installer (.msix)](https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript-0.3.1-windows-x64.msix)**, recommended | Checks for a new version at start and installs it with one button. Windows removes it cleanly |
 | **[Portable zip](https://github.com/openvalence/Pawscript/releases/latest/download/Pawscript.zip)** | One folder. Extract it and start `Pawscript.exe` |
 
+| Download for Linux, 64-bit | |
+|---|---|
+| **[.deb](https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript_0.3.1_amd64.deb)** | Ubuntu 24.04, Debian 13 or newer |
+| **[.rpm](https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript-0.3.1-1.x86_64.rpm)** | Fedora |
+| **[.pkg.tar.zst](https://github.com/openvalence/Pawscript/releases/download/v0.3.1/pawscript-bin-0.3.1-1-x86_64.pkg.tar.zst)** | Arch and systems based on it |
+
 [Website](https://pawscript.app/) · [Guide](docs/guide/README.md) · [Quick start](docs/guide/quick-start.md) · [All releases](https://github.com/openvalence/Pawscript/releases) · [Discord](https://discord.gg/ETq8u4Wm5k) · [Report a problem](https://github.com/openvalence/Pawscript/issues) · [Build from source](#build-from-source)
 
 [![A video is opened, its shots are found, and the tracker draws the script on the timeline](docs/guide/img/readme-film.webp)](https://pawscript.app/)
@@ -35,6 +41,7 @@ Scripts also play on devices from inside the program, over Bluetooth, serial and
 ## What it needs
 
 - Windows 10 or 11, 64-bit. The installer needs Windows 10 version 2004 or newer. No admin rights are needed.
+- Or Linux, 64-bit: Ubuntu 24.04, Debian 13 or newer, Fedora or Arch. Tracking needs an NVIDIA card there.
 - For **Fusion track** and the other models, one of these graphics cards with 6 GB of video memory:
   - NVIDIA GTX 16xx, RTX 20xx or newer, with driver 580 or newer.
   - AMD Radeon RX 7000 or RX 9000, or a Radeon 780M or 760M, with Adrenalin 26.11.2 or newer.
@@ -42,7 +49,7 @@ Scripts also play on devices from inside the program, over Bluetooth, serial and
 
 Without a supported card, the editor, playback, **Flow track** and publishing still work. [Install and requirements](docs/guide/requirements.md) has the details.
 
-Pawscript is in early access. Linux is planned next, and Mac after that.
+Pawscript is in early access. Mac is planned next.
 
 ## Build from source
 
