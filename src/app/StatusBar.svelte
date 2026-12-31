@@ -71,7 +71,7 @@
   const origin = $derived.by(() => {
     if (!file?.raw) return null;
     const info = readProvenance(file.raw), proj = app.project?.path ? app.project.path.split(/[\\/]/).pop() : null;
-    return { label: originLabel(info), text: `${file.path.split(/[\\/]/).pop()}: ${originText(info, { project: proj })}`, kind: info.kind };
+    return { label: originLabel(info), text: `${file.path ? `${file.path.split(/[\\/]/).pop()}: ` : ''}${originText(info, { project: proj })}`, kind: info.kind };
   });
 </script>
 
