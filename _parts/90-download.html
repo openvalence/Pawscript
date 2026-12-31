@@ -16,6 +16,15 @@
     {{?zip.mb}}<p class="tiny pc">.zip, {{zip.mb}}</p>
   </div>
   <p class="cmp">Both are the same signed program, with the same settings and projects. Only one can run at a time.</p>
+  <div class="linux" id="linux">
+    <h3>Linux</h3>
+    <p>Tracking needs an NVIDIA card. <span class="pc">The first start downloads another 5.8 GB. <a href="/guide/requirements.html#on-linux">How to install it</a></span><span class="ph">The packages are on the same page on your PC.</span></p>
+    <ul class="pc">
+      <li><a class="btn line" href="{{linux.deb.url}}">.deb</a> <span>Ubuntu 24.04, Debian 13 or newer</span></li>
+      <li><a class="btn line" href="{{linux.rpm.url}}">.rpm</a> <span>Fedora</span></li>
+      <li><a class="btn line" href="{{linux.arch.url}}">.pkg.tar.zst</a> <span>Arch</span></li>
+    </ul>
+  </div>
 </section>
 
 <section class="start" id="start" aria-labelledby="h-start">
@@ -48,6 +57,9 @@
       {{?msix.sha256}}<details><summary>Check the file</summary><p>In PowerShell, <code>Get-FileHash</code> and the path of the file shows its SHA-256. A click selects a whole line here.</p>
       {{?msix.sha256}}<p class="sum">Installer <code>{{msix.sha256}}</code></p>
       {{?zip.sha256}}<p class="sum">Portable zip <code>{{zip.sha256}}</code></p>
+      {{?linux.deb.sha256}}<p class="sum">.deb <code>{{linux.deb.sha256}}</code></p>
+      {{?linux.rpm.sha256}}<p class="sum">.rpm <code>{{linux.rpm.sha256}}</code></p>
+      {{?linux.arch.sha256}}<p class="sum">.pkg.tar.zst <code>{{linux.arch.sha256}}</code></p>
       {{?msix.sha256}}</details>
       <details><summary>A PC without internet</summary><p>The first download can be made on another PC and copied over with the portable folder. <a href="/guide/requirements.html#a-pc-without-internet">The steps</a></p></details>
   </details>

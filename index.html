@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pawscript: free funscript editor with motion tracking for Windows</title>
-<meta name="description" content="Pawscript turns the motion in a video into a funscript. Free, open source under the GPL, and offline: tracking, playback and editing run on your own PC. For Windows 10 and 11.">
+<title>Pawscript: free funscript editor with motion tracking for Windows and Linux</title>
+<meta name="description" content="Pawscript turns the motion in a video into a funscript. Free, open source under the GPL, and offline: tracking, playback and editing run on your own PC. For Windows 10 and 11, and for Linux.">
 <link rel="canonical" href="https://pawscript.app/">
 <meta name="theme-color" content="#08090B" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
@@ -279,6 +279,7 @@ html.js .pick:not(:has(form)) { min-height: 330px; } html.js .pick:not(:has(form
 .btn.huge::before { content: ''; position: absolute; inset: 0 0 0 auto; width: 0; background: var(--bg-raised); -webkit-mask: var(--dither) 0 0 / 16px; mask: var(--dither) 0 0 / 16px; transition: width .25s steps(8); } .btn.huge:active { background: var(--highlight); color: var(--on-pink); } .btn.huge:active::before { width: 46%; } .huge > * { position: relative; }
 .page .get .links { align-items: baseline; gap: 4px 24px; } .page .rec { margin-top: 18px; font-size: 18px; max-width: none; } .page .rec + .tiny { margin-top: 6px; max-width: none; }
 .page .cmp { grid-column: 1 / -1; max-width: none; padding: 14px var(--m); border-top: 1px solid var(--line-1); font-size: 15px; color: var(--tx-mut); }
+.get .linux { grid-column: 1 / -1; padding: 28px var(--m) 32px; border-top: 1px solid var(--line-1); display: grid; gap: 12px; justify-items: start; scroll-margin-top: 72px; } .get .linux p { max-width: none; } .get .linux ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 14px 40px; } .get .linux li { display: flex; align-items: center; gap: 14px; font-size: 15px; color: var(--tx-mut); }
 .pulled .get .zip .btn { opacity: .6; }
 .nb { white-space: nowrap; } .page .start .who { margin-top: 8px; max-width: none; } .start .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 20px 40px; } .start .line { display: flex; align-items: center; gap: 12px; } html:not(.js) .start .line { display: none; } .page .start h2 { max-width: 26ch; min-height: 1.05em; }
 .start .time { display: flex; gap: 3px; margin-top: 20px; padding-bottom: 48px; } .start .time i { flex: 1 1 0; min-width: 7px; height: 34px; font-style: normal; position: relative; transition: flex-grow .4s cubic-bezier(.3, .8, .3, 1); } .start .time i::before { content: ''; position: absolute; inset: 0; background: var(--c); } .start .time .s-file { flex-grow: .06; } .start .time .s-un::before { -webkit-mask: var(--dither) 0 0 / 12px; mask: var(--dither) 0 0 / 12px; }
@@ -348,7 +349,7 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .two img { border: 1px solid var(--line-3); }
 @media (max-width: 860px) { .player { grid-template-columns: 1fr; } .two { gap: 6px; } }
 </style>
-<script type="importmap">{"imports":{"/js/10-hero.js":"/js/10-hero.js?v=3dea2802","/js/20-trust.js":"/js/20-trust.js?v=01438f04","/js/30-how.js":"/js/30-how.js?v=4825d4f3","/js/50-speed.js":"/js/50-speed.js?v=c56af3a7","/js/70-features.js":"/js/70-features.js?v=90a5a04b","/js/80-requirements.js":"/js/80-requirements.js?v=fef749d5","/js/90-download.js":"/js/90-download.js?v=5f4bde91","/js/95-help.js":"/js/95-help.js?v=a2bc21f1","/js/core.js":"/js/core.js?v=4c3f3152","/js/film.js":"/js/film.js?v=2611c4ee","/js/view.js":"/js/view.js?v=298d570c","/media/demo.json":"/media/demo.json?v=4af1a369","/media/f1.json":"/media/f1.json?v=044b4985","/media/job.json":"/media/job.json?v=640c07e5","/media/looks.json":"/media/looks.json?v=924c1325","/media/script.json":"/media/script.json?v=937b214f","/media/still.webp":"/media/still.webp?v=25ce83ee"}}</script>
+<script type="importmap">{"imports":{"/js/10-hero.js":"/js/10-hero.js?v=3dea2802","/js/20-trust.js":"/js/20-trust.js?v=01438f04","/js/30-how.js":"/js/30-how.js?v=4825d4f3","/js/50-speed.js":"/js/50-speed.js?v=c56af3a7","/js/70-features.js":"/js/70-features.js?v=90a5a04b","/js/80-requirements.js":"/js/80-requirements.js?v=fef749d5","/js/90-download.js":"/js/90-download.js?v=b7da2081","/js/95-help.js":"/js/95-help.js?v=a2bc21f1","/js/core.js":"/js/core.js?v=4c3f3152","/js/film.js":"/js/film.js?v=2611c4ee","/js/view.js":"/js/view.js?v=298d570c","/media/demo.json":"/media/demo.json?v=4af1a369","/media/f1.json":"/media/f1.json?v=044b4985","/media/job.json":"/media/job.json?v=640c07e5","/media/looks.json":"/media/looks.json?v=924c1325","/media/script.json":"/media/script.json?v=937b214f","/media/still.webp":"/media/still.webp?v=25ce83ee"}}</script>
 <link rel="modulepreload" href="/js/core.js?v=4c3f3152">
 <link rel="modulepreload" href="/js/view.js?v=298d570c">
 <script type="module" src="/js/film.js?v=2611c4ee"></script>
@@ -357,21 +358,21 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
 <script type="module" src="/js/20-trust.js?v=01438f04"></script>
 <script type="module" src="/js/50-speed.js?v=c56af3a7"></script>
 <script type="module" src="/js/80-requirements.js?v=fef749d5"></script>
-<script type="module" src="/js/90-download.js?v=5f4bde91"></script>
+<script type="module" src="/js/90-download.js?v=b7da2081"></script>
 <script type="module" src="/js/70-features.js?v=90a5a04b"></script>
 <script type="module" src="/js/95-help.js?v=a2bc21f1"></script>
 <script>{ const to = {"s-features":"features","s-more":"features","fusion":"how","tracker":"how","draw":"how","s-req":"requirements","s-download":"download","s-pawplayer":"pawplayer","s-discord":"help","s-source":"free"}[location.hash.slice(1)]; if (to) location.replace('#' + to); }</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Pawscript","description":"Pawscript turns the motion in a video into a funscript. Free, open source under the GPL, and offline: tracking, playback and editing run on your own PC. For Windows 10 and 11.","url":"https://pawscript.app/","image":"https://pawscript.app/og.png","applicationCategory":"MultimediaApplication","operatingSystem":"Windows 10, Windows 11","softwareVersion":"0.3.0","datePublished":"2026-12-25","downloadUrl":"https://github.com/openvalence/Pawscript/releases/download/v0.3.0/Pawscript-0.3.0-windows-x64.msix","fileSize":"83MB","releaseNotes":"https://github.com/openvalence/Pawscript/releases/tag/v0.3.0","softwareHelp":{"@type":"CreativeWork","url":"https://pawscript.app/guide/"},"sameAs":"https://github.com/openvalence/Pawscript","license":"https://www.gnu.org/licenses/gpl-3.0.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"AtlanticTM"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Pawscript","description":"Pawscript turns the motion in a video into a funscript. Free, open source under the GPL, and offline: tracking, playback and editing run on your own PC. For Windows 10 and 11, and for Linux.","url":"https://pawscript.app/","image":"https://pawscript.app/og.png","screenshot":["https://pawscript.app/media/window.webp","https://pawscript.app/guide/img/tracked-shot.webp"],"applicationCategory":"MultimediaApplication","operatingSystem":"Windows 10, Windows 11, Linux","softwareVersion":"0.3.1","datePublished":"2026-12-31","downloadUrl":"https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript-0.3.1-windows-x64.msix","fileSize":"83MB","releaseNotes":"https://github.com/openvalence/Pawscript/releases/tag/v0.3.1","softwareHelp":{"@type":"CreativeWork","url":"https://pawscript.app/guide/"},"sameAs":"https://github.com/openvalence/Pawscript","license":"https://www.gnu.org/licenses/gpl-3.0.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"AtlanticTM"}}</script>
 <script src="https://stats.pawscript.app/stats.js" data-website-id="00ba2c3c-b44d-49f1-b845-d51da05bc30a" data-domains="pawscript.app" data-do-not-track="true" defer></script>
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://pawscript.app/">
 <meta property="og:site_name" content="Pawscript">
-<meta property="og:title" content="Pawscript: free funscript editor with motion tracking for Windows">
-<meta property="og:description" content="Pawscript turns the motion in a video into a funscript. Free, open source under the GPL, and offline: tracking, playback and editing run on your own PC. For Windows 10 and 11.">
+<meta property="og:title" content="Pawscript: free funscript editor with motion tracking for Windows and Linux">
+<meta property="og:description" content="Pawscript turns the motion in a video into a funscript. Free, open source under the GPL, and offline: tracking, playback and editing run on your own PC. For Windows 10 and 11, and for Linux.">
 <meta property="og:image" content="https://pawscript.app/og.png?v=26510680">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Pawscript, a funscript editor with motion tracking for Windows. Free, open source and offline.">
+<meta property="og:image:alt" content="Pawscript, a funscript editor with motion tracking for Windows and Linux. Free, open source and offline.">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
@@ -398,10 +399,10 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
     <h1 id="h-what">Pawscript turns the motion in a video into a funscript.</h1>
     <p class="one">A funscript is a file of positions from 0 to 100 that a stroker or a thrusting machine plays in time with a video. <span>The tracker follows the parts you paint and writes the strokes. You check, shape and publish them.</span></p>
     <p class="nar">You paint the parts, and the tracker writes the strokes.</p>
-    <p class="go"><a class="btn" href="https://github.com/openvalence/Pawscript/releases/download/v0.3.0/Pawscript-0.3.0-windows-x64.msix" data-get><span class="pc">Download the installer</span><small class="pc">Version 0.3.0, 83 MB</small><span class="ph" data-send>Send the link to your PC</span><small class="ph">For Windows 10 and 11</small></a></p>
+    <p class="go"><a class="btn" href="https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript-0.3.1-windows-x64.msix" data-get><span class="pc">Download the installer</span><small class="pc">Version 0.3.1, 83 MB</small><span class="ph" data-send>Send the link to your PC</span><small class="ph">For Windows 10 and 11</small></a></p>
     <p class="why pc" role="status" data-next>The installed app checks for updates and installs them with one button.</p>
     <p class="ph">Or open <b class="all">pawscript.app</b> there. Adults only (18+).</p>
-    <p class="tiny"><span class="pc">For Windows 10 and 11. <span class="nb">Adults only (18+).</span> Also as a <a href="https://github.com/openvalence/Pawscript/releases/latest/download/Pawscript.zip">portable zip</a>.<br></span><a href="#requirements">The first start downloads another 2.4 to 6.7 GB</a></p>
+    <p class="tiny"><span class="pc">For Windows 10 and 11, and <a href="#linux">for Linux</a>. <span class="nb">Adults only (18+).</span> Also as a <a href="https://github.com/openvalence/Pawscript/releases/latest/download/Pawscript.zip">portable zip</a>.<br></span><a href="#requirements">The first start downloads another 2.4 to 6.7 GB</a></p>
   </div>
   <figure class="see" data-see="hero" data-split="0.56" data-pps="96">
     <div class="frame" data-frame><img src="/media/clip.webp?v=afa1ddcb" width="960" height="540" alt="A blue-gray sleeve slides over an off-white rod. Both carry a fine grid." fetchpriority="high"><img class="seen" src="/media/seen.svg?v=f65e1ac8" width="1280" height="720" alt=""></div>
@@ -519,10 +520,10 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
     <table>
       <thead><tr><th scope="col">Where</th><th scope="col">When</th><th scope="col">What is sent</th><th scope="col">How to stop it</th><th scope="col">In the source</th></tr></thead>
       <tbody>
-        <tr><th scope="row"><code>dl.openvalence.org</code></th><td data-h="When">You press <b>Download</b>, <b>Update</b> or <b>Check for model updates</b>, or choose another runtime.</td><td data-h="Sent">A file request with the version number.</td><td data-h="Stop" class="n-plain">Do not press it.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src-tauri/src/models.rs#L107">models.rs</a></td></tr>
-        <tr><th scope="row"><code>pawscript.app</code></th><td data-h="When">The installed app asks at its start, once a day at most, and when you press <b>Check for updates</b>.</td><td data-h="Sent">A file request with the version number.</td><td data-h="Stop">Turn off <b>Check for updates at start</b>, and do not press the button.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src-tauri/src/msix.rs#L11">msix.rs</a></td></tr>
-        <tr><th scope="row"><code>github.com</code><br>and its download server <code>release-assets.<wbr>githubusercontent.com</code></th><td data-h="When">You press <b>Download and install</b>. In the installed app, Windows then fetches the update. The portable zip also asks here when you press <b>Check for updates</b>. Its check at start is off.</td><td data-h="Sent">A request for the new version.</td><td data-h="Stop" class="n-plain">Do not accept the update. In the zip, leave the check at start off.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src-tauri/src/update.rs">update.rs</a>, <a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src-tauri/src/msix.rs">msix.rs</a></td></tr>
-        <tr><th scope="row">Your own servers</th><td data-h="When">Only after you connect your Stash media server or the Valence hub of your machine.</td><td data-h="Sent">To Stash, your API key, searches, file hashes and scene details. To the hub, the name Pawscript, a random ID made on this PC, the pairing token and the motion.</td><td data-h="Stop" class="n-plain">Do not set one up.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src-tauri/src/stash.rs">stash.rs</a>, <a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/src/lib/valence/link.js">link.js</a></td></tr>
+        <tr><th scope="row"><code>dl.openvalence.org</code></th><td data-h="When">You press <b>Download</b>, <b>Update</b> or <b>Check for model updates</b>, or choose another runtime.</td><td data-h="Sent">A file request with the version number.</td><td data-h="Stop" class="n-plain">Do not press it.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.1/src-tauri/src/models.rs#L107">models.rs</a></td></tr>
+        <tr><th scope="row"><code>pawscript.app</code></th><td data-h="When">The installed app asks at its start, once a day at most, and when you press <b>Check for updates</b>.</td><td data-h="Sent">A file request with the version number.</td><td data-h="Stop">Turn off <b>Check for updates at start</b>, and do not press the button.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.1/src-tauri/src/msix.rs#L11">msix.rs</a></td></tr>
+        <tr><th scope="row"><code>github.com</code><br>and its download server <code>release-assets.<wbr>githubusercontent.com</code></th><td data-h="When">You press <b>Download and install</b>. In the installed app, Windows then fetches the update. The portable zip also asks here when you press <b>Check for updates</b>. Its check at start is off.</td><td data-h="Sent">A request for the new version.</td><td data-h="Stop" class="n-plain">Do not accept the update. In the zip, leave the check at start off.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.1/src-tauri/src/update.rs">update.rs</a>, <a href="https://github.com/openvalence/Pawscript/blob/v0.3.1/src-tauri/src/msix.rs">msix.rs</a></td></tr>
+        <tr><th scope="row">Your own servers</th><td data-h="When">Only after you connect your Stash media server or the Valence hub of your machine.</td><td data-h="Sent">To Stash, your API key, searches, file hashes and scene details. To the hub, the name Pawscript, a random ID made on this PC, the pairing token and the motion.</td><td data-h="Stop" class="n-plain">Do not set one up.</td><td data-h="Source"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.1/src-tauri/src/stash.rs">stash.rs</a>, <a href="https://github.com/openvalence/Pawscript/blob/v0.3.1/src/lib/valence/link.js">link.js</a></td></tr>
       </tbody>
     </table>
   </details>
@@ -541,12 +542,12 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
       <details name="check"><summary>Read the check in the source</summary><p>In the installer and the zip, the tracker's Python refuses every connection to another machine and gives this error.</p>
         <pre tabindex="0"><code>def _refuse(host):
   raise OSError(f"Pawscript (shared build) never goes online; blocked a connection to {host}. " …</code></pre>
-        <p class="after"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.0/dev/share/sitecustomize.py#L22">sitecustomize.py, line 22</a></p></details>
+        <p class="after"><a href="https://github.com/openvalence/Pawscript/blob/v0.3.1/dev/share/sitecustomize.py#L22">sitecustomize.py, line 22</a></p></details>
       <p class="links"><a href="/guide/offline.html">The whole list in the guide</a></p>
     </details>
     <div class="free" id="free">
       <div class="n-till" data-till><div class="receipt" role="img" aria-label="A receipt for Pawscript. The whole program costs 0.00. Account, license key, trial, watermark, ads and telemetry: none. The total is 0.00.">
-        <p>Pawscript 0.3.0</p>
+        <p>Pawscript 0.3.1</p>
         <dl><div><dt>Whole program</dt><dd>0.00</dd></div><div><dt>Account</dt><dd>none</dd></div><div><dt>License key</dt><dd>none</dd></div><div><dt>Trial period</dt><dd>none</dd></div><div><dt>Watermark</dt><dd>none</dd></div><div><dt>Ads</dt><dd>none</dd></div><div><dt>Telemetry</dt><dd>none</dd></div><div class="sum"><dt>Total</dt><dd>0.00</dd></div></dl>
       </div></div>
       <div>
@@ -638,7 +639,7 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
 <section class="card" id="requirements" aria-labelledby="h-card">
   <header class="head">
     <h2 id="h-card">What your PC needs</h2>
-    <p>Windows 10 or 11, 64-bit. The graphics card decides which trackers run. No admin rights are needed.</p>
+    <p>Windows 10 or 11, or <a href="#linux">Linux</a>, 64-bit. The graphics card decides which trackers run. On Linux only NVIDIA cards run them.</p>
   </header>
   <div class="pick" data-pick>
     <table>
@@ -657,30 +658,39 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
 
 <section class="get" id="download" aria-labelledby="h-get">
   <div class="main">
-    <h2 id="h-get">Download Pawscript 0.3.0</h2>
-    <a class="btn huge" href="https://github.com/openvalence/Pawscript/releases/download/v0.3.0/Pawscript-0.3.0-windows-x64.msix" data-get><span class="pc">Download the installer</span><small class="pc">.msix, 83 MB</small><span class="ph" data-send>Send the link to your PC</span><small class="ph">pawscript.app</small></a>
+    <h2 id="h-get">Download Pawscript 0.3.1</h2>
+    <a class="btn huge" href="https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript-0.3.1-windows-x64.msix" data-get><span class="pc">Download the installer</span><small class="pc">.msix, 83 MB</small><span class="ph" data-send>Send the link to your PC</span><small class="ph">pawscript.app</small></a>
     <p class="rec pc" role="status" data-next><b>Recommended.</b> The installed app checks for updates and installs them with one button.</p>
     <p class="rec ph"><b>The installer</b> (.msix, 83 MB) is recommended. The installed app checks for updates and installs them with one button.</p>
     <p class="tiny pc">It starts from the Start menu. You can uninstall it cleanly from the Windows list of apps. For Windows 11, and Windows 10 from version 2004. <a href="#requirements">The first start downloads another 2.4 to 6.7 GB</a></p>
-    <p class="tiny links"><span>Released December 25, 2026</span> <a href="https://github.com/openvalence/Pawscript/releases/tag/v0.3.0">Release notes</a> <a href="https://github.com/openvalence/Pawscript/releases">All releases</a></p>
+    <p class="tiny links"><span>Released December 31, 2026</span> <a href="https://github.com/openvalence/Pawscript/releases/tag/v0.3.1">Release notes</a> <a href="https://github.com/openvalence/Pawscript/releases">All releases</a></p>
   </div>
   <div class="zip">
     <h3>Portable zip</h3>
     <p>Pawscript in one folder, without an installation. <span class="pc">Extract it to a local drive, outside OneDrive, and start <b>Pawscript.exe</b>. It checks for updates when you press <b>Check for updates</b>.</span><span class="ph">The zip is on the same page on your PC.</span></p>
     <a class="btn line pc" href="https://github.com/openvalence/Pawscript/releases/latest/download/Pawscript.zip">Download the zip</a>
-<p class="tiny pc">.zip, 124 MB</p>
+<p class="tiny pc">.zip, 125 MB</p>
   </div>
   <p class="cmp">Both are the same signed program, with the same settings and projects. Only one can run at a time.</p>
+  <div class="linux" id="linux">
+    <h3>Linux</h3>
+    <p>Tracking needs an NVIDIA card. <span class="pc">The first start downloads another 5.8 GB. <a href="/guide/requirements.html#on-linux">How to install it</a></span><span class="ph">The packages are on the same page on your PC.</span></p>
+    <ul class="pc">
+      <li><a class="btn line" href="https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript_0.3.1_amd64.deb">.deb</a> <span>Ubuntu 24.04, Debian 13 or newer</span></li>
+      <li><a class="btn line" href="https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript-0.3.1-1.x86_64.rpm">.rpm</a> <span>Fedora</span></li>
+      <li><a class="btn line" href="https://github.com/openvalence/Pawscript/releases/download/v0.3.1/pawscript-bin-0.3.1-1-x86_64.pkg.tar.zst">.pkg.tar.zst</a> <span>Arch</span></li>
+    </ul>
+  </div>
 </section>
 
 <section class="start" id="start" aria-labelledby="h-start">
   <div class="top"><h2 id="h-start"><span data-lead>Your first draft in about</span> <span class="nb" data-total>10 minutes</span></h2>
     <p class="line"><span data-video>For a 10 minute video, at</span> <span class="seg" role="group" aria-label="Speed of your internet connection, in Mbit/s"><button type="button" data-mbit="50" aria-pressed="false">50</button><button type="button" data-mbit="100" aria-pressed="true">100</button><button type="button" data-mbit="500" aria-pressed="false">500</button></span> Mbit/s</p></div>
   <p class="tiny who">The download is counted <span data-who>for an NVIDIA card</span>. <a href="#requirements">Change the card</a> <span data-slow>The draft was timed on an NVIDIA RTX 4090. Other cards differ.</span></p>
-  <div class="time" aria-hidden="true" data-msix="82842092"><i class="s-file"></i><i class="s-dl" style="flex-grow:7.2"><span>Download <b data-dl>7 minutes</b></span></i><i class="s-un" style="flex-grow:1"><span>Unpack <b>1 minute</b></span></i><i class="s-dr" style="flex-grow:1.27"><span>First draft <b data-draft>1 min 15 s</b></span></i></div>
+  <div class="time" aria-hidden="true" data-msix="82880294"><i class="s-file"></i><i class="s-dl" style="flex-grow:7.2"><span>Download <b data-dl>7 minutes</b></span></i><i class="s-un" style="flex-grow:1"><span>Unpack <b>1 minute</b></span></i><i class="s-dr" style="flex-grow:1.27"><span>First draft <b data-draft>1 min 15 s</b></span></i></div>
   <ol>
     <li class="s-file">
-      <div class="s-pic" role="img" aria-label="A drawing of the Windows installer. It shows the name Pawscript, the version, the line Uses all system resources and the button Install."><div class="win"><p class="w-t"><img src="/icons/icon-256.png?v=fc20adf1" width="34" height="34" alt="" loading="lazy">Install Pawscript?</p><p>Version 0.3.0<br>Uses all system resources</p><span class="w-b">Install</span></div></div>
+      <div class="s-pic" role="img" aria-label="A drawing of the Windows installer. It shows the name Pawscript, the version, the line Uses all system resources and the button Install."><div class="win"><p class="w-t"><img src="/icons/icon-256.png?v=fc20adf1" width="34" height="34" alt="" loading="lazy">Install Pawscript?</p><p>Version 0.3.1<br>Uses all system resources</p><span class="w-b">Install</span></div></div>
       <h3>Open the file, press Install</h3><p>The file arrives in <span data-inst>7 seconds</span>. The install window lists “Uses all system resources”, as it does for every desktop program installed this way. <a href="#blocked">If Windows shows a warning</a></p></li>
     <li class="s-dl">
       <div class="s-pic" role="img" aria-label="A drawing of the first start. It shows the size of the recommended download and the button Download."><div class="win"><p class="w-t"><img src="/icons/icon-256.png?v=fc20adf1" width="34" height="34" alt="" loading="lazy">Set up Pawscript</p><p class="w-r">Recommended download <b data-big>5.4 GB</b></p><span class="w-b">Download</span></div></div>
@@ -695,14 +705,17 @@ html:not(.js) :is(.f1-try, .spot) { display: none; } html:not(.js) .f1 { cursor:
       <details id="blocked"><summary>Windows says it protected your PC</summary>
         <p>Windows can show this for a program that few people have started yet. Check that the file came from this page or from the releases on GitHub. Then press <b>More info</b> and <b>Run anyway</b>.</p></details>
       <details id="from-0-2-1"><summary>Coming from 0.2.1</summary>
-        <p>Your settings and projects stay, because both versions use the same folders. 0.3.0 needs a newer runtime, 2.4 GB for NVIDIA or 3.6 GB for AMD. The first start offers it, and <b>Not now</b> keeps the old one until the next start.</p>
+        <p>Your settings and projects stay, because both versions use the same folders. 0.3.1 needs a newer runtime, 2.4 GB for NVIDIA or 3.6 GB for AMD. The first start offers it, and <b>Not now</b> keeps the old one until the next start.</p>
         <p><b>To keep the zip:</b> in 0.2.1, open <b>Help &gt; Check for updates</b> and press <b>Download and install</b>.</p>
-        <p><b>To change to the installer:</b> close 0.2.1, install 0.3.0 and start it. Models inside the old folder are downloaded again. Check that your projects open, then delete the old folder.</p>
-        <p>A project saved in 0.3.0 does not open in 0.2.1. Its history keeps the old file.</p></details>
+        <p><b>To change to the installer:</b> close 0.2.1, install 0.3.1 and start it. Models inside the old folder are downloaded again. Check that your projects open, then delete the old folder.</p>
+        <p>A project saved in 0.3.1 does not open in 0.2.1. Its history keeps the old file.</p></details>
       <details><summary>Windows does not open the .msix file</summary><p>A part of Windows named App Installer is missing. Install <b>App Installer</b> from the Microsoft Store, or use the portable zip.</p></details>
 <details><summary>Check the file</summary><p>In PowerShell, <code>Get-FileHash</code> and the path of the file shows its SHA-256. A click selects a whole line here.</p>
-<p class="sum">Installer <code>ab3d8eeb4c5054818f95ebe133db3daaee5f3cc8c56c8e5992763e6891c00b3a</code></p>
-<p class="sum">Portable zip <code>400cd4899c7cab5126c1b6b421968a6e9fce5350a6b3e3e1044d3f867d193704</code></p>
+<p class="sum">Installer <code>6cb998596a97fe4a0dd23c53460dc39b8edfb1d0859e61959988655e55d99187</code></p>
+<p class="sum">Portable zip <code>5b9991a7d95e078ae3d4e4bb8a841c8d2dcbccc5d2f2d6ada3cb2b935b6cbd2e</code></p>
+<p class="sum">.deb <code>935a8d8a3a8cdd5d893be5bc054f08993e99dbba3a7bcee8aa35a3721e4adbc2</code></p>
+<p class="sum">.rpm <code>ff046d580086401cb72a3f04c8ac84579400f874f0f2383302b813f21c34cf56</code></p>
+<p class="sum">.pkg.tar.zst <code>00a836ab7bde07c16c6af2cee2e93807dbc2209c2d4698f65562a20f004ddbce</code></p>
 </details>
       <details><summary>A PC without internet</summary><p>The first download can be made on another PC and copied over with the portable folder. <a href="/guide/requirements.html#a-pc-without-internet">The steps</a></p></details>
   </details>

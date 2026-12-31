@@ -1,15 +1,32 @@
 {
-  "version": "0.3.0",
-  "date": "2026-12-25",
-  "tag": "https://github.com/openvalence/Pawscript/releases/tag/v0.3.0",
+  "version": "0.3.1",
+  "date": "2026-12-31",
+  "tag": "https://github.com/openvalence/Pawscript/releases/tag/v0.3.1",
   "msix": {
-    "url": "https://github.com/openvalence/Pawscript/releases/download/v0.3.0/Pawscript-0.3.0-windows-x64.msix",
-    "size": 82842092,
-    "sha256": "ab3d8eeb4c5054818f95ebe133db3daaee5f3cc8c56c8e5992763e6891c00b3a"
+    "url": "https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript-0.3.1-windows-x64.msix",
+    "size": 82880294,
+    "sha256": "6cb998596a97fe4a0dd23c53460dc39b8edfb1d0859e61959988655e55d99187"
   },
   "zip": {
     "url": "https://github.com/openvalence/Pawscript/releases/latest/download/Pawscript.zip",
-    "size": 124483264,
-    "sha256": "400cd4899c7cab5126c1b6b421968a6e9fce5350a6b3e3e1044d3f867d193704"
+    "size": 124505413,
+    "sha256": "5b9991a7d95e078ae3d4e4bb8a841c8d2dcbccc5d2f2d6ada3cb2b935b6cbd2e"
+  },
+  "linux": {
+    "deb": {
+      "url": "https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript_0.3.1_amd64.deb",
+      "size": 92196664,
+      "sha256": "935a8d8a3a8cdd5d893be5bc054f08993e99dbba3a7bcee8aa35a3721e4adbc2"
+    },
+    "rpm": {
+      "url": "https://github.com/openvalence/Pawscript/releases/download/v0.3.1/Pawscript-0.3.1-1.x86_64.rpm",
+      "size": 92202887,
+      "sha256": "ff046d580086401cb72a3f04c8ac84579400f874f0f2383302b813f21c34cf56"
+    },
+    "arch": {
+      "url": "https://github.com/openvalence/Pawscript/releases/download/v0.3.1/pawscript-bin-0.3.1-1-x86_64.pkg.tar.zst",
+      "size": 90981319,
+      "sha256": "00a836ab7bde07c16c6af2cee2e93807dbc2209c2d4698f65562a20f004ddbce"
+    }
   }
 }

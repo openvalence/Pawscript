@@ -1,7 +1,15 @@
 // 90-download.js: the minutes of the start, what comes after a press on the installer, and on a phone the link for the PC.
 import { $, $$ } from '/js/core.js';
 const phone = document.documentElement.classList.contains('phone');   // set in the head, so that css/base.css shows the right words at once
+// a PC with Linux: the big buttons lead to its packages
+const linux = !phone && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+if (linux) {
+  for (const a of $$('[data-get]')) { a.href = '#linux'; $('span.pc', a).textContent = 'Download for Linux'; $('small.pc', a).textContent = '.deb, .rpm or Arch'; }
+  for (const p of $$('p.pc[data-next]')) p.textContent = 'Pawscript says when there is a new version.';
+  $('.get .main p.tiny.pc').textContent = 'The first start downloads another 5.8 GB.';
+}
 for (const a of $$('[data-get]')) a.addEventListener('click', async (e) => {
+  if (linux) return;   // to the packages on this page
   if (!phone) { for (const p of $$('[data-next]')) p.innerHTML = '<b>Your browser downloads it now.</b> Open the file and press Install. <a href="#start">What happens next</a>'; return; }
   e.preventDefault();   // nothing can be installed here
   const url = 'https://pawscript.app/#download', text = $('[data-send]', a), first = 'Send the link to your PC', say = (s) => { text.textContent = s; };

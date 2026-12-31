@@ -24,8 +24,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = dirname(fileURLToPath(import.meta.url)), at = (...p) => join(ROOT, ...p), read = (...p) => readFileSync(at(...p), 'utf8').replace(/\r\n/g, '\n');
 export const PARTS = ['10-hero', '30-how', '20-trust', '50-speed', '60-quality', '80-requirements', '90-download', '70-features', '95-help', '97-pawplayer'];
 const INDEX = {
-  title: 'Pawscript: free funscript editor with motion tracking for Windows', canonical: 'https://pawscript.app/', type: 'website',
-  description: 'Pawscript turns the motion in a video into a funscript. Free, open source under the GPL, and offline: tracking, playback and editing run on your own PC. For Windows 10 and 11.',
+  title: 'Pawscript: free funscript editor with motion tracking for Windows and Linux', canonical: 'https://pawscript.app/', type: 'website',
+  description: 'Pawscript turns the motion in a video into a funscript. Free, open source under the GPL, and offline: tracking, playback and editing run on your own PC. For Windows 10 and 11, and for Linux.',
 };
 
 // links to sections of the site before 0.3.0
@@ -105,7 +105,7 @@ function build() {
   const parts = PARTS.map((n) => read('_parts', `${n}.html`).trim());
   const styles = [css('base.css'), ...PARTS.filter((n) => existsSync(at('css', `${n}.css`))).map((n) => css(`${n}.css`))].join('\n');
   const js = ['/js/film.js', ...PARTS.map((n) => `/js/${n}.js`).filter((u) => existsSync(at(u)))];
-  const data = { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Pawscript', description: INDEX.description, url: INDEX.canonical, image: 'https://pawscript.app/og.png', applicationCategory: 'MultimediaApplication', operatingSystem: 'Windows 10, Windows 11', softwareVersion: R.version, datePublished: R.date, downloadUrl: R.msix.url, ...(R.msix.mb && { fileSize: R.msix.mb.replace(' ', '') }), releaseNotes: R.tag, softwareHelp: { '@type': 'CreativeWork', url: 'https://pawscript.app/guide/' }, sameAs: 'https://github.com/openvalence/Pawscript', license: 'https://www.gnu.org/licenses/gpl-3.0.html', isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, author: { '@type': 'Person', name: 'AtlanticTM' } };
+  const data = { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Pawscript', description: INDEX.description, url: INDEX.canonical, image: 'https://pawscript.app/og.png', screenshot: ['media/window.webp', 'guide/img/tracked-shot.webp'].map((f) => (statSync(at(f)), `https://pawscript.app/${f}`)), applicationCategory: 'MultimediaApplication', operatingSystem: 'Windows 10, Windows 11, Linux', softwareVersion: R.version, datePublished: R.date, downloadUrl: R.msix.url, ...(R.msix.mb && { fileSize: R.msix.mb.replace(' ', '') }), releaseNotes: R.tag, softwareHelp: { '@type': 'CreativeWork', url: 'https://pawscript.app/guide/' }, sameAs: 'https://github.com/openvalence/Pawscript', license: 'https://www.gnu.org/licenses/gpl-3.0.html', isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, author: { '@type': 'Person', name: 'AtlanticTM' } };
   const head = `<link rel="preload" href="/media/clip.webp" as="image" fetchpriority="high">\n<style>\n${styles}\n</style>\n${modules(js)}\n<script>${MOVED}</script>\n<script type="application/ld+json">${JSON.stringify(data)}</script>`;
   const html = wrap(INDEX, `<main id="content" class="page">\n\n${parts.join('\n\n')}\n\n</main>`, head);
   writeFileSync(at('index.html'), html);
