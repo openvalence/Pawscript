@@ -123,6 +123,16 @@ test('the job runs for a stale modifier with his painted penis, lands on it outs
   assert.deepEqual(TM.staleThrobs([{ ...app.doc.fx[0], t1: 6000 }]).length, 1);
 });
 
+test('the pointer resting on a look does not hold the job back', async () => {
+  const { app, asked } = mkApp([bare()], { result: { throb: { twitches: TW, seed: 'painted', frames: 120, lost: 0 } } });
+  const g = app.begin('Look (preview)', { preview: true });
+  app.doc.fx = app.doc.fx.map((e) => ({ ...e, params: { ...e.params, beat: 'even' } }));
+  TM.syncThrobs(app, 0); await new Promise((r) => setTimeout(r, 20));
+  assert.equal(asked.length, 1);
+  g.cancel();
+  assert.ok(app.doc.fx[0].mask?.twitches.length, 'the answer outlives the preview');
+});
+
 test('no twitches / the job fails: the even beat, and the toast and the hover say why', async () => {
   let r = mkApp([bare()], { result: { throb: { twitches: [], seed: 'tagger' } } });
   await TM.runThrob(r.app, r.app.doc.fx[0]);

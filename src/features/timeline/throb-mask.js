@@ -173,6 +173,11 @@ export function landMask(app, id, mask, field = 'mask') {
   return true;
 }
 
+/** The modifiers a job reads: the document's, without what a hover preview shows on them. */
+export const settledFx = (app) => (app.history?.underPreview ?? app.doc).fx || [];
+/** A drag is open: a job waits for its end. (A hover preview is not one: the pointer may rest there for minutes.) */
+export const dragging = (app) => !!app.history?.busy && !app.history.underPreview;
+
 // app -> {timer, video, tried: Set(key: asked, or said why not), failed: Set(key: asked again on the next change),
 // flying: Map(id -> span), errors: Map(id -> {t0, t1, why}), down: a PERMANENT failure's message (no job until he picks the mask)}
 const states = new WeakMap();
@@ -205,13 +210,13 @@ export function retryThrob(app, id) {
 function later(app, delay = JOB_DELAY_MS) {
   const st = fresh(app);
   clearTimeout(st.timer);
-  if (staleThrobs(app.doc.fx, pipedIn(app)).some((m) => !st.tried.has(keyOf(m)))) st.timer = setTimeout(() => go(app), delay);
+  if (staleThrobs(settledFx(app), pipedIn(app)).some((m) => !st.tried.has(keyOf(m)))) st.timer = setTimeout(() => go(app), delay);
 }
 function go(app) {
   const st = fresh(app), tr = trackingOf(app), video = st.video;
   if (!video || typeof tr?.job !== 'function' || st.flying.size || st.down) return;   // one at a time: the one running asks for the next
-  if (app.history?.busy || tr.locked) return later(app);   // a drag in progress, or a job of his: after it
-  for (const m of staleThrobs(app.doc.fx, pipedIn(app))) {
+  if (dragging(app) || tr.locked) return later(app);   // or a job of his: after it
+  for (const m of staleThrobs(settledFx(app), pipedIn(app))) {
     if (st.tried.has(keyOf(m))) continue;
     if (long(m)) {
       st.tried.add(keyOf(m));

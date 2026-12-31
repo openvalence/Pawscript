@@ -107,6 +107,7 @@ class App {
       get undoLabel() { self.#hv; return h.index ? h.entries[h.index - 1].label : ''; },
       get redoLabel() { self.#hv; return h.canRedo ? h.entries[h.index].label : ''; },
       get busy() { self.#hv; return h.busy; },   // a group open: a gesture in progress
+      get underPreview() { self.#hv; return h.underPreview; },
       // the panel's row click: held by undoBlock like Ctrl+Z / Ctrl+Y (paw-zu4h), each step walked a usage edit:undo /
       // edit:redo like theirs (the fix log sees the panel's jumps)
       undo: () => this.undo(), redo: () => this.redo(),

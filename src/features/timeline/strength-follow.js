@@ -26,7 +26,7 @@ import { fusionGroups } from '../../lib/fusion.js';
 import { fmtMs } from '../../lib/video.js';
 import { partLabel, partWord } from '../tracking/groups.js';
 import { trackingOf } from './deps.js';
-import { seedFor, landMask, PERMANENT, JOB_DELAY_MS } from './throb-mask.js';
+import { seedFor, landMask, settledFx, dragging, PERMANENT, JOB_DELAY_MS } from './throb-mask.js';
 import { setFxParams, editFx } from './fx-edit.js';
 import { commitFx } from './commands-fx.js';
 
@@ -169,7 +169,7 @@ export function followPeek(app, id, delay = 120) {
       if (!(app.doc.fx || []).some((e) => e.id === id)) return;
       if (g) { g.cancel(); g = null; }   // from what it was, not on top of the last peek
       if (open !== end) { open?.(); open = end; }   // one preview at a time, and the one a row's run ends
-      g = app.begin('Modifier (preview)');
+      g = app.begin('Modifier (preview)', { preview: true });
       app.doc.fx = peekApply(app.doc.fx, id, v);
     }, delay);
   };
@@ -203,7 +203,7 @@ export function syncGrows(app, delay = JOB_DELAY_MS) {
   later(app, delay);
 }
 /** The next job: [modifier, part] | undefined. */
-const nextGrow = (app, st) => (app.doc.fx || []).flatMap((m) => openParts(m, pipedIn(app)).map((part) => [m, part])).find(([m, part]) => !st.tried.has(keyOf(m, part)));
+const nextGrow = (app, st) => settledFx(app).flatMap((m) => openParts(m, pipedIn(app)).map((part) => [m, part])).find(([m, part]) => !st.tried.has(keyOf(m, part)));
 function later(app, delay = JOB_DELAY_MS) {
   const st = stateOf(app);
   clearTimeout(st.timer);
@@ -212,7 +212,7 @@ function later(app, delay = JOB_DELAY_MS) {
 function go(app) {
   const st = stateOf(app), tr = trackingOf(app);
   if (!st.video || typeof tr?.job !== 'function' || st.flying.size || st.down) return;   // one at a time: the one running asks for the next
-  if (app.history?.busy || tr.locked) return later(app);   // a drag or a hover preview open, or a job of his: after it
+  if (dragging(app) || tr.locked) return later(app);   // or a job of his: after it
   const [m, part] = nextGrow(app, st) ?? [];
   if (m) runGrow(app, m, st.video, part).finally(() => later(app));
 }

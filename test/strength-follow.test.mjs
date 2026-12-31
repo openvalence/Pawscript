@@ -145,6 +145,28 @@ test('the mask job: only for a modifier that follows a mask; seeded with his pai
   assert.deepEqual(applyFx(strokes, [app.doc.fx[0]]), applyFx(strokes, [bump({}, { t1: 8000 })]));
 });
 
+test('the pointer resting on a preset does not hold the mask job back; a drag does; the answer outlives the preview', async () => {
+  const { app, asked } = mkApp([bump({ strengthFrom: 'mask:stomachbulge' })], STRETCH), base = app.doc.fx;
+  const g = app.begin('Spurts (preview)', { preview: true });
+  app.doc.fx = base.map((e) => ({ ...e, params: { ...e.params, bounce: 30, strengthFrom: 'thrust' } }));   // what it shows meanwhile follows no mask
+  SF.syncGrows(app, 0); await tick(20);
+  assert.equal(asked.length, 1, 'measured while the preview is open');
+  g.cancel();
+  assert.equal(app.doc.fx[0].params.bounce, 10, 'the preview is gone');
+  assert.equal(app.doc.fx[0].strengthMask?.part, 'stomachbulge', 'the answer is not');
+  // a preview of a row that follows a mask asks for nothing
+  const { app: b, asked: none } = mkApp([bump()], STRETCH), p = b.begin('Modifier (preview)', { preview: true });
+  b.doc.fx = b.doc.fx.map((e) => ({ ...e, params: { ...e.params, strengthFrom: 'mask:stomachbulge' } }));
+  SF.syncGrows(b, 0); await tick(20);
+  assert.equal(none.length, 0);
+  p.cancel();
+  // a drag: after it
+  const { app: c, asked: later } = mkApp([bump({ strengthFrom: 'mask:stomachbulge' })], STRETCH), d = c.begin('Move Bumping end');
+  SF.syncGrows(c, 0); await tick(20);
+  assert.equal(later.length, 0);
+  d.cancel();
+});
+
 test('a failed mask job, an untracked part, a source that does not change: flat, and the hover says why', async () => {
   let r = mkApp([bump({ strengthFrom: 'mask:penis' })], { error: 'grow needs a CUDA GPU' });
   assert.equal(await SF.runGrow(r.app, r.app.doc.fx[0]), null);

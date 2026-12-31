@@ -141,7 +141,7 @@
   const withPreset = (q) => editFx(app.doc.fx, id, (e) => ({ ...e, params: { ...e.params, ...q.params } }));
   function peek(q) {
     clearTimeout(peekT);
-    peekT = setTimeout(() => { if (!fx) return; peekG ??= app.begin('Spurts (preview)'); app.doc.fx = withPreset(q); }, 120);
+    peekT = setTimeout(() => { if (!fx) return; peekG ??= app.begin('Spurts (preview)', { preview: true }); app.doc.fx = withPreset(q); }, 120);
   }
   function unpeek() { clearTimeout(peekT); const g = peekG; peekG = null; g?.cancel(); }
   function pickPreset(q) { unpeek(); commitFx(app, `${fx.kind === 'orgasm' ? 'Spurts' : 'Spurt'}: ${q.label}`, withPreset(q)); }

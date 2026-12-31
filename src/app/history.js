@@ -51,6 +51,9 @@ export class History {
   get topId() { return this.index ? this.entries[this.index - 1].id : 0; }
   get dirty() { return this.topId !== this.savedId; }
   get busy() { return this.depth > 0; }
+  /** The state under an open hover preview (begin(label, {preview: true})), else null. A preview is open for as long as the pointer
+   *  rests, so work that waits for a drag to end reads this instead of waiting. */
+  get underPreview() { return this.open?.opts.preview ? this.open.before : null; }
   markSaved() { this.savedId = this.topId; this.onChange(); }
   /** The current state is unsaved even with nothing to undo (a restored autosave): no position is clean. */
   markDirty() { this.savedId = -1; this.onChange(); }

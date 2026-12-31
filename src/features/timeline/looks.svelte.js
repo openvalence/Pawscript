@@ -160,7 +160,7 @@ export function peekLook(app, look, { e, delay = PEEK_MS } = {}) {
     const plan = planOf(app, look, e);
     if (!plan) return;
     p.dirty = app.doc.dirty;
-    p.g = app.begin('Look (preview)');
+    p.g = app.begin('Look (preview)', { preview: true });
     write(app, plan);
     trying.id = plan.id;
   }, delay);
