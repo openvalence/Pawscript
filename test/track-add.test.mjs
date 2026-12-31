@@ -288,6 +288,25 @@ test('a failed add leaves the run as it was', async () => {
 const S1 = (app, fn) => { app.doc.shots = [{ ...app.doc.shots[0], groups: fn(app.doc.shots[0].groups) }, ...app.doc.shots.slice(1)]; };
 const linkOf = (tr, id) => tr.links.filter((l) => l.run === id);
 
+test('a repainted part that is found nowhere: its last track stays, one message says so, and T tries it again', async () => {
+  const { server, app, tr } = await setup([G('c1', 'torso', 500, [0.3, 0.2, 0.5, 0.4]), G('c1', 'hips', 500, [0.3, 0.4, 0.5, 0.6])]);
+  try {
+    await tr.track(); plays(tr);
+    const id = tr.runs[0].id, was = tr.run(id), steps = app.history.entries.length, side = app.backend.sidecar, toasts = [];
+    app.toast = (m) => toasts.push(m);
+    S1(app, (gs) => gs.map((g) => (g.part === 'torso' ? { ...g, poly: SQ(0.32, 0.22, 0.52, 0.42) } : g)));
+    app.backend.sidecar = async (q, h) => { const r = await side(q, h); if (q.cmd === 'track') for (const [k, v] of Object.entries(r.result.channels)) if (k.startsWith('sem_c1_torso_')) r.result.channels[k] = v.map(([t]) => [t, null]); return r; };
+    await tr.track();
+    assert.equal(tr.run(id).channels.sem_c1_torso_y, was.channels.sem_c1_torso_y, 'the very track it had');
+    assert.deepEqual([toasts.length, app.history.entries.length], [1, steps], JSON.stringify(toasts));
+    assert.match(toasts[0], /torso was not found in this shot, so its last track stays\. Paint it on a frame/);
+    assert.deepEqual(tr.addPlan().items.map((x) => x.redo), [['c1_torso@0']]);
+    app.backend.sidecar = side;
+    await tr.track();
+    assert.notEqual(tr.run(id).channels.sem_c1_torso_y, was.channels.sem_c1_torso_y, 'found this time: it goes in');
+  } finally { await server.close(); }
+});
+
 test('Track ROI over a grid run: the part is tracked alone with SAM and added; the grid parts keep playing, the same channels', async () => {
   const { server, app, tr, log } = await setup([G('c1', 'torso', 500, [0.3, 0.2, 0.5, 0.4]), G('c2', 'penis', 500, [0.5, 0.6, 0.6, 0.8])]);
   try {

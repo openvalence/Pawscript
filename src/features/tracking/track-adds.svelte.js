@@ -232,7 +232,7 @@ export async function addGroups(tr, run0, groups, { owner = '', tracker = null, 
     by.get(key).groups.push(g);
   }
   let run = run0, failed = '', canceled = false;
-  const added = [], again = [], thin = [], spans = [], into = new Map([[run0.id, run0]]);   // into: the runs it went into, as they were
+  const added = [], again = [], thin = [], lost = new Set(), spans = [], into = new Map([[run0.id, run0]]);   // into: the runs it went into, as they were
   for (const b of by.values()) {
     const sc = run.scenes, a = Math.round(Math.max(run.range.start, sc[b.k]?.start_ms ?? run.range.start, span?.start ?? -Infinity)), e = Math.round(Math.min(run.range.end, b.k + 1 < sc.length ? sc[b.k + 1].start_ms : run.range.end, span?.end ?? Infinity));
     if (!(b.t_ms >= a && b.t_ms < e)) { failed = `${b.groups.map((g) => g.name).join(', ')}: their frame is outside the run`; continue; }
@@ -258,6 +258,8 @@ export async function addGroups(tr, run0, groups, { owner = '', tracker = null, 
     if (!tr.run(run.id)) { canceled = true; break; }   // removed meanwhile: nothing to add to (Ctrl+Z brings it back as it was)
     const cur = tr.run(run.id), tk = tr.scenes[takeAt(b.t_ms)], take = tk ? [Math.max(tk.start_ms, span?.start ?? -Infinity), Math.min(tk.end_ms, span?.end ?? Infinity)] : span ? [span.start, span.end] : null;
     const m = mergeAdded(cur, { result: r.result, frames, groups: b.groups, t_ms: b.t_ms, frameMs: fm, aspect: tr.aspect, active: activeSeeds(tr), take, redo: rd, ctx });
+    for (const nm of m.empty || []) { lost.add(`${partLabel(nm)} was not found in this shot, so ${rd.includes(nm) ? 'its last track stays' : 'it was not added'}`); done.delete(`${nm}@${takeAt(b.t_ms)}`); }
+    if (m.error && m.empty) continue;
     if (m.error) { failed = m.error; break; }
     if (pre && !pre.has(run.id)) pre.set(run.id, { run: cur, links: null });   // paw-oqwb3: the undo step's "before" (addDiff)
     const size = (r, patch) => ({ ...patch, lowMotion: lowMotion({ ...r, ...patch }, app.doc.media || {}) });   // a part that moves, painted into a run that read as still
@@ -276,6 +278,7 @@ export async function addGroups(tr, run0, groups, { owner = '', tracker = null, 
     app.usage?.note('tracking:addEnd', { run: run.id, added: m.names.join(','), span: m.span, ...(m.seeds?.length ? { seeds: m.seeds.join(',') } : {}) });
   }
   if (tr.path === path && !app.player.playing) app.player.seek(home);
+  if (lost.size) app.toast(`${[...lost].join('. ')}. Paint it on a frame where it shows well, then press {track.gridFrame}`, 'warn', { timeout: 12000 });
   if (thin.length) app.toast(`${thin.join('. ')}. Paint it on a frame where it shows well too, then press {track.gridFrame}`, 'warn', { timeout: 12000 });   // else the run says it has the part, and the pad has next to nothing to mix (owner 2026-12-26)
   for (const id of into.keys()) if (pre?.has(id)) pre.get(id).links = tr.links;   // the links before the step below (the step's undo restores only what it changed)
   const main = run.id;

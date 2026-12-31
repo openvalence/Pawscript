@@ -3,7 +3,7 @@
 // inside the penis only; Track sends it on the penis entry (v4.54; paw-h09vt: again, after taxonomy v3 split it off); old projects' knot groups on a penis are folded into it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foldSections, sectionOf, withSection, trackGroups, splitSection, encodeMask, decodeMask, inPoly, PICK_PARTS, PARTS } from '../src/features/tracking/groups.js';
+import { foldSections, sectionOf, withSection, trackGroups, splitSection, encodeMask, decodeMask, inPoly, polyArea, PICK_PARTS, PARTS } from '../src/features/tracking/groups.js';
 import { GENITALS, TARGETS } from '../src/features/tracking/figure.js';
 import { proposalOf } from '../src/features/tracking/autoname.js';
 import { ARM } from '../src/features/timeline/mod-runs.js';
@@ -63,6 +63,19 @@ test('trackGroups: a penis keeps its knot (paw-h09vt, v4.54): the whole outline 
   const hand = withSection({ ...grp('c2_hand_r2', 'c2', 'hand', [40, 30, 60, 40]), side: 'r' }, rect(55, 30, 60, 40), size);
   assert.equal(splitSection(hand).section.name, 'c2_fingers_r2'); assert.equal(splitSection(hand).section.side, 'r');
   assert.equal(splitSection(pen), null);
+});
+
+test('a zone painted over nearly all of its part: the part is tracked whole, never as the sliver around it', () => {
+  const sent = (r) => trackGroups(fromScenes([{ start_ms: 0, end_ms: 10000, groups: [withSection(grp('c1_torso', 'c1', 'torso', [20, 10, 60, 40]), rect(...r), size)] }]), 0, 10000);
+  const area = (g) => polyArea(g.poly), full = polyArea(sq(20, 10, 60, 40));
+  for (const r of [[20, 10, 60, 39], [21, 11, 59, 39], [20, 10, 60, 40]]) {
+    const [torso, zone] = sent(r);
+    assert.deepEqual([torso.name, zone.name], ['c1_torso', 'c1_stomachbulge']);
+    assert.ok(area(torso) > 0.9 * full, `${r}: the torso sent is ${(area(torso) / full).toFixed(3)} of the painted one`);
+    assert.ok(area(zone) > 0.8 * full);
+  }
+  const [torso] = sent([20, 10, 40, 40]);   // half of it: split, as before
+  assert.ok(area(torso) < 0.6 * full && !inPoly(torso.poly, 30 / W, 25 / H));
 });
 
 // ---- the store

@@ -267,8 +267,10 @@ function blankPart(C, T, cn, kc, i0, i1) {
  * paw-oqwb3: redo (names): parts tracked again (repainted, depth turned on, Track ROI on a part the run has): what the run held of
  * each in run scene k (channels, record, seeds, points) is replaced by the new track; ctx: groups the call also sent (the
  * receiving parts a depth pass needs), never merged. A call with no camera (SAM) gives picture positions.
+ * empty (names, also beside an error): parts the call found nowhere. They are left out, so what the run had of them stays.
  */
-export function mergeAdded(run, { result, frames, groups, t_ms, frameMs = 1000 / 30, aspect = 16 / 9, active = null, take = null, redo = [], ctx = [] }) {
+export function mergeAdded(run, add) {
+  const { result, frames, groups, t_ms, frameMs = 1000 / 30, aspect = 16 / 9, active = null, take = null, redo = [], ctx = [] } = add;
   const C = run?.channels || {}, ref = gridOf(run);
   if (!ref) return { error: 'the run has no stored channels' };
   if (!run.frames?.t?.length) return { error: 'the run has no stored frames' };
@@ -318,6 +320,9 @@ export function mergeAdded(run, { result, frames, groups, t_ms, frameMs = 1000 /
     raw[o[1]][sfx] = v;
   }
   if (!names.some((nm) => raw[nm].x)) return { error: 'the sidecar returned no center for ' + names.join(', ') };
+  const empty = names.filter((nm) => !raw[nm].x?.some(fin));
+  if (empty.length === names.length) return { error: `${names.join(', ')} was not found`, empty };
+  if (empty.length) return { ...mergeAdded(run, { ...add, groups: groups.filter((g) => !empty.includes(g.name)), ctx: [...groups.filter((g) => empty.includes(g.name)), ...ctx] }), empty };
   for (const nm of names) for (const q of ['', KN]) if (raw[nm][q + 'x'] && raw[nm][q + 'y']) raw[nm][q + 'proj'] = projOf(run, T, raw[nm][q + 'x'], raw[nm][q + 'y'], aspect);
   // pinned ids: the call's (4, 5, ... in its request order) -> free ids of the run
   const sc = scenes[k], recs = result?.scenes?.[0]?.groups || {};

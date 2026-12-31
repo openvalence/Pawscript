@@ -87,6 +87,27 @@ test('another seed of a part: one group, stitched without a step, the rest of th
   assert.match(p.notes.at(-1).message, /c1_hips \(another seed\)/);
 });
 
+test('a part tracked again that is found nowhere: the run keeps the track it had, and says which part', () => {
+  const run = baseRun(), before = structuredClone(run), lost = seedResult(500, 0);
+  for (const k of ['x', 'y', 'n', 'scale', 'proj']) lost.result.channels[`sem_c1_hips_${k}`] = T.map((t) => [t, null]);
+  lost.result.channels.sem_c1_hips_conf = T.map((t) => [t, 0.1]);
+  const m = mergeAdded(run, { ...lost, redo: ['c1_hips'] });
+  assert.deepEqual(m.empty, ['c1_hips']);
+  assert.ok(m.error && !m.patch, 'nothing to merge');
+  assert.deepEqual(run, before);
+  // with a part that was found: that one goes in, the other keeps its track
+  const two = seedResult(500, 0), torso = T.map((t) => [t, null]);
+  two.groups = [G('c1_torso', 500, SQ(0.3, 0.2, 0.5, 0.4)), ...two.groups];
+  Object.assign(two.result.channels, { sem_c1_torso_x: torso, sem_c1_torso_y: torso });
+  const b = mergeAdded(run, { ...two, redo: ['c1_torso', 'c1_hips'] });
+  assert.deepEqual([b.names, b.empty], [['c1_hips'], ['c1_torso']]);
+  assert.deepEqual(b.patch.channels.sem_c1_torso_y, run.channels.sem_c1_torso_y);
+  assert.notDeepEqual(b.patch.channels.sem_c1_hips_y, run.channels.sem_c1_hips_y);
+  // a new part that is found nowhere is not added
+  const fresh = seedResult(500, 0); fresh.groups = [G('c2_torso', 500, undefined, { who: 'c2' })]; fresh.result.channels = { sem_c2_torso_x: torso, sem_c2_torso_y: torso };
+  assert.deepEqual(mergeAdded(run, fresh).empty, ['c2_torso']);
+});
+
 test('incremental: a third seed shrinks its neighbors\' spans; a failed add leaves the run as it was', () => {
   const run = baseRun(), r2 = { ...run, ...mergeAdded(run, seedResult()).patch };
   const m3 = mergeAdded(r2, seedResult(2000, 0, [0.005, 0.005]));

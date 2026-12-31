@@ -961,7 +961,9 @@ export const ignoreRegions = (T, t0, t1) => (T?.shots || []).flatMap((s) => (s.g
   .flatMap((g) => (g.mask?.rle ? maskPolys(g.mask) : [g.poly]).filter((poly) => poly?.length >= 3).map((poly) => ({ name: g.name, poly, t_ms: Math.round(g.t_ms) }))));
 /** Taxonomy v3 tracking of a secondary (INNER): owner group g's own outline from its area OUTSIDE its section, and the section as a group
  *  of its own ({name: who_section_side + g's repeat digits, poly, who?, part, side?}), so a long tongue never drags the head. Not the
- *  penis' knot (paw-h09vt: trackGroups sends it on the whole shaft as `knot`, v4.54). -> {poly, section} | null (no section painted). ponytail: a run-derived group's seed `points` are sent as they are. */
+ *  penis' knot (paw-h09vt: trackGroups sends it on the whole shaft as `knot`, v4.54). -> {poly, section} | null (no section painted). ponytail: a run-derived group's seed `points` are sent as they are.
+ *  A section over nearly all of its part leaves a sliver no tracker can follow: the part goes whole then (SLIVER). */
+const SLIVER = 0.25;   // of the part's area: the largest patch left outside its section is less
 export function splitSection(g) {
   const key = innerOf(g), size = g?.mask?.w > 0 ? { w: g.mask.w, h: g.mask.h } : null, sec = key && size ? sectionOf(g, size) : null;
   if (!sec || !sec.some((v) => v >= THRESHOLD)) return null;
@@ -969,7 +971,8 @@ export function splitSection(g) {
   for (let i = 0; i < m.length; i++) rest[i] = sec[i] >= THRESHOLD ? 0 : m[i];
   const sp = fitPoly({ ...size, a: sec }).poly, q = splitName(g.name), rep = /\d+$/.exec(g.name)?.[0] || '';
   const name = [q.who, key, q.side].filter(Boolean).join('_') + rep;
-  return { poly: fitPoly({ ...size, a: rest }).poly || g.poly, section: sp ? { name, poly: sp, ...(q.who ? { who: q.who, part: key, ...(q.side ? { side: q.side } : {}) } : {}) } : null };
+  const left = fitPoly({ ...size, a: rest }).poly;
+  return { poly: left && polyArea(left) >= SLIVER * polyArea(g.poly) ? left : g.poly, section: sp ? { name, poly: sp, ...(q.who ? { who: q.who, part: key, ...(q.side ? { side: q.side } : {}) } : {}) } : null };
 }
 
 
